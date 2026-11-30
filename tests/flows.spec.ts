@@ -1744,6 +1744,39 @@ test('учётные записи: вошедший через Битрикс в
   await expect(row).toHaveCount(0);
 });
 
+test('админка показывает фоновые процессы и упавшие события портала', async ({ page, testDb }) => {
+  const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
+  try {
+    const db = client.db(testDb);
+    await db.collection('task_sync_jobs').deleteMany({ task_id: '9901' });
+    await db.collection('task_sync_jobs').insertOne({
+      member_id: 'x',
+      task_id: '9901',
+      event: 'ONTASKUPDATE',
+      status: 'failed',
+      attempts: 8,
+      created_at: new Date(),
+      failed_at: new Date(),
+      last_error: 'Error: Исчерпан выделенный дисковый ресурс.<br>',
+    });
+  } finally {
+    await client.close();
+  }
+
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Админка' })).toBeVisible();
+  // В mock-режиме поллеров нет: это не сбой, а «нет данных».
+  await expect(page.getByText('Mock-режим, выключен')).toBeVisible();
+  // Упавшее за сутки событие красит плитку очереди и видно строкой с задачей и ошибкой.
+  await expect(page.getByText('Есть упавшие за сутки')).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: '#9901' });
+  await expect(row).toContainText('Исчерпан выделенный дисковый ресурс.');
+  await expect(row.getByRole('link', { name: '#9901' })).toHaveAttribute(
+    'href',
+    '/all-tasks?task=9901',
+  );
+});
+
 test('поиск: слово в названии выделяется, лишнее слово ничего не находит', async ({ page }) => {
   await page.goto('/search?q=graphql');
   const first = page.getByRole('heading', { level: 2 }).first();

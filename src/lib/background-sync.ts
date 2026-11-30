@@ -83,6 +83,19 @@ export function getSyncHealth() {
   return { lastOkAt, lastError };
 }
 
+/** Для админки: health хватает «жив ли», а здесь видно ещё, где проход сейчас. */
+export function getSyncStatus() {
+  const { lastOkAt, lastError, lastSyncAt, lastReconcileAt, inFlight, intervalId } = getState();
+  return {
+    running: Boolean(intervalId),
+    lastOkAt,
+    lastError,
+    lastSyncAt: lastSyncAt.getTime(),
+    lastReconcileAt,
+    inFlight,
+  };
+}
+
 export function getLastSyncAt(): Date {
   return getState().lastSyncAt;
 }

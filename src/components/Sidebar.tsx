@@ -1,7 +1,16 @@
 'use client';
 import { useKanbanStore } from '@/store/kanban';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
-import { Menu, LogOut, ChevronRight, ChevronUp, Plus, Settings, Users } from 'lucide-react';
+import {
+  Activity,
+  Menu,
+  LogOut,
+  ChevronRight,
+  ChevronUp,
+  Plus,
+  Settings,
+  Users,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -389,6 +398,16 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                 <LanguageSwitcher />
               </ThemeSwitcher>
               <Separator />
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  onClick={closeMobile}
+                  className="flex min-h-9 items-center gap-2 rounded-ui px-2 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink max-sm:min-h-11"
+                >
+                  <Activity size={16} strokeWidth={1.7} />
+                  {t('Админка')}
+                </Link>
+              )}
               {isAdmin && (
                 <Link
                   href="/accounts"

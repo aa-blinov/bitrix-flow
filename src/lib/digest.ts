@@ -189,7 +189,7 @@ function moscow(now: Date) {
 
 // Ключ «неделя по понедельнику»: одна сводка в неделю, даже если сервер перезапустится
 // в назначенный час.
-function weekKey(now: Date) {
+export function weekKey(now: Date) {
   const { weekday, day } = moscow(now);
   const monday = new Date(`${day}T12:00:00Z`);
   monday.setUTCDate(monday.getUTCDate() - ((weekday + 6) % 7));

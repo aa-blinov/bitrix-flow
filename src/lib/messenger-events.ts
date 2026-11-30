@@ -312,6 +312,17 @@ export function getMessengerEventsHealth() {
   };
 }
 
+/** Для админки: опрос чата по каждому человеку, у кого он хоть раз запускался. */
+export function getMessengerPollerStates() {
+  return [...poller().states.values()].map((state) => ({
+    userId: String(state.person.userId),
+    subscribed: state.subscribed,
+    lastActive: state.lastActive,
+    lastOkAt: state.lastOkAt,
+    lastError: state.lastError,
+  }));
+}
+
 /** Звук чата переключили: список заглушённых перечитывается на следующем проходе. */
 export function invalidateMuted(memberId: string, userId: string) {
   const state = poller().states.get(`${memberId}:${userId}`);
