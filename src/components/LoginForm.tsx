@@ -11,7 +11,13 @@ import { t } from '@/lib/i18n';
 
 // passwordLogin: форма пароля только там, где портала нет (UI-тесты в моке). В проде
 // вход один, через Битрикс.
-export default function LoginForm({ passwordLogin }: { passwordLogin: boolean }) {
+export default function LoginForm({
+  passwordLogin,
+  next,
+}: {
+  passwordLogin: boolean;
+  next: string;
+}) {
   const router = useRouter();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -35,7 +41,7 @@ export default function LoginForm({ passwordLogin }: { passwordLogin: boolean })
         body: JSON.stringify({
           username,
           password,
-          next: new URLSearchParams(window.location.search).get('next'),
+          next,
         }),
       });
       const data = await response.json();
@@ -77,7 +83,7 @@ export default function LoginForm({ passwordLogin }: { passwordLogin: boolean })
           <div className="flex flex-col gap-3">
             {/* Вход своим аккаунтом Битрикса: всё в приложении идёт от его имени. */}
             <a
-              href={`/api/oauth?next=${encodeURIComponent(nextPath())}`}
+              href={`/api/oauth?next=${encodeURIComponent(next)}`}
               className="flex min-h-11 items-center justify-center rounded-ui bg-ink px-4 text-sm font-semibold text-canvas transition-colors duration-fast hover:bg-ink-soft"
             >
               {t('Войти через Битрикс')}
@@ -113,12 +119,6 @@ export default function LoginForm({ passwordLogin }: { passwordLogin: boolean })
       </Card>
     </main>
   );
-}
-
-function nextPath() {
-  if (typeof window === 'undefined') return '/';
-  const next = new URLSearchParams(window.location.search).get('next') || '/';
-  return next.startsWith('/') && !next.startsWith('//') ? next : '/';
 }
 
 function bitrixLoginError(reason: string) {

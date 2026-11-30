@@ -2461,3 +2461,21 @@ test('скрам включается и выключается в настро�
   await expect(page.getByRole('tab', { name: 'Спринты' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Канбан' })).toHaveAttribute('aria-selected', 'true');
 });
+
+test('вход возвращает на страницу, с которой выкинуло', async ({ browser, baseURL }) => {
+  // Без входа: newContext в тесте берёт storageState из настроек проекта.
+  const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await page.goto('/analytics?from=2026-11-01&to=2026-11-30');
+  await expect(page).toHaveURL(/\/login\?next=/);
+  // Ссылка рендерится на сервере: раньше в ней всегда был next=/.
+  await expect(page.getByRole('link', { name: 'Войти через Битрикс' })).toHaveAttribute(
+    'href',
+    `/api/oauth?next=${encodeURIComponent('/analytics?from=2026-11-01&to=2026-11-30')}`,
+  );
+  await page.getByLabel(/логин/i).fill('tester');
+  await page.getByLabel(/пароль/i).fill('tester-password');
+  await page.getByRole('button', { name: 'Войти' }).click();
+  await expect(page).toHaveURL(/\/analytics\?from=2026-11-01&to=2026-11-30$/);
+  await context.close();
+});
