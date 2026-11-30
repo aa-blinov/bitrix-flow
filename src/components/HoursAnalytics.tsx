@@ -413,7 +413,6 @@ function HoursAnalyticsView() {
         ),
         confirmLabel: t('Разметить'),
       }).then((ok) => ok && void assignProjectClass(projectId, cls, { backfill: true }));
-      void assignProjectClass(projectId, cls, { backfill: true });
     },
     [assignProjectClass],
   );
