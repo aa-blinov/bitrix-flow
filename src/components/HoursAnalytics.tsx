@@ -571,7 +571,10 @@ function HoursAnalyticsView() {
     const totals = {
       total: sum((row) => row.total),
       plan: sum((row) => row.plan),
-      variance: sum((row) => row.variance ?? 0),
+      // Как в подвале таблицы: только сравнимые проекты, а без них отклонения нет вовсе.
+      variance: pivot.some((row) => row.variance !== undefined)
+        ? sum((row) => row.variance ?? 0)
+        : undefined,
       ...(Object.fromEntries(ALL_CLASSES.map((cls) => [cls, sum((row) => row[cls])])) as Record<
         HourClassOrUnassigned,
         number
@@ -631,9 +634,21 @@ function HoursAnalyticsView() {
             pivotHelper.accessor('variance', {
               header: () => t('Отклонение'),
               sortUndefined: 'last',
+              // Итог только по проектам, где план сравним с фактом. Без подписи «−28» рядом с
+              // фактом всех проектов читалось как экономия, хотя это один проект с планом 30 ч.
               footer: () => {
-                const value = pivot.reduce((sum, row) => sum + (row.variance ?? 0), 0);
-                return `${value > 0 ? '+' : ''}${fmt(value)}`;
+                const compared = pivot.filter((row) => row.variance !== undefined);
+                if (!compared.length) return '';
+                const value = compared.reduce((sum, row) => sum + (row.variance ?? 0), 0);
+                return (
+                  <span title={t('Только проекты, где оценки покрывают хотя бы четверть факта')}>
+                    {value > 0 ? '+' : ''}
+                    {fmt(value)}
+                    <span className="block text-xs font-normal text-ink-faint">
+                      {t('по проектам: {0}', compared.length)}
+                    </span>
+                  </span>
+                );
               },
               cell: (info) => {
                 const value = info.getValue();
@@ -763,6 +778,13 @@ function HoursAnalyticsView() {
       ]),
     ]);
 
+  // Старые недели отмечаем, только если их сбор отстал больше чем на сутки от последнего.
+  const staleSince =
+    report?.oldestCollectedAt &&
+    report.collectedAt &&
+    Date.parse(report.collectedAt) - Date.parse(report.oldestCollectedAt) > 86_400_000
+      ? report.oldestCollectedAt
+      : null;
   const missing = report?.missingWeeks ?? [];
   const partial = report?.partialWeeks ?? [];
 
@@ -847,12 +869,14 @@ function HoursAnalyticsView() {
             ) : null}
             {report?.collectedAt ? (
               <span className="text-xs text-ink-faint sm:ml-auto">
-                {/* Свежесть всего периода определяет самый старый сбор: более свежая дата
-                    обещала бы данные, которых в старых неделях нет. */}
-                {t(
-                  'Данные на {0}',
-                  COLLECTED.format(new Date(report.oldestCollectedAt || report.collectedAt)),
-                )}
+                {/* Дата последнего сбора, а старые недели отдельно: ночной сбор перечитывает только
+                    десять последних недель, и одна дата самого старого сбора читалась как «всё
+                    устарело на неделю». Молча показать только свежую дату тоже нельзя: правки в
+                    старых неделях после их сбора в отчёт не попали. */}
+                {t('Данные на {0}', COLLECTED.format(new Date(report.collectedAt)))}
+                {staleSince
+                  ? `, ${t('ранние недели на {0}', COLLECTED.format(new Date(staleSince)))}`
+                  : ''}
               </span>
             ) : null}
           </div>
@@ -961,6 +985,7 @@ function HoursAnalyticsView() {
                   data={pivot}
                   initialSorting={[{ id: 'total', desc: true }]}
                   numeric={[...ALL_CLASSES, 'total', 'plan', 'variance']}
+                  dense
                   emptyLabel={t('Списаний за период нет')}
                 />
               )}

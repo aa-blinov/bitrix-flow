@@ -1769,6 +1769,10 @@ export const EN: Record<string, string> = {
     'No tasks in this sprint yet. Move them from the backlog.',
   'Спринт создан': 'Sprint created',
   'Новый спринт': 'New sprint',
+  'Только проекты, где оценки покрывают хотя бы четверть факта':
+    'Only projects whose estimates cover at least a quarter of the actual hours',
+  'по проектам: {0}': 'projects: {0}',
+  'ранние недели на {0}': 'earlier weeks as of {0}',
   'Включить скрам?': 'Turn on scrum?',
   'Выключить скрам?': 'Turn off scrum?',
   'Проект в Битриксе станет скрамом: появятся бэклог и спринты, скрам-мастером станете вы. Задачи останутся на месте.':

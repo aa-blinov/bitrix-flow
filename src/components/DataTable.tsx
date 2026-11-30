@@ -59,6 +59,12 @@ type Props<T extends RowData> = {
    * остаток дочитывается кнопкой; сортировка и группы считаются по всем строкам.
    */
   pageSize?: number;
+  /**
+   * Узкие поля ячеек для широких сводных: в сводной часов по классам одиннадцать колонок, и
+   * с обычными полями она вылезала за край ноутбучного экрана на несколько пикселей, а
+   * последняя колонка уходила под затухание прокрутки.
+   */
+  dense?: boolean;
 };
 
 export function DataTable<T extends RowData>({
@@ -71,7 +77,9 @@ export function DataTable<T extends RowData>({
   numeric = [],
   expandAll = false,
   pageSize = Infinity,
+  dense = false,
 }: Props<T>) {
+  const px = dense ? 'px-2' : 'px-3';
   const fade = useScrollFade<HTMLDivElement>([data.length]);
   const [limit, setLimit] = useState(pageSize);
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -116,7 +124,8 @@ export function DataTable<T extends RowData>({
                     // Заголовок переносится: «Внутренняя разработка» в одну строку делала
                     // таблицу шире экрана, хотя числа под ним короткие.
                     className={cn(
-                      'px-3 py-2 align-bottom text-whisper font-bold uppercase tracking-widest text-ink-faint',
+                      px,
+                      'py-2 align-bottom text-whisper font-bold uppercase tracking-widest text-ink-faint',
                       align(header.column.id),
                       'whitespace-normal',
                     )}
@@ -166,7 +175,7 @@ export function DataTable<T extends RowData>({
                 {row.getAllCells().map((cell) => (
                   <td
                     key={cell.id}
-                    className={cn('px-3 py-1.5 text-ink-soft', align(cell.column.id))}
+                    className={cn(px, 'py-1.5 text-ink-soft', align(cell.column.id))}
                   >
                     {cell.getIsGrouped() ? (
                       <button
@@ -208,7 +217,7 @@ export function DataTable<T extends RowData>({
             {table.getFooterGroups().map((group) => (
               <tr key={group.id} className="border-t border-line-strong font-medium text-ink">
                 {group.headers.map((header) => (
-                  <td key={header.id} className={cn('px-3 py-2', align(header.column.id))}>
+                  <td key={header.id} className={cn(px, 'py-2', align(header.column.id))}>
                     {header.isPlaceholder ? null : <table.FlexRender footer={header} />}
                   </td>
                 ))}
