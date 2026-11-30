@@ -129,6 +129,16 @@ export async function planProjectClassTags(
  */
 const BATCH_SIZE = 40;
 
+/**
+ * Команда батча разбирается портал как query string: fields строкой JSON он отклоняет
+ * («Should be value of type array»), массив задаётся скобками.
+ */
+export function taskTagsCommand(taskId: string, tags: string[]): string {
+  const query = new URLSearchParams({ taskId });
+  tags.forEach((tag, i) => query.append(`fields[TAGS][${i}]`, tag));
+  return `tasks.task.update?${query}`;
+}
+
 const chunk = <T>(list: T[], size: number): T[][] => {
   const parts: T[][] = [];
   for (let i = 0; i < list.length; i += size) parts.push(list.slice(i, i + size));
@@ -165,7 +175,10 @@ export async function applyClassTags(
         { halt: 0, cmd: getCmd },
         { asUser, json: true },
       );
-      const freshResult = fresh?.result?.result || {};
+      // bx24OAuth уже снял внешний result: ответы команд лежат в fresh.result, ошибки в
+      // fresh.result_error. Лишний .result давал пустые свежие теги, и чужие теги задачи
+      // (P2, номера) затирались бы одним классовым.
+      const freshResult = fresh?.result || {};
 
       // Решения по свежим тегам: конфликт и «чужой» тег не трогаем — правила те же,
       // что и в po-одиночном пути, только решённые задачи уезжают вторым батчем.
@@ -179,10 +192,7 @@ export async function applyClassTags(
         if (own.hourClass !== UNASSIGNED && !(own.hourClass === previous && previous !== next))
           return;
         const tags = withClassTag(current, next);
-        updateCmd[`u${decided.length}`] =
-          `tasks.task.update?taskId=${change.taskId}&fields=${encodeURIComponent(
-            JSON.stringify({ TAGS: tags }),
-          )}`;
+        updateCmd[`u${decided.length}`] = taskTagsCommand(change.taskId, tags);
         decided.push({ change, tags });
       });
 
@@ -195,7 +205,7 @@ export async function applyClassTags(
         );
         // Ошибки команд батча лежат в result.result_error по ключу команды: задача с
         // ошибкой не валит соседние, но и не считается сделанной.
-        const errors = updated?.result?.result_error || {};
+        const errors = updated?.result_error || {};
         for (const [index, { change, tags }] of decided.entries()) {
           const key = `u${index}`;
           if (errors[key]) {
