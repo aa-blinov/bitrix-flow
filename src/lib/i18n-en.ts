@@ -395,6 +395,8 @@ export const EN: Record<string, string> = {
   'Не удалось загрузить учётные записи.': 'Could not load the accounts.',
   'Не удалось загрузить сводку.': 'Could not load the summary.',
   'Не удалось загрузить проекты': 'Could not load projects',
+  'Не все колонки обновились': 'Some columns could not be refreshed',
+  Изображение: 'Image',
   'Не удалось загрузить сообщения.': 'Could not load messages.',
   'Не удалось загрузить страницу. Повторите попытку.': 'Could not load the page. Try again.',
   'Не удалось загрузить уведомления. Обновите страницу.':

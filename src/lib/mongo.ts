@@ -5,24 +5,37 @@ import { MongoClient, Db } from 'mongodb';
 const MONGO_URL = process.env.MONGO_URL || 'mongodb://localhost:27017';
 const DB_NAME = process.env.MONGO_DB || 'bitrix_kanban';
 
-let client: MongoClient | null = null;
 let db: Db | null = null;
+let connecting: Promise<Db> | null = null;
 let syncWorkerStarted = false;
 
-export async function getDb(): Promise<Db> {
-  if (db) return db;
-
-  client = new MongoClient(MONGO_URL, {
-    serverSelectionTimeoutMS: 5000,
-  });
-  await client.connect();
-  db = client.db(DB_NAME);
-
-  await setupIndexes(db);
-  startSyncWorker();
-  startWorkloadTimeScheduler();
-
-  return db;
+export function getDb(): Promise<Db> {
+  if (db) return Promise.resolve(db);
+  // Холодный старт и параллельные запросы страницы раньше создавали по клиенту
+  // и по полному набору индексов на каждого. Один promise закрывает оба случая.
+  if (!connecting) {
+    connecting = (async () => {
+      const nextClient = new MongoClient(MONGO_URL, {
+        serverSelectionTimeoutMS: 5000,
+      });
+      try {
+        await nextClient.connect();
+        const nextDb = nextClient.db(DB_NAME);
+        await setupIndexes(nextDb);
+        startSyncWorker();
+        startWorkloadTimeScheduler();
+        db = nextDb;
+        return nextDb;
+      } catch (error) {
+        await nextClient.close().catch(() => {});
+        throw error;
+      }
+    })().catch((error) => {
+      connecting = null;
+      throw error;
+    });
+  }
+  return connecting;
 }
 
 function startWorkloadTimeScheduler() {
@@ -46,8 +59,18 @@ async function setupIndexes(database: Db) {
   // Раньше все createIndex шли одной цепочкой в try/catch {}: первая же
   // ошибка обрывала остальные, и молча — ни лога, ни индекса.
   const specs: Array<[string, Record<string, 1 | -1>, Record<string, unknown>?]> = [
+    ['cache', { key: 1 }],
     ['cache', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+    ['app_users', { username: 1 }, { unique: true }],
+    ['user_tokens', { member_id: 1 }, { unique: true }],
+    ['user_tokens', { updated_at: -1, installed_at: -1, _id: -1 }],
+    ['person_tokens', { member_id: 1, user_id: 1 }, { unique: true }],
     ['projects', { id: 1 }, { unique: true }],
+    ['projects', { member_id: 1 }],
+    ['project_summary_snapshots', { member_id: 1 }, { unique: true }],
+    ['workload_time_task', { member_id: 1, start: 1 }],
+    ['workload_time_aggregate', { member_id: 1, start: 1 }],
+    ['workload_time_status', { member_id: 1, start: 1 }],
     ['stages', { entityId: 1, stageId: 1 }, { unique: true }],
     ['tasks', { id: 1 }, { unique: true }],
     ['tasks', { groupId: 1 }],
@@ -56,6 +79,9 @@ async function setupIndexes(database: Db) {
     ['time_entries', { taskId: 1, id: 1 }, { unique: true }],
     ['task_mirror', { member_id: 1, id: 1 }, { unique: true }],
     ['task_mirror', { member_id: 1, project_id: 1 }],
+    ['task_mirror', { member_id: 1, updated_at: -1 }],
+    ['task_mirror', { member_id: 1, synced_at: -1 }],
+    ['tasks', { member_id: 1, updated_at: -1 }],
     ['task_sync_jobs', { member_id: 1, status: 1, next_run_at: 1 }],
     ['sessions', { session_hash: 1 }, { unique: true }],
     ['sessions', { expiresAt: 1 }, { expireAfterSeconds: 0 }],

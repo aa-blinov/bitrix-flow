@@ -27,7 +27,7 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
   const users = useKanbanStore((state) => state.users);
   const currentUser = useKanbanStore((state) => state.currentUser);
   const createTask = useKanbanStore((state) => state.createTask);
-  const loadAllTasks = useKanbanStore((state) => state.loadAllTasks);
+  const bumpTasksVersion = useKanbanStore((state) => state.bumpTasksVersion);
   const toasts = useTaskToasts();
 
   const external = Boolean(initial);
@@ -68,7 +68,7 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
       setDescription('');
       setDeadline('');
       close();
-      void loadAllTasks();
+      bumpTasksVersion();
     } catch (error) {
       toasts.failed(t('Задачу не создали'), error);
     } finally {

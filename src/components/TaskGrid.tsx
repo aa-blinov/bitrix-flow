@@ -66,7 +66,7 @@ import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { usePathname, useSearchParams } from 'next/navigation';
-import TaskModal from './TaskModal';
+import LazyTaskModal from '@/components/LazyTaskModal';
 import { Badge } from '@/components/monos/Badge';
 import { DateField } from '@/components/monos/DateField';
 import { Button } from '@/components/monos/Button';
@@ -299,6 +299,7 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'estimate',
   'actual',
 ];
+const EMPTY_TASKS: BxTask[] = [];
 function normalizeVisibleColumns(columns: unknown): ColumnKey[] {
   if (!Array.isArray(columns)) return DEFAULT_COLUMNS;
   const valid = columns.filter(
@@ -618,16 +619,29 @@ const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
   );
 });
 
+type EditableColumnKey = 'stage' | 'assignee' | 'priority' | 'deadline' | 'estimate';
+
+const EDITABLE_COLUMNS: EditableColumnKey[] = [
+  'stage',
+  'assignee',
+  'priority',
+  'deadline',
+  'estimate',
+];
+const PRIORITY_OPTIONS = Object.entries(PRIORITY_LABELS)
+  .filter(([key]) => key !== 'critical')
+  .map(([value, item]) => ({ value, label: item.label }));
+
 const FieldControls = memo(function FieldControls({
   task,
   compact = false,
   readOnly = false,
-  visibleColumns = DEFAULT_COLUMNS,
+  column,
 }: {
   task: BxTask;
   compact?: boolean;
   readOnly?: boolean;
-  visibleColumns?: ColumnKey[];
+  column?: EditableColumnKey;
 }) {
   const { users, stages, updateTaskField, moveTaskToStage } = useKanbanStore(
     useShallow((s) => ({
@@ -658,57 +672,57 @@ const FieldControls = memo(function FieldControls({
       {child}
     </label>
   );
-  const stageOptions = stages.length
-    ? stages
-    : [{ id: task.stageId, name: task.status === 'done' ? t('Завершена') : t('Без фазы') }];
-  const phase = (
-    <InlineSelect
-      label={stageOptions.find((stage) => stage.id === task.stageId)?.name || t('Без фазы')}
-      value={task.stageId}
-      options={stageOptions.map((stage) => ({ value: stage.id, label: stage.name }))}
-      onChange={(value) => {
-        const previous = task.stageId;
-        void moveTaskToStage(task.id, value)
-          .then(() =>
-            toasts.undoable(t('Фаза изменена'), () =>
-              moveTaskToStage(task.id, previous).catch((error) =>
-                toasts.failed(t('Не удалось отменить'), error),
+  // В таблице приходит одна колонка. Строим только её контрол, а не все пять
+  // на каждую из 50 строк. В компактной карточке по-прежнему нужны все.
+  const phase = () => {
+    const stageOptions = stages.length
+      ? stages
+      : [{ id: task.stageId, name: task.status === 'done' ? t('Завершена') : t('Без фазы') }];
+    return (
+      <InlineSelect
+        label={stageOptions.find((stage) => stage.id === task.stageId)?.name || t('Без фазы')}
+        value={task.stageId}
+        options={stageOptions.map((stage) => ({ value: stage.id, label: stage.name }))}
+        onChange={(value) => {
+          const previous = task.stageId;
+          void moveTaskToStage(task.id, value)
+            .then(() =>
+              toasts.undoable(t('Фаза изменена'), () =>
+                moveTaskToStage(task.id, previous).catch((error) =>
+                  toasts.failed(t('Не удалось отменить'), error),
+                ),
               ),
-            ),
-          )
-          .catch((error) => toasts.failed(t('Фаза не сохранилась'), error));
-      }}
-      ariaLabel={t('Фаза')}
-    />
-  );
-  const assigneeOptions = [
-    { value: 'unassigned', label: t('Не назначен') },
-    ...users.map((user) => ({ value: user.id, label: user.name })),
-  ];
-  const assignee = (
+            )
+            .catch((error) => toasts.failed(t('Фаза не сохранилась'), error));
+        }}
+        ariaLabel={t('Фаза')}
+      />
+    );
+  };
+  const assignee = () => (
     <InlineSelect
       label={task.assigneeName || t('Не назначен')}
       value={task.assigneeId || 'unassigned'}
-      options={assigneeOptions}
+      options={[
+        { value: 'unassigned', label: t('Не назначен') },
+        ...users.map((user) => ({ value: user.id, label: user.name })),
+      ]}
       onChange={(value) =>
         edit('assigneeId', value === 'unassigned' ? '' : value, t('Исполнитель'))
       }
       ariaLabel={t('Исполнитель')}
     />
   );
-  const priorityOptions = Object.entries(PRIORITY_LABELS)
-    .filter(([key]) => key !== 'critical')
-    .map(([value, item]) => ({ value, label: item.label }));
-  const priority = (
+  const priority = () => (
     <InlineSelect
       label={PRIORITY_LABELS[task.priority]?.label || task.priority}
       value={task.priority}
-      options={priorityOptions}
+      options={PRIORITY_OPTIONS}
       onChange={(value) => edit('priority', value, t('Приоритет'))}
       ariaLabel={t('Приоритет')}
     />
   );
-  const deadline = (
+  const deadline = () => (
     <DateField
       aria-label={t('Дедлайн')}
       size="sm"
@@ -731,7 +745,7 @@ const FieldControls = memo(function FieldControls({
       )}
     />
   );
-  const estimate = (
+  const estimate = () => (
     <TextField
       aria-label={t('План, часы')}
       type="number"
@@ -747,45 +761,37 @@ const FieldControls = memo(function FieldControls({
       className={`w-full min-w-0 ${cellFieldClass}`}
     />
   );
-  if (readOnly) {
-    return (
-      <>
-        {visibleColumns.includes('stage') && (
-          <GridCell className="text-ink-faint">{STATUS_LABELS[task.status] || '—'}</GridCell>
-        )}
-        {visibleColumns.includes('assignee') && <GridCell>{assignee}</GridCell>}
-        {visibleColumns.includes('priority') && <GridCell>{priority}</GridCell>}
-        {visibleColumns.includes('deadline') && <GridCell>{deadline}</GridCell>}
-        {visibleColumns.includes('estimate') && <GridCell>{estimate}</GridCell>}
-      </>
-    );
-  }
-
-  if (!compact)
-    return (
-      <>
-        {visibleColumns.includes('stage') && <GridCell>{phase}</GridCell>}
-        {visibleColumns.includes('assignee') && <GridCell>{assignee}</GridCell>}
-        {visibleColumns.includes('priority') && <GridCell>{priority}</GridCell>}
-        {visibleColumns.includes('deadline') && <GridCell>{deadline}</GridCell>}
-        {visibleColumns.includes('estimate') && <GridCell>{estimate}</GridCell>}
-      </>
-    );
-  return (
-    <div className="grid gap-1.5">
-      {label(t('Фаза'), phase)}
-      {label(t('Исполнитель'), assignee)}
-      {label(t('Приоритет'), priority)}
-      {label(t('Дедлайн'), deadline)}
-      {label(t('План, ч'), estimate)}
-      <div className="grid grid-cols-[6.5rem_1fr] items-center gap-2 text-xs text-ink-soft">
-        <span>{t('Факт, ч')}</span>
-        <span className="px-2 text-sm text-ink">
-          {task.actualTime || 0} {t('ч')}
-        </span>
-      </div>
-    </div>
+  const control = (key: EditableColumnKey) => {
+    if (key === 'stage') return phase();
+    if (key === 'assignee') return assignee();
+    if (key === 'priority') return priority();
+    if (key === 'deadline') return deadline();
+    return estimate();
+  };
+  const cell = (key: EditableColumnKey) => (
+    <GridCell className={key === 'stage' && readOnly ? 'text-ink-faint' : undefined}>
+      {key === 'stage' && readOnly ? STATUS_LABELS[task.status] || '—' : control(key)}
+    </GridCell>
   );
+  if (column) return cell(column);
+  if (compact && !readOnly)
+    return (
+      <div className="grid gap-1.5">
+        {label(t('Фаза'), phase())}
+        {label(t('Исполнитель'), assignee())}
+        {label(t('Приоритет'), priority())}
+        {label(t('Дедлайн'), deadline())}
+        {label(t('План, ч'), estimate())}
+        <div className="grid grid-cols-[6.5rem_1fr] items-center gap-2 text-xs text-ink-soft">
+          <span>{t('Факт, ч')}</span>
+          <span className="px-2 text-sm text-ink">
+            {task.actualTime || 0} {t('ч')}
+          </span>
+        </div>
+      </div>
+    );
+  const cells = EDITABLE_COLUMNS.map((key) => <Fragment key={key}>{cell(key)}</Fragment>);
+  return <>{cells}</>;
 });
 
 const ProjectField = memo(function ProjectField({
@@ -874,7 +880,7 @@ const TaskActions = memo(function TaskActions({
 });
 
 export default function TaskGrid({
-  tasks: initialTasks = [],
+  tasks: initialTasks = EMPTY_TASKS,
   showProject = false,
   title,
   initialStatus = 'all',
@@ -947,18 +953,19 @@ export default function TaskGrid({
     () => new Map(storedTasks.map((task) => [task.id, task])),
     [storedTasks],
   );
-  const tasks = loadPage
-    ? serverPage.tasks.map((task) => storedById.get(task.id) || task)
-    : initialTasks;
+  const tasks = useMemo(
+    () =>
+      loadPage ? serverPage.tasks.map((task) => storedById.get(task.id) || task) : initialTasks,
+    [initialTasks, loadPage, serverPage.tasks, storedById],
+  );
   const effectiveTotal = loadPage ? serverPage.total : totalCount;
   // Как на доске: задача, перенесённая в другой проект, уходит из списка, но
   // открытая карточка должна остаться — ищем её и в общем кэше.
-  const storedAllTasks = useKanbanStore((state) => state.allTasks);
   const selectedTask = useMemo(
     () =>
       tasks.find((task) => task.id === selectedTaskId) ||
-      storedAllTasks.find((task) => task.id === selectedTaskId),
-    [tasks, storedAllTasks, selectedTaskId],
+      storedTasks.find((task) => task.id === selectedTaskId),
+    [tasks, storedTasks, selectedTaskId],
   );
   const [page, setPage] = useState(1);
   // Состояние списка живёт и в ссылке (?filters=…&group=…&q=…): отфильтрованный
@@ -1832,7 +1839,7 @@ export default function TaskGrid({
             />
           </svg>
           {sortLabel(key) ? (
-            <span className="text-[10px] tabular-nums">{sortLabel(key)}</span>
+            <span className="text-whisper tabular-nums">{sortLabel(key)}</span>
           ) : null}
         </button>
         <span
@@ -2524,7 +2531,7 @@ export default function TaskGrid({
                                   <FieldControls
                                     task={task}
                                     readOnly={isReadOnly}
-                                    visibleColumns={[column]}
+                                    column={column}
                                   />
                                 </Fragment>
                               );
@@ -2745,7 +2752,7 @@ export default function TaskGrid({
           variant="boxed"
         />
       </Modal>
-      {selectedTask && <TaskModal task={selectedTask} onClose={closeTask} />}
+      <LazyTaskModal task={selectedTask} onClose={closeTask} />
       {/* Фильтры на телефоне: панель занимала пол-экрана над списком.
           Только при isMobile — иначе оверлей шторки перехватывает клики по
           инлайн-панели на десктопе. */}

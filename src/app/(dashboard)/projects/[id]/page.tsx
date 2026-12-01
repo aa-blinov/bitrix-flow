@@ -5,12 +5,8 @@ import { cn, pluralRu, toLocalInputValue } from '@/lib/utils';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import KanbanBoard from '@/components/KanbanBoard';
-import DeadlineBoard from '@/components/project/DeadlineBoard';
-import ProjectCalendar from '@/components/project/ProjectCalendar';
-import ProjectFeed from '@/components/project/ProjectFeed';
-import ProjectGantt from '@/components/project/ProjectGantt';
-import ProjectSprints from '@/components/project/ProjectSprints';
 import { CalendarRange, ChevronRight, Ellipsis, FolderKanban, Settings, Users } from 'lucide-react';
 import { fetchTaskGridPage } from '@/lib/task-grid-page';
 import TaskGrid, { type TaskGridPageQuery } from '@/components/TaskGrid';
@@ -38,6 +34,22 @@ import {
 } from '@/lib/bitrix24';
 import { Menu } from '@/components/monos/Menu';
 import { dateFormat, t } from '@/lib/i18n';
+
+const DeadlineBoard = dynamic(() => import('@/components/project/DeadlineBoard'), {
+  loading: () => <LoadingState />,
+});
+const ProjectCalendar = dynamic(() => import('@/components/project/ProjectCalendar'), {
+  loading: () => <LoadingState />,
+});
+const ProjectFeed = dynamic(() => import('@/components/project/ProjectFeed'), {
+  loading: () => <LoadingState />,
+});
+const ProjectGantt = dynamic(() => import('@/components/project/ProjectGantt'), {
+  loading: () => <LoadingState />,
+});
+const ProjectSprints = dynamic(() => import('@/components/project/ProjectSprints'), {
+  loading: () => <LoadingState />,
+});
 
 const PROJECT_DAY = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 

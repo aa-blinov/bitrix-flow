@@ -100,11 +100,11 @@ function getInstallHtml(domain: string) {
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 40px; box-shadow: 0 1px 2px var(--shadow); max-width: 480px; width: 100%; text-align: center; }
     .icon { width: 64px; height: 64px; margin: 0 auto 20px; background: var(--surface-2); color: var(--ink); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; }
     .icon svg { width: 32px; height: 32px; fill: currentColor; }
-    h1 { margin: 0 0 8px; font-size: 24px; color: var(--ink); }
-    .domain { color: var(--ink-soft); font-size: 14px; margin-bottom: 24px; }
+    h1 { margin: 0 0 8px; font-size: 1.625rem; color: var(--ink); }
+    .domain { color: var(--ink-soft); font-size: 1rem; margin-bottom: 24px; }
     p { color: var(--ink-soft); line-height: 1.6; margin-bottom: 24px; }
     .features { text-align: left; background: var(--surface-2); padding: 16px; border-radius: var(--radius); }
-    .features li { padding: 6px 0; color: var(--ink-soft); font-size: 14px; list-style: none; }
+    .features li { padding: 6px 0; color: var(--ink-soft); font-size: 1rem; list-style: none; }
     .features li::before { content: "✓ "; color: var(--success); font-weight: bold; margin-right: 6px; }
   </style>
 </head>

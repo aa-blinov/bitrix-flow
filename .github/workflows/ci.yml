@@ -38,6 +38,7 @@ jobs:
       - run: npm run check:contrast
       - run: npm run build
       - run: npm run check:utilities
+      - run: npm run check:bundle-size
 
   ui:
     # Скриншот-тесты: отдельная база с фиксированными данными и мок Битрикса,

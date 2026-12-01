@@ -4,6 +4,7 @@ import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from '@/lib/task-tags'
 import { BxTask, BxComment, BxTaskResult, TimeEntry, TaskStatus, Bx24User } from '@/types/bitrix';
 import type { Bx24TimeEntry, ProjectFields } from '@/lib/bitrix24';
 import * as persist from './persist';
+import { trimSubtaskCache, trimTaskCache } from './task-cache';
 import {
   fetchTasksByProject,
   fetchProjectList,
@@ -101,10 +102,11 @@ interface KanbanStore {
   selectedTaskId: string | null;
   currentUser: { id: string; name: string; photo?: string };
 
-  // Все задачи по всем доступным проектам (для /all-tasks)
+  // Ограниченный кэш задач для текущей страницы, карточек и сводки.
   allTasks: BxTask[];
   isLoadingAllTasks: boolean;
   allTasksTotal: number;
+  allTasksLoaded: number;
   hasMoreAllTasks: boolean;
 
   // Фильтры: один набор на список и доску, чтобы переключение вида их не сбрасывало
@@ -154,6 +156,7 @@ interface KanbanStore {
   // Серверная страница списка становится источником правды для инлайн-правок:
   // без этого updateTaskField не находит задачу и молча теряет изменение.
   setPagedTasks: (tasks: BxTask[], total: number) => void;
+  rememberTask: (task: BxTask) => void;
   loadMoreTasks: () => Promise<void>;
   loadSubtasks: (parentId: string) => Promise<void>;
   loadTaskDetails: (taskId: string) => Promise<void>;
@@ -256,6 +259,7 @@ function preserveDetails(fresh: BxTask[], current: BxTask[]): BxTask[] {
 // Незавершённые загрузки задач: повторный вызов ждёт тот же запрос, а не
 // начинает новый (иначе карточка читалась из портала по несколько раз).
 const taskFetches = new Map<string, Promise<BxTask | null>>();
+const taskDetailFetches = new Map<string, Promise<void>>();
 
 export function convertBxTask(bxTask: Bx24Task): BxTask {
   return {
@@ -323,6 +327,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   allTasks: [],
   isLoadingAllTasks: false,
   allTasksTotal: 0,
+  allTasksLoaded: 0,
   hasMoreAllTasks: false,
   taskFilters: EMPTY_FILTERS,
   taskSearch: '',
@@ -432,14 +437,27 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   setPagedTasks: (tasks, total) =>
     set((state) => {
-      const byId = new Map(tasks.map((task) => [task.id, task]));
+      const fresh = preserveDetails(tasks, state.allTasks);
+      const byId = new Map(fresh.map((task) => [task.id, task]));
+      const allTasks = [
+        ...fresh,
+        // Задачи из других выборок сохраняем: главная страница считает по ним сводку.
+        ...state.allTasks.filter((task) => !byId.has(task.id)),
+      ];
       return {
-        allTasks: [
-          ...tasks,
-          // Задачи из других выборок сохраняем: главная страница считает по ним сводку.
-          ...state.allTasks.filter((task) => !byId.has(task.id)),
-        ],
+        allTasks: trimTaskCache(allTasks, state.selectedTaskId, state.tasks),
         allTasksTotal: total,
+      };
+    }),
+  rememberTask: (task) =>
+    set((state) => {
+      const inTasks = state.tasks.some((item) => item.id === task.id);
+      const inAllTasks = state.allTasks.some((item) => item.id === task.id);
+      return {
+        tasks: inTasks ? state.tasks : [...state.tasks, task],
+        allTasks: inAllTasks
+          ? state.allTasks
+          : trimTaskCache([task, ...state.allTasks], task.id, state.tasks),
       };
     }),
 
@@ -568,11 +586,11 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   // Прогоняем проекты параллельно, лимит per-project=50, обрезаем до ~500
   // суммарно чтобы не задушить Битрикс.
   loadAllTasks: async (append = false) => {
-    const { allTasks, isLoadingAllTasks } = get();
+    const { isLoadingAllTasks, allTasksLoaded } = get();
     if (isLoadingAllTasks) return;
     set({ isLoadingAllTasks: true });
     try {
-      const offset = append ? allTasks.length : 0;
+      const offset = append ? allTasksLoaded : 0;
       const res = await fetch(`/api/tasks/all?offset=${offset}&limit=50`, {
         headers: getMemberIdHeader(),
       });
@@ -582,17 +600,19 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
         (Array.isArray(data.tasks) ? data.tasks : []).map(convertBxTask),
         get().allTasks,
       );
-      set((state) => ({
-        allTasks: append
-          ? [
-              ...state.allTasks,
-              ...mapped.filter((task) => !state.allTasks.some((item) => item.id === task.id)),
-            ]
-          : mapped,
-        allTasksTotal: Number(data.total) || mapped.length,
-        hasMoreAllTasks: data.nextOffset !== null && data.nextOffset !== undefined,
-        isLoadingAllTasks: false,
-      }));
+      set((state) => {
+        const added = append
+          ? mapped.filter((task) => !state.allTasks.some((item) => item.id === task.id))
+          : mapped;
+        const allTasks = append ? [...added, ...state.allTasks] : mapped;
+        return {
+          allTasks: trimTaskCache(allTasks, state.selectedTaskId, state.tasks),
+          allTasksTotal: Number(data.total) || mapped.length,
+          allTasksLoaded: (append ? state.allTasksLoaded : 0) + added.length,
+          hasMoreAllTasks: data.nextOffset !== null && data.nextOffset !== undefined,
+          isLoadingAllTasks: false,
+        };
+      });
     } catch (err: any) {
       set({ error: err.message, isLoadingAllTasks: false });
     }
@@ -639,7 +659,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       const subtaskList = await fetchSubtasks(parentId);
       const mapped = subtaskList.map(convertBxTask);
       set((state) => ({
-        subtasks: { ...state.subtasks, [parentId]: mapped },
+        subtasks: trimSubtaskCache(state.subtasks, parentId, mapped),
       }));
     } catch (err) {
       console.error('Failed to load subtasks:', err);
@@ -654,14 +674,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     const request = (async () => {
       try {
         const task = convertBxTask(await fetchTaskById(taskId));
-        set((state) => ({
-          tasks: state.tasks.some((item) => item.id === taskId)
-            ? state.tasks
-            : [...state.tasks, task],
-          allTasks: state.allTasks.some((item) => item.id === taskId)
-            ? state.allTasks
-            : [...state.allTasks, task],
-        }));
+        get().rememberTask(task);
         return task;
       } catch {
         return null;
@@ -675,89 +688,62 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     }
   },
 
-  loadTaskDetails: async (taskId: string) => {
-    set({ isLoadingTask: true });
+  loadTaskDetails: (taskId: string) => {
+    const pending = taskDetailFetches.get(taskId);
+    if (pending) return pending;
+    const request = (async () => {
+      set({ isLoadingTask: true });
 
-    // Независимые REST-вызовы запускаем вместе: журнал времени не должен
-    // ждать медленную загрузку комментариев из чата Bitrix24.
-    // Задача могла ещё грузиться (карточка открыта до ответа портала). Дожидаемся
-    // её: без этого комментарии снова сходили в портал за той же задачей —
-    // ведь в списке у задачи нет id чата.
-    const known =
-      get().tasks.find((item) => item.id === taskId) ||
-      get().allTasks.find((item) => item.id === taskId);
-    const pending = taskFetches.get(taskId);
-    const task = known || (pending ? await pending : undefined);
-    const commentsPromise = fetchTaskComments(taskId, task?.chatId);
-    // Вложения описания: id известны из задачи, имя и размер — из disk.
-    void fetchTaskAttachments(taskId)
-      .then((attachments) => {
-        if (!attachments.length) return;
-        const withFiles = (item: BxTask) => (item.id === taskId ? { ...item, attachments } : item);
-        set((state) => ({
-          tasks: state.tasks.map(withFiles),
-          allTasks: state.allTasks.map(withFiles),
-        }));
-      })
-      .catch(() => {});
-    const detailsPromise = Promise.all([fetchTaskTimeLog(taskId), fetchSubtasks(taskId)]);
+      // Независимые REST-вызовы запускаем вместе: журнал времени не должен
+      // ждать медленную загрузку комментариев из чата Bitrix24.
+      // Задача могла ещё грузиться (карточка открыта до ответа портала). Дожидаемся
+      // её: без этого комментарии снова сходили в портал за той же задачей —
+      // ведь в списке у задачи нет id чата.
+      const known =
+        get().tasks.find((item) => item.id === taskId) ||
+        get().allTasks.find((item) => item.id === taskId);
+      const pending = taskFetches.get(taskId);
+      const taskPromise = known ? Promise.resolve(known) : (pending ?? get().loadTaskById(taskId));
+      const commentsPromise = taskPromise.then((task) => fetchTaskComments(taskId, task?.chatId));
+      // Вложения описания: id известны из задачи, имя и размер — из disk.
+      const attachmentsPromise = taskPromise
+        .then(() => fetchTaskAttachments(taskId))
+        .then((attachments) => {
+          if (!attachments.length) return;
+          const withFiles = (item: BxTask) =>
+            item.id === taskId ? { ...item, attachments } : item;
+          set((state) => ({
+            tasks: state.tasks.map(withFiles),
+            allTasks: state.allTasks.map(withFiles),
+          }));
+        })
+        .catch(() => {});
+      const detailsPromise = taskPromise.then(() =>
+        Promise.all([fetchTaskTimeLog(taskId), fetchSubtasks(taskId)]),
+      );
+      const checklistPromise = taskPromise.then(() => fetchChecklist(taskId));
 
-    void detailsPromise
-      .then(([timeLog, subtaskList]) => {
-        set((state) => ({
-          tasks: state.tasks.map((t) =>
-            t.id === taskId
-              ? {
-                  ...t,
-                  timeEntries: timeLog.map((e) => ({
-                    ...e,
-                    taskId,
-                    hours: secondsToHours(e.seconds),
-                  })),
-                  subtasks: subtaskList.map(convertBxTask),
-                }
-              : t,
-          ),
-          allTasks: state.allTasks.map((t) =>
-            t.id === taskId
-              ? {
-                  ...t,
-                  timeEntries: timeLog.map((e) => ({
-                    ...e,
-                    taskId,
-                    hours: secondsToHours(e.seconds),
-                  })),
-                  subtasks: subtaskList.map(convertBxTask),
-                }
-              : t,
-          ),
-          subtasks: { ...state.subtasks, [taskId]: subtaskList.map(convertBxTask) },
-        }));
-      })
-      .catch(() => {});
+      void detailsPromise
+        .then(([timeLog, subtaskList]) => {
+          const timeEntries = timeLog.map((entry) => ({
+            ...entry,
+            taskId,
+            hours: secondsToHours(entry.seconds),
+          }));
+          const mappedSubtasks = subtaskList.map(convertBxTask);
+          set((state) => ({
+            tasks: state.tasks.map((t) =>
+              t.id === taskId ? { ...t, timeEntries, subtasks: mappedSubtasks } : t,
+            ),
+            allTasks: state.allTasks.map((t) =>
+              t.id === taskId ? { ...t, timeEntries, subtasks: mappedSubtasks } : t,
+            ),
+            subtasks: trimSubtaskCache(state.subtasks, taskId, mappedSubtasks),
+          }));
+        })
+        .catch(() => {});
 
-    try {
-      const comments = await commentsPromise;
-      set((state) => {
-        // Пустой ответ — это не «комментариев нет», а неудачный запрос чата:
-        // стирать уже загруженные комментарии из-за него нельзя.
-        const withComments = (task: BxTask) =>
-          task.id === taskId
-            ? {
-                ...task,
-                comments:
-                  comments.length || !task.comments.length
-                    ? normalizeComments(comments, taskId, state.users)
-                    : task.comments,
-              }
-            : task;
-        return {
-          tasks: state.tasks.map(withComments),
-          allTasks: state.allTasks.map(withComments),
-          isLoadingTask: false,
-        };
-      });
-      void fetchChecklist(taskId)
+      void checklistPromise
         .then((checklist) =>
           set((state) => ({
             tasks: state.tasks.map((task) => (task.id === taskId ? { ...task, checklist } : task)),
@@ -767,9 +753,35 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           })),
         )
         .catch(() => {});
-    } catch {
-      set({ isLoadingTask: false });
-    }
+
+      try {
+        const comments = await commentsPromise;
+        set((state) => {
+          // Пустой ответ — это не «комментариев нет», а неудачный запрос чата:
+          // стирать уже загруженные комментарии из-за него нельзя.
+          const withComments = (task: BxTask) =>
+            task.id === taskId
+              ? {
+                  ...task,
+                  comments:
+                    comments.length || !task.comments.length
+                      ? normalizeComments(comments, taskId, state.users)
+                      : task.comments,
+                }
+              : task;
+          return {
+            tasks: state.tasks.map(withComments),
+            allTasks: state.allTasks.map(withComments),
+            isLoadingTask: false,
+          };
+        });
+      } catch {
+        set({ isLoadingTask: false });
+      }
+      await Promise.allSettled([attachmentsPromise, detailsPromise, checklistPromise]);
+    })().finally(() => taskDetailFetches.delete(taskId));
+    taskDetailFetches.set(taskId, request);
+    return request;
   },
 
   setTaskFilter: (key, value) => {
@@ -965,22 +977,25 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           .catch(() => undefined);
     if (!stageId) throw new Error(t('В проекте нет этапов для переноса задачи'));
 
-    set((state) => ({
-      tasks:
-        selectedProjectId === previous.projectId
-          ? state.tasks.filter((task) => task.id !== taskId)
-          : state.tasks.map((task) =>
-              task.id === taskId ? { ...task, projectId: groupId, stageId } : task,
-            ),
+    set((state) => {
       // Держим задачу в allTasks и тогда, когда её там не было (открыли из
       // списка «Без проекта»): по нему открытая карточка находит задачу после
       // того, как она ушла из списка текущего проекта, и не закрывается.
-      allTasks: state.allTasks.some((task) => task.id === taskId)
+      const allTasks = state.allTasks.some((task) => task.id === taskId)
         ? state.allTasks.map((task) =>
             task.id === taskId ? { ...task, projectId: groupId, stageId } : task,
           )
-        : [...state.allTasks, { ...previous, projectId: groupId, stageId }],
-    }));
+        : [{ ...previous, projectId: groupId, stageId }, ...state.allTasks];
+      return {
+        tasks:
+          selectedProjectId === previous.projectId
+            ? state.tasks.filter((task) => task.id !== taskId)
+            : state.tasks.map((task) =>
+                task.id === taskId ? { ...task, projectId: groupId, stageId } : task,
+              ),
+        allTasks: trimTaskCache(allTasks, taskId, state.tasks),
+      };
+    });
     try {
       await bxUpdateTaskFull(taskId, { groupId, stageId });
     } catch (error) {

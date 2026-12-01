@@ -5,7 +5,7 @@
 // стоит справа в той же строке, что и подпись, а вложенность видна отступом.
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -130,12 +130,17 @@ type Group = {
   rows: MobileDetailRow[];
 };
 
+const rowKey = (group: Group, row: MobileDetailRow, index: number) =>
+  `${group.key}${row.taskId}:${index}`;
+
 function buildGroups(rows: MobileDetailRow[], levels: string[], prefix = ''): Group[] {
   const [level, ...rest] = levels;
   const byLabel = new Map<string, MobileDetailRow[]>();
   for (const row of rows) {
     const label = row.fields[level];
-    byLabel.set(label, [...(byLabel.get(label) || []), row]);
+    const items = byLabel.get(label);
+    if (items) items.push(row);
+    else byLabel.set(label, [row]);
   }
   return [...byLabel]
     .map(([label, items]) => {
@@ -150,9 +155,6 @@ function buildGroups(rows: MobileDetailRow[], levels: string[], prefix = ''): Gr
     })
     .sort((a, b) => b.hours - a.hours);
 }
-
-const allKeys = (groups: Group[]): string[] =>
-  groups.flatMap((group) => [group.key, ...allKeys(group.groups)]);
 
 export function DetailTree({
   rows,
@@ -171,20 +173,42 @@ export function DetailTree({
   fmt: (value: number) => string;
   emptyLabel: string;
 }) {
-  const groups = buildGroups(rows, levels);
-  const [open, setOpen] = useState<Set<string>>(() => new Set(expandAll ? allKeys(groups) : []));
+  const groups = useMemo(() => buildGroups(rows, levels), [rows, levels]);
+  // Данные приходят после монтирования. Храним только ручные переопределения,
+  // иначе expandAll успевает отработать на пустом списке и группы остаются закрытыми.
+  const [openOverrides, setOpenOverrides] = useState<Map<string, boolean>>(() => new Map());
+  const [limit, setLimit] = useState(100);
+  const { visibleRows, openRowCount } = useMemo(() => {
+    const visible = new Set<string>();
+    let left = limit;
+    let openCount = 0;
+    const walk = (items: Group[]) => {
+      for (const group of items) {
+        if (!(openOverrides.get(group.key) ?? expandAll)) continue;
+        if (group.groups.length) walk(group.groups);
+        else {
+          openCount += group.rows.length;
+          for (const [index, row] of group.rows.entries()) {
+            if (left-- <= 0) continue;
+            visible.add(rowKey(group, row, index));
+          }
+        }
+      }
+    };
+    walk(groups);
+    return { visibleRows: visible, openRowCount: openCount };
+  }, [groups, limit, openOverrides, expandAll]);
   const toggle = (key: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+    setOpenOverrides((prev) => {
+      const next = new Map(prev);
+      next.set(key, !(prev.get(key) ?? expandAll));
       return next;
     });
 
   if (!rows.length) return <p className="py-8 text-center text-xs text-ink-faint">{emptyLabel}</p>;
 
   const renderGroup = (group: Group, depth: number) => {
-    const isOpen = open.has(group.key);
+    const isOpen = openOverrides.get(group.key) ?? expandAll;
     return (
       <li key={group.key}>
         <button
@@ -211,41 +235,44 @@ export function DetailTree({
         {isOpen ? (
           <ul>
             {group.groups.map((child) => renderGroup(child, depth + 1))}
-            {group.rows.map((row, index) => (
-              <li key={`${group.key}${row.taskId}:${index}`}>
-                <Link
-                  prefetch={false}
-                  href={`/all-tasks?task=${row.taskId}`}
-                  title={row.conflict ? t('На задаче два разных классовых тега') : undefined}
-                  className={cn(
-                    'flex min-h-11 items-center gap-3 py-1.5 pr-3 text-ink-soft hover:bg-surface hover:text-ink',
-                    row.action ? '' : 'border-b border-line',
-                  )}
-                  style={{ paddingLeft: `${0.75 + (depth + 1) * 1 + 1}rem` }}
-                >
-                  <span className="min-w-0 flex-1">
-                    {levels.includes('task') ? null : (
-                      <span className="block break-words text-ink">
-                        {row.conflict ? '! ' : ''}
-                        {row.task}
-                      </span>
+            {group.rows
+              .map((row, index) => ({ row, index }))
+              .filter(({ row, index }) => visibleRows.has(rowKey(group, row, index)))
+              .map(({ row, index }) => (
+                <li key={rowKey(group, row, index)}>
+                  <Link
+                    prefetch={false}
+                    href={`/all-tasks?task=${row.taskId}`}
+                    title={row.conflict ? t('На задаче два разных классовых тега') : undefined}
+                    className={cn(
+                      'flex min-h-11 items-center gap-3 py-1.5 pr-3 text-ink-soft hover:bg-surface hover:text-ink',
+                      row.action ? '' : 'border-b border-line',
                     )}
-                    <span className="block text-xs text-ink-faint">
-                      {leafFields.map((field) => row.fields[field]).join(' · ')}
-                    </span>
-                  </span>
-                  <span className="shrink-0 tabular-nums">{fmt(row.hours)}</span>
-                </Link>
-                {row.action ? (
-                  <div
-                    className="border-b border-line pb-2 pr-3"
                     style={{ paddingLeft: `${0.75 + (depth + 1) * 1 + 1}rem` }}
                   >
-                    {row.action}
-                  </div>
-                ) : null}
-              </li>
-            ))}
+                    <span className="min-w-0 flex-1">
+                      {levels.includes('task') ? null : (
+                        <span className="block break-words text-ink">
+                          {row.conflict ? '! ' : ''}
+                          {row.task}
+                        </span>
+                      )}
+                      <span className="block text-xs text-ink-faint">
+                        {leafFields.map((field) => row.fields[field]).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">{fmt(row.hours)}</span>
+                  </Link>
+                  {row.action ? (
+                    <div
+                      className="border-b border-line pb-2 pr-3"
+                      style={{ paddingLeft: `${0.75 + (depth + 1) * 1 + 1}rem` }}
+                    >
+                      {row.action}
+                    </div>
+                  ) : null}
+                </li>
+              ))}
           </ul>
         ) : null}
       </li>
@@ -253,11 +280,28 @@ export function DetailTree({
   };
 
   return (
-    <ul
-      aria-label={t('Детализация часов')}
-      className="overflow-hidden rounded-ui border border-line text-sm [&>li:last-child>button]:border-b-0"
-    >
-      {groups.map((group) => renderGroup(group, 0))}
-    </ul>
+    <>
+      <ul
+        aria-label={t('Детализация часов')}
+        className="overflow-hidden rounded-ui border border-line text-sm [&>li:last-child>button]:border-b-0"
+      >
+        {groups.map((group) => renderGroup(group, 0))}
+      </ul>
+      {openRowCount > limit && (
+        <div className="border-t border-line p-2 text-center">
+          <button
+            type="button"
+            className="min-h-11 rounded-ui px-3 text-xs text-ink-soft hover:bg-surface-2 hover:text-ink"
+            onClick={() => setLimit((current) => current + 100)}
+          >
+            {t(
+              'Показать ещё {0}, осталось {1}',
+              Math.min(100, openRowCount - limit),
+              openRowCount - limit,
+            )}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

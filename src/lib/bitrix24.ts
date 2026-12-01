@@ -557,13 +557,15 @@ export async function fetchTaskComments(
     // Комментарии, оставленные до появления чата задачи, лежат только в
     // task.commentitem.getlist — в чате их нет. Без второго источника карточка
     // показывала бы пустую переписку по старым задачам.
-    const legacy = await bx24('task.commentitem.getlist', { TASKID: taskId }).catch(() => []);
-    const dialog = chatId
-      ? await bx24('im.dialog.messages.get', {
-          DIALOG_ID: `chat${chatId}`,
-          LIMIT: '50',
-        }).catch(() => null)
-      : null;
+    const [legacy, dialog] = await Promise.all([
+      bx24('task.commentitem.getlist', { TASKID: taskId }).catch(() => []),
+      chatId
+        ? bx24('im.dialog.messages.get', {
+            DIALOG_ID: `chat${chatId}`,
+            LIMIT: '50',
+          }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     // Вложения приходят отдельным узлом `files`, сообщение ссылается на них
     // идентификаторами в `files` или в params.FILE_ID.
     const filesNode = dialog?.files;
@@ -783,6 +785,12 @@ export async function fetchTaskAttachments(taskId: string): Promise<Bx24File[]> 
   const resolved = files.filter((file): file is Bx24File => Boolean(file));
   await cacheSet(key, resolved, 300);
   return resolved;
+}
+
+export async function fetchTaskActions(taskId: string): Promise<Record<string, boolean>> {
+  const result = await bx24('tasks.task.get', { taskId });
+  const task = result?.task || result;
+  return task?.action || {};
 }
 
 export async function fetchTaskById(taskId: string): Promise<Bx24Task> {

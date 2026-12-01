@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { parseBitrixNodes, type BitrixNode } from '@/lib/bitrix-markup';
 import { parseMessageNodes } from '@/lib/message-markdown';
-import { internalHref, internalLabel } from '@/lib/portal-links';
+import { internalHref, internalLabel, ownPortalHost } from '@/lib/portal-links';
+import { dateLocale, t } from '@/lib/i18n';
 import { safeHref, safeImageSrc } from '@/lib/safe-url';
 import { cn } from '@/lib/utils';
 
@@ -46,7 +47,7 @@ function render(nodes: BitrixNode[]): ReactNode[] {
         <img
           key={index}
           src={safeImageSrc(node.src)}
-          alt=""
+          alt={t('Изображение')}
           className="my-1 inline-block max-h-80 max-w-full rounded-ui"
         />
       );
@@ -109,9 +110,12 @@ export default function BitrixText({
 }) {
   // text приходит из событий портала и бывает undefined — парсер ждёт строку.
   const source = typeof text === 'string' ? text : '';
-  return (
-    <span className={cn('whitespace-pre-wrap wrap-anywhere', className)}>
-      {render(markdown ? parseMessageNodes(source) : parseBitrixNodes(source))}
-    </span>
+  const locale = dateLocale();
+  const portalHost = ownPortalHost();
+  const nodes = useMemo(
+    () => (markdown ? parseMessageNodes(source) : parseBitrixNodes(source)),
+    [source, markdown, locale, portalHost],
   );
+  const content = useMemo(() => render(nodes), [nodes, portalHost]);
+  return <span className={cn('whitespace-pre-wrap wrap-anywhere', className)}>{content}</span>;
 }

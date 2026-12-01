@@ -251,7 +251,21 @@ export async function GET(req: NextRequest) {
     const to = req.nextUrl.searchParams.get('to');
     const dateField =
       req.nextUrl.searchParams.get('date_field') === 'created' ? 'created' : 'changed';
-    const snapshot = await snapshots.findOne({ member_id: memberId });
+    const snapshot = await snapshots.findOne(
+      { member_id: memberId },
+      {
+        projection: {
+          projects: 1,
+          calculated_at: 1,
+          stale: 1,
+          refresh_error: 1,
+          // Для обычного ответа сырые задачи не нужны: снимок на тысячах задач
+          // весит мегабайты, а фильтр по датам действительно требует только source.tasks.
+          'source.rawProjects': 1,
+          ...(from || to ? { 'source.tasks': 1 } : {}),
+        },
+      },
+    );
     // «Обновить» помечает снимок устаревшим и пересобирает его в фоне, как событие задачи.
     // Признак лежит в базе: перезагрузка страницы пересборку не обрывает, а страница после
     // неё видит refreshing и ждёт. Кеш сбрасываем, иначе пересборка взяла бы данные

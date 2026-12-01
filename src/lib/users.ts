@@ -48,9 +48,7 @@ export const toPublic = (user: AppUser): PublicUser => ({
 });
 
 async function users() {
-  const collection = (await getDb()).collection<AppUser>('app_users');
-  await collection.createIndex({ username: 1 }, { unique: true }).catch(() => {});
-  return collection;
+  return (await getDb()).collection<AppUser>('app_users');
 }
 
 export async function findUserByName(username: string) {

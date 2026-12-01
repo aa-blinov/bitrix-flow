@@ -46,14 +46,18 @@ async function queryEvents(memberId: string, userId: string, after: ObjectId | n
       ],
       ...(after ? { _id: { $gt: after } } : {}),
     })
-    .limit(50)
+    .limit(100)
     .sort({ _id: 1 })
     .toArray();
 }
 
-// Один проход в секунду на всех подписчиков: забираем события с самой
-// ранней позиции, а каждому подписчику отдаём только те, что он ещё не видел.
+// Один проход на всех подписчиков: забираем события с самой ранней позиции,
+// а каждому подписчику отдаём только те, что он ещё не видел.
+const SSE_POLL_MS = 2_000;
+let pumping = false;
 async function pumpOnce() {
+  if (pumping) return;
+  pumping = true;
   const byMember = new Map<string, Subscriber[]>();
   for (const subscriber of subscribers) {
     const key = `${subscriber.memberId}:${subscriber.userId}`;
@@ -62,35 +66,44 @@ async function pumpOnce() {
     byMember.set(key, list);
   }
 
-  for (const list of byMember.values()) {
-    const { memberId, userId } = list[0];
-    let oldest: ObjectId | null = null;
-    for (const subscriber of list) {
-      if (!subscriber.lastSentId) {
-        oldest = null;
-        break;
-      }
-      if (!oldest || subscriber.lastSentId < oldest) oldest = subscriber.lastSentId;
+  try {
+    const lists = [...byMember.values()];
+    for (let offset = 0; offset < lists.length; offset += 4) {
+      await Promise.all(
+        lists.slice(offset, offset + 4).map(async (list) => {
+          const { memberId, userId } = list[0];
+          let oldest: ObjectId | null = null;
+          for (const subscriber of list) {
+            if (!subscriber.lastSentId) {
+              oldest = null;
+              break;
+            }
+            if (!oldest || subscriber.lastSentId < oldest) oldest = subscriber.lastSentId;
+          }
+          let events: Awaited<ReturnType<typeof queryEvents>> = [];
+          try {
+            events = await queryEvents(memberId, userId, oldest);
+          } catch (error) {
+            console.error('SSE poll error:', error);
+            return;
+          }
+          for (const subscriber of list) {
+            for (const event of events) {
+              if (subscriber.lastSentId && event._id <= subscriber.lastSentId) continue;
+              subscriber.lastSentId = event._id;
+              try {
+                // id нужен браузеру: после разрыва он сам пришлёт Last-Event-ID.
+                subscriber.enqueue(`id: ${event._id}\ndata: ${JSON.stringify(event.event)}\n\n`);
+              } catch {
+                // Подписчик отключился между выборкой и отправкой.
+              }
+            }
+          }
+        }),
+      );
     }
-    let events: Awaited<ReturnType<typeof queryEvents>> = [];
-    try {
-      events = await queryEvents(memberId, userId, oldest);
-    } catch (error) {
-      console.error('SSE poll error:', error);
-      continue;
-    }
-    for (const subscriber of list) {
-      for (const event of events) {
-        if (subscriber.lastSentId && event._id <= subscriber.lastSentId) continue;
-        subscriber.lastSentId = event._id;
-        try {
-          // id нужен браузеру: после разрыва он сам пришлёт Last-Event-ID.
-          subscriber.enqueue(`id: ${event._id}\ndata: ${JSON.stringify(event.event)}\n\n`);
-        } catch {
-          // Подписчик отключился между выборкой и отправкой.
-        }
-      }
-    }
+  } finally {
+    pumping = false;
   }
 }
 
@@ -99,7 +112,7 @@ function ensurePump() {
   pump = setInterval(() => {
     if (!subscribers.size) return;
     void pumpOnce();
-  }, 1000);
+  }, SSE_POLL_MS);
   heartbeatTimer = setInterval(() => {
     for (const subscriber of subscribers) {
       try {

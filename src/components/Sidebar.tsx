@@ -266,7 +266,7 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                     className={projectLinkClass(pathname === `/projects/${NO_PROJECT_ID}`)}
                   >
                     <span
-                      className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-[10px] font-bold text-ink-soft"
+                      className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
                       aria-hidden="true"
                     >
                       —
@@ -291,7 +291,7 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                           className={projectLinkClass(active)}
                         >
                           <span
-                            className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-[10px] font-bold text-ink-soft"
+                            className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
                             aria-hidden="true"
                           >
                             {getInitials(project.name)}
@@ -317,7 +317,7 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                       className={projectLinkClass(active)}
                     >
                       <span
-                        className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-[10px] font-bold text-ink-soft"
+                        className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
                         aria-hidden="true"
                       >
                         {getProjectInitials(project.name)}

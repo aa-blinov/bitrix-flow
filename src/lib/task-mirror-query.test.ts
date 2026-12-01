@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { taskMergeStages, timezoneOffsetString } from './task-mirror-query';
+import { describe, expect, it, vi } from 'vitest';
+import type { Db } from 'mongodb';
+import { currentVersion, taskMergeStages, timezoneOffsetString } from './task-mirror-query';
 
 describe('timezoneOffsetString', () => {
   it('matches the local offset the browser uses for calendar day keys', () => {
@@ -32,7 +33,9 @@ describe('taskMergeStages', () => {
       $set: Record<string, unknown>;
     }>;
     const mirrorFreshAt = setStages.find((stage) => 'freshAt' in stage.$set)?.$set.freshAt;
-    expect(mirrorFreshAt).toEqual({ $ifNull: ['$synced_at', '$updated_at'] });
+    expect(mirrorFreshAt).toEqual({
+      $max: [{ $ifNull: ['$synced_at', null] }, { $ifNull: ['$updated_at', null] }],
+    });
 
     const unionStage = stages.find((stage) => '$unionWith' in stage) as {
       $unionWith: { pipeline: Array<Record<string, unknown>> };
@@ -48,5 +51,28 @@ describe('taskMergeStages', () => {
     const sortIndex = stages.findIndex((stage) => '$sort' in stage);
     expect(sortIndex).toBeGreaterThanOrEqual(0);
     expect(groupIndex).toBeGreaterThan(sortIndex);
+  });
+});
+
+describe('currentVersion', () => {
+  it('не повторяет полный скан зеркала внутри короткого окна', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+    try {
+      const aggregate = vi.fn(() => ({
+        next: async () => ({ n: 1, updated_at: new Date(), synced_at: new Date() }),
+      }));
+      const db = { collection: vi.fn(() => ({ aggregate })) } as unknown as Db;
+
+      await currentVersion(db, 'version-cache-member');
+      await currentVersion(db, 'version-cache-member');
+      expect(aggregate).toHaveBeenCalledTimes(2);
+
+      vi.advanceTimersByTime(300);
+      await currentVersion(db, 'version-cache-member');
+      expect(aggregate).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

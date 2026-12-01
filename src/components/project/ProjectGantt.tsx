@@ -197,7 +197,7 @@ export default function ProjectGantt({
                     <span
                       key={day}
                       style={{ width: DAY_WIDTH }}
-                      className="shrink-0 text-center text-[10px] leading-6 text-ink-faint"
+                      className="shrink-0 text-center text-whisper leading-6 text-ink-faint"
                     >
                       {new Date(day).getDate()}
                     </span>

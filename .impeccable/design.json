@@ -1,98 +1,390 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-09-27T00:00:00Z",
+  "generatedAt": "2026-12-01T13:07:54Z",
   "title": "Design System: BitrixFlow",
   "extensions": {
     "colorMeta": {
-      "primary": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Холст",
+        "canonical": "var(--ui-bg)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-bg) 15%, black)",
+          "color-mix(in oklch, var(--ui-bg) 30%, black)",
+          "color-mix(in oklch, var(--ui-bg) 45%, black)",
+          "color-mix(in oklch, var(--ui-bg) 60%, black)",
+          "color-mix(in oklch, var(--ui-bg) 75%, black)",
+          "color-mix(in oklch, var(--ui-bg) 88%, black)",
+          "color-mix(in oklch, var(--ui-bg) 92%, white)",
+          "color-mix(in oklch, var(--ui-bg) 78%, white)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Поверхность",
+        "canonical": "var(--ui-surface)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-surface) 15%, black)",
+          "color-mix(in oklch, var(--ui-surface) 30%, black)",
+          "color-mix(in oklch, var(--ui-surface) 45%, black)",
+          "color-mix(in oklch, var(--ui-surface) 60%, black)",
+          "color-mix(in oklch, var(--ui-surface) 75%, black)",
+          "color-mix(in oklch, var(--ui-surface) 88%, black)",
+          "color-mix(in oklch, var(--ui-surface) 92%, white)",
+          "color-mix(in oklch, var(--ui-surface) 78%, white)"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Приподнятая поверхность",
+        "canonical": "var(--ui-surface-2)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-surface-2) 15%, black)",
+          "color-mix(in oklch, var(--ui-surface-2) 30%, black)",
+          "color-mix(in oklch, var(--ui-surface-2) 45%, black)",
+          "color-mix(in oklch, var(--ui-surface-2) 60%, black)",
+          "color-mix(in oklch, var(--ui-surface-2) 75%, black)",
+          "color-mix(in oklch, var(--ui-surface-2) 88%, black)",
+          "color-mix(in oklch, var(--ui-surface-2) 92%, white)",
+          "color-mix(in oklch, var(--ui-surface-2) 78%, white)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Чернила",
+        "canonical": "var(--ui-ink)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-ink) 15%, black)",
+          "color-mix(in oklch, var(--ui-ink) 30%, black)",
+          "color-mix(in oklch, var(--ui-ink) 45%, black)",
+          "color-mix(in oklch, var(--ui-ink) 60%, black)",
+          "color-mix(in oklch, var(--ui-ink) 75%, black)",
+          "color-mix(in oklch, var(--ui-ink) 88%, black)",
+          "color-mix(in oklch, var(--ui-ink) 92%, white)",
+          "color-mix(in oklch, var(--ui-ink) 78%, white)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Мягкие чернила",
+        "canonical": "var(--ui-ink-soft)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-ink-soft) 15%, black)",
+          "color-mix(in oklch, var(--ui-ink-soft) 30%, black)",
+          "color-mix(in oklch, var(--ui-ink-soft) 45%, black)",
+          "color-mix(in oklch, var(--ui-ink-soft) 60%, black)",
+          "color-mix(in oklch, var(--ui-ink-soft) 75%, black)",
+          "color-mix(in oklch, var(--ui-ink-soft) 88%, black)",
+          "color-mix(in oklch, var(--ui-ink-soft) 92%, white)",
+          "color-mix(in oklch, var(--ui-ink-soft) 78%, white)"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Тихие чернила",
+        "canonical": "var(--ui-ink-faint)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-ink-faint) 15%, black)",
+          "color-mix(in oklch, var(--ui-ink-faint) 30%, black)",
+          "color-mix(in oklch, var(--ui-ink-faint) 45%, black)",
+          "color-mix(in oklch, var(--ui-ink-faint) 60%, black)",
+          "color-mix(in oklch, var(--ui-ink-faint) 75%, black)",
+          "color-mix(in oklch, var(--ui-ink-faint) 88%, black)",
+          "color-mix(in oklch, var(--ui-ink-faint) 92%, white)",
+          "color-mix(in oklch, var(--ui-ink-faint) 78%, white)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Неактивные чернила",
+        "canonical": "var(--ui-ink-muted)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-ink-muted) 15%, black)",
+          "color-mix(in oklch, var(--ui-ink-muted) 30%, black)",
+          "color-mix(in oklch, var(--ui-ink-muted) 45%, black)",
+          "color-mix(in oklch, var(--ui-ink-muted) 60%, black)",
+          "color-mix(in oklch, var(--ui-ink-muted) 75%, black)",
+          "color-mix(in oklch, var(--ui-ink-muted) 88%, black)",
+          "color-mix(in oklch, var(--ui-ink-muted) 92%, white)",
+          "color-mix(in oklch, var(--ui-ink-muted) 78%, white)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Волосок",
+        "canonical": "var(--ui-line)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-line) 15%, black)",
+          "color-mix(in oklch, var(--ui-line) 30%, black)",
+          "color-mix(in oklch, var(--ui-line) 45%, black)",
+          "color-mix(in oklch, var(--ui-line) 60%, black)",
+          "color-mix(in oklch, var(--ui-line) 75%, black)",
+          "color-mix(in oklch, var(--ui-line) 88%, black)",
+          "color-mix(in oklch, var(--ui-line) 92%, white)",
+          "color-mix(in oklch, var(--ui-line) 78%, white)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Сильный волосок",
+        "canonical": "var(--ui-line-strong)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-line-strong) 15%, black)",
+          "color-mix(in oklch, var(--ui-line-strong) 30%, black)",
+          "color-mix(in oklch, var(--ui-line-strong) 45%, black)",
+          "color-mix(in oklch, var(--ui-line-strong) 60%, black)",
+          "color-mix(in oklch, var(--ui-line-strong) 75%, black)",
+          "color-mix(in oklch, var(--ui-line-strong) 88%, black)",
+          "color-mix(in oklch, var(--ui-line-strong) 92%, white)",
+          "color-mix(in oklch, var(--ui-line-strong) 78%, white)"
+        ]
+      },
+      "accent": {
         "role": "primary",
-        "displayName": "Графит",
-        "canonical": "oklch(0.205 0 0)",
+        "displayName": "Акцент",
+        "canonical": "var(--ui-accent)",
         "tonalRamp": [
-          "oklch(0.15 0 0)",
-          "oklch(0.205 0 0)",
-          "oklch(0.3 0 0)",
-          "oklch(0.42 0 0)",
-          "oklch(0.55 0 0)",
-          "oklch(0.7 0 0)",
-          "oklch(0.85 0 0)",
-          "oklch(0.95 0 0)"
+          "color-mix(in oklch, var(--ui-accent) 15%, black)",
+          "color-mix(in oklch, var(--ui-accent) 30%, black)",
+          "color-mix(in oklch, var(--ui-accent) 45%, black)",
+          "color-mix(in oklch, var(--ui-accent) 60%, black)",
+          "color-mix(in oklch, var(--ui-accent) 75%, black)",
+          "color-mix(in oklch, var(--ui-accent) 88%, black)",
+          "color-mix(in oklch, var(--ui-accent) 92%, white)",
+          "color-mix(in oklch, var(--ui-accent) 78%, white)"
         ]
       },
-      "ink": { "role": "neutral", "displayName": "Чернила", "canonical": "oklch(0.145 0 0)" },
-      "paper": { "role": "neutral", "displayName": "Бумага", "canonical": "oklch(1 0 0)" },
-      "sidebar-paper": {
-        "role": "neutral",
-        "displayName": "Бумага сайдбара",
-        "canonical": "oklch(0.985 0 0)"
-      },
-      "wash": { "role": "neutral", "displayName": "Промывка", "canonical": "oklch(0.97 0 0)" },
-      "quiet-text": {
-        "role": "neutral",
-        "displayName": "Тихий текст",
-        "canonical": "oklch(0.53 0 0)"
-      },
-      "hairline": { "role": "neutral", "displayName": "Волосок", "canonical": "oklch(0.922 0 0)" },
-      "ring": {
-        "role": "neutral",
-        "displayName": "Кольцо фокуса",
-        "canonical": "oklch(0.708 0 0)"
-      },
-      "alarm": {
-        "role": "tertiary",
-        "displayName": "Тревога",
-        "canonical": "oklch(0.577 0.245 27.325)",
-        "tonalRamp": [
-          "oklch(0.25 0.1 27)",
-          "oklch(0.35 0.15 27)",
-          "oklch(0.45 0.2 27)",
-          "oklch(0.577 0.245 27.325)",
-          "oklch(0.68 0.19 27)",
-          "oklch(0.78 0.13 27)",
-          "oklch(0.88 0.07 27)",
-          "oklch(0.95 0.03 27)"
-        ]
-      },
-      "dark-sidebar-accent": {
+      "danger": {
         "role": "secondary",
-        "displayName": "Синий сайдбара (тёмная)",
-        "canonical": "oklch(0.488 0.243 264.376)"
+        "displayName": "Опасность",
+        "canonical": "var(--ui-danger)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-danger) 15%, black)",
+          "color-mix(in oklch, var(--ui-danger) 30%, black)",
+          "color-mix(in oklch, var(--ui-danger) 45%, black)",
+          "color-mix(in oklch, var(--ui-danger) 60%, black)",
+          "color-mix(in oklch, var(--ui-danger) 75%, black)",
+          "color-mix(in oklch, var(--ui-danger) 88%, black)",
+          "color-mix(in oklch, var(--ui-danger) 92%, white)",
+          "color-mix(in oklch, var(--ui-danger) 78%, white)"
+        ]
+      },
+      "warning": {
+        "role": "secondary",
+        "displayName": "Предупреждение",
+        "canonical": "var(--ui-warning)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-warning) 15%, black)",
+          "color-mix(in oklch, var(--ui-warning) 30%, black)",
+          "color-mix(in oklch, var(--ui-warning) 45%, black)",
+          "color-mix(in oklch, var(--ui-warning) 60%, black)",
+          "color-mix(in oklch, var(--ui-warning) 75%, black)",
+          "color-mix(in oklch, var(--ui-warning) 88%, black)",
+          "color-mix(in oklch, var(--ui-warning) 92%, white)",
+          "color-mix(in oklch, var(--ui-warning) 78%, white)"
+        ]
+      },
+      "success": {
+        "role": "secondary",
+        "displayName": "Успех",
+        "canonical": "var(--ui-success)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-success) 15%, black)",
+          "color-mix(in oklch, var(--ui-success) 30%, black)",
+          "color-mix(in oklch, var(--ui-success) 45%, black)",
+          "color-mix(in oklch, var(--ui-success) 60%, black)",
+          "color-mix(in oklch, var(--ui-success) 75%, black)",
+          "color-mix(in oklch, var(--ui-success) 88%, black)",
+          "color-mix(in oklch, var(--ui-success) 92%, white)",
+          "color-mix(in oklch, var(--ui-success) 78%, white)"
+        ]
+      },
+      "info": {
+        "role": "secondary",
+        "displayName": "Информация",
+        "canonical": "var(--ui-info)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-info) 15%, black)",
+          "color-mix(in oklch, var(--ui-info) 30%, black)",
+          "color-mix(in oklch, var(--ui-info) 45%, black)",
+          "color-mix(in oklch, var(--ui-info) 60%, black)",
+          "color-mix(in oklch, var(--ui-info) 75%, black)",
+          "color-mix(in oklch, var(--ui-info) 88%, black)",
+          "color-mix(in oklch, var(--ui-info) 92%, white)",
+          "color-mix(in oklch, var(--ui-info) 78%, white)"
+        ]
+      },
+      "accent-text": {
+        "role": "primary",
+        "displayName": "Текст акцента",
+        "canonical": "var(--ui-accent-text)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-accent-text) 15%, black)",
+          "color-mix(in oklch, var(--ui-accent-text) 30%, black)",
+          "color-mix(in oklch, var(--ui-accent-text) 45%, black)",
+          "color-mix(in oklch, var(--ui-accent-text) 60%, black)",
+          "color-mix(in oklch, var(--ui-accent-text) 75%, black)",
+          "color-mix(in oklch, var(--ui-accent-text) 88%, black)",
+          "color-mix(in oklch, var(--ui-accent-text) 92%, white)",
+          "color-mix(in oklch, var(--ui-accent-text) 78%, white)"
+        ]
+      },
+      "danger-text": {
+        "role": "secondary",
+        "displayName": "Текст опасности",
+        "canonical": "var(--ui-danger-text)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-danger-text) 15%, black)",
+          "color-mix(in oklch, var(--ui-danger-text) 30%, black)",
+          "color-mix(in oklch, var(--ui-danger-text) 45%, black)",
+          "color-mix(in oklch, var(--ui-danger-text) 60%, black)",
+          "color-mix(in oklch, var(--ui-danger-text) 75%, black)",
+          "color-mix(in oklch, var(--ui-danger-text) 88%, black)",
+          "color-mix(in oklch, var(--ui-danger-text) 92%, white)",
+          "color-mix(in oklch, var(--ui-danger-text) 78%, white)"
+        ]
+      },
+      "warning-text": {
+        "role": "secondary",
+        "displayName": "Текст предупреждения",
+        "canonical": "var(--ui-warning-text)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-warning-text) 15%, black)",
+          "color-mix(in oklch, var(--ui-warning-text) 30%, black)",
+          "color-mix(in oklch, var(--ui-warning-text) 45%, black)",
+          "color-mix(in oklch, var(--ui-warning-text) 60%, black)",
+          "color-mix(in oklch, var(--ui-warning-text) 75%, black)",
+          "color-mix(in oklch, var(--ui-warning-text) 88%, black)",
+          "color-mix(in oklch, var(--ui-warning-text) 92%, white)",
+          "color-mix(in oklch, var(--ui-warning-text) 78%, white)"
+        ]
+      },
+      "success-text": {
+        "role": "secondary",
+        "displayName": "Текст успеха",
+        "canonical": "var(--ui-success-text)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-success-text) 15%, black)",
+          "color-mix(in oklch, var(--ui-success-text) 30%, black)",
+          "color-mix(in oklch, var(--ui-success-text) 45%, black)",
+          "color-mix(in oklch, var(--ui-success-text) 60%, black)",
+          "color-mix(in oklch, var(--ui-success-text) 75%, black)",
+          "color-mix(in oklch, var(--ui-success-text) 88%, black)",
+          "color-mix(in oklch, var(--ui-success-text) 92%, white)",
+          "color-mix(in oklch, var(--ui-success-text) 78%, white)"
+        ]
+      },
+      "info-text": {
+        "role": "secondary",
+        "displayName": "Текст информации",
+        "canonical": "var(--ui-info-text)",
+        "tonalRamp": [
+          "color-mix(in oklch, var(--ui-info-text) 15%, black)",
+          "color-mix(in oklch, var(--ui-info-text) 30%, black)",
+          "color-mix(in oklch, var(--ui-info-text) 45%, black)",
+          "color-mix(in oklch, var(--ui-info-text) 60%, black)",
+          "color-mix(in oklch, var(--ui-info-text) 75%, black)",
+          "color-mix(in oklch, var(--ui-info-text) 88%, black)",
+          "color-mix(in oklch, var(--ui-info-text) 92%, white)",
+          "color-mix(in oklch, var(--ui-info-text) 78%, white)"
+        ]
       }
     },
     "typographyMeta": {
-      "headline": { "displayName": "Headline", "purpose": "Заголовок страницы в PageHeader." },
-      "title": { "displayName": "Title", "purpose": "Секции и модалка задачи." },
-      "body": { "displayName": "Body", "purpose": "Основной рабочий размер интерфейса." },
-      "label": { "displayName": "Label", "purpose": "Метаданные, бейджи, мелкие кнопки." },
-      "micro": {
-        "displayName": "Micro",
-        "purpose": "Приоритет и теги внутри карточки канбана, uppercase."
+      "display": {
+        "displayName": "Display",
+        "purpose": "Крупные числовые показатели дашбордов."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Заголовки страниц и секций."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Заголовки диалогов и компактных панелей."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Основной текст, названия карточек и строки навигации."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Подписи полей капсом с разрядкой."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Кнопки по умолчанию, капс с разрядкой."
+      },
+      "badge": {
+        "displayName": "Badge",
+        "purpose": "Статусы и метки капсом с разрядкой."
+      },
+      "dense": {
+        "displayName": "Dense",
+        "purpose": "Метаданные и второстепенные подписи без капса."
       }
     },
     "shadows": [
       {
-        "name": "card-hover",
-        "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
-        "purpose": "shadow-sm у карточки канбана только на hover."
+        "name": "rest",
+        "value": "0 1px 2px rgb(0 0 0 / 0.03)",
+        "purpose": "Базовая тень карточки и переключателя."
+      },
+      {
+        "name": "lift",
+        "value": "0 20px 25px -5px rgb(0 0 0 / 0.1)",
+        "purpose": "Подъём интерактивной карточки под курсором."
       },
       {
         "name": "overlay",
-        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
-        "purpose": "Поповеры, меню, диалоги."
+        "value": "0 25px 50px -12px rgb(0 0 0 / 0.25)",
+        "purpose": "Меню, диалоги, подсказки и тосты."
       }
     ],
     "motion": [
-      { "name": "fade-in", "value": "fadeIn 0.2s ease-out", "purpose": "Появление панелей." },
+      {
+        "name": "color-fast",
+        "value": "color 150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Быстрая смена цвета и границ."
+      },
+      {
+        "name": "fade-in",
+        "value": "fadeIn var(--ui-duration-base) ease-out",
+        "purpose": "Появление оверлея и меню."
+      },
       {
         "name": "slide-up",
-        "value": "slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Появление карточек и тостов; отключается при prefers-reduced-motion."
+        "value": "slideUp var(--ui-duration-base) cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Появление диалога и тостов."
+      },
+      {
+        "name": "loader-in",
+        "value": "fadeIn 160ms ease-out 250ms both",
+        "purpose": "Отложенное появление загрузчика без вспышки."
+      },
+      {
+        "name": "reduced-transition",
+        "value": "80ms",
+        "purpose": "Короткая смена состояния при prefers-reduced-motion."
       }
     ],
     "breakpoints": [
-      { "name": "sm", "value": "640px" },
-      { "name": "lg", "value": "1024px" },
-      { "name": "xl", "value": "1280px" }
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
     ]
   },
   "components": [
@@ -100,101 +392,147 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Основное действие экрана.",
+      "description": "Основное действие экрана: жирное слово без заливки и обводки.",
       "html": "<button class=\"ds-btn-primary\">Создать задачу</button>",
-      "css": ".ds-btn-primary{font:500 14px/1 Inter,system-ui,sans-serif;height:32px;padding:0 10px;border-radius:10px;border:1px solid transparent;background:var(--primary,oklch(0.205 0 0));color:var(--primary-foreground,oklch(0.985 0 0));cursor:pointer;transition:all .15s}.ds-btn-primary:hover{opacity:.8}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 3px oklch(0.708 0 0 / .5)}.ds-btn-primary:active{transform:translateY(1px)}"
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:0 16px;border:0;border-radius:6px;background:transparent;color:var(--ui-ink);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.8125rem;font-weight:700;line-height:1.428571;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:color 150ms cubic-bezier(.4,0,.2,1)}.ds-btn-primary:hover{opacity:.7}.ds-btn-primary:active{opacity:.6}.ds-btn-primary:disabled{cursor:not-allowed;opacity:.3}.ds-btn-primary:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}@media(max-width:639px){.ds-btn-primary{min-height:44px}}"
     },
     {
-      "name": "Outline Button",
+      "name": "Secondary Button",
       "kind": "button",
-      "refersTo": "button-outline",
-      "description": "Вторичное действие.",
-      "html": "<button class=\"ds-btn-outline\">Фильтры</button>",
-      "css": ".ds-btn-outline{font:500 14px/1 Inter,system-ui,sans-serif;height:32px;padding:0 10px;border-radius:10px;border:1px solid var(--border,oklch(0.922 0 0));background:var(--background,#fff);color:var(--foreground,oklch(0.145 0 0));cursor:pointer;transition:all .15s}.ds-btn-outline:hover{background:var(--muted,oklch(0.97 0 0))}.ds-btn-outline:focus-visible{outline:none;box-shadow:0 0 0 3px oklch(0.708 0 0 / .5)}"
+      "refersTo": "button-secondary",
+      "description": "Вторичное действие: обычный вес и мягкие чернила.",
+      "html": "<button class=\"ds-btn-secondary\">Отмена</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:0 16px;border:0;border-radius:6px;background:transparent;color:var(--ui-ink-soft);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.8125rem;font-weight:400;line-height:1.428571;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:color 150ms cubic-bezier(.4,0,.2,1)}.ds-btn-secondary:hover{color:var(--ui-ink)}.ds-btn-secondary:disabled{cursor:not-allowed;opacity:.3}.ds-btn-secondary:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}@media(max-width:639px){.ds-btn-secondary{min-height:44px}}"
     },
     {
-      "name": "Ghost Button",
+      "name": "Text Button",
       "kind": "button",
-      "refersTo": "button-ghost",
-      "description": "Тулбары и строки навигации.",
-      "html": "<button class=\"ds-btn-ghost\">Группировка</button>",
-      "css": ".ds-btn-ghost{font:500 14px/1 Inter,system-ui,sans-serif;height:32px;padding:0 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--foreground,oklch(0.145 0 0));cursor:pointer;transition:all .15s}.ds-btn-ghost:hover{background:var(--muted,oklch(0.97 0 0))}.ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 3px oklch(0.708 0 0 / .5)}"
+      "refersTo": "button-text",
+      "description": "Текстовое действие с более тихим состоянием нажатия.",
+      "html": "<button class=\"ds-btn-text\">Подробнее</button>",
+      "css": ".ds-btn-text{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:0 16px;border:0;border-radius:6px;background:transparent;color:var(--ui-ink);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.8125rem;font-weight:700;line-height:1.428571;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:color 150ms cubic-bezier(.4,0,.2,1)}.ds-btn-text:hover{opacity:.6}.ds-btn-text:active{opacity:.5}.ds-btn-text:disabled{cursor:not-allowed;opacity:.3}.ds-btn-text:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}@media(max-width:639px){.ds-btn-text{min-height:44px}}"
     },
     {
-      "name": "Search Input",
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Тихое действие без капса и разрядки.",
+      "html": "<button class=\"ds-btn-quiet\">Группировка</button>",
+      "css": ".ds-btn-quiet{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:0 16px;border:0;border-radius:6px;background:transparent;color:var(--ui-ink-soft);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.8125rem;font-weight:500;line-height:1.428571;letter-spacing:0;text-transform:none;cursor:pointer;transition:color 150ms cubic-bezier(.4,0,.2,1)}.ds-btn-quiet:hover{color:var(--ui-ink)}.ds-btn-quiet:disabled{cursor:not-allowed;opacity:.3}.ds-btn-quiet:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}@media(max-width:639px){.ds-btn-quiet{min-height:44px}}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Разрушительное действие цветом danger-text без заливки.",
+      "html": "<button class=\"ds-btn-danger\">Удалить</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:0 16px;border:0;border-radius:6px;background:transparent;color:var(--ui-danger-text);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.8125rem;font-weight:700;line-height:1.428571;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:color 150ms cubic-bezier(.4,0,.2,1)}.ds-btn-danger:hover{opacity:.7}.ds-btn-danger:active{opacity:.6}.ds-btn-danger:disabled{cursor:not-allowed;opacity:.3}.ds-btn-danger:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}@media(max-width:639px){.ds-btn-danger{min-height:44px}}"
+    },
+    {
+      "name": "Outline Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button-outline",
+      "description": "Квадратная кнопка с тонкой обводкой и обязательным доступным именем.",
+      "html": "<button class=\"ds-icon-button\" type=\"button\" aria-label=\"Создать проект\"><svg viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"/></svg></button>",
+      "css": ".ds-icon-button{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid var(--ui-line);border-radius:6px;background:transparent;color:var(--ui-ink-soft);cursor:pointer;transition:color 150ms cubic-bezier(.4,0,.2,1),border-color 150ms cubic-bezier(.4,0,.2,1)}.ds-icon-button svg{width:16px;height:16px}.ds-icon-button:hover{border-color:var(--ui-line-strong);color:var(--ui-ink)}.ds-icon-button[aria-pressed=true]{background:var(--ui-surface);color:var(--ui-ink)}.ds-icon-button:disabled{cursor:not-allowed;opacity:.3}.ds-icon-button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}@media(max-width:639px){.ds-icon-button{width:44px;height:44px}}"
+    },
+    {
+      "name": "Boxed Field",
       "kind": "input",
-      "description": "Поле поиска и форм.",
-      "html": "<input class=\"ds-input\" placeholder=\"Поиск задач…\">",
-      "css": ".ds-input{font:400 14px/1.4 Inter,system-ui,sans-serif;height:32px;padding:0 10px;border-radius:10px;border:1px solid var(--input,oklch(0.922 0 0));background:transparent;color:var(--foreground,oklch(0.145 0 0));width:240px}.ds-input::placeholder{color:var(--muted-foreground,oklch(0.53 0 0))}.ds-input:focus-visible{outline:none;border-color:var(--ring,oklch(0.708 0 0));box-shadow:0 0 0 3px oklch(0.708 0 0 / .5)}"
+      "refersTo": "input-boxed",
+      "description": "Отдельное поле формы с подписью капсом и подсказкой снизу.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-project-name\">Название проекта</label><input class=\"ds-input-boxed\" id=\"ds-project-name\" placeholder=\"Например, запуск продукта\"><p class=\"ds-field-hint\">Короткое название для команды.</p></div>",
+      "css": ".ds-field{display:flex;flex-direction:column}.ds-field-label{display:block;margin-bottom:6px;color:var(--ui-ink-soft);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.6875rem;line-height:1.333333;letter-spacing:.1em;text-transform:uppercase}.ds-input-boxed{box-sizing:border-box;width:100%;height:32px;padding:0 12px;border:1px solid var(--ui-line);border-radius:6px;background:var(--ui-surface);color:var(--ui-ink);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.8125rem;line-height:1.428571;outline:none;transition:border-color 150ms cubic-bezier(.4,0,.2,1)}.ds-input-boxed::placeholder{color:var(--ui-ink-faint);opacity:1}.ds-input-boxed:focus{border-color:var(--ui-ink-soft)}.ds-input-boxed:disabled{cursor:not-allowed;opacity:.5}.ds-field-hint{margin:6px 0 0;color:var(--ui-ink-faint);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.6875rem;line-height:1.333333}@media(max-width:639px){.ds-input-boxed{height:44px}}"
     },
     {
-      "name": "Signal Chip",
+      "name": "Navigation Item",
+      "kind": "nav",
+      "refersTo": "navigation-item",
+      "description": "Строка сайдбара; активный пункт отмечен фоном и aria-current.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Основная навигация\"><a class=\"ds-nav-item is-active\" href=\"#\" aria-current=\"page\">Главная</a><a class=\"ds-nav-item\" href=\"#\">Мои задачи</a><a class=\"ds-nav-item\" href=\"#\">Проекты</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:220px;padding:8px;background:var(--ui-bg);border-radius:6px}.ds-nav-item{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 10px;border-radius:6px;color:var(--ui-ink-soft);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.8125rem;line-height:1.428571;text-decoration:none;transition:color 150ms cubic-bezier(.4,0,.2,1),background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-nav-item:hover{background:var(--ui-surface);color:var(--ui-ink)}.ds-nav-item.is-active{background:var(--ui-surface);color:var(--ui-ink);font-weight:700}.ds-nav-item:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}@media(max-width:639px){.ds-nav-item{min-height:44px}}"
+    },
+    {
+      "name": "Status Badge",
       "kind": "chip",
       "refersTo": "badge",
-      "description": "Тег или статус: тинт 500/20, текст 800.",
-      "html": "<span class=\"ds-chip ds-chip-emerald\">В работе</span> <span class=\"ds-chip ds-chip-amber\">Дедлайн на неделе</span> <span class=\"ds-chip ds-chip-rose\">Просрочено</span>",
-      "css": ".ds-chip{display:inline-flex;align-items:center;height:20px;padding:2px 8px;border-radius:26px;font:500 12px/1 Inter,system-ui,sans-serif}.ds-chip-emerald{background:rgb(16 185 129 / .2);color:#065f46}.ds-chip-amber{background:rgb(245 158 11 / .2);color:#92400e}.ds-chip-rose{background:rgb(244 63 94 / .2);color:#9f1239}"
+      "description": "Слово-статус капсом с разрядкой и смысловой точкой.",
+      "html": "<span class=\"ds-badge ds-badge-accent\"><span class=\"ds-badge-dot\" aria-hidden=\"true\"></span>В работе</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:6px;color:var(--ui-ink-soft);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:.6875rem;font-weight:700;line-height:1.45;letter-spacing:.1em;text-transform:uppercase}.ds-badge-accent{color:var(--ui-accent-text)}.ds-badge-dot{width:8px;height:8px;flex-shrink:0;border-radius:calc(infinity * 1px);background:var(--ui-accent)}"
     },
     {
       "name": "Kanban Card",
       "kind": "card",
       "refersTo": "kanban-card",
-      "description": "Карточка задачи на промывке колонки; плоская в покое.",
-      "html": "<div class=\"ds-col\"><div class=\"ds-card\"><div class=\"ds-card-meta\"><span class=\"ds-prio\">Высокий</span><span class=\"ds-tag\">mobile</span></div><div class=\"ds-card-title\">Починить экспорт CSV в гриде задач</div><div class=\"ds-card-foot\"><span>30 сен</span><span class=\"ds-ava\">АБ</span></div></div></div>",
-      "css": ".ds-col{background:oklch(0.97 0 0 / .3);background:color-mix(in oklch,var(--muted,oklch(0.97 0 0)) 30%,transparent);padding:8px;border-radius:10px;width:240px}.ds-card{background:var(--background,#fff);border:1px solid transparent;border-radius:10px;padding:12px;font-family:Inter,system-ui,sans-serif;cursor:pointer;transition:border-color .15s,box-shadow .15s}.ds-card:hover{border-color:var(--border,oklch(0.922 0 0));box-shadow:0 1px 3px rgb(0 0 0 / .1)}.ds-card-meta{display:flex;gap:4px;margin-bottom:8px}.ds-prio{font:500 10px/1 Inter,sans-serif;text-transform:uppercase;letter-spacing:.025em;padding:3px 6px;border-radius:4px;background:rgb(244 63 94 / .2);color:#9f1239}.ds-tag{font:500 10px/1 Inter,sans-serif;padding:3px 6px;border-radius:4px;background:var(--muted,oklch(0.97 0 0));color:var(--muted-foreground,oklch(0.53 0 0))}.ds-card-title{font:500 14px/1.43 Inter,sans-serif;color:var(--foreground,oklch(0.145 0 0))}.ds-card-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font:400 12px/1 Inter,sans-serif;color:var(--muted-foreground,oklch(0.53 0 0))}.ds-ava{width:20px;height:20px;border-radius:50%;background:var(--muted,oklch(0.97 0 0));display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:var(--foreground,oklch(0.145 0 0))}"
-    },
-    {
-      "name": "Sidebar Nav",
-      "kind": "nav",
-      "description": "Пункты сайдбара, активный на промывке.",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\">Главная</a><a class=\"ds-nav-item\">Мои задачи</a><a class=\"ds-nav-item\">Проекты</a><a class=\"ds-nav-item\">Нагрузка команды</a></nav>",
-      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:220px;padding:8px;background:var(--sidebar,oklch(0.985 0 0));border-radius:10px}.ds-nav-item{font:500 14px/1 Inter,system-ui,sans-serif;padding:8px 10px;border-radius:8px;color:var(--sidebar-foreground,oklch(0.145 0 0));cursor:pointer;text-decoration:none}.ds-nav-item:hover{background:var(--sidebar-accent,oklch(0.97 0 0))}.ds-nav-item.is-active{background:var(--sidebar-accent,oklch(0.97 0 0));font-weight:600}.ds-nav-item:focus-visible{outline:none;box-shadow:0 0 0 3px oklch(0.708 0 0 / .5)}"
+      "description": "Плотная карточка задачи: приоритет и теги сверху, метаданные и аватар снизу.",
+      "html": "<article class=\"ds-kanban-card\"><div class=\"ds-card-chips\"><span class=\"ds-priority\">Высокий</span><span class=\"ds-tag\">mobile</span></div><h3 class=\"ds-card-title\">Починить экспорт CSV в списке задач</h3><div class=\"ds-card-footer\"><span class=\"ds-card-meta\">Сегодня, 18:00</span><span class=\"ds-avatar\">АБ</span></div></article>",
+      "css": ".ds-kanban-card{padding:12px;border:1px solid transparent;border-radius:6px;background:var(--ui-surface);color:var(--ui-ink);font-family:var(--ui-font, ui-monospace, SFMono-Regular, Menlo, monospace);box-shadow:0 1px 2px rgb(0 0 0 / .03);cursor:pointer;transition:border-color 150ms cubic-bezier(.4,0,.2,1),box-shadow 150ms cubic-bezier(.4,0,.2,1)}.ds-kanban-card:hover{border-color:var(--ui-line-strong);box-shadow:0 20px 25px -5px rgb(0 0 0 / .1)}.ds-card-chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:8px;padding-right:24px}.ds-priority{padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--ui-warning) 10%,transparent);color:var(--ui-warning-text);font-size:.6875rem;font-weight:700;line-height:1.45;letter-spacing:.1em;text-transform:uppercase}.ds-tag{padding:2px 8px;border:1px solid var(--ui-line);border-radius:6px;background:var(--ui-bg);color:var(--ui-ink-soft);font-size:.6875rem;line-height:1.45}.ds-card-title{margin:0 0 8px;color:var(--ui-ink);font-size:.8125rem;font-weight:400;line-height:1.375}.ds-card-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;margin-top:8px;padding-top:4px}.ds-card-meta{color:var(--ui-ink-soft);font-size:.6875rem;line-height:1.333333;font-variant-numeric:tabular-nums}.ds-avatar{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:1px solid var(--ui-line);border-radius:calc(infinity * 1px);background:var(--ui-surface-2);color:var(--ui-ink-soft);font-size:.6875rem;font-weight:700;line-height:1.45;letter-spacing:.025em;text-transform:uppercase}"
     }
   ],
   "narrative": {
     "northStar": "Диспетчерский пульт",
-    "overview": "BitrixFlow смотрит на работу команды так, как диспетчер смотрит на пульт: поверхность спокойная и почти бесцветная, чтобы любой сигнал на ней был виден сразу. Просрочка, перегруз, стадия, приоритет: только они получают цвет. Всё остальное сделано из чернил, бумаги и тонких линий.",
+    "overview": "BitrixFlow смотрит на работу команды так, как диспетчер на пульт: плотная спокойная поверхность, одна моноширинная гарнитура и цвет только у сигналов. Стадия, приоритет, просрочка и ошибка получают семантический цвет; всё остальное держится на чернилах, бумаге и тонких линиях.\n\nТокены и палитры приходят из [Monos UI](https://github.com/aa-blinov/monos-ui). Импорт стилей пакета в `src/app/globals.css` разрешается через package exports в `node_modules/@monos/ui/src/styles/index.css`, который собирает шрифты, токены, темы, базовые стили и профили устройств. Локальный мост в `src/app/globals.css` переводит те же роли в `@theme inline` Tailwind 4, добавляет переопределения читаемости части ролей, гарнитуру приложения и правила движения.\n\nНабор написан на Svelte, поэтому примитивы перенесены в React в `src/components/monos/`. Палитра и режим переключаются атрибутами `data-theme` и `data-mode` на `<html>`; по умолчанию используется Gruvbox и системный режим. Правила переноса и таблица замен классов находятся в `docs/monos-ui-porting.md`.",
     "keyCharacteristics": [
-      "Монохромная база, цвет несёт только смысл",
-      "Плоские поверхности, глубина за счёт тона, а не теней",
-      "Плотная, сканируемая типографика на одном Inter",
-      "Мягкие углы 10px на всём, пилюли только у бейджей",
-      "Обе темы первого класса"
+      "Одна гарнитура JetBrains Mono на всё приложение",
+      "Цвет обозначает состояние, а не украшение",
+      "Плотная сканируемая сетка и короткие подписи",
+      "Один радиус прямоугольных поверхностей, круги только у круглых сущностей",
+      "Шесть палитр в светлом и тёмном режиме",
+      "Тонкие линии и уровни теней вместо декоративной глубины"
     ],
     "rules": [
       {
         "name": "The Signal Only Rule",
-        "body": "Цвет на экране означает состояние. Если элемент цветной, у пользователя должен быть ответ на вопрос «что это значит»; декоративного цвета нет.",
+        "body": "Цвет на экране означает состояние. Если элемент цветной, у пользователя должен быть ответ на вопрос, что он означает; декоративного цвета нет.",
         "section": "colors"
       },
       {
-        "name": "The Tint Not Fill Rule",
-        "body": "Сигналы подаются тинтом 10–20% с насыщенным текстом, а не сплошной заливкой. Сплошная заливка остаётся только у Графита.",
+        "name": "The Semantic Text Rule",
+        "body": "Сигнал читается через текстовую роль `*-text`; фон и точка только усиливают его. Цвет никогда не остаётся единственным носителем состояния.",
         "section": "colors"
       },
       {
-        "name": "The 14px Floor Rule",
-        "body": "Всё, что читают, а не сканируют, набрано от 14px. 12px и 10px только для меток и метаданных.",
+        "name": "The One Face Rule",
+        "body": "Во всём приложении используется JetBrains Mono. Новую гарнитуру вводить только отдельным решением, а не для декоративного заголовка.",
         "section": "typography"
       },
       {
-        "name": "The Flat At Rest Rule",
-        "body": "В покое у карточек нет ни тени, ни видимой границы. Граница и shadow-sm появляются только в ответ на hover или перетаскивание.",
+        "name": "The Whisper Rule",
+        "body": "Шёпот служит метками, статусам и метаданными. Основной читаемый текст набирается body, а не уменьшается до размера шёпота ради плотности.",
+        "section": "typography"
+      },
+      {
+        "name": "The Layer Rule",
+        "body": "Тень соответствует слою или состоянию. Не добавлять декоративные тени поверхности, которая просто лежит на странице.",
         "section": "elevation"
+      },
+      {
+        "name": "The One Radius Rule",
+        "body": "Новый прямоугольный компонент использует `rounded-ui`. Пилюли и мягкие карточки с большим радиусом не вводятся без отдельного решения.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Filled Exception Rule",
+        "body": "Сплошная заливка остаётся у входа и подключения Bitrix24, компактной кнопки воспроизведения и явно выбранных состояний. Она не становится общим видом кнопок действий внутри рабочего интерфейса.",
+        "section": "components"
       }
     ],
     "dos": [
-      "Do держать цвет за состоянием: стадия, приоритет, тег, просрочка, перегруз.",
-      "Do подавать сигналы тинтом 500/20 с текстом 800 (светлая) и 300 (тёмная).",
-      "Do проверять каждый экран в обеих темах.",
-      "Do держать тихий текст не светлее oklch(0.53 0 0) на белом ради AA.",
-      "Do оставлять крупные тач-цели ниже sm (40px)."
+      "Do брать цвет из ролей `bg-surface`, `text-ink-soft`, `border-line`, а не из палитры Tailwind.",
+      "Do собирать новый экран из примитивов `src/components/monos/`.",
+      "Do проверять каждую новую поверхность в обеих темах.",
+      "Do держать цель касания не меньше 44px на телефоне.",
+      "Do подписывать состояние текстом рядом с цветом.",
+      "Do использовать `rounded-ui`, шкалу отступов и общий фокус.",
+      "Do сохранять контраст после смены палитры и режима."
     ],
     "donts": [
-      "Don't заливать сигналы сплошным насыщенным цветом, кроме Графита.",
-      "Don't вешать тени на карточки и колонки в покое.",
-      "Don't опускать читаемый текст ниже 14px; 10px только для Micro-меток в карточках.",
-      "Don't вводить вторую гарнитуру без явного решения."
+      "Don't вводить `dark:`-варианты: режим задаёт палитра.",
+      "Don't использовать сырые цвета и shadcn-имена в обычных компонентах.",
+      "Don't возвращать удалённый слой shadcn/ui вместо примитивов набора.",
+      "Don't заливать обычные кнопки действий: заливка допустима только для исключений из раздела Components.",
+      "Don't вводить вторую гарнитуру, новый радиус или декоративную тень без отдельного решения.",
+      "Don't означать состояние одним цветом без подписи или другого текстового сигнала."
     ]
   }
 }

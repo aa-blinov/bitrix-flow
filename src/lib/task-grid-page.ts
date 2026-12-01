@@ -8,6 +8,7 @@ import type { Bx24Task } from '@/lib/bitrix24';
 export async function fetchTaskGridPage(
   request: TaskGridPageQuery,
   extra: Record<string, string> = {},
+  signal?: AbortSignal,
 ): Promise<TaskGridPage> {
   const params = new URLSearchParams({
     ...filterQueryParams(request.filters),
@@ -19,7 +20,7 @@ export async function fetchTaskGridPage(
     groupBy: request.groupBy,
     ...extra,
   });
-  const response = await fetch(`/api/tasks/all?${params.toString()}`);
+  const response = await fetch(`/api/tasks/all?${params.toString()}`, { signal });
   if (!response.ok) throw new Error(`tasks/all HTTP ${response.status}`);
   const data = await response.json();
   const tasks = Array.isArray(data.tasks) ? data.tasks : [];

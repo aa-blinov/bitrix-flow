@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import TaskModal from '@/components/TaskModal';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import LazyTaskModal from '@/components/LazyTaskModal';
 import { EMPTY_FILTERS } from '@/lib/task-filters';
 import { fetchTaskGridPage } from '@/lib/task-grid-page';
 import { useKanbanStore } from '@/store/kanban';
@@ -15,36 +15,55 @@ export function useProjectTasks(projectId: string) {
   const [tasks, setTasks] = useState<BxTask[] | null>(null);
   const [failed, setFailed] = useState(false);
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
+  const activeRequest = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const { signal } = controller;
+    const fetchPage = (page: number) =>
+      fetchTaskGridPage(
+        {
+          page,
+          limit: 100,
+          query: '',
+          sorts: [{ key: 'deadline', direction: 'asc' }],
+          filters: { ...EMPTY_FILTERS, hideDone: 'on' },
+          hierarchy: false,
+          groupBy: 'none',
+        },
+        { projectId },
+        signal,
+      );
     try {
-      const all: BxTask[] = [];
-      for (let page = 1; page <= MAX_PAGES; page++) {
-        const result = await fetchTaskGridPage(
-          {
-            page,
-            limit: 100,
-            query: '',
-            sorts: [{ key: 'deadline', direction: 'asc' }],
-            filters: { ...EMPTY_FILTERS, hideDone: 'on' },
-            hierarchy: false,
-            groupBy: 'none',
-          },
-          { projectId },
+      const first = await fetchPage(1);
+      if (signal.aborted) return;
+      const all = [...first.tasks];
+      if (first.tasks.length && all.length < first.total) {
+        const remaining = Math.min(MAX_PAGES - 1, Math.ceil((first.total - all.length) / 100));
+        const rest = await Promise.all(
+          Array.from({ length: remaining }, (_, index) => fetchPage(index + 2)),
         );
-        all.push(...result.tasks);
-        if (all.length >= result.total || result.tasks.length === 0) break;
+        if (signal.aborted) return;
+        for (const result of rest) {
+          all.push(...result.tasks);
+          if (all.length >= first.total || !result.tasks.length) break;
+        }
       }
       setTasks(all);
       setFailed(false);
     } catch {
+      if (signal.aborted) return;
+      controller.abort();
       setFailed(true);
     }
   }, [projectId]);
 
-  // tasksVersion растёт после правок в карточке: срок, поменянный там, сразу виден здесь.
+  // tasksVersion растёт после правок в карточке: срок, поменявшийся там, сразу виден здесь.
   useEffect(() => {
     void load();
+    return () => activeRequest.current?.abort();
   }, [load, tasksVersion]);
 
   return { tasks, setTasks, failed, reload: load };
@@ -61,26 +80,20 @@ export function useTaskModal(known?: BxTask[] | null) {
       // Задача вида уже есть: окно открывается сразу, права и детали догружает само.
       // Раньше ждали задачу из портала, и окно появлялось через 0,3–1 с после клика.
       const found = known?.find((item) => item.id === id);
-      if (found) {
-        const missing = (list: BxTask[]) =>
-          list.some((item) => item.id === id) ? list : [...list, found];
-        useKanbanStore.setState((state) => ({
-          tasks: missing(state.tasks),
-          allTasks: missing(state.allTasks),
-        }));
-      } else await useKanbanStore.getState().loadTaskById(id);
+      if (found) useKanbanStore.getState().rememberTask(found);
+      else await useKanbanStore.getState().loadTaskById(id);
       setTaskId(id);
     },
     [known],
   );
-  const modal = task ? (
-    <TaskModal
-      task={task}
+  const modal = (
+    <LazyTaskModal
+      task={task || null}
       onClose={() => {
         setTaskId(null);
         useKanbanStore.getState().bumpTasksVersion();
       }}
     />
-  ) : null;
+  );
   return { open, modal };
 }

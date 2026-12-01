@@ -185,7 +185,12 @@ export function timezoneOffsetString(date: Date) {
 export function taskMergeStages(memberId: string): Record<string, unknown>[] {
   return [
     { $match: { member_id: memberId } },
-    { $set: { priority: 0, freshAt: { $ifNull: ['$synced_at', '$updated_at'] } } },
+    {
+      $set: {
+        priority: 0,
+        freshAt: { $max: [{ $ifNull: ['$synced_at', null] }, { $ifNull: ['$updated_at', null] }] },
+      },
+    },
     {
       $unionWith: {
         coll: 'tasks',
@@ -251,6 +256,28 @@ const built = new Map<string, string>();
 const pending = new Map<string, { version: string; done: Promise<void> }>();
 
 const mergedCollection = (memberId: string) => `task_merged_${memberId}`;
+const indexedMerged = new Set<string>();
+
+async function ensureMergedIndexes(db: Db, memberId: string) {
+  const name = mergedCollection(memberId);
+  if (indexedMerged.has(name)) return;
+  const collection = db.collection(name);
+  const specs: Array<Record<string, 1 | -1>> = [
+    { taskId: 1 },
+    { groupId: 1, stageId: 1 },
+    { responsibleId: 1 },
+    { deadlineDate: 1 },
+    { changedAt: -1 },
+  ];
+  for (const key of specs) {
+    try {
+      await collection.createIndex(key);
+    } catch (error) {
+      console.error(`[mongo] индекс ${name} ${JSON.stringify(key)} не создан`, error);
+    }
+  }
+  indexedMerged.add(name);
+}
 
 async function sourceVersion(db: Db, memberId: string) {
   const stamp = (coll: string, fields: string[]) =>
@@ -278,22 +305,37 @@ async function sourceVersion(db: Db, memberId: string) {
 // одинаковых агрегаций по обеим коллекциям выстраивались в очередь. Одновременные запросы
 // ждут один подсчёт; следующий запрос после него считает заново, так что свежесть та же.
 const counting = new Map<string, Promise<string>>();
+const versionCache = new Map<string, { version: string; expires: number }>();
+const VERSION_TTL_MS = 250;
 
 export function currentVersion(db: Db, memberId: string) {
+  const cached = versionCache.get(memberId);
+  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.version);
   let job = counting.get(memberId);
   if (!job) {
-    job = sourceVersion(db, memberId).finally(() => counting.delete(memberId));
+    job = sourceVersion(db, memberId)
+      .then((version) => {
+        versionCache.set(memberId, { version, expires: Date.now() + VERSION_TTL_MS });
+        return version;
+      })
+      .finally(() => counting.delete(memberId));
     counting.set(memberId, job);
   }
   return job;
 }
 
 async function ensureMerged(db: Db, memberId: string) {
-  const version = await currentVersion(db, memberId);
-  if (built.get(memberId) === version) return;
-  // Параллельные запросы при одной и той же смене ждут одну сборку, а не запускают свою.
-  let job = pending.get(memberId);
-  if (job?.version !== version) {
+  // Сборки сериализованы: если версия сменилась во время $out, новая ждёт
+  // завершения старой и только потом заменяет коллекцию. Иначе поздний старый
+  // $out мог перезаписать более свежий результат.
+  while (true) {
+    const version = await currentVersion(db, memberId);
+    if (built.get(memberId) === version) return;
+    const current = pending.get(memberId);
+    if (current) {
+      await current.done;
+      continue;
+    }
     const done = db
       .collection('task_mirror')
       .aggregate(
@@ -305,16 +347,16 @@ async function ensureMerged(db: Db, memberId: string) {
         { allowDiskUse: true },
       )
       .toArray()
-      .then(() => {
+      .then(async () => {
+        await ensureMergedIndexes(db, memberId);
         built.set(memberId, version);
       })
       .finally(() => {
         if (pending.get(memberId)?.done === done) pending.delete(memberId);
       });
-    job = { version, done };
-    pending.set(memberId, job);
+    pending.set(memberId, { version, done });
+    await done;
   }
-  await job.done;
 }
 
 /**

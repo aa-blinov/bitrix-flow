@@ -570,10 +570,11 @@ export default function Messenger() {
           {error}
         </p>
       )}
-      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[22rem_1fr]">
+      {/* Нулевой минимум второй колонки: длинный код в сообщении не раздувает всю сетку. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[22rem_minmax(0,1fr)]">
         <section
           aria-label={t('Диалоги')}
-          className={`${activeId ? 'hidden md:flex' : 'flex'} min-h-0 flex-col border-r border-line`}
+          className={`${activeId ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 flex-col border-r border-line`}
         >
           <div className="space-y-2 border-b border-line p-3">
             <div className="flex items-center gap-2">
@@ -818,7 +819,7 @@ export default function Messenger() {
         </section>
         <section
           aria-label={t('Переписка')}
-          className={`${activeId ? 'flex' : 'hidden md:flex'} min-h-0 flex-col`}
+          className={`${activeId ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-col`}
         >
           {active ? (
             <Conversation

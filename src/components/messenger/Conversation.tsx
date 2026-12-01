@@ -4,25 +4,18 @@ import Link from 'next/link';
 import {
   ArrowDown,
   ArrowLeft,
-  CornerUpLeft,
   Ellipsis,
   ExternalLink,
   HardDrive,
   Smile,
-  SmilePlus,
   FileText,
   Pin,
   Users,
   Video,
-  Forward,
-  ListPlus,
-  Heart,
   Mic,
   Paperclip,
-  Pencil,
   Search,
   Send,
-  Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +23,6 @@ import { Avatar } from '@/components/monos/Avatar';
 import { Button } from '@/components/monos/Button';
 import { AlertDialog } from '@/components/monos/AlertDialog';
 import { IconButton } from '@/components/monos/IconButton';
-import { Menu } from '@/components/monos/Menu';
 import { Popover } from '@/components/monos/Popover';
 import { SearchField } from '@/components/monos/SearchField';
 import { TextArea } from '@/components/monos/TextArea';
@@ -41,7 +33,7 @@ import QuickCreateTask from '@/components/QuickCreateTask';
 import { ChatSettingsModal } from '@/components/messenger/ChatSettings';
 import { ForwardModal } from '@/components/messenger/Dialogs';
 import { DrivePicker } from '@/components/messenger/DrivePicker';
-import { AttachView, FileView, ReadMark } from '@/components/messenger/MessageParts';
+import { MessageRows, type MessageRowActions } from '@/components/messenger/MessageRow';
 import { PresenceDot } from '@/components/messenger/Presence';
 import { useMessengerEvents, useRealtime } from '@/components/messenger/realtime';
 import { usePolling, when } from '@/components/messenger/util';
@@ -54,11 +46,8 @@ import {
   formatBytes,
   mergeMessages,
   presenceText,
-  REACTIONS,
   quoteBlock,
-  reactionEmoji,
   reactionsOf,
-  readersOf,
   type Dialog,
   type KeyboardButton,
   type Message,
@@ -74,6 +63,7 @@ import { dateLocale, t } from '@/lib/i18n';
 // Пока жив SSE, обновление приходит событием, и опрос только подстраховывает.
 const MESSAGES_POLL_MS = 5_000;
 const MESSAGES_POLL_REALTIME_MS = 20_000;
+const json = { 'Content-Type': 'application/json' } as const;
 
 // Черновик и очередь файлов каждого диалога живут дольше переписки: она размонтируется
 // при переходе в другой чат, и набранный текст с прикреплёнными файлами терялся бы.
@@ -137,23 +127,6 @@ function forgetFile(dialogId: string, file: File) {
 
 type PinnedMessage = { id: number; authorId: number; text: string };
 
-// Подписи реакций для экранного диктора: сам значок он читает невнятно.
-const reactionLabel = (code: string): string =>
-  ({
-    like: t('Нравится'),
-    redHeart: t('Сердце'),
-    faceWithTearsOfJoy: t('Смешно'),
-    fire: t('Огонь'),
-    clappingHands: t('Аплодисменты'),
-    wonder: t('Удивление'),
-    cry: t('Грустно'),
-    thinkingFace: t('Задумался'),
-    foldedHands: t('Спасибо'),
-    okHand: t('Хорошо'),
-    eyes: t('Смотрю'),
-    whiteHeavyCheckMark: t('Готово'),
-  })[code] || t('Реакция');
-
 // Частые эмодзи для поля ввода. Кодовые точки, а не символы: эмодзи в исходниках
 // запрещены стилем репозитория. Остальные доступны системной панелью ОС.
 const EMOJI = [
@@ -199,6 +172,28 @@ const EMOJI = [
   [0x1f4cc],
 ].map((points) => String.fromCodePoint(...points));
 
+function RecordingBar({ onCancel, onSend }: { onCancel: () => void; onSend: () => void }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className="flex items-center gap-3 border-t border-line p-3">
+      <Mic className="size-4 animate-pulse text-danger-text" strokeWidth={1.7} />
+      <span className="flex-1 text-sm text-ink" role="timer">
+        {t('Запись')} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      </span>
+      <Button variant="quiet" onClick={onCancel} aria-label={t('Отменить запись')}>
+        <X className="size-4" strokeWidth={1.7} />
+      </Button>
+      <Button onClick={onSend} aria-label={t('Отправить голосовое')}>
+        <Send className="size-4" strokeWidth={1.7} />
+      </Button>
+    </div>
+  );
+}
+
 export default function Conversation({
   dialog,
   dialogs,
@@ -237,10 +232,10 @@ export default function Conversation({
   const beforeEditMentions = useRef<Mention[]>([]);
   const editingRef = useRef<Message | null>(null);
   const [sending, setSending] = useState(() => sendingDialogs.has(dialog.id));
-  const beginSend = () => {
+  const beginSend = useCallback(() => {
     setSending(true);
     startSending(dialog.id);
-  };
+  }, [dialog.id]);
   const [error, setError] = useState('');
   const [hasOlder, setHasOlder] = useState(cached?.hasOlder ?? false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -255,7 +250,6 @@ export default function Conversation({
   const [role, setRole] = useState(cached?.role ?? '');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [seconds, setSeconds] = useState(0);
   const [canRecord, setCanRecord] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   // Фрагменты у каждой записи свои: остановка прошлой заканчивается асинхронно, и общий
@@ -294,9 +288,13 @@ export default function Conversation({
   }, [draft]);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
-  useEffect(() => {
+  const draftRef = useRef(draft);
+  const mentionsRef = useRef(mentions);
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+    mentionsRef.current = mentions;
     editingRef.current = editing;
-  }, [editing]);
+  }, [draft, mentions, editing]);
   useEffect(() => {
     // Во время правки в поле текст старого сообщения: сохраняем отложенный черновик.
     const text = editing ? beforeEdit.current : draft;
@@ -641,19 +639,12 @@ export default function Conversation({
     };
   }
 
-  const json = { 'Content-Type': 'application/json' };
-
   // Поле ввода открыто и во время отправки: если человек уже набирает следующее,
   // успешный ответ прошлой отправки не должен стереть новый текст.
   const clearSent = (sent: string) => {
     setDraft((current) => (current === sent ? '' : current));
     setMentions((current) => (draftRef.current === sent ? [] : current));
   };
-  const draftRef = useRef('');
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
-
   async function send() {
     // Ответ, выбранный при отправке: если за время запроса выбрали другой, его не трогаем.
     const replied = replyTo?.id;
@@ -758,108 +749,123 @@ export default function Conversation({
   }
 
   // Лайк виден сразу, а откатывается, если портал отказал.
-  async function toggleLike(message: Message) {
-    const liked = message.likes.includes(me);
-    const apply = (likes: number[]) =>
-      setMessages(
-        (current) => current && current.map((m) => (m.id === message.id ? { ...m, likes } : m)),
-      );
-    apply(liked ? message.likes.filter((id) => id !== me) : [...message.likes, me]);
-    const response = await fetch('/api/messenger/message', {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ messageId: message.id, action: liked ? 'unlike' : 'like' }),
-    }).catch(() => null);
-    if (!response?.ok) apply(message.likes);
-  }
+  const toggleLike = useCallback(
+    async (message: Message) => {
+      const liked = message.likes.includes(me);
+      const apply = (likes: number[]) =>
+        setMessages(
+          (current) => current && current.map((m) => (m.id === message.id ? { ...m, likes } : m)),
+        );
+      apply(liked ? message.likes.filter((id) => id !== me) : [...message.likes, me]);
+      const response = await fetch('/api/messenger/message', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ messageId: message.id, action: liked ? 'unlike' : 'like' }),
+      }).catch(() => null);
+      if (!response?.ok) apply(message.likes);
+    },
+    [me],
+  );
 
   // Реакция видна сразу и откатывается, если портал отказал. Лайк это тоже реакция, поэтому
   // списки likes и reactions меняются вместе.
-  async function toggleReaction(message: Message, code: string) {
-    setReactingTo(null);
-    const before = reactionsOf(message);
-    const mine = (before[code] || []).includes(me);
-    const next: Record<string, number[]> = { ...before };
-    next[code] = mine ? next[code].filter((id) => id !== me) : [...(next[code] || []), me];
-    if (!next[code].length) delete next[code];
-    const likes = [...new Set(Object.values(next).flat())];
-    const apply = (reactions: Record<string, number[]>, likeIds: number[]) =>
-      setMessages(
-        (current) =>
-          current &&
-          current.map((m) => (m.id === message.id ? { ...m, reactions, likes: likeIds } : m)),
-      );
-    apply(next, likes);
-    const response = await fetch('/api/messenger/message', {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({
-        messageId: message.id,
-        action: mine ? 'unreact' : 'react',
-        reaction: code,
-      }),
-    }).catch(() => null);
-    if (!response?.ok) apply(before, message.likes);
-  }
+  const toggleReaction = useCallback(
+    async (message: Message, code: string) => {
+      setReactingTo(null);
+      const before = reactionsOf(message);
+      const mine = (before[code] || []).includes(me);
+      const next: Record<string, number[]> = { ...before };
+      next[code] = mine ? next[code].filter((id) => id !== me) : [...(next[code] || []), me];
+      if (!next[code].length) delete next[code];
+      const likes = [...new Set(Object.values(next).flat())];
+      const apply = (reactions: Record<string, number[]>, likeIds: number[]) =>
+        setMessages(
+          (current) =>
+            current &&
+            current.map((m) => (m.id === message.id ? { ...m, reactions, likes: likeIds } : m)),
+        );
+      apply(next, likes);
+      const response = await fetch('/api/messenger/message', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({
+          messageId: message.id,
+          action: mine ? 'unreact' : 'react',
+          reaction: code,
+        }),
+      }).catch(() => null);
+      if (!response?.ok) apply(before, message.likes);
+    },
+    [me],
+  );
 
-  async function togglePin(message: Message) {
-    const pinned = pins.some((pin) => pin.id === message.id);
-    const before = pins;
-    setPins(
-      pinned
-        ? pins.filter((pin) => pin.id !== message.id)
-        : [{ id: message.id, authorId: message.authorId, text: message.text }, ...pins],
-    );
-    const response = await fetch('/api/messenger/message', {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ messageId: message.id, action: pinned ? 'unpin' : 'pin' }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      setPins(before);
-      setError(t('Не удалось изменить закреп: на это нужны права в чате.'));
-    }
-  }
+  const togglePin = useCallback(
+    async (message: Message) => {
+      const pinned = pins.some((pin) => pin.id === message.id);
+      const before = pins;
+      setPins(
+        pinned
+          ? pins.filter((pin) => pin.id !== message.id)
+          : [{ id: message.id, authorId: message.authorId, text: message.text }, ...pins],
+      );
+      const response = await fetch('/api/messenger/message', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ messageId: message.id, action: pinned ? 'unpin' : 'pin' }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        setPins(before);
+        setError(t('Не удалось изменить закреп: на это нужны права в чате.'));
+      }
+    },
+    [pins],
+  );
 
   // Встреча, пост в ленте или ветка обсуждения из сообщения. Портал отвечает true и пишет
   // в чат служебное сообщение со ссылкой на созданное, его подтянет следующий опрос.
-  async function shareMessage(message: Message, type: 'CALEND' | 'POST' | 'CHAT') {
-    const response = await fetch('/api/messenger/message', {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ messageId: message.id, action: 'share', type, dialogId: dialog.id }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      setError(t('Не удалось создать из сообщения. Попробуйте ещё раз.'));
-      return;
-    }
-    setNotice(
-      type === 'CALEND'
-        ? t('Встреча создана в календаре')
-        : type === 'POST'
-          ? t('Пост создан в ленте')
-          : t('Ветка обсуждения создана'),
-    );
-    load();
-  }
+  const shareMessage = useCallback(
+    async (message: Message, type: 'CALEND' | 'POST' | 'CHAT') => {
+      const response = await fetch('/api/messenger/message', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ messageId: message.id, action: 'share', type, dialogId: dialog.id }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        setError(t('Не удалось создать из сообщения. Попробуйте ещё раз.'));
+        return;
+      }
+      setNotice(
+        type === 'CALEND'
+          ? t('Встреча создана в календаре')
+          : type === 'POST'
+            ? t('Пост создан в ленте')
+            : t('Ветка обсуждения создана'),
+      );
+      load();
+    },
+    [dialog.id, load],
+  );
 
   // Непрочитано с этого сообщения: диалог закрываем, иначе открытая переписка тут же
   // отметила бы его прочитанным снова. Список перечитываем, чтобы появился счётчик.
-  async function markUnreadFrom(message: Message) {
-    const response = await fetch('/api/messenger/message', {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ messageId: message.id, action: 'unread', dialogId: dialog.id }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      setError(t('Не удалось отметить непрочитанным. Попробуйте ещё раз.'));
-      return;
-    }
-    onBack();
-    onSent();
-  }
+  const markUnreadFrom = useCallback(
+    async (message: Message) => {
+      const response = await fetch('/api/messenger/message', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ messageId: message.id, action: 'unread', dialogId: dialog.id }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        setError(t('Не удалось отметить непрочитанным. Попробуйте ещё раз.'));
+        return;
+      }
+      onBack();
+      onSent();
+    },
+    [dialog.id, onBack, onSent],
+  );
 
-  async function saveToDrive(fileId: number, name: string) {
+  const saveToDrive = useCallback(async (fileId: number, name: string) => {
     const response = await fetch('/api/messenger/disk', {
       method: 'POST',
       headers: json,
@@ -873,70 +879,73 @@ export default function Conversation({
     setNotice(
       t('«{0}» сохранён на Диск в папку «{1}»', name, data.folder || t('Сохранённые файлы')),
     );
-  }
+  }, []);
 
-  async function deleteFile(message: Message, fileId: number, name: string) {
-    if (!dialog.chatId) return;
-    const response = await fetch('/api/messenger/disk', {
-      method: 'POST',
-      headers: json,
-      body: JSON.stringify({ action: 'delete', chatId: dialog.chatId, fileId }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      setError(t('Не удалось удалить «{0}»: удалять можно свои файлы.', name));
-      return;
-    }
-    setMessages(
-      (current) =>
-        current &&
-        current.map((m) =>
-          m.id === message.id ? { ...m, files: m.files.filter((file) => file.id !== fileId) } : m,
-        ),
-    );
-  }
+  const deleteFile = useCallback(
+    async (message: Message, fileId: number, name: string) => {
+      if (!dialog.chatId) return;
+      const response = await fetch('/api/messenger/disk', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ action: 'delete', chatId: dialog.chatId, fileId }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        setError(t('Не удалось удалить «{0}»: удалять можно свои файлы.', name));
+        return;
+      }
+      setMessages(
+        (current) =>
+          current &&
+          current.map((m) =>
+            m.id === message.id ? { ...m, files: m.files.filter((file) => file.id !== fileId) } : m,
+          ),
+      );
+    },
+    [dialog.chatId],
+  );
 
   // Кнопки ботов. Ссылки и звонок рисуются ссылками, остальное выполняется здесь:
   // PUT вставляет текст в поле, SEND отправляет его, COPY копирует, DIALOG открывает чат,
   // команда уходит боту через im.message.command.
-  async function pressButton(
-    message: Message,
-    button: Extract<KeyboardButton, { kind: 'button' }>,
-  ) {
-    if (button.action === 'PUT' && button.value) {
-      setDraft(button.value);
-      inputRef.current?.focus();
-    } else if (button.action === 'SEND' && button.value) {
-      const response = await fetch('/api/messenger/messages', {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({ dialogId: dialog.id, text: button.value }),
-      }).catch(() => null);
-      if (!response?.ok) setError(t('Сообщение не отправилось. Попробуйте ещё раз.'));
-      else load();
-    } else if (button.action === 'COPY' && button.value) {
-      await navigator.clipboard?.writeText(button.value).catch(() => {});
-      setNotice(t('Скопировано'));
-    } else if (button.action === 'DIALOG' && button.value) {
-      onOpenDialog?.(button.value);
-    } else if (button.command && button.botId) {
-      const key = `${message.id}:${button.text}`;
-      setPressing(key);
-      const response = await fetch('/api/messenger/message', {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({
-          messageId: message.id,
-          action: 'command',
-          botId: button.botId,
-          command: button.command,
-          params: button.params || '',
-        }),
-      }).catch(() => null);
-      setPressing(null);
-      if (!response?.ok) setError(t('Бот не принял команду. Попробуйте ещё раз.'));
-      else setNotice(t('Команда отправлена боту'));
-    }
-  }
+  const pressButton = useCallback(
+    async (message: Message, button: Extract<KeyboardButton, { kind: 'button' }>) => {
+      if (button.action === 'PUT' && button.value) {
+        setDraft(button.value);
+        inputRef.current?.focus();
+      } else if (button.action === 'SEND' && button.value) {
+        const response = await fetch('/api/messenger/messages', {
+          method: 'POST',
+          headers: json,
+          body: JSON.stringify({ dialogId: dialog.id, text: button.value }),
+        }).catch(() => null);
+        if (!response?.ok) setError(t('Сообщение не отправилось. Попробуйте ещё раз.'));
+        else load();
+      } else if (button.action === 'COPY' && button.value) {
+        await navigator.clipboard?.writeText(button.value).catch(() => {});
+        setNotice(t('Скопировано'));
+      } else if (button.action === 'DIALOG' && button.value) {
+        onOpenDialog?.(button.value);
+      } else if (button.command && button.botId) {
+        const key = `${message.id}:${button.text}`;
+        setPressing(key);
+        const response = await fetch('/api/messenger/message', {
+          method: 'POST',
+          headers: json,
+          body: JSON.stringify({
+            messageId: message.id,
+            action: 'command',
+            botId: button.botId,
+            command: button.command,
+            params: button.params || '',
+          }),
+        }).catch(() => null);
+        setPressing(null);
+        if (!response?.ok) setError(t('Бот не принял команду. Попробуйте ещё раз.'));
+        else setNotice(t('Команда отправлена боту'));
+      }
+    },
+    [dialog.id, load, onOpenDialog],
+  );
 
   // Эмодзи встаёт туда, где стоит курсор, а не в конец черновика.
   function insertEmoji(emoji: string) {
@@ -952,29 +961,31 @@ export default function Conversation({
     });
   }
 
-  const restoreDraft = () => {
+  const restoreDraft = useCallback(() => {
     setDraft(beforeEdit.current);
     setMentions(beforeEditMentions.current);
-  };
-  function startEdit(message: Message) {
+  }, []);
+  const startEdit = useCallback((message: Message) => {
     setReplyTo(null);
-    if (!editing) {
-      beforeEdit.current = draft;
-      beforeEditMentions.current = mentions;
+    if (!editingRef.current) {
+      beforeEdit.current = draftRef.current;
+      beforeEditMentions.current = mentionsRef.current;
     }
     // У текста правки свой список упоминаний: чужие из черновика к нему не относятся.
     setMentions([]);
     setEditing(message);
     setDraft(message.text);
     inputRef.current?.focus();
-  }
-
-  function startReply(message: Message) {
-    if (editing) restoreDraft();
-    setEditing(null);
-    setReplyTo(message);
-    inputRef.current?.focus();
-  }
+  }, []);
+  const startReply = useCallback(
+    (message: Message) => {
+      if (editingRef.current) restoreDraft();
+      setEditing(null);
+      setReplyTo(message);
+      inputRef.current?.focus();
+    },
+    [restoreDraft],
+  );
 
   async function confirmDelete() {
     const target = deleting;
@@ -1232,30 +1243,33 @@ export default function Conversation({
   // XMLHttpRequest, а не fetch: только он отдаёт ход загрузки файла.
   // unsure: ответа нет или портал не ответил (502), файл мог дойти. Такой исход не
   // предлагаем повторить вслепую: повтор дал бы второй файл и вторую подпись.
-  function postFile(file: File, caption: string): Promise<'ok' | 'fail' | 'unsure'> {
-    return new Promise((resolve) => {
-      const body = new FormData();
-      body.set('dialogId', dialog.id);
-      body.set('file', file);
-      if (caption) body.set('message', caption);
-      const request = new XMLHttpRequest();
-      request.open('POST', '/api/messenger/files');
-      request.upload.onprogress = (event) => {
-        if (event.lengthComputable) setProgress(Math.round((event.loaded / event.total) * 100));
-      };
-      request.onload = () =>
-        resolve(
-          request.status >= 200 && request.status < 300
-            ? 'ok'
-            : request.status >= 500
-              ? 'unsure'
-              : 'fail',
-        );
-      request.onerror = () => resolve('unsure');
-      setProgress(0);
-      request.send(body);
-    });
-  }
+  const postFile = useCallback(
+    (file: File, caption: string): Promise<'ok' | 'fail' | 'unsure'> => {
+      return new Promise((resolve) => {
+        const body = new FormData();
+        body.set('dialogId', dialog.id);
+        body.set('file', file);
+        if (caption) body.set('message', caption);
+        const request = new XMLHttpRequest();
+        request.open('POST', '/api/messenger/files');
+        request.upload.onprogress = (event) => {
+          if (event.lengthComputable) setProgress(Math.round((event.loaded / event.total) * 100));
+        };
+        request.onload = () =>
+          resolve(
+            request.status >= 200 && request.status < 300
+              ? 'ok'
+              : request.status >= 500
+                ? 'unsure'
+                : 'fail',
+          );
+        request.onerror = () => resolve('unsure');
+        setProgress(0);
+        request.send(body);
+      });
+    },
+    [dialog.id],
+  );
 
   function addFiles(files: File[]) {
     const tooBig = files.find((file) => file.size > MAX_FILE_SIZE);
@@ -1266,43 +1280,46 @@ export default function Conversation({
 
   // Голосовое уходит сразу: проверять в нём нечего.
   // Блокировку отправки голосовое занимает раньше, при остановке записи.
-  async function upload(file: File) {
-    setError('');
-    try {
-      const result = await postFile(file, '');
-      // Запись не теряется: при сбое она возвращается в очередь, откуда её можно
-      // отправить ещё раз или убрать, если она всё-таки дошла.
-      if (result !== 'ok') {
-        setPending((current) => [...current, file]);
-        // Переписку уже закрыли: запись кладём в очередь её диалога напрямую.
-        if (closed.current) {
-          const saved = drafts.get(dialog.id) ?? { text: '', files: [] };
-          drafts.set(dialog.id, { ...saved, files: [...saved.files, file] });
-          // Переписку уже открыли заново: её копия тоже покажет запись в очереди.
-          for (const listener of sentListeners) listener({ dialogId: dialog.id, requeued: file });
+  const upload = useCallback(
+    async (file: File) => {
+      setError('');
+      try {
+        const result = await postFile(file, '');
+        // Запись не теряется: при сбое она возвращается в очередь, откуда её можно
+        // отправить ещё раз или убрать, если она всё-таки дошла.
+        if (result !== 'ok') {
+          setPending((current) => [...current, file]);
+          // Переписку уже закрыли: запись кладём в очередь её диалога напрямую.
+          if (closed.current) {
+            const saved = drafts.get(dialog.id) ?? { text: '', files: [] };
+            drafts.set(dialog.id, { ...saved, files: [...saved.files, file] });
+            // Переписку уже открыли заново: её копия тоже покажет запись в очереди.
+            for (const listener of sentListeners) listener({ dialogId: dialog.id, requeued: file });
+          }
         }
-      }
-      if (result === 'unsure') {
+        if (result === 'unsure') {
+          load();
+          setError(
+            t(
+              'Не удалось узнать, дошло ли «{0}». Проверьте переписку, прежде чем отправлять ещё раз.',
+              file.name,
+            ),
+          );
+          return;
+        }
+        if (result === 'fail') throw new Error('upload');
+        stickToBottom.current = true;
         load();
-        setError(
-          t(
-            'Не удалось узнать, дошло ли «{0}». Проверьте переписку, прежде чем отправлять ещё раз.',
-            file.name,
-          ),
-        );
-        return;
+        onSent();
+      } catch {
+        setError(t('Не удалось отправить «{0}». Попробуйте ещё раз.', file.name));
+      } finally {
+        setProgress(null);
+        finishSending(dialog.id);
       }
-      if (result === 'fail') throw new Error('upload');
-      stickToBottom.current = true;
-      load();
-      onSent();
-    } catch {
-      setError(t('Не удалось отправить «{0}». Попробуйте ещё раз.', file.name));
-    } finally {
-      setProgress(null);
-      finishSending(dialog.id);
-    }
-  }
+    },
+    [postFile, load, onSent, dialog.id],
+  );
 
   // Подпись уходит с первым файлом, как в самом Битриксе. Отправленные файлы
   // покидают очередь сразу: при сбое остаются только неотправленные.
@@ -1334,12 +1351,6 @@ export default function Conversation({
   useEffect(() => {
     setCanRecord(typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices));
   }, []);
-
-  useEffect(() => {
-    if (!recording) return;
-    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [recording]);
 
   // Диалог закрыт посреди записи: микрофон отпускаем, запись не отправляем.
   const closed = useRef(false);
@@ -1384,7 +1395,6 @@ export default function Conversation({
       };
       recorder.start();
       recorderRef.current = recorder;
-      setSeconds(0);
       setRecording(true);
     } catch {
       stream?.getTracks().forEach((track) => track.stop());
@@ -1394,50 +1404,52 @@ export default function Conversation({
     }
   }
 
+  const finishRecording = useCallback(
+    (send: boolean) => {
+      const recorder = recorderRef.current;
+      if (!recorder) return;
+      recorderRef.current = null;
+      // Отправку занимаем сразу: onstop придёт позже, и текст, отправленный в этот
+      // промежуток, иначе ушёл бы параллельно голосовому.
+      if (send) beginSend();
+      recorder.onstop = () => {
+        recorder.stream.getTracks().forEach((track) => track.stop());
+        const type = recorder.mimeType || 'audio/webm';
+        const parts = chunks.current.get(recorder) || [];
+        if (send && parts.length) {
+          const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm';
+          const stamp = new Date()
+            .toLocaleString('ru-RU', {
+              day: '2-digit',
+              month: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+            .replace(',', '')
+            .replace(':', '-');
+          const file = new File(parts, `${VOICE_NAME} ${stamp}.${ext}`, { type });
+          // Переписку закрыли, пока запись останавливалась: отправка уже ушла бы в фоне без
+          // видимого результата, поэтому кладём запись в очередь её диалога.
+          if (closed.current) {
+            const saved = drafts.get(dialog.id) ?? { text: '', files: [] };
+            drafts.set(dialog.id, { ...saved, files: [...saved.files, file] });
+            for (const listener of sentListeners) listener({ dialogId: dialog.id, requeued: file });
+            finishSending(dialog.id);
+          } else void upload(file);
+        } else if (send) finishSending(dialog.id);
+        chunks.current.delete(recorder);
+      };
+      recorder.stop();
+      setRecording(false);
+    },
+    [beginSend, upload, dialog.id],
+  );
+
   // Право писать пропало посреди записи: кнопок остановки больше нет, поэтому запись
   // отменяем сами и отпускаем микрофон.
   useEffect(() => {
     if (!canPost && recorderRef.current) finishRecording(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canPost]);
-
-  function finishRecording(send: boolean) {
-    const recorder = recorderRef.current;
-    if (!recorder) return;
-    recorderRef.current = null;
-    // Отправку занимаем сразу: onstop придёт позже, и текст, отправленный в этот
-    // промежуток, иначе ушёл бы параллельно голосовому.
-    if (send) beginSend();
-    recorder.onstop = () => {
-      recorder.stream.getTracks().forEach((track) => track.stop());
-      const type = recorder.mimeType || 'audio/webm';
-      const parts = chunks.current.get(recorder) || [];
-      if (send && parts.length) {
-        const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm';
-        const stamp = new Date()
-          .toLocaleString('ru-RU', {
-            day: '2-digit',
-            month: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-          .replace(',', '')
-          .replace(':', '-');
-        const file = new File(parts, `${VOICE_NAME} ${stamp}.${ext}`, { type });
-        // Переписку закрыли, пока запись останавливалась: отправка уже ушла бы в фоне без
-        // видимого результата, поэтому кладём запись в очередь её диалога.
-        if (closed.current) {
-          const saved = drafts.get(dialog.id) ?? { text: '', files: [] };
-          drafts.set(dialog.id, { ...saved, files: [...saved.files, file] });
-          for (const listener of sentListeners) listener({ dialogId: dialog.id, requeued: file });
-          finishSending(dialog.id);
-        } else void upload(file);
-      } else if (send) finishSending(dialog.id);
-      chunks.current.delete(recorder);
-    };
-    recorder.stop();
-    setRecording(false);
-  }
+  }, [canPost, finishRecording]);
 
   const link =
     dialog.kind === 'task' && dialog.entityId
@@ -1445,6 +1457,47 @@ export default function Conversation({
       : dialog.kind === 'group' && dialog.entityId
         ? `/projects/${encodeURIComponent(dialog.entityId)}`
         : null;
+
+  const toggleActions = useCallback((id: number) => {
+    setActionsFor((current) => (current === id ? null : id));
+  }, []);
+  const changeReactionPicker = useCallback((id: number, open: boolean) => {
+    setReactingTo(open ? id : null);
+  }, []);
+  const rowActions = useMemo<MessageRowActions>(
+    () => ({
+      onToggleActions: toggleActions,
+      onReactionPickerChange: changeReactionPicker,
+      onReply: startReply,
+      onLike: toggleLike,
+      onReaction: toggleReaction,
+      onCreateTask: setTaskFrom,
+      onForward: setForwarding,
+      onEdit: startEdit,
+      onDelete: setDeleting,
+      onToggleMessagePin: togglePin,
+      onShare: shareMessage,
+      onUnread: markUnreadFrom,
+      onSaveToDrive: saveToDrive,
+      onDeleteFile: deleteFile,
+      onOpenFile: setViewingId,
+      onPressButton: pressButton,
+    }),
+    [
+      toggleActions,
+      changeReactionPicker,
+      startReply,
+      startEdit,
+      toggleLike,
+      toggleReaction,
+      togglePin,
+      shareMessage,
+      markUnreadFrom,
+      saveToDrive,
+      deleteFile,
+      pressButton,
+    ],
+  );
 
   return (
     <div
@@ -1652,351 +1705,22 @@ export default function Conversation({
             <LoadingState compact className="min-h-40" />
           )
         ) : (
-          messages.map((message) => {
-            const mine = message.authorId === me;
-            // Служебные записи чата (автор 0) показываем тихой строкой по центру.
-            if (message.authorId === 0)
-              return (
-                <p key={message.id} className="text-center text-xs text-ink-soft">
-                  <BitrixText text={message.text} />
-                </p>
-              );
-            const liked = message.likes.includes(me);
-            const deleted = message.text === 'Это сообщение было удалено.';
-            const seen = readers ? readersOf(message, readers) : [];
-            return (
-              <div
-                key={message.id}
-                id={`message-${message.id}`}
-                className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
-              >
-                <div
-                  // Сообщение получает фокус с клавиатуры: панель действий открывается по
-                  // фокусу (group-focus-within), а Enter или пробел держат её открытой.
-                  tabIndex={0}
-                  role="group"
-                  aria-label={t(
-                    'Сообщение {0}, {1}',
-                    message.authorId === me ? 'от вас' : `от ${nameOf(message)}`,
-                    when(message.date),
-                  )}
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setActionsFor((current) => (current === message.id ? null : message.id));
-                    }
-                  }}
-                  onClick={() =>
-                    setActionsFor((current) => (current === message.id ? null : message.id))
-                  }
-                  className={`group relative max-w-[80%] rounded-ui border px-3 py-2 ${
-                    highlightId === message.id ? 'border-ink' : 'border-line'
-                  } ${mine ? 'bg-surface-2' : 'bg-surface'}`}
-                >
-                  {!deleted && (
-                    <div
-                      // У чужих сообщений (они слева) панель растёт вправо, в сторону переписки:
-                      // прижатая к правому краю, она уходила на список диалогов.
-                      className={`absolute ${mine ? 'right-2' : 'left-2'} bottom-full z-10 mb-1 gap-0.5 rounded-ui border border-line bg-canvas p-0.5 shadow-overlay group-focus-within:flex group-hover:flex ${
-                        actionsFor === message.id ? 'flex' : 'hidden'
-                      }`}
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <IconButton
-                        label={t('Ответить')}
-                        variant="ghost"
-                        size="sm"
-                        className="max-sm:h-9 max-sm:w-9"
-                        onClick={() => startReply(message)}
-                      >
-                        <CornerUpLeft className="size-3.5" strokeWidth={1.7} />
-                      </IconButton>
-                      <IconButton
-                        label={liked ? t('Убрать лайк') : t('Нравится')}
-                        variant="ghost"
-                        size="sm"
-                        className="max-sm:h-9 max-sm:w-9"
-                        pressed={liked}
-                        onClick={() => void toggleLike(message)}
-                      >
-                        <Heart
-                          className={`size-3.5 ${liked ? 'fill-current text-accent-text' : ''}`}
-                          strokeWidth={1.7}
-                        />
-                      </IconButton>
-                      <Popover
-                        open={reactingTo === message.id}
-                        onOpenChange={(open) => setReactingTo(open ? message.id : null)}
-                        placement="top"
-                        align="end"
-                        panelClassName="w-60 p-1"
-                        trigger={
-                          <IconButton
-                            label={t('Реакция')}
-                            variant="ghost"
-                            size="sm"
-                            tooltipText=""
-                            className="max-sm:h-9 max-sm:w-9"
-                          >
-                            <SmilePlus className="size-3.5" strokeWidth={1.7} />
-                          </IconButton>
-                        }
-                      >
-                        <div
-                          role="group"
-                          aria-label={t('Реакции')}
-                          className="grid grid-cols-6 gap-0.5"
-                        >
-                          {REACTIONS.map((reaction) => (
-                            <button
-                              key={reaction.code}
-                              type="button"
-                              aria-label={reactionLabel(reaction.code)}
-                              aria-pressed={(reactionsOf(message)[reaction.code] || []).includes(
-                                me,
-                              )}
-                              onClick={() => void toggleReaction(message, reaction.code)}
-                              className="flex size-9 items-center justify-center rounded-ui text-lg hover:bg-surface-2 aria-pressed:bg-surface-2"
-                            >
-                              {reactionEmoji(reaction.code)}
-                            </button>
-                          ))}
-                        </div>
-                      </Popover>
-                      <IconButton
-                        label={t('Создать задачу')}
-                        variant="ghost"
-                        size="sm"
-                        className="max-sm:h-9 max-sm:w-9"
-                        onClick={() => setTaskFrom(message)}
-                      >
-                        <ListPlus className="size-3.5" strokeWidth={1.7} />
-                      </IconButton>
-                      <IconButton
-                        label={t('Переслать')}
-                        variant="ghost"
-                        size="sm"
-                        className="max-sm:h-9 max-sm:w-9"
-                        onClick={() => setForwarding(message)}
-                      >
-                        <Forward className="size-3.5" strokeWidth={1.7} />
-                      </IconButton>
-                      {mine && message.text && (
-                        <IconButton
-                          label={t('Изменить')}
-                          variant="ghost"
-                          size="sm"
-                          className="max-sm:h-9 max-sm:w-9"
-                          onClick={() => startEdit(message)}
-                        >
-                          <Pencil className="size-3.5" strokeWidth={1.7} />
-                        </IconButton>
-                      )}
-                      {(mine || role === 'owner' || role === 'manager') && (
-                        <IconButton
-                          label={t('Удалить')}
-                          variant="ghost"
-                          size="sm"
-                          className="max-sm:h-9 max-sm:w-9"
-                          onClick={() => setDeleting(message)}
-                        >
-                          <Trash2 className="size-3.5" strokeWidth={1.7} />
-                        </IconButton>
-                      )}
-                      <Menu
-                        label={t('Ещё')}
-                        align="end"
-                        width="auto"
-                        portal
-                        trigger={
-                          <IconButton
-                            label={t('Ещё')}
-                            variant="ghost"
-                            size="sm"
-                            tooltipText=""
-                            className="max-sm:h-9 max-sm:w-9"
-                          >
-                            <Ellipsis className="size-3.5" strokeWidth={1.7} />
-                          </IconButton>
-                        }
-                        items={[
-                          {
-                            label: pins.some((pin) => pin.id === message.id)
-                              ? t('Открепить сообщение')
-                              : t('Закрепить сообщение'),
-                            onSelect: () => void togglePin(message),
-                          },
-                          {
-                            label: t('Создать встречу'),
-                            onSelect: () => void shareMessage(message, 'CALEND'),
-                          },
-                          {
-                            label: t('Пост в ленту'),
-                            onSelect: () => void shareMessage(message, 'POST'),
-                          },
-                          {
-                            label: t('Обсудить в ветке'),
-                            onSelect: () => void shareMessage(message, 'CHAT'),
-                          },
-                          ...(mine
-                            ? []
-                            : [
-                                {
-                                  label: t('Непрочитано отсюда'),
-                                  onSelect: () => void markUnreadFrom(message),
-                                },
-                              ]),
-                          ...message.files.flatMap((file) => [
-                            {
-                              label: t('Сохранить на Диск: {0}', file.name),
-                              onSelect: () => void saveToDrive(file.id, file.name),
-                            },
-                            ...((mine || role === 'owner' || role === 'manager') && dialog.chatId
-                              ? [
-                                  {
-                                    label: t('Удалить файл: {0}', file.name),
-                                    danger: true,
-                                    onSelect: () => void deleteFile(message, file.id, file.name),
-                                  },
-                                ]
-                              : []),
-                          ]),
-                        ]}
-                      />
-                    </div>
-                  )}
-                  {!mine && dialog.kind !== 'user' && (
-                    <p className="flex items-center gap-1.5 text-xs font-medium text-accent-text">
-                      <PresenceDot
-                        presence={people[String(message.authorId)]?.presence}
-                        className="size-2"
-                      />
-                      {people[String(message.authorId)]?.name ||
-                        t('Пользователь {0}', message.authorId)}
-                    </p>
-                  )}
-                  {message.text && (
-                    <div className="break-words text-sm text-ink">
-                      <BitrixText text={message.text} markdown />
-                    </div>
-                  )}
-                  {message.files.map((file) => (
-                    <FileView
-                      key={file.id}
-                      file={file}
-                      dialogId={dialog.id}
-                      onOpen={setViewingId}
-                    />
-                  ))}
-                  {message.attach.map((attach, index) => (
-                    <AttachView key={index} attach={attach} />
-                  ))}
-                  {message.keyboard && message.keyboard.length > 0 && (
-                    <div
-                      role="group"
-                      aria-label={t('Кнопки бота')}
-                      className="mt-2 flex flex-wrap gap-1.5"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      {message.keyboard.map((button, index) =>
-                        button.kind === 'newline' ? (
-                          <span key={index} className="basis-full" />
-                        ) : button.link || button.action === 'CALL' ? (
-                          <a
-                            key={index}
-                            href={button.link || `tel:${button.value}`}
-                            target={
-                              button.link?.startsWith('/') || !button.link ? undefined : '_blank'
-                            }
-                            rel="noreferrer"
-                            aria-disabled={button.disabled || undefined}
-                            className={`inline-flex min-h-8 items-center rounded-ui border border-line bg-canvas px-3 text-xs text-ink hover:bg-surface-2 ${
-                              button.disabled ? 'pointer-events-none opacity-40' : ''
-                            }`}
-                          >
-                            {button.text}
-                          </a>
-                        ) : (
-                          <Button
-                            key={index}
-                            size="sm"
-                            variant="secondary"
-                            disabled={
-                              button.disabled || pressing === `${message.id}:${button.text}`
-                            }
-                            onClick={() => void pressButton(message, button)}
-                          >
-                            {button.text}
-                          </Button>
-                        ),
-                      )}
-                    </div>
-                  )}
-                  {!message.text && !message.files.length && !message.attach.length && (
-                    <p className="text-sm text-ink-soft">{t('Сообщение без текста')}</p>
-                  )}
-                  <div className="mt-1 flex items-center justify-end gap-1.5 text-xs text-ink-soft">
-                    {message.reactions
-                      ? Object.keys(message.reactions).length > 0 && (
-                          <span className="mr-auto flex flex-wrap gap-1">
-                            {Object.entries(message.reactions).map(([code, ids]) => (
-                              <button
-                                key={code}
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  void toggleReaction(message, code);
-                                }}
-                                aria-pressed={ids.includes(me)}
-                                aria-label={t('{0}: {1}', reactionLabel(code), ids.length)}
-                                title={ids
-                                  .map(
-                                    (id) => people[String(id)]?.name || t('Пользователь {0}', id),
-                                  )
-                                  .join(', ')}
-                                className={`inline-flex items-center gap-1 rounded-ui border px-1.5 py-0.5 ${
-                                  ids.includes(me) ? 'border-accent-text text-ink' : 'border-line'
-                                }`}
-                              >
-                                <span aria-hidden="true">{reactionEmoji(code)}</span>
-                                {ids.length}
-                              </button>
-                            ))}
-                          </span>
-                        )
-                      : message.likes.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void toggleLike(message);
-                            }}
-                            aria-pressed={liked}
-                            aria-label={t('Нравится: {0}', message.likes.length)}
-                            className="mr-auto inline-flex items-center gap-1 rounded-ui border border-line px-1.5 py-0.5"
-                          >
-                            <Heart
-                              className={`size-3 ${liked ? 'fill-current text-accent-text' : ''}`}
-                              strokeWidth={1.7}
-                            />
-                            {message.likes.length}
-                          </button>
-                        )}
-                    {message.edited && <span>{t('изменено')}</span>}
-                    <time dateTime={message.date}>{when(message.date)}</time>
-                    {mine && readers && dialog.kind !== 'channel' && (
-                      <ReadMark
-                        readers={seen}
-                        unread={readers.filter((reader) => reader.messageId < message.id)}
-                        group={dialog.kind !== 'user'}
-                      />
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })
+          <MessageRows
+            messages={messages}
+            me={me}
+            dialogId={dialog.id}
+            dialogKind={dialog.kind}
+            chatId={dialog.chatId}
+            people={people}
+            readers={readers}
+            role={role}
+            pins={pins}
+            highlightId={highlightId}
+            actionsFor={actionsFor}
+            reactingTo={reactingTo}
+            pressing={pressing}
+            actions={rowActions}
+          />
         )}
         {awayFromBottom && !jumped && (
           // sticky внутри ленты: кнопка стоит у нижнего края окна переписки, пока читатель
@@ -2023,22 +1747,10 @@ export default function Conversation({
           {t('В этом канале писать могут только администраторы')}
         </p>
       ) : recording ? (
-        <div className="flex items-center gap-3 border-t border-line p-3">
-          <Mic className="size-4 animate-pulse text-danger-text" strokeWidth={1.7} />
-          <span className="flex-1 text-sm text-ink" role="timer">
-            {t('Запись')} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-          </span>
-          <Button
-            variant="quiet"
-            onClick={() => finishRecording(false)}
-            aria-label={t('Отменить запись')}
-          >
-            <X className="size-4" strokeWidth={1.7} />
-          </Button>
-          <Button onClick={() => finishRecording(true)} aria-label={t('Отправить голосовое')}>
-            <Send className="size-4" strokeWidth={1.7} />
-          </Button>
-        </div>
+        <RecordingBar
+          onCancel={() => finishRecording(false)}
+          onSend={() => finishRecording(true)}
+        />
       ) : (
         <div className="relative border-t border-line">
           {(replyTo || editing) && (

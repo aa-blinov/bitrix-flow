@@ -2,7 +2,7 @@
 import { Bx24User, BxFile, BxTask, PRIORITY_LABELS, STATUS_LABELS } from '@/types/bitrix';
 import { convertBxTask, useKanbanStore, useUserDirectory } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -61,6 +61,7 @@ import { extractTaskTags, tagKey } from '@/lib/task-tags';
 import {
   fetchProjectMembers,
   fetchTaskById,
+  fetchTaskActions,
   delegateTask,
   searchProjectTasks,
 } from '@/lib/bitrix24';
@@ -89,6 +90,16 @@ const USUAL_ACTIONS: Record<string, string[]> = {
 
 // Права с прошлого открытия: повторно открытая карточка сразу с рабочими кнопками.
 const knownActions = new Map<string, Record<string, boolean>>();
+const KNOWN_ACTIONS_LIMIT = 200;
+
+function rememberKnownActions(taskId: string, actions: Record<string, boolean>) {
+  knownActions.delete(taskId);
+  knownActions.set(taskId, actions);
+  if (knownActions.size > KNOWN_ACTIONS_LIMIT) {
+    const oldest = knownActions.keys().next().value;
+    if (oldest) knownActions.delete(oldest);
+  }
+}
 
 const entryDate = (value: string) => {
   const date = new Date(value);
@@ -187,6 +198,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     users,
     projects,
     tasks,
+    allTasks,
     subtasks,
     loadSubtasks,
     createTask,
@@ -215,6 +227,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
       users: s.users,
       projects: s.projects,
       tasks: s.tasks,
+      allTasks: s.allTasks,
       subtasks: s.subtasks,
       loadSubtasks: s.loadSubtasks,
       createTask: s.createTask,
@@ -267,7 +280,12 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   const [parentQuery, setParentQuery] = useState('');
   const [parentSearchResults, setParentSearchResults] = useState<Bx24Task[]>([]);
   const [existingSubtaskResults, setExistingSubtaskResults] = useState<Bx24Task[]>([]);
-  const [projectMemberIds, setProjectMemberIds] = useState<string[]>([]);
+  const [projectMembers, setProjectMembers] = useState<{ projectId: string; ids: string[] } | null>(
+    null,
+  );
+  const [membersLoading, setMembersLoading] = useState(false);
+  const memberRequest = useRef<{ projectId: string; promise: Promise<void> } | null>(null);
+  const projectMemberIds = projectMembers?.projectId === task.projectId ? projectMembers.ids : [];
   const [actionsVersion, setActionsVersion] = useState(0);
   const [allowedActions, setAllowedActions] = useState<Record<string, boolean> | null>(
     task.actions || knownActions.get(task.id) || null,
@@ -279,15 +297,32 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
       : user.name;
   const commentsRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    void fetchProjectMembers(task.projectId)
-      .then((members) =>
-        setProjectMemberIds(
-          (Array.isArray(members) ? members : []).map((member: any) => String(member.USER_ID)),
-        ),
-      )
-      .catch(() => setProjectMemberIds([]));
-  }, [task.projectId]);
+  const ensureProjectMembers = useCallback(() => {
+    if (!task.projectId || task.projectId === NO_PROJECT_ID) return Promise.resolve();
+    if (projectMembers?.projectId === task.projectId) return Promise.resolve();
+    if (memberRequest.current?.projectId === task.projectId) return memberRequest.current.promise;
+    setMembersLoading(true);
+    const promise = fetchProjectMembers(task.projectId)
+      .then((members) => {
+        if (memberRequest.current?.projectId !== task.projectId) return;
+        setProjectMembers({
+          projectId: task.projectId,
+          ids: (Array.isArray(members) ? members : []).map((member: any) => String(member.USER_ID)),
+        });
+      })
+      .catch(() => {
+        if (memberRequest.current?.projectId !== task.projectId) return;
+        setProjectMembers({ projectId: task.projectId, ids: [] });
+      })
+      .finally(() => {
+        if (memberRequest.current?.promise === promise) {
+          memberRequest.current = null;
+          setMembersLoading(false);
+        }
+      });
+    memberRequest.current = { projectId: task.projectId, promise };
+    return promise;
+  }, [projectMembers, task.projectId]);
 
   useEffect(() => {
     const element = commentsRef.current;
@@ -400,11 +435,11 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
       setAllowedActions(fromStore);
       return;
     }
-    void fetchTaskById(task.id)
-      .then((freshTask) => {
+    void fetchTaskActions(task.id)
+      .then((actions) => {
         if (cancelled) return;
-        knownActions.set(task.id, freshTask.actions || {});
-        setAllowedActions(freshTask.actions || {});
+        rememberKnownActions(task.id, actions);
+        setAllowedActions(actions);
       })
       .catch(() => {
         if (!cancelled) setAllowedActions({});
@@ -1505,6 +1540,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                     <Popover
                       placement="bottom"
                       className="w-full"
+                      onOpenChange={(open) => {
+                        if (open) void ensureProjectMembers();
+                      }}
                       trigger={
                         <Button variant="secondary" size="sm" className="w-full justify-start">
                           {t('Выбрать соисполнителей…')}
@@ -1512,6 +1550,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                       }
                     >
                       <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+                        {membersLoading && (
+                          <p className="px-2 py-1 text-xs text-ink-soft">{t('Загрузка…')}</p>
+                        )}
                         {memberUsers.map((user) => (
                           <Checkbox
                             key={user.id}
@@ -1557,6 +1598,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                     <Popover
                       placement="bottom"
                       className="w-full"
+                      onOpenChange={(open) => {
+                        if (open) void ensureProjectMembers();
+                      }}
                       trigger={
                         <Button variant="secondary" size="sm" className="w-full justify-start">
                           {t('Выбрать наблюдателей…')}
@@ -1564,6 +1608,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                       }
                     >
                       <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+                        {membersLoading && (
+                          <p className="px-2 py-1 text-xs text-ink-soft">{t('Загрузка…')}</p>
+                        )}
                         {memberUsers.map((user) => (
                           <Checkbox
                             key={user.id}
@@ -1650,7 +1697,10 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                         <span className="truncate">
                           <ParentTitle
                             id={task.parentId}
-                            known={tasks.find((candidate) => candidate.id === task.parentId)?.title}
+                            known={
+                              tasks.find((candidate) => candidate.id === task.parentId)?.title ||
+                              allTasks.find((candidate) => candidate.id === task.parentId)?.title
+                            }
                           />
                         </span>
                         <IconButton

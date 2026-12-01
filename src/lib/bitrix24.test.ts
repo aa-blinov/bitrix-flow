@@ -25,7 +25,13 @@ vi.hoisted(() => {
   } as any;
 });
 
-import { attachFileToTask, createTask, fetchSubtasks, fetchTaskComments } from './bitrix24';
+import {
+  attachFileToTask,
+  createTask,
+  fetchSubtasks,
+  fetchTaskActions,
+  fetchTaskComments,
+} from './bitrix24';
 
 describe('кэш списка подзадач', () => {
   const originalFetch = global.fetch;
@@ -209,5 +215,69 @@ describe('комментарии задачи', () => {
 
     const comments = await fetchTaskComments('79', '777');
     expect(comments).toHaveLength(1);
+  });
+
+  it('чат и старые комментарии читаются параллельно', async () => {
+    let resolveLegacy: (value: unknown[]) => void = () => {};
+    const legacy = new Promise<unknown[]>((resolve) => {
+      resolveLegacy = resolve;
+    });
+    const calls: string[] = [];
+    global.fetch = vi.fn(async (url: any) => {
+      const target = String(url);
+      calls.push(target);
+      if (target.includes('task.commentitem.getlist')) {
+        return { ok: true, json: async () => ({ result: await legacy }) } as Response;
+      }
+      if (target.includes('im.dialog.messages.get')) {
+        return {
+          ok: true,
+          json: async () => ({
+            result: {
+              messages: [
+                {
+                  id: 61,
+                  author_id: 9,
+                  date: '2026-03-19T10:01:00+03:00',
+                  text: 'Из чата',
+                },
+              ],
+            },
+          }),
+        } as Response;
+      }
+      return { ok: true, json: async () => ({ result: {} }) } as Response;
+    }) as any;
+
+    const pending = fetchTaskComments('80', '777');
+    await vi.waitFor(() =>
+      expect(calls.some((url) => url.includes('im.dialog.messages.get'))).toBe(true),
+    );
+    resolveLegacy([
+      {
+        ID: 21,
+        AUTHOR_ID: 9,
+        POST_DATE: '2026-03-19T10:00:00+03:00',
+        POST_MESSAGE: 'Старый',
+      },
+    ]);
+
+    const comments = await pending;
+    expect(comments.map((comment) => comment.text)).toEqual(['Старый', 'Из чата']);
+  });
+
+  it('права задачи читаются одним запросом без тегов', async () => {
+    const calls: string[] = [];
+    global.fetch = vi.fn(async (url: any, init: any) => {
+      calls.push(`${url} ${init?.body || ''}`);
+      return {
+        ok: true,
+        json: async () => ({ result: { task: { action: { edit: true } } } }),
+      } as Response;
+    }) as any;
+
+    await expect(fetchTaskActions('81')).resolves.toEqual({ edit: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).not.toContain('TAGS');
   });
 });

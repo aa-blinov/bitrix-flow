@@ -47,6 +47,47 @@ test('тег добавляется и убирается в карточке', 
   await expect(dialog.getByRole('button', { name: 'Убрать тег регрессия' })).toHaveCount(0);
 });
 
+test('карточка: checklist не ждёт медленные комментарии', async ({ page }) => {
+  let releaseComments = () => {};
+  const comments = new Promise<void>((resolve) => {
+    releaseComments = resolve;
+  });
+  let checklistRequested = false;
+  await page.route('**/api/bitrix/task.commentitem.getlist**', async (route) => {
+    await comments;
+    await route.fulfill({ json: { result: [] } });
+  });
+  await page.route('**/api/bitrix/task.checklistitem.getlist**', async (route) => {
+    checklistRequested = true;
+    await route.fulfill({ json: { result: [] } });
+  });
+
+  await page.goto('/all-tasks');
+  await settle(page);
+  await page.getByRole('button', { name: 'Перевести справочники на GraphQL' }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect.poll(() => checklistRequested).toBe(true);
+  releaseComments();
+});
+
+test('карточка: участники проекта грузятся только при открытии выбора', async ({ page }) => {
+  let memberRequests = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/api/bitrix/sonet_group.user.get')) memberRequests += 1;
+  });
+  await page.goto('/all-tasks');
+  await settle(page);
+  await page.getByRole('button', { name: 'Перевести справочники на GraphQL' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(memberRequests).toBe(0);
+
+  await dialog.getByRole('button', { name: 'Выбрать соисполнителей…' }).click();
+  await expect.poll(() => memberRequests).toBe(1);
+  await expect(dialog.getByRole('checkbox', { name: /Дмитрий Соколов/ })).toBeVisible();
+});
+
 test('постановщик виден в карточке и меняется', async ({ page }) => {
   await page.goto('/all-tasks');
   await settle(page);
@@ -64,6 +105,22 @@ test('постановщик виден в карточке и меняется'
   await page.getByRole('option', { name: /Мария Орлова/ }).click();
   await update;
   await expect(dialog.getByRole('button', { name: 'Мария Орлова', exact: true })).toBeVisible();
+});
+
+test('приоритет в списке правится на месте и уходит в Битрикс', async ({ page }) => {
+  await page.route('**/api/bitrix/tasks.task.update**', (route) =>
+    route.fulfill({ json: { result: { task: { id: '101' } } } }),
+  );
+  await page.goto('/projects/10?view=grid');
+  await settle(page);
+  const row = page.getByRole('row').filter({ hasText: 'Перевести справочники на GraphQL' }).first();
+  const update = page.waitForRequest((request) =>
+    request.url().includes('/api/bitrix/tasks.task.update'),
+  );
+  await choose(page, row.getByRole('combobox', { name: 'Приоритет: Высокий' }), 'low');
+  const request = await update;
+  expect(decodeURIComponent(request.postData() || '')).toContain('PRIORITY');
+  await expect(row.getByRole('combobox', { name: 'Приоритет: Низкий' })).toBeVisible();
 });
 
 test('упомянутый не из задачи сначала становится наблюдателем, потом уходит комментарий', async ({
@@ -542,6 +599,50 @@ async function openDmitry(page: import('@playwright/test').Page) {
   await expect(chat).toContainText('Посмотришь ревью?');
   return chat;
 }
+
+test('мессенджер: длинный код не расширяет переписку за экран', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/api/messenger/messages?dialogId=2*', (route) =>
+    route.fulfill({
+      json: {
+        messages: [
+          {
+            id: 1,
+            authorId: 2,
+            text: '```\n' + 'x'.repeat(1000) + '\n```',
+            date: '2026-12-01T12:00:00Z',
+            edited: false,
+            likes: [],
+            files: [],
+            attach: [],
+          },
+        ],
+        people: { '2': { id: 2, name: 'Дмитрий Соколов' } },
+        hasOlder: false,
+      },
+    }),
+  );
+  await page.goto('/messenger');
+  await page
+    .getByRole('region', { name: 'Диалоги' })
+    .getByRole('button', { name: /Дмитрий Соколов/ })
+    .click();
+  const chat = page.getByRole('region', { name: 'Переписка' });
+  await expect(chat.locator('pre')).toBeVisible();
+  const size = await page.evaluate(() => {
+    const list = document.querySelector('[aria-label="Диалоги"]')!;
+    const chat = document.querySelector('[aria-label="Переписка"]')!;
+    const grid = list.parentElement!;
+    return {
+      viewport: window.innerWidth,
+      page: document.documentElement.scrollWidth,
+      chatRight: chat.getBoundingClientRect().right,
+      gridRight: grid.getBoundingClientRect().right,
+    };
+  });
+  expect(size.page).toBeLessThanOrEqual(size.viewport);
+  expect(size.chatRight).toBeLessThanOrEqual(size.gridRight + 1);
+});
 
 test('мессенджер: Markdown и теги Битрикса, файлы, карточки и прочитанность', async ({ page }) => {
   const chat = await openDmitry(page);
@@ -1788,6 +1889,47 @@ test('поиск: слово в названии выделяется, лишн�
 });
 
 test(
+  'аналитика часов не рендерит больше 100 строк за раз',
+  { tag: '@mobile' },
+  async ({ page, isMobile }) => {
+    const rows = Array.from({ length: 150 }, (_, index) => ({
+      month: '2026-03',
+      projectId: '10',
+      userId: String((index % 3) + 1),
+      taskId: `${1000 + Math.floor(index / 3)}`,
+      task: `Задача аналитики ${index + 1}`,
+      hourClass: 'commercial',
+      conflict: false,
+      source: 'task',
+      hours: 1,
+    }));
+    await page.route('**/api/analytics/hours?**', (route) =>
+      route.fulfill({
+        json: {
+          rows,
+          missingWeeks: [],
+          oldestCollectedAt: null,
+          partialWeeks: [],
+          projectPlans: { '10': 150 },
+          collectedAt: null,
+          taskTags: {},
+          projectClasses: {},
+          projectClassSince: {},
+        },
+      }),
+    );
+    await page.goto('/analytics?from=2026-03-01&to=2026-03-31&project=10&by=user');
+    const detail = page.getByRole(isMobile ? 'list' : 'table', { name: 'Детализация часов' });
+    await expect(detail).toBeVisible();
+    await expect(isMobile ? detail.getByRole('link') : detail.locator('tbody tr')).toHaveCount(100);
+    const more = detail.locator('..').getByRole('button', { name: /Показать ещё/ });
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(detail.getByRole('link', { name: /Задача аналитики 150/ })).toBeVisible();
+  },
+);
+
+test(
   'аналитика часов делит часы по классам и фильтрует по клику на плитку',
   { tag: '@mobile' },
   async ({ page, isMobile, testDb }) => {
@@ -2335,6 +2477,45 @@ test('проект: роли участников и удаление проек
   await expect(page.getByRole('alertdialog')).toContainText('Диском со всеми файлами');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить навсегда' }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test('проект: страницы сроков грузятся параллельно и сохраняют порядок', async ({ page }) => {
+  const requested: number[] = [];
+  let releaseSecond = () => {};
+  const secondPage = new Promise<void>((resolve) => {
+    releaseSecond = resolve;
+  });
+  await page.route('**/api/tasks/all?**', async (route) => {
+    const url = new URL(route.request().url());
+    const pageNumber = Number(url.searchParams.get('page') || '1');
+    requested.push(pageNumber);
+    if (pageNumber === 2) await secondPage;
+    const count = pageNumber === 3 ? 50 : 100;
+    const tasks = Array.from({ length: count }, (_, index) => {
+      const id = (pageNumber - 1) * 100 + index + 1;
+      return {
+        id: String(id),
+        title: `Задача ${id}`,
+        status: '1',
+        priority: '1',
+        group: { id: '10', name: 'Разработка API v2' },
+        responsible: { id: '1', name: 'Анна Кузнецова' },
+        deadline: '',
+      };
+    });
+    await route.fulfill({
+      json: { tasks, total: 250, nextOffset: pageNumber < 3 ? pageNumber * 100 : null },
+    });
+  });
+
+  await page.goto('/projects/10?view=deadlines');
+  await expect.poll(() => [...requested].sort((a, b) => a - b)).toEqual([1, 2, 3]);
+  releaseSecond();
+  const cards = page.locator('section[aria-label="Без срока"] button');
+  await expect(cards).toHaveCount(250);
+  const titles = await cards.allTextContents();
+  expect(titles[0]).toContain('Задача 1');
+  expect(titles.at(-1)).toContain('Задача 250');
 });
 
 test('проект: сроки, календарь и лента', async ({ page }) => {

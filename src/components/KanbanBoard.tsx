@@ -24,8 +24,8 @@ import {
   type ReactNode,
 } from 'react';
 import { convertBxTask } from '@/store/kanban';
-import { fetchTaskById, type Bx24Stage } from '@/lib/bitrix24';
-import TaskModal from './TaskModal';
+import { fetchTaskById, type Bx24Stage, type Bx24Task } from '@/lib/bitrix24';
+import LazyTaskModal from '@/components/LazyTaskModal';
 import RefreshButton from '@/components/RefreshButton';
 import { useSearchParams } from 'next/navigation';
 import { Pencil, Plus, Filter, Search, SlidersHorizontal } from 'lucide-react';
@@ -71,9 +71,20 @@ function getStageDotColor(hex: string): string {
 
 type KanbanStagePage = { tasks: BxTask[]; total: number; loading: boolean; next: number | null };
 const KANBAN_OFFSET_STEP = '50';
+const BOARD_COLUMN_BATCH = 20;
 // Колонки с прошлого захода на доску: при возврате они видны сразу, свежие приходят следом.
 // Раньше каждый вход начинался со спиннера на полсекунды и больше. Пишется только в эффекте.
 const boardCache = new Map<string, Record<string, KanbanStagePage>>();
+const BOARD_CACHE_LIMIT = 20;
+
+function rememberBoardCache(key: string, value: Record<string, KanbanStagePage>) {
+  boardCache.delete(key);
+  boardCache.set(key, value);
+  if (boardCache.size > BOARD_CACHE_LIMIT) {
+    const oldest = boardCache.keys().next().value;
+    if (oldest) boardCache.delete(oldest);
+  }
+}
 // Фолбэк для проектов без настроенных фаз: константа на модуль, чтобы ссылка
 // на массив не менялась при каждом рендере доски.
 const DEFAULT_STAGES: Bx24Stage[] = [
@@ -350,6 +361,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   // Пока первая выборка колонок не пришла, доска показывает спиннер, а не
   // пустые колонки: так же ведёт себя список задач.
   const [boardReady, setBoardReady] = useState(false);
+  const [boardError, setBoardError] = useState(false);
   const isMobile = useIsMobile();
   const loadStagePage = useCallback(
     async (
@@ -432,6 +444,89 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     },
     [deferredSearch, taskFilters, kanbanSort, selectedProjectId, stageQueries],
   );
+  const loadBoardPages = useCallback(
+    async (requestVersion = stageRequestVersion.current) => {
+      if (!selectedProjectId) return;
+      const columns = [
+        ...stageQueries.map((item) => ({ id: item.columnId, stageId: item.query })),
+        ...(restStageIds ? [{ id: REST_STAGES_COLUMN, excludeStageIds: restStageIds }] : []),
+      ];
+      if (!columns.length) return;
+      setBoardError(false);
+      setStagePages((current) => {
+        const next = { ...current };
+        for (const column of columns) {
+          next[column.id] = {
+            tasks: current[column.id]?.tasks || [],
+            total: current[column.id]?.total || 0,
+            loading: true,
+            next: current[column.id]?.next ?? null,
+          };
+        }
+        return next;
+      });
+      const params = new URLSearchParams({
+        ...filterQueryParams(taskFilters),
+        limit: KANBAN_OFFSET_STEP,
+        projectId: selectedProjectId,
+        query: deferredSearch,
+        sortKey: kanbanSort === 'urgency' ? 'deadline' : kanbanSort,
+        sortDirection: 'asc',
+        board: '1',
+      });
+      try {
+        const applyColumns = (
+          loaded: Array<{
+            id: string;
+            tasks: Bx24Task[];
+            total: number;
+            nextOffset: number | null;
+          }>,
+        ) => {
+          setStagePages((current) => {
+            const next = { ...current };
+            for (const column of loaded) {
+              if (!columns.some((item) => item.id === column.id)) continue;
+              next[column.id] = {
+                tasks: (Array.isArray(column.tasks) ? column.tasks : []).map(convertBxTask),
+                total: Number(column.total) || 0,
+                loading: false,
+                next: column.nextOffset ?? null,
+              };
+            }
+            return next;
+          });
+        };
+        for (let offset = 0; offset < columns.length; offset += BOARD_COLUMN_BATCH) {
+          const batch = columns.slice(offset, offset + BOARD_COLUMN_BATCH);
+          params.set('columns', JSON.stringify(batch));
+          const response = await fetch(`/api/tasks/all?${params.toString()}`);
+          if (!response.ok) throw new Error(`tasks/all HTTP ${response.status}`);
+          const data = await response.json();
+          if (requestVersion !== stageRequestVersion.current) return;
+          applyColumns(
+            Array.isArray(data.columns)
+              ? data.columns
+              : batch.map((column) => ({ id: column.id, tasks: [], total: 0, nextOffset: null })),
+          );
+        }
+      } catch {
+        if (requestVersion !== stageRequestVersion.current) return;
+        setBoardError(true);
+        setStagePages((current) => {
+          const next = { ...current };
+          for (const column of columns) {
+            next[column.id] = {
+              ...(next[column.id] || { tasks: [], total: 0, next: null }),
+              loading: false,
+            };
+          }
+          return next;
+        });
+      }
+    },
+    [deferredSearch, restStageIds, selectedProjectId, stageQueries, taskFilters, kanbanSort],
+  );
   // Доска с теми же проектом, фазами, фильтрами и сортировкой: только тогда прошлые
   // колонки годятся как первый кадр.
   const boardKey = `${selectedProjectId}|${stageSignature}|${JSON.stringify(taskFilters)}|${deferredSearch}|${kanbanSort}`;
@@ -444,33 +539,27 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     const requestVersion = ++stageRequestVersion.current;
     const cached = boardCache.get(boardKey);
     if (cached) {
+      boardCache.delete(boardKey);
+      boardCache.set(boardKey, cached);
       setStagePages(cached);
       setBoardReady(true);
     } else {
       setBoardReady(false);
       startTransition(() => setStagePages({}));
     }
-    // Колонок может быть больше, чем фаз в проекте: к «Новым» добавляется
-    // запрос задач без фазы, а сверху — колонка «Без фазы» для фазы, которой
-    // доска не знает.
-    const requests = [
-      ...stageQueries.map((item) => loadStagePage(item.columnId, 0, true, requestVersion)),
-      loadStagePage(REST_STAGES_COLUMN, 0, true, requestVersion, restStageIds),
-    ];
-    // Снимаем спиннер по первому ответу, а не по последнему: доска рисуется
-    // сразу, остальные колонки наполняются по мере готовности.
+    // Колонки приходят батчами, но первый кадр открываем после всей загрузки:
+    // так доска не мигает пустыми фазами между запросами.
     const reveal = () => {
       if (requestVersion === stageRequestVersion.current) setBoardReady(true);
     };
-    if (!requests.length) reveal();
-    requests.forEach((request) => void request.then(reveal).catch(reveal));
-    // boardKey меняется вместе с loadStagePage и stageSignature, отдельно не нужен.
+    void loadBoardPages(requestVersion).then(reveal).catch(reveal);
+    // boardKey меняется вместе с loadBoardPages и stageSignature, отдельно не нужен.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadStagePage, selectedProjectId, stageKey, stageSignature, ownFilters]);
+  }, [loadBoardPages, selectedProjectId, stageKey, stageSignature, ownFilters]);
   useEffect(() => {
-    if (boardReady && !Object.values(stagePages).some((page) => page.loading))
-      boardCache.set(boardKey, stagePages);
-  }, [boardKey, boardReady, stagePages]);
+    if (boardReady && !boardError && !Object.values(stagePages).some((page) => page.loading))
+      rememberBoardCache(boardKey, stagePages);
+  }, [boardKey, boardReady, boardError, stagePages]);
 
   // Событие портала (SSE → tasksVersion): зеркало в Mongo уже обновлено,
   // доска тихо перечитывает свои колонки. Без этого правки с портала не
@@ -490,15 +579,10 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     if (!selectedProjectId || !stageKey) return;
     const timer = window.setTimeout(() => {
       const requestVersion = ++stageRequestVersion.current;
-      const request = (stageId: string, excludeStageIds = '') =>
-        loadStagePage(stageId, 0, true, requestVersion, excludeStageIds);
-      void Promise.all([
-        ...stageQueries.map((item) => request(item.columnId)),
-        request(REST_STAGES_COLUMN, restStageIds),
-      ]);
+      void loadBoardPages(requestVersion);
     }, 500);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- restStageIds/Stable подписи stageQueries описаны stageKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadBoardPages описан stageKey и фильтрами
   }, [tasksVersion, selectedProjectId, stageKey]);
   const filteredTasks = useMemo(
     () => Object.values(stagePages).flatMap((stage) => stage.tasks),
@@ -926,6 +1010,18 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         </div>
       </div>
 
+      {boardError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-4 py-2 text-sm text-danger-text sm:px-6"
+        >
+          <span>{t('Не все колонки обновились')}</span>
+          <Button variant="quiet" size="sm" onClick={() => void loadBoardPages()}>
+            {t('Повторить')}
+          </Button>
+        </div>
+      )}
+
       {/* Board */}
       {(!boardReady || (isLoading && !filteredTasks.length)) && <LoadingState className="flex-1" />}
       {/* На телефоне горизонтальный скролл колонок неудобен: показываем
@@ -967,7 +1063,10 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                       isDragging={draggedTask === task.id}
                       stages={allStages}
                       onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
-                      onClick={() => void openTask(task.id)}
+                      onClick={() => {
+                        useKanbanStore.getState().rememberTask(task);
+                        void openTask(task.id);
+                      }}
                     />
                   ))}
                   {hasMore && (
@@ -1012,7 +1111,10 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                     isDragging={draggedTask === task.id}
                     stages={allStages}
                     onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
-                    onClick={() => void openTask(task.id)}
+                    onClick={() => {
+                      useKanbanStore.getState().rememberTask(task);
+                      void openTask(task.id);
+                    }}
                   />
                 ))}
               </div>
@@ -1132,12 +1234,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                         // появлялось через 0,3–1 с после клика, хотя всё нужное уже было.
                         // В оба списка, как loadTaskById: колонки сверяются с allTasks, и
                         // без него фаза, сменённая в карточке, не переносила задачу на доске.
-                        const missing = (list: BxTask[]) =>
-                          list.some((item) => item.id === task.id) ? list : [...list, task];
-                        useKanbanStore.setState((state) => ({
-                          tasks: missing(state.tasks),
-                          allTasks: missing(state.allTasks),
-                        }));
+                        useKanbanStore.getState().rememberTask(task);
                         openTask(task.id);
                       }}
                       isDragging={draggedTask === task.id}
@@ -1196,7 +1293,10 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                     onDragStart={handleDragStart}
                     stages={allStages}
                     onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
-                    onClick={() => openTask(task.id)}
+                    onClick={() => {
+                      useKanbanStore.getState().rememberTask(task);
+                      openTask(task.id);
+                    }}
                     isDragging={draggedTask === task.id}
                   />
                 ))}
@@ -1328,7 +1428,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         </div>
       </Modal>
 
-      {selectedTask && <TaskModal task={selectedTask} onClose={closeTask} />}
+      <LazyTaskModal task={selectedTask} onClose={closeTask} />
     </div>
   );
 }

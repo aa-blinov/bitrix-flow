@@ -34,6 +34,7 @@ export function useTaskPersonal(taskId: string, userId: string) {
       return { key, value };
     });
   useEffect(() => {
+    if (!userId) return;
     let cancelled = false;
     const apply = (value: TaskPersonal) => {
       if (cancelled) return;

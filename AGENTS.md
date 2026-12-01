@@ -32,6 +32,7 @@ npm test
 npm run check:contrast
 npm run build
 npm run check:utilities
+npm run check:bundle-size
 ```
 
 UI-тесты идут против отдельной базы и мока Битрикса:
@@ -177,8 +178,8 @@ docker compose --env-file .env.local up -d --build
 ## Before push
 
 CI гоняет `npm run format:check`, `npm run lint`, `npm test`, `npm run check:contrast`,
-`npm run build` и `npm run check:utilities`. UI-тесты идут отдельной джобой. Прогоняй
-локально то же самое:
+`npm run build`, `npm run check:utilities` и `npm run check:bundle-size`. UI-тесты идут
+отдельной джобой. Прогоняй локально то же самое:
 
 ```bash
 npm run format && npm run lint && npm test

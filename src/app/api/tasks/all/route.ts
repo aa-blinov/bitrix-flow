@@ -11,6 +11,7 @@ import { getDb } from '@/lib/mongo';
 import { taskMirrorStages } from '@/lib/task-mirror-query';
 import { escapeRegex, mongoHashtagMatch } from '@/lib/task-tags';
 import { rankTasks, searchTokens } from '@/lib/task-search';
+import { parseBoardColumns } from '@/lib/board-columns';
 import { postBitrixJson } from '@/lib/bitrix-request';
 export const dynamic = 'force-dynamic';
 
@@ -428,6 +429,47 @@ export async function GET(req: NextRequest) {
   // Merge the durable mirror with fresher background-sync records inside MongoDB.
   // Pagination happens after de-duplication, so the app never transfers the full task set.
   const { stages } = await taskMirrorStages(memberId);
+  // Канбан просит все колонки одним запросом. Раньше каждая колонка отдельно
+  // повторяла авторизацию, подсчёт версии зеркала и HTTP-round-trip.
+  const boardColumns =
+    req.nextUrl.searchParams.get('board') === '1'
+      ? parseBoardColumns(req.nextUrl.searchParams.get('columns'))
+      : [];
+  if (boardColumns.length && hasMirroredTasks) {
+    const facet: Record<string, Array<Record<string, unknown>>> = {};
+    for (const [index, column] of boardColumns.entries()) {
+      const columnFilter: Record<string, unknown> = { ...filter };
+      if (column.stageId) columnFilter.stageId = oneOf(column.stageId);
+      else if (column.excludeStageIds)
+        columnFilter.stageId = { $nin: many(column.excludeStageIds) };
+      const matched = [{ $match: columnFilter }];
+      facet[`c${index}_tasks`] = [
+        ...matched,
+        ...(sortsByDeadline
+          ? [{ $addFields: { noDeadline: { $cond: [{ $eq: ['$deadlineDate', null] }, 1, 0] } } }]
+          : []),
+        { $sort: sort },
+        { $limit: limit },
+        { $replaceWith: '$data' },
+      ];
+      facet[`c${index}_total`] = [...matched, { $count: 'value' }];
+    }
+    const result = await db
+      .collection('task_mirror')
+      .aggregate([...stages, { $facet: facet }], { allowDiskUse: true })
+      .next();
+    const columns = boardColumns.map((column, index) => {
+      const tasks = result?.[`c${index}_tasks`] || [];
+      const total = result?.[`c${index}_total`]?.[0]?.value || 0;
+      return {
+        id: column.id,
+        tasks: tasks.map(toTaskListItem),
+        total,
+        nextOffset: limit < total ? limit : null,
+      };
+    });
+    return NextResponse.json({ columns });
+  }
   // Группировка на сервере: сортируем сначала по ключу группы, поэтому группы
   // идут подряд через страницы, а итоги считаются по всему списку. Раньше грид
   // группировал только загруженные 50 задач, и «Иван (12)» значило «12 на этой

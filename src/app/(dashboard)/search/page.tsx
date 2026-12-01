@@ -6,7 +6,7 @@ import { PRIORITY_LABELS, STATUS_LABELS } from '@/types/bitrix';
 import { Search, X, MessageSquare, Calendar, User } from 'lucide-react';
 import { Suspense, useState, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import TaskModal from '@/components/TaskModal';
+import LazyTaskModal from '@/components/LazyTaskModal';
 import { Badge } from '@/components/monos/Badge';
 import { Card } from '@/components/monos/Card';
 import { IconButton } from '@/components/monos/IconButton';
@@ -57,6 +57,7 @@ function SearchPageContent() {
     isSearching,
     searchQuery,
     setSelectedTask,
+    rememberTask,
     tasks,
   } = useKanbanStore(
     useShallow((s) => ({
@@ -67,6 +68,7 @@ function SearchPageContent() {
       isSearching: s.isSearching,
       searchQuery: s.searchQuery,
       setSelectedTask: s.setSelectedTask,
+      rememberTask: s.rememberTask,
       tasks: s.tasks,
     })),
   );
@@ -94,8 +96,13 @@ function SearchPageContent() {
   }, [query]);
 
   useEffect(() => {
-    setSelectedTask(selectedTaskId);
-  }, [selectedTaskId, setSelectedTask]);
+    const selected =
+      tasks.find((task) => task.id === selectedTaskId) ||
+      searchResults.find((task) => task.id === selectedTaskId);
+    if (selected) rememberTask(selected);
+    if (useKanbanStore.getState().selectedTaskId !== selectedTaskId)
+      setSelectedTask(selectedTaskId);
+  }, [selectedTaskId, setSelectedTask, rememberTask, searchResults, tasks]);
 
   const selectedTask =
     tasks.find((task) => task.id === selectedTaskId) ||
@@ -207,7 +214,7 @@ function SearchPageContent() {
         )}
       </div>
 
-      {selectedTask && <TaskModal task={selectedTask} onClose={closeTask} />}
+      <LazyTaskModal task={selectedTask} onClose={closeTask} />
     </div>
   );
 }

@@ -150,6 +150,7 @@ function HoursAnalyticsView() {
   const projectFilter = searchParams.get('project');
   const rawBy = searchParams.get('by') || '';
   const groupingKey: GroupingKey = rawBy in GROUPINGS ? (rawBy as GroupingKey) : 'project';
+  const detailLevels = useMemo(() => [...GROUPINGS[groupingKey]], [groupingKey]);
 
   const setParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -986,6 +987,7 @@ function HoursAnalyticsView() {
                   initialSorting={[{ id: 'total', desc: true }]}
                   numeric={[...ALL_CLASSES, 'total', 'plan', 'variance']}
                   dense
+                  pageSize={100}
                   emptyLabel={t('Списаний за период нет')}
                 />
               )}
@@ -1021,7 +1023,7 @@ function HoursAnalyticsView() {
                       row.hourClass === UNASSIGNED || row.conflict ? classSelect(row) : undefined,
                     fields: Object.fromEntries(DETAIL_FIELDS.map((field) => [field, row[field]])),
                   }))}
-                  levels={[...GROUPINGS[groupingKey]]}
+                  levels={detailLevels}
                   leafFields={groupingKey === 'class' ? [] : ['classLabel']}
                   expandAll={Boolean(projectFilter)}
                   fmt={fmt}
@@ -1034,9 +1036,10 @@ function HoursAnalyticsView() {
                   caption={t('Детализация часов')}
                   columns={detailColumns}
                   data={leaves}
-                  grouping={[...GROUPINGS[groupingKey]]}
+                  grouping={detailLevels}
                   initialSorting={[{ id: 'hours', desc: true }]}
                   numeric={['hours']}
+                  pageSize={100}
                   emptyLabel={t('Списаний за период нет')}
                 />
               )}

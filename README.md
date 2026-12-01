@@ -208,6 +208,7 @@ npm test                # юнит-тесты
 npm run check:contrast  # контраст всех палитр набора (WCAG AA)
 npm run build           # продакшен-сборка и проверка TypeScript
 npm run check:utilities # классы набора действительно попали в CSS
+npm run check:bundle-size # бюджет gzip-размера клиентских chunks
 npm run screenshots     # переснять картинки для README
 ```
 

@@ -16,7 +16,7 @@ import { downloadCsv } from '@/lib/csv';
 import { cn, pluralRu } from '@/lib/utils';
 import { Bx24User } from '@/types/bitrix';
 import { useKanbanStore } from '@/store/kanban';
-import TaskModal from '@/components/TaskModal';
+import LazyTaskModal from '@/components/LazyTaskModal';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import { Button } from '@/components/monos/Button';
@@ -147,6 +147,7 @@ export default function TeamWorkload() {
   const loadAllTasks = useKanbanStore((state) => state.loadAllTasks);
   const loadProjects = useKanbanStore((state) => state.loadProjects);
   const loadTaskById = useKanbanStore((state) => state.loadTaskById);
+  const setSelectedTask = useKanbanStore((state) => state.setSelectedTask);
   const router = useRouter();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [timeRows, setTimeRows] = useState<Array<{ userId: string; day: string; seconds: number }>>(
@@ -664,7 +665,9 @@ export default function TeamWorkload() {
                 onClick={() => {
                   setSelectedActual(null);
                   setOpenTaskId(entry.taskId);
-                  // Закрытой задачи может не быть в общем списке.
+                  // Общая выборка закрепляет задачу в ограниченном кэше, пока
+                  // карточка открыта. Закрытой задачи может в списке не быть.
+                  setSelectedTask(entry.taskId);
                   if (!allTasks.some((item) => item.id === entry.taskId))
                     void loadTaskById(entry.taskId);
                 }}
@@ -684,7 +687,13 @@ export default function TeamWorkload() {
         </div>
       </Modal>
 
-      {openTask && <TaskModal task={openTask} onClose={() => setOpenTaskId(null)} />}
+      <LazyTaskModal
+        task={openTask}
+        onClose={() => {
+          setOpenTaskId(null);
+          setSelectedTask(null);
+        }}
+      />
     </div>
   );
 }

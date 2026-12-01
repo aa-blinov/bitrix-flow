@@ -173,7 +173,7 @@ export default function Notifications({
         >
           <Bell size={16} strokeWidth={1.7} />
           {unreadCount > 0 ? (
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-canvas">
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-whisper font-bold text-canvas">
               {unreadBadge}
             </span>
           ) : null}
