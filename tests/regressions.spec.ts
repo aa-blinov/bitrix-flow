@@ -309,6 +309,32 @@ test(
   },
 );
 
+test('фильтры уведомлений прижаты вправо и совпадают по высоте', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop');
+  await page.goto('/notifications');
+  const source = page.getByRole('group', { name: 'Источник уведомлений' });
+  const project = page.getByRole('combobox', { name: 'Проект' });
+  const type = page.getByRole('combobox', { name: 'Тип события' });
+  const row = source.locator('..');
+  const [sourceBox, projectBox, typeBox, rowBox] = await Promise.all([
+    source.boundingBox(),
+    project.boundingBox(),
+    type.boundingBox(),
+    row.boundingBox(),
+  ]);
+  expect(sourceBox).not.toBeNull();
+  expect(projectBox).not.toBeNull();
+  expect(typeBox).not.toBeNull();
+  expect(rowBox).not.toBeNull();
+  expect(projectBox?.x || 0).toBeGreaterThan((sourceBox?.x || 0) + (sourceBox?.width || 0) + 8);
+  expect((typeBox?.x || 0) + (typeBox?.width || 0)).toBeCloseTo(
+    (rowBox?.x || 0) + (rowBox?.width || 0),
+    0,
+  );
+  expect(sourceBox?.height).toBe(projectBox?.height);
+  expect(sourceBox?.height).toBe(typeBox?.height);
+});
+
 test(
   'переключатель и фильтры уведомлений стоят в одной строке',
   { tag: '@mobile' },
@@ -328,6 +354,8 @@ test(
     expect(typeBox).not.toBeNull();
     expect(Math.abs((sourceBox?.y || 0) - (projectBox?.y || 0))).toBeLessThanOrEqual(1);
     expect(Math.abs((sourceBox?.y || 0) - (typeBox?.y || 0))).toBeLessThanOrEqual(1);
+    expect(sourceBox?.height).toBe(projectBox?.height);
+    expect(sourceBox?.height).toBe(typeBox?.height);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

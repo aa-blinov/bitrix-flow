@@ -216,7 +216,7 @@ export default function NotificationsPage() {
           <SegmentedControl
             label={t('Источник уведомлений')}
             size="sm"
-            className="shrink-0"
+            className={`${toolbarSelect} shrink-0`}
             options={[
               { value: 'events', label: t('События задач') },
               {
@@ -228,11 +228,11 @@ export default function NotificationsPage() {
             onChange={(value) => setSource(value as 'events' | 'portal')}
           />
           {source === 'events' && (
-            <>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} w-56 shrink-0`}
+                className={`${toolbarSelect} w-56 [&_button]:h-full`}
                 aria-label={t('Проект')}
                 value={projectFilter}
                 onChange={(event) => changeFilter(() => setProjectFilter(event.target.value))}
@@ -246,13 +246,13 @@ export default function NotificationsPage() {
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} w-44 shrink-0`}
+                className={`${toolbarSelect} w-44 [&_button]:h-full`}
                 aria-label={t('Тип события')}
                 value={typeFilter}
                 onChange={(event) => changeFilter(() => setTypeFilter(event.target.value))}
                 options={TYPE_OPTIONS}
               />
-            </>
+            </div>
           )}
         </div>
         {source === 'portal' ? (
