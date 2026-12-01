@@ -119,6 +119,51 @@ test('мобильная аналитика называет кнопку CSV', 
   await expect(page.getByRole('button', { name: 'Скачать CSV' })).toBeVisible();
 });
 
+test('фоновое обновление проектов не сдвигает список главной', async ({ page }) => {
+  const project = {
+    id: '10',
+    name: 'Разработка API v2',
+    description: '',
+    membersCount: 1,
+    isArchived: false,
+  };
+  await page.addInitScript((value) => {
+    localStorage.setItem(
+      'bitrix-kanban-cache',
+      JSON.stringify({
+        projects: [value],
+        users: [],
+        hiddenUsers: [],
+        currentUser: { id: '1', name: 'Тест' },
+      }),
+    );
+  }, project);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/dashboard', async (route) => {
+    await gate;
+    await route.fulfill({
+      json: {
+        projects: [project],
+        projectDates: true,
+        users: [],
+        hiddenUsers: [],
+        currentUser: { id: '1', name: 'Тест' },
+      },
+    });
+  });
+  await page.goto('/');
+  const row = page.locator('main').getByRole('link', { name: /Разработка API v2/ });
+  await expect(row).toBeVisible();
+  const before = await row.boundingBox();
+  release();
+  await expect(page.getByText('Загрузка…')).toHaveCount(0);
+  const after = await row.boundingBox();
+  expect(after?.y).toBeCloseTo(before?.y || 0, 0);
+});
+
 test('пустой список проектов не вешает загрузку и открывает «Без проекта»', async ({ page }) => {
   await page.route('**/api/dashboard', (route) =>
     route.fulfill({
