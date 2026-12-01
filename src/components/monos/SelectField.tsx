@@ -34,6 +34,7 @@ export type SelectFieldProps = {
   variant?: FieldVariant;
   className?: string;
   id?: string;
+  name?: string;
   value?: string;
   disabled?: boolean;
   required?: boolean;
@@ -71,7 +72,8 @@ export function SelectField({
   variant = 'underline',
   className,
   id,
-  value = '',
+  name,
+  value,
   disabled = false,
   required,
   title,
@@ -82,14 +84,16 @@ export function SelectField({
   const fieldId = id || fallbackId;
   const listId = `${fieldId}-list`;
   const labelId = `${fieldId}-label`;
-  const describedBy =
-    [hint ? `${fieldId}-hint` : '', error ? `${fieldId}-error` : ''].filter(Boolean).join(' ') ||
-    undefined;
+  const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;
 
+  const controlled = value !== undefined;
+  const [internalValue, setInternalValue] = React.useState('');
+  const currentValue = controlled ? value : internalValue;
   const [open, setOpen] = React.useState(false);
   const [position, setPosition] = React.useState<Position | null>(null);
   const triggerEl = React.useRef<HTMLButtonElement | null>(null);
   const listEl = React.useRef<HTMLDivElement | null>(null);
+  const pendingFocus = React.useRef<'selected' | 'first' | 'last'>('selected');
 
   // Пустой вариант с подсказкой выбирается так же, как у нативного select без required.
   const all = React.useMemo(
@@ -97,9 +101,9 @@ export function SelectField({
       placeholder ? [{ value: '', label: placeholder, disabled: required }, ...options] : options,
     [placeholder, required, options],
   );
-  const selected = all.find((option) => option.value === value);
+  const selected = all.find((option) => option.value === currentValue);
   const display = selected ? (selected.label ?? selected.value) : (placeholder ?? '');
-  const empty = !selected || (placeholder !== undefined && value === '');
+  const empty = !selected || (placeholder !== undefined && currentValue === '');
 
   const place = React.useCallback(() => {
     const rect = triggerEl.current?.getBoundingClientRect();
@@ -130,18 +134,30 @@ export function SelectField({
 
   const openList = (focus: 'selected' | 'first' | 'last' = 'selected') => {
     if (disabled) return;
+    pendingFocus.current = focus;
+    // Позиция нужна до монтирования: скрытый элемент браузер не фокусирует.
+    place();
     setOpen(true);
-    // Фокус после того, как список отрисован и встал на место.
-    requestAnimationFrame(() => {
-      place();
-      if (focus === 'first') return focusOption(0);
-      if (focus === 'last') return focusOption(-1);
-      const current =
-        listEl.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') ??
-        enabledOptions()[0];
-      current?.focus();
-    });
   };
+
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    const list = listEl.current;
+    if (!list) return;
+    const items = Array.from(list.querySelectorAll<HTMLElement>('[role="option"]:not([disabled])'));
+    const focus = pendingFocus.current;
+    const target =
+      focus === 'first'
+        ? items[0]
+        : focus === 'last'
+          ? items[items.length - 1]
+          : (list.querySelector<HTMLElement>(
+              '[role="option"][aria-selected="true"]:not([disabled])',
+            ) ?? items[0]);
+    (target ?? list).focus();
+    pendingFocus.current = 'selected';
+  }, [open, place]);
 
   const close = React.useCallback((returnFocus = true) => {
     setOpen(false);
@@ -149,11 +165,17 @@ export function SelectField({
   }, []);
 
   const choose = (option: SelectOption) => {
-    if (option.disabled) return;
-    if (option.value !== value)
+    if (disabled || option.disabled) return;
+    if (option.value !== currentValue) {
+      if (!controlled) setInternalValue(option.value);
       onChange?.({ target: { value: option.value }, currentTarget: { value: option.value } });
+    }
     close();
   };
+
+  React.useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
 
   // Пока список открыт, он следует за полем при прокрутке и смене размера окна; клик
   // мимо поля и списка закрывает его.
@@ -218,7 +240,10 @@ export function SelectField({
       event.stopPropagation();
       close();
     } else if (event.key === 'Tab') {
-      close(false);
+      // Список живёт в портале: обычный Tab увёл бы фокус за пределы модалки.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
     } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
       jumpTo(event.key);
     }
@@ -229,10 +254,12 @@ export function SelectField({
       ? `rounded-ui border bg-surface pl-3 pr-2 ${
           error
             ? 'border-danger focus:border-danger'
-            : 'border-line hover:border-line-strong focus:border-ink-soft'
+            : 'border-line-control hover:border-line-strong focus:border-ink-soft forced-colors:border-[CanvasText]'
         }`
       : `border-b bg-transparent pl-1 pr-1 ${
-          error ? 'border-danger focus:border-danger' : 'border-line focus:border-ink-soft'
+          error
+            ? 'border-danger focus:border-danger'
+            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
         }`;
 
   return (
@@ -240,6 +267,12 @@ export function SelectField({
       {label ? (
         <span id={labelId} className="mb-1.5 block text-xs uppercase tracking-widest text-ink-soft">
           {label}
+          {required ? (
+            <span className="text-danger-text" aria-hidden="true">
+              {' '}
+              *
+            </span>
+          ) : null}
         </span>
       ) : null}
       <button
@@ -248,7 +281,7 @@ export function SelectField({
         type="button"
         // Кнопка, открывающая список, по WAI-ARIA это select-only combobox.
         role="combobox"
-        data-value={value}
+        data-value={currentValue}
         title={title}
         disabled={disabled}
         aria-haspopup="listbox"
@@ -257,13 +290,14 @@ export function SelectField({
         aria-label={ariaLabel}
         aria-labelledby={!ariaLabel && label ? labelId : undefined}
         aria-invalid={error ? 'true' : undefined}
+        aria-required={required || undefined}
         aria-describedby={describedBy}
         onClick={() => (open ? close() : openList())}
         onKeyDown={onTriggerKeyDown}
         className={cn(
           'flex w-full items-center justify-between gap-2 text-left text-ink outline-none transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50',
           SIZES[size],
-          'max-sm:h-11',
+          'max-sm:h-11 touch:h-11',
           shape,
         )}
       >
@@ -286,6 +320,7 @@ export function SelectField({
           />
         </svg>
       </button>
+      {name ? <input type="hidden" name={name} value={currentValue} disabled={disabled} /> : null}
       {error ? (
         <p id={`${fieldId}-error`} className="mt-1.5 text-xs text-danger-text">
           {error}
@@ -296,6 +331,7 @@ export function SelectField({
         </p>
       ) : null}
       {open &&
+        !disabled &&
         createPortal(
           <div
             ref={listEl}
@@ -304,6 +340,12 @@ export function SelectField({
             // Слой над модалкой (z-modal ниже z-tooltip), а Popover и Menu по этой метке
             // считают клик по списку кликом внутри себя и не закрываются раньше выбора.
             data-ui-portal=""
+            data-ui-portal-owner={
+              triggerEl.current
+                ?.closest('[data-ui-popover-id]')
+                ?.getAttribute('data-ui-popover-id') ||
+              triggerEl.current?.closest('[data-ui-menu-id]')?.getAttribute('data-ui-menu-id')
+            }
             aria-label={ariaLabel || label || placeholder}
             tabIndex={-1}
             onKeyDown={onListKeyDown}
@@ -318,7 +360,7 @@ export function SelectField({
             className="fixed z-tooltip w-max max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-ui border border-line bg-canvas p-1 shadow-overlay"
           >
             {all.map((option) => {
-              const chosen = option.value === value;
+              const chosen = option.value === currentValue;
               return (
                 <button
                   key={option.value}

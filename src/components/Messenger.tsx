@@ -678,13 +678,22 @@ export default function Messenger() {
                 <LoadingState compact className="min-h-40" />
               )
             ) : visible.length === 0 ? (
-              <p className="p-4 text-sm text-ink-soft">
-                {foundFailed
-                  ? t(
+              <div className="p-4 text-sm text-ink-soft">
+                {foundFailed ? (
+                  <p>
+                    {t(
                       'Поиск чатов на портале не выполнился. Измените запрос, чтобы попробовать ещё раз.',
-                    )
-                  : t('Ничего не найдено')}
-              </p>
+                    )}
+                  </p>
+                ) : dialogs.length === 0 && !query.trim() ? (
+                  <>
+                    <p className="font-medium text-ink">{t('Диалогов пока нет')}</p>
+                    <p className="mt-1">{t('Начните новый чат: здесь появятся ваши переписки.')}</p>
+                  </>
+                ) : (
+                  <p>{t('Ничего не найдено')}</p>
+                )}
+              </div>
             ) : (
               <ul>
                 {visible.map((dialog) => (

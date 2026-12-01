@@ -76,8 +76,13 @@ function SearchPageContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // Запрос живёт в ?q=: ссылкой на поиск можно поделиться, и «назад» его не теряет.
-  const [query, setQuery] = useState(() => searchParams.get('q') ?? searchQuery);
+  const urlQuery = searchParams.get('q');
+  const [query, setQuery] = useState(() => urlQuery ?? '');
   const selectedTaskId = searchParams.get('task');
+
+  useEffect(() => {
+    setQuery(urlQuery ?? '');
+  }, [urlQuery]);
 
   useEffect(() => {
     const timer = setTimeout(() => {

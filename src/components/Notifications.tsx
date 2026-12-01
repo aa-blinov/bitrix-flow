@@ -1,7 +1,7 @@
 'use client';
 
 import { Bell, CheckCircle2, MessageSquareText, Pencil, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import BitrixText from '@/components/BitrixText';
 import { IconButton } from '@/components/monos/IconButton';
 import { Popover } from '@/components/monos/Popover';
@@ -65,8 +65,12 @@ export default function Notifications({
   className?: string;
 } = {}) {
   const [items, setItems] = useState<Notice[]>([]);
+  const itemsRef = useRef<Notice[]>([]);
   const [open, setOpen] = useState(false);
   const [seenAt, setSeenAt] = useState(0);
+  const seenAtRef = useRef(0);
+  const [seenReady, setSeenReady] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const selectedProjectId = useKanbanStore((state) => state.selectedProjectId);
   const loadTasks = useKanbanStore((state) => state.loadTasks);
   const memberId = useKanbanStore((state) => state.memberId);
@@ -74,26 +78,42 @@ export default function Notifications({
   const [historyFailed, setHistoryFailed] = useState(false);
 
   const loadHistory = useCallback(async () => {
-    if (!memberId) return;
+    if (!memberId || !seenReady) return false;
     try {
-      const response = await fetch(`/api/notifications?member_id=${encodeURIComponent(memberId)}`, {
-        headers: { 'X-Member-Id': memberId },
-      });
+      const response = await fetch(
+        `/api/notifications?member_id=${encodeURIComponent(memberId)}&since=${seenAtRef.current}`,
+        { headers: { 'X-Member-Id': memberId } },
+      );
       if (!response.ok) throw new Error();
       const data = await response.json();
-      setItems(data.notifications || []);
+      const next = data.notifications || [];
+      itemsRef.current = next;
+      setItems(next);
+      setUnreadCount(Number(data.unread) || 0);
       setHistoryFailed(false);
+      return true;
     } catch {
       // Поповер скажет о сбое вместо «изменений нет», а при открытии окно
       // отметит прочитанным только после загрузки.
       setHistoryFailed(true);
+      return false;
     }
-  }, [memberId]);
+  }, [memberId, seenReady]);
 
   useEffect(() => {
     if (!memberId) return;
-    const saved = Number(localStorage.getItem(`bitrix-notifications-seen:${memberId}`));
-    setSeenAt(Number.isFinite(saved) && saved > 0 ? saved : Date.now());
+    setSeenReady(false);
+    try {
+      const saved = Number(localStorage.getItem(`bitrix-notifications-seen:${memberId}`));
+      const initial = Number.isFinite(saved) && saved > 0 ? saved : Date.now();
+      seenAtRef.current = initial;
+      setSeenAt(initial);
+    } catch {
+      const initial = Date.now();
+      seenAtRef.current = initial;
+      setSeenAt(initial);
+    }
+    setSeenReady(true);
   }, [memberId]);
 
   // История нужна сразу после монтирования: до первого открытия окна бейдж
@@ -103,22 +123,17 @@ export default function Notifications({
     void loadHistory();
   }, [loadHistory, memberId]);
 
-  useEffect(() => {
-    if (!open || !memberId) return;
-    void loadHistory();
-  }, [loadHistory, memberId, open]);
-
   const markAsSeen = useCallback(() => {
     if (!memberId) return;
     const timestamp = Date.now();
-    localStorage.setItem(`bitrix-notifications-seen:${memberId}`, String(timestamp));
+    try {
+      localStorage.setItem(`bitrix-notifications-seen:${memberId}`, String(timestamp));
+    } catch {}
+    seenAtRef.current = timestamp;
     setSeenAt(timestamp);
+    setUnreadCount(0);
   }, [memberId]);
 
-  const unreadCount = items.filter((item) => {
-    const timestamp = new Date(item.createdAt || item.created_at || 0).getTime();
-    return Number.isFinite(timestamp) && timestamp > seenAt;
-  }).length;
   const unreadBadge = unreadCount > 99 ? '99+' : String(unreadCount);
 
   const onEvent = useCallback(
@@ -127,17 +142,19 @@ export default function Notifications({
       // title/message: в ленте им не место, но перечитывать список задач нужно.
       const isNotice = typeof event.title === 'string' && typeof event.message === 'string';
       if (isNotice) {
-        setItems((current) => {
-          if (event.id) {
-            const incomingId = String(event.id);
-            if (current.some((item) => String(item.id) === incomingId)) return current;
-          }
-          return [
-            { ...event, id: event.id || `${event.createdAt || Date.now()}-${event.type}` },
-            ...current,
+        const incomingId = String(event.id || `${event.createdAt || Date.now()}-${event.type}`);
+        if (!itemsRef.current.some((item) => String(item.id) === incomingId)) {
+          const next = [
+            { ...event, id: incomingId },
+            ...itemsRef.current,
             // Потолок держит память и DOM колокольчика: как страница уведомлений.
           ].slice(0, 200);
-        });
+          itemsRef.current = next;
+          setItems(next);
+          const timestamp = new Date(event.createdAt || event.created_at || 0).getTime();
+          if (Number.isFinite(timestamp) && timestamp > seenAtRef.current)
+            setUnreadCount((count) => count + 1);
+        }
       }
       if (selectedProjectId && TASK_LIST_EVENTS.has(String(event.type))) {
         void loadTasks(selectedProjectId, true);
@@ -155,7 +172,11 @@ export default function Notifications({
         setOpen(value);
         // Отмечаем прочитанным только после того, как история реально загрузилась:
         // иначе при сбое сети бейдж обнуляется, а список показывает старое.
-        if (value) void loadHistory().then(markAsSeen);
+        if (value) {
+          void loadHistory().then((loaded) => {
+            if (loaded) markAsSeen();
+          });
+        }
       }}
       placement={placement}
       align={align}

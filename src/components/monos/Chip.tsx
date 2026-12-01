@@ -53,7 +53,7 @@ export function Chip({
         <button
           type="button"
           aria-label={removeLabel}
-          className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-ui text-current transition-opacity duration-fast hover:opacity-60 max-sm:h-6 max-sm:w-6"
+          className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-ui text-current transition-opacity duration-fast hover:opacity-60 max-sm:h-6 max-sm:w-6 touch:h-6 touch:w-6"
           onClick={onRemove}
         >
           <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" aria-hidden="true">

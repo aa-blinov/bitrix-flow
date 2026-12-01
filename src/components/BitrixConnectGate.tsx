@@ -1,10 +1,23 @@
+'use client';
+
 import { Plug } from 'lucide-react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Card } from '@/components/monos/Card';
 import { t } from '@/lib/i18n';
 
 // Вход выполнен, но Битрикс не подключён: данные закрыты целиком, потому что всё в
 // приложении идёт от имени человека, а чужим токеном мы не ходим.
-export default function BitrixConnectGate() {
+export default function BitrixConnectGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  // Сам подключение и инструкция должны открываться и без активного токена.
+  if (pathname === '/connect' || pathname === '/connection-help') return <>{children}</>;
+
+  const query = searchParams.toString();
+  const current = `${pathname || '/'}${query ? `?${query}` : ''}`;
+  const next = searchParams.get('next') || current;
+
   return (
     <main className="min-h-screen bg-canvas px-4 py-12 sm:flex sm:items-center sm:justify-center">
       <Card padding="lg" className="mx-auto flex w-full max-w-sm flex-col gap-5">
@@ -20,7 +33,7 @@ export default function BitrixConnectGate() {
           )}
         </p>
         <a
-          href="/api/oauth?next=%2F"
+          href={`/connect?next=${encodeURIComponent(next)}`}
           className="flex min-h-11 items-center justify-center rounded-ui bg-ink px-4 text-sm font-semibold text-canvas transition-colors duration-fast hover:bg-ink-soft"
         >
           {t('Подключить Битрикс')}

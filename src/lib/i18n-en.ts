@@ -1901,4 +1901,44 @@ export const EN: Record<string, string> = {
   Память: 'Memory',
   '{0} МБ, куча {1} МБ': '{0} MB, heap {1} MB',
   'Запусков ещё не было': 'No runs yet',
+
+  'BitrixFlow: установка': 'BitrixFlow: installation',
+  'Современный интерфейс управления проектами в стиле Asana для Битрикс24':
+    'Modern project management interface in the style of Asana for Bitrix24',
+  'Канбан-доска с реальной синхронизацией': 'Kanban board with real-time sync',
+  'Все этапы проекта отображаются': 'All project stages are visible',
+  'Учёт времени и оценка задач': 'Time tracking and task estimates',
+  'Комментарии в реальном времени': 'Real-time comments',
+  'Обновления в реальном времени через SSE': 'Real-time updates via SSE',
+  'Перейти к содержимому': 'Skip to content',
+  'Не удалось проверить подключение к Битриксу.': 'Failed to check the Bitrix connection.',
+  'Учётных записей пока нет': 'No accounts yet',
+  'Учётная запись появится после первого входа через Битрикс.':
+    'An account will appear after the first sign-in via Bitrix.',
+  'Диалогов пока нет': 'No chats yet',
+  'Начните новый чат: здесь появятся ваши переписки.':
+    'Start a new chat: your conversations will appear here.',
+  'Не удалось определить аккаунт Битрикса. Обновите страницу.':
+    'Could not determine the Bitrix account. Refresh the page.',
+  'Ждёт договора': 'Waiting for contract',
+  'Не оформлен': 'Not registered',
+  'Под угрозой': 'At risk',
+  'Скачать CSV': 'Download CSV',
+  'Не удалось загрузить отчёт: нет данных пользователя.':
+    'Failed to load the report: no user data.',
+  'Не удалось загрузить дашборды: нет данных пользователя.':
+    'Failed to load dashboards: no user data.',
+  'Не удалось удалить дашборд. Попробуйте ещё раз.': 'Failed to delete the dashboard. Try again.',
+  'Показаны не все задачи проекта: список обрезан после 500 задач.':
+    'Not all project tasks are shown: the list was truncated after 500 tasks.',
+  'Не удалось загрузить аналитику: нет данных пользователя.':
+    'Failed to load analytics: no user data.',
+  'Не удалось добавить участника': 'Failed to add a member',
+  'Не удалось удалить участника': 'Failed to remove a member',
+  'Не удалось изменить архив': 'Failed to change archive status',
+  'Не удалось загрузить проекты.': 'Failed to load projects.',
+  'Не удалось загрузить статистику.': 'Failed to load statistics.',
+  'Не удалось загрузить участников проекта.': 'Failed to load project members.',
+  'Показаны не все задачи плана.': 'Not all plan tasks are shown.',
+  'Фаза не относится к проекту задачи': "Stage does not belong to the task's project",
 };

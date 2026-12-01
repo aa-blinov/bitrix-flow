@@ -19,8 +19,9 @@ export default function RefreshButton({
   doneText,
   busy: externalBusy = false,
 }: {
-  /** Должна завершиться, когда новые данные уже на экране, и отклониться при ошибке. */
-  onRefresh: () => Promise<void>;
+  /** Должна завершиться, когда новые данные уже на экране, и отклониться при ошибке.
+   * false означает отменённую операцию: успешный toast показывать не нужно. */
+  onRefresh: () => Promise<void | boolean>;
   className?: string;
   /** Подпись видна всегда. Без неё текст есть только на широком экране, иначе строка инструментов переносится. */
   label?: string;
@@ -42,7 +43,8 @@ export default function RefreshButton({
     setBusy(true);
     const started = Date.now();
     try {
-      await onRefresh();
+      const result = await onRefresh();
+      if (result === false) return;
       await new Promise((resolve) =>
         setTimeout(resolve, Math.max(0, MIN_SPIN_MS - (Date.now() - started))),
       );

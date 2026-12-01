@@ -4,6 +4,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { registerOverlay } from './overlay-stack';
 
 /**
  * Пункты меню — это данные: компонент сам рисует кнопки, разделители и
@@ -63,8 +64,10 @@ const PORTAL_WIDTHS: Record<'menu' | 'trigger' | 'auto', string> = {
 /** То, что триггер получает при клонировании. */
 type TriggerProps = {
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+  onKeyDown?: (event: React.KeyboardEvent<HTMLElement>) => void;
   'aria-haspopup'?: React.AriaAttributes['aria-haspopup'];
   'aria-expanded'?: React.AriaAttributes['aria-expanded'];
+  'aria-controls'?: string;
   ref?: React.Ref<HTMLElement>;
 };
 
@@ -86,6 +89,7 @@ export function Menu({
   title,
 }: MenuProps) {
   const [open, setOpen] = React.useState(false);
+  const menuId = `ui-menu-${React.useId()}`;
   const [portalPos, setPortalPos] = React.useState<{
     left: number;
     top: number | null;
@@ -142,6 +146,15 @@ export function Menu({
       all[next]?.focus();
     },
     [enabledItems],
+  );
+
+  const openFromKeyboard = React.useCallback(
+    (focus: 'first' | 'last') => {
+      if (disabled) return;
+      setOpen(true);
+      requestAnimationFrame(() => focusItem(focus === 'first' ? 0 : -1));
+    },
+    [disabled, focusItem],
   );
 
   const close = React.useCallback((returnFocus = true) => {
@@ -203,12 +216,21 @@ export function Menu({
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element;
-      if (!anchor.current?.contains(target) && !target.closest?.('[data-ui-portal]'))
-        setOpen(false);
+      const owner = target
+        .closest?.('[data-ui-portal-owner]')
+        ?.getAttribute('data-ui-portal-owner');
+      if (!anchor.current?.contains(target) && owner !== menuId) setOpen(false);
     };
+    const unregister = registerOverlay((event) => {
+      event.preventDefault();
+      close();
+    });
     window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
+    return () => {
+      unregister();
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [open, menuId, close]);
 
   const choose = (item: MenuItem) => {
     if (item.disabled) return;
@@ -233,6 +255,7 @@ export function Menu({
       focusItem(all.length - 1);
     } else if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       close();
     } else if (event.key === 'Tab') {
       close();
@@ -258,8 +281,17 @@ export function Menu({
         (trigger as React.ReactElement<TriggerProps>).props.onClick?.(event);
         toggle();
       },
+      onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+        (trigger as React.ReactElement<TriggerProps>).props.onKeyDown?.(event);
+        if (event.defaultPrevented) return;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          openFromKeyboard(event.key === 'ArrowDown' ? 'first' : 'last');
+        }
+      },
       'aria-haspopup': 'menu',
       'aria-expanded': open,
+      'aria-controls': open ? menuId : undefined,
       ref: composedRef,
     })
   ) : (
@@ -267,9 +299,16 @@ export function Menu({
       type="button"
       aria-haspopup="menu"
       aria-expanded={open}
+      aria-controls={open ? menuId : undefined}
       disabled={disabled}
       onClick={toggle}
-      className="inline-flex min-h-9 items-center gap-2 rounded-ui px-3 text-sm text-ink-soft transition-colors duration-fast hover:text-ink"
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          openFromKeyboard(event.key === 'ArrowDown' ? 'first' : 'last');
+        }
+      }}
+      className="inline-flex min-h-9 items-center gap-2 rounded-ui px-3 text-sm text-ink-soft transition-colors duration-fast hover:text-ink max-sm:min-h-11 touch:min-h-11"
     >
       {label}
       <ChevronRight
@@ -285,6 +324,7 @@ export function Menu({
       // Портальное меню на слое подсказок, как список SelectField: из модалки (карточка
       // задачи) со слоем меню оно оказывалось под ней и не нажималось.
       ref={menuEl}
+      id={menuId}
       role="menu"
       aria-label={label}
       tabIndex={-1}
@@ -338,7 +378,7 @@ export function Menu({
             aria-checked={item.checked}
             disabled={item.disabled}
             className={cn(
-              'flex min-h-8 w-full items-center max-sm:min-h-11 gap-2.5 rounded-ui px-3 text-left text-sm outline-none transition-colors duration-fast focus:bg-surface focus:text-ink',
+              'flex min-h-8 w-full items-center max-sm:min-h-11 touch:min-h-11 gap-2.5 rounded-ui px-3 text-start text-sm outline-none transition-colors duration-fast focus:bg-surface focus:text-ink',
               item.danger
                 ? 'text-danger-text hover:bg-[color-mix(in_srgb,var(--ui-danger)_10%,transparent)] hover:text-danger-text'
                 : 'text-ink-soft hover:bg-surface hover:text-ink',
@@ -366,12 +406,17 @@ export function Menu({
   );
 
   return (
-    <div ref={anchor} className={cn('relative inline-block', className)}>
+    <div ref={anchor} data-ui-menu-id={menuId} className={cn('relative inline-block', className)}>
       {triggerNode}
 
       {open && portal
         ? (typeof document !== 'undefined' &&
-            createPortal(<div data-ui-portal="">{popoverNode}</div>, document.body)) ||
+            createPortal(
+              <div data-ui-portal="" data-ui-portal-owner={menuId}>
+                {popoverNode}
+              </div>,
+              document.body,
+            )) ||
           null
         : open
           ? popoverNode

@@ -3,7 +3,15 @@
 // Всплывающие сообщения: подтверждение действия, ошибка и «Отменить».
 // Вид — из набора @monos/ui: точка-сигнал, слово и тихая поверхность.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 
@@ -67,18 +75,40 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
 function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
   const duration = item.durationMs ?? (item.action ? 8000 : 4000);
+  const dismissRef = useRef(onDismiss);
+  const remaining = useRef(duration);
+  const startedAt = useRef<number | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  useEffect(() => {
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
 
   useEffect(() => {
-    if (!duration) return;
-    const timer = window.setTimeout(onDismiss, duration);
-    return () => window.clearTimeout(timer);
-  }, [duration, onDismiss]);
+    if (!duration || paused) return;
+    startedAt.current = Date.now();
+    const timer = window.setTimeout(() => dismissRef.current(), remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      if (startedAt.current !== null) {
+        remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
+        startedAt.current = null;
+      }
+    };
+  }, [duration, paused]);
 
   return (
     <div
       // assertive только для ошибок: остальное не должно перебивать чтение.
       role={item.tone === 'danger' ? 'alert' : 'status'}
       aria-live={item.tone === 'danger' ? 'assertive' : 'polite'}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
       className="animate-slide-up pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-ui border border-line bg-canvas p-3 text-ink shadow-overlay"
     >
       <span
@@ -94,7 +124,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) 
       {item.action ? (
         <button
           type="button"
-          className="mt-1 inline-flex shrink-0 items-center text-xs font-bold uppercase tracking-widest text-ink transition-opacity duration-fast hover:opacity-60 max-sm:min-h-11"
+          className="mt-1 inline-flex shrink-0 items-center text-xs font-bold uppercase tracking-widest text-ink transition-opacity duration-fast hover:opacity-60 max-sm:min-h-11 touch:min-h-11"
           onClick={() => {
             void item.action?.onClick();
             onDismiss();
@@ -106,7 +136,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) 
       <button
         type="button"
         aria-label={t('Закрыть уведомление')}
-        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-ui text-ink-soft transition-colors duration-fast hover:text-ink max-sm:h-11 max-sm:w-11"
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-ui text-ink-soft transition-colors duration-fast hover:text-ink max-sm:h-11 max-sm:w-11 touch:h-11 touch:w-11"
         onClick={onDismiss}
       >
         <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">

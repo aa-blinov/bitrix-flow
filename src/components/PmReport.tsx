@@ -642,6 +642,13 @@ function PmReportView({ kind }: { kind: ReportKind }) {
 
         {error ? (
           <Notice tone="danger">{error}</Notice>
+        ) : !memberId ? (
+          <Notice tone="danger">
+            {t('Не удалось загрузить отчёт: нет данных пользователя.')}{' '}
+            <Button variant="text" size="sm" onClick={() => window.location.reload()}>
+              {t('Повторить')}
+            </Button>
+          </Notice>
         ) : meta.needsProject && !projectId ? (
           <Notice>{t('Выберите проект, чтобы построить отчёт.')}</Notice>
         ) : isLoading && !report ? (

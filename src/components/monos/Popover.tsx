@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { registerOverlay } from './overlay-stack';
 
 export type PopoverProps = {
   open?: boolean;
@@ -15,6 +16,8 @@ export type PopoverProps = {
    * правому. Боковой панели у низа экрана нужен end, иначе она уходит за нижний край.
    */
   align?: 'start' | 'end';
+  /** Доступное имя панели. */
+  label?: string;
   className?: string;
   /** Для самой панели: ширина и отступы, если списку внутри нужны свои. */
   panelClassName?: string;
@@ -23,6 +26,7 @@ export type PopoverProps = {
 
 /** То, что триггер получает при клонировании. */
 type TriggerProps = {
+  id?: string;
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
   'aria-haspopup'?: React.AriaAttributes['aria-haspopup'];
   'aria-expanded'?: React.AriaAttributes['aria-expanded'];
@@ -58,6 +62,7 @@ export function Popover({
   trigger,
   placement = 'bottom',
   align = 'start',
+  label,
   className,
   panelClassName,
   children,
@@ -70,8 +75,12 @@ export function Popover({
   const triggerEl = React.useRef<HTMLElement | null>(null);
   const panelEl = React.useRef<HTMLDivElement | null>(null);
   const [flipped, setFlipped] = React.useState(false);
+  const [shiftX, setShiftX] = React.useState(0);
 
   const panelId = `ui-popover-${React.useId()}`;
+  const triggerId = trigger
+    ? (trigger as React.ReactElement<TriggerProps>).props.id || `${panelId}-trigger`
+    : `${panelId}-trigger`;
 
   const setOpen = React.useCallback(
     (next: boolean) => {
@@ -112,12 +121,22 @@ export function Popover({
     if (!isOpen) {
       setFlipped(false);
       setClampHeight(null);
+      setShiftX(0);
       return;
     }
     const trigger = triggerNode();
     const panel = panelEl.current;
     if (!trigger || !panel) return;
     const rect = trigger.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    const edge = 8;
+    setShiftX(
+      panelRect.left < edge
+        ? edge - panelRect.left
+        : panelRect.right > window.innerWidth - edge
+          ? window.innerWidth - edge - panelRect.right
+          : 0,
+    );
     if (placement === 'bottom' || placement === 'top') {
       const below = window.innerHeight - rect.bottom - GAP;
       const above = rect.top - GAP;
@@ -144,27 +163,21 @@ export function Popover({
     if (!isOpen) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element;
-      // Выпадашка внутри панели рисует список в портале: клик по нему это клик внутри.
-      if (!anchor.current?.contains(target) && !target.closest?.('[data-ui-portal]')) close(false);
+      const owner = target
+        .closest?.('[data-ui-portal-owner]')
+        ?.getAttribute('data-ui-portal-owner');
+      if (!anchor.current?.contains(target) && owner !== panelId) close(false);
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+    const unregister = registerOverlay((event) => {
       event.preventDefault();
-      // Escape закрывает поповер, а не всё, что под ним: на телефоне поповер с
-      // фильтрами лежит внутри ящика, и без остановки распространения ящик
-      // закрывался вместе с ним — фильтры вместе с условиями.
-      event.stopPropagation();
       close(true);
-    };
-    // Захват на документе: обработчики ящика и окна висят на document и
-    // срабатывают раньше, чем всплытие до window.
-    document.addEventListener('keydown', onKeyDown, true);
+    });
     window.addEventListener('pointerdown', onPointerDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown, true);
+      unregister();
       window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [close, isOpen]);
+  }, [close, isOpen, panelId]);
 
   const originalRef = trigger ? (trigger as React.ReactElement<TriggerProps>).props.ref : undefined;
 
@@ -180,6 +193,7 @@ export function Popover({
 
   const triggerButton = trigger ? (
     React.cloneElement(trigger as React.ReactElement<TriggerProps>, {
+      id: triggerId,
       onClick: (event: React.MouseEvent<HTMLElement>) => {
         (trigger as React.ReactElement<TriggerProps>).props.onClick?.(event);
         toggle();
@@ -191,12 +205,13 @@ export function Popover({
     })
   ) : (
     <button
+      id={triggerId}
       type="button"
       aria-haspopup="dialog"
       aria-expanded={isOpen}
       aria-controls={isOpen ? panelId : undefined}
       onClick={toggle}
-      className="inline-flex min-h-9 items-center gap-2 rounded-ui px-3 text-sm max-sm:min-h-11 text-ink-soft transition-colors duration-fast hover:text-ink"
+      className="inline-flex min-h-9 items-center gap-2 rounded-ui px-3 text-sm max-sm:min-h-11 touch:min-h-11 text-ink-soft transition-colors duration-fast hover:text-ink"
     >
       Open
       <ChevronDown
@@ -218,7 +233,16 @@ export function Popover({
       : 'left-0';
 
   return (
-    <div ref={anchor} className={cn('relative inline-block', className)}>
+    <div
+      ref={anchor}
+      data-ui-popover-id={panelId}
+      className={cn('relative inline-block', className)}
+      onBlur={(event) => {
+        const next = event.relatedTarget as Element | null;
+        if (next?.closest?.(`[data-ui-portal-owner="${panelId}"]`)) return;
+        if (!event.currentTarget.contains(next)) close(false);
+      }}
+    >
       {triggerButton}
 
       {isOpen ? (
@@ -226,8 +250,14 @@ export function Popover({
           ref={panelEl}
           id={panelId}
           role="dialog"
+          aria-label={label}
+          aria-labelledby={label ? undefined : triggerId}
           tabIndex={-1}
-          style={clampHeight ? { maxHeight: clampHeight } : undefined}
+          style={
+            clampHeight || shiftX
+              ? { maxHeight: clampHeight ?? undefined, transform: `translateX(${shiftX}px)` }
+              : undefined
+          }
           className={cn(
             'animate-fade-in absolute z-menu max-h-[min(24rem,calc(100dvh-6rem))] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-ui border border-line bg-canvas p-4 shadow-overlay',
             'w-72',

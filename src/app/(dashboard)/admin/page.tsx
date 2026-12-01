@@ -261,7 +261,12 @@ export default function AdminPage() {
           {forbidden ? (
             <Notice tone="danger">{t('Раздел доступен только администраторам.')}</Notice>
           ) : failed ? (
-            <Notice tone="danger">{t('Не удалось загрузить состояние.')}</Notice>
+            <div className="space-y-3">
+              <Notice tone="danger">{t('Не удалось загрузить состояние.')}</Notice>
+              <Button variant="secondary" disabled={loading} onClick={() => void load()}>
+                {t('Повторить')}
+              </Button>
+            </div>
           ) : (
             <LoadingState />
           )}

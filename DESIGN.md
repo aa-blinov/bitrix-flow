@@ -11,6 +11,7 @@ colors:
   ink-muted: 'var(--ui-ink-muted)'
   line: 'var(--ui-line)'
   line-strong: 'var(--ui-line-strong)'
+  line-control: 'var(--ui-line-control)'
   accent: 'var(--ui-accent)'
   danger: 'var(--ui-danger)'
   warning: 'var(--ui-warning)'
@@ -21,6 +22,7 @@ colors:
   warning-text: 'var(--ui-warning-text)'
   success-text: 'var(--ui-success-text)'
   info-text: 'var(--ui-info-text)'
+  scrim: 'var(--ui-scrim)'
 typography:
   display:
     fontFamily: 'var(--ui-font)'
@@ -85,12 +87,13 @@ spacing:
   section: '32px'
 components:
   button-primary:
-    textColor: '{colors.ink}'
+    backgroundColor: '{colors.ink}'
+    textColor: '{colors.canvas}'
     rounded: '{rounded.ui}'
     padding: '0 16px'
     height: '32px'
   button-secondary:
-    textColor: '{colors.ink-soft}'
+    textColor: '{colors.ink}'
     rounded: '{rounded.ui}'
     padding: '0 16px'
     height: '32px'
@@ -105,7 +108,8 @@ components:
     padding: '0 16px'
     height: '32px'
   button-danger:
-    textColor: '{colors.danger-text}'
+    backgroundColor: '{colors.danger-text}'
+    textColor: '{colors.canvas}'
     rounded: '{rounded.ui}'
     padding: '0 16px'
     height: '32px'
@@ -150,7 +154,7 @@ components:
 <!-- impeccable:design-map -->
 
 Name: BitrixFlow
-Colors: primary: accent var(--ui-accent); secondary: danger var(--ui-danger); neutral: canvas var(--ui-bg); primary: accent-text var(--ui-accent-text); secondary: warning var(--ui-warning) (+14 more in the sidecar)
+Colors: primary: accent var(--ui-accent); secondary: danger var(--ui-danger); neutral: canvas var(--ui-bg); primary: accent-text var(--ui-accent-text); secondary: warning var(--ui-warning) (+16 more in the sidecar)
 Fonts: var(--ui-font) (display, headline, title, body, label, control, badge, dense)
 Spacing: hair 2px, tight 4px, field 6px, snug 8px, input 10px, base 12px, comfortable 16px, roomy 24px, section 32px
 Radius: ui 6px, full calc(infinity * 1px)
@@ -160,7 +164,7 @@ Rules:
 - The Signal Only Rule. Цвет на экране означает состояние.
 - The Semantic Text Rule. Сигнал читается через текстовую роль `*-text`; фон и точка только усиливают его.
 - The One Face Rule. Во всём приложении используется JetBrains Mono.
-- The Whisper Rule. Шёпот служит метками, статусам и метаданными.
+- The Whisper Rule. Шёпот служит меткам, статусам и метаданными.
 - The Layer Rule. Тень соответствует слою или состоянию.
 - The One Radius Rule. Новый прямоугольный компонент использует `rounded-ui`.
 - (+1 more)
@@ -171,7 +175,7 @@ Rules:
 - Don't вводить `dark:`-варианты: режим задаёт палитра.
 - Don't использовать сырые цвета и shadcn-имена в обычных компонентах.
 - Don't возвращать удалённый слой shadcn/ui вместо примитивов набора.
-- Don't заливать обычные кнопки действий: заливка допустима только для исключений из раздела Components.
+- Don't смешивать варианты Button: заливка у `primary` и `danger`, рамка у `secondary`, плита у `text` и `quiet`.
 - Don't вводить вторую гарнитуру, новый радиус или декоративную тень без отдельного решения.
 - Don't означать состояние одним цветом без подписи или другого текстового сигнала.
   Map: src/app/globals.css

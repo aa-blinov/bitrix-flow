@@ -42,15 +42,6 @@ export function useTooltip(
   const timer = React.useRef<number | null>(null);
   const element = React.useRef<HTMLDivElement | null>(null);
 
-  const hide = React.useCallback(() => {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
-    element.current?.remove();
-    element.current = null;
-  }, []);
-
   const place = React.useCallback(() => {
     const tip = element.current;
     const anchor = ref.current?.firstElementChild ?? ref.current;
@@ -68,6 +59,17 @@ export function useTooltip(
     tip.style.left = `${Math.round(clamp(left, MARGIN, maxLeft))}px`;
     tip.style.top = `${Math.round(clamp(top, MARGIN, maxTop))}px`;
   }, [placement]);
+
+  const hide = React.useCallback(() => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+    element.current?.remove();
+    element.current = null;
+    window.removeEventListener('scroll', place, true);
+    window.removeEventListener('resize', place);
+  }, [place]);
 
   const show = React.useCallback(() => {
     if (!text || typeof window === 'undefined' || window.innerWidth < 640) return;
@@ -93,13 +95,7 @@ export function useTooltip(
     setNode(ref.current);
   }, []);
 
-  React.useEffect(() => {
-    const onScroll = () => hide();
-    return () => {
-      hide();
-      window.removeEventListener('scroll', onScroll, true);
-    };
-  }, [hide]);
+  React.useEffect(() => () => hide(), [hide]);
 
   // Текст подсказки сменился — показанную подсказку убираем.
   React.useEffect(() => {

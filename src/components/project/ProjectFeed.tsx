@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import BitrixText from '@/components/BitrixText';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
@@ -29,43 +29,63 @@ export default function ProjectFeed({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const request = useRef<AbortController | null>(null);
+  const currentProject = useRef(projectId);
+  currentProject.current = projectId;
 
   const load = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setPosts(null);
+    setFailed(false);
     try {
-      const response = await fetch(`/api/projects/feed?projectId=${projectId}`);
+      const response = await fetch(`/api/projects/feed?projectId=${projectId}`, {
+        signal: controller.signal,
+      });
       if (!response.ok) throw new Error();
-      setPosts((await response.json()).posts || []);
-      setFailed(false);
+      const data = (await response.json()) as { posts?: FeedPost[] };
+      if (!controller.signal.aborted) setPosts(data.posts || []);
     } catch {
-      setFailed(true);
+      if (!controller.signal.aborted) setFailed(true);
     }
   }, [projectId]);
   useEffect(() => {
+    currentProject.current = projectId;
+    setSending(false);
+    setError('');
+    setTitle('');
+    setText('');
     void load();
+    return () => request.current?.abort();
   }, [load]);
 
   const publish = async () => {
     if (!text.trim()) return;
+    const target = projectId;
+    const isCurrent = () => currentProject.current === target;
     setSending(true);
     setError('');
     try {
       const response = await fetch('/api/projects/feed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId, title, text }),
+        body: JSON.stringify({ projectId: target, title, text }),
       });
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || '');
+      if (!isCurrent()) return;
       setTitle('');
       setText('');
       await load();
     } catch (failure) {
-      setError(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : t('Не удалось опубликовать пост'),
-      );
+      if (isCurrent())
+        setError(
+          failure instanceof Error && failure.message
+            ? failure.message
+            : t('Не удалось опубликовать пост'),
+        );
     } finally {
-      setSending(false);
+      if (isCurrent()) setSending(false);
     }
   };
 

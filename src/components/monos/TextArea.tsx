@@ -4,8 +4,6 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import type { FieldSize, FieldVariant } from './TextField';
 
-let counter = 0;
-
 /** Многострочное поле с тем же ритмом подписи, подсказки и ошибки, что у TextField. */
 export type TextAreaProps = React.ComponentProps<'textarea'> & {
   label?: string;
@@ -27,19 +25,21 @@ export function TextArea({
   rows = 4,
   ...props
 }: TextAreaProps) {
-  const fallbackId = React.useMemo(() => `ui-textarea-${++counter}`, []);
+  const fallbackId = `ui-textarea-${React.useId()}`;
   const fieldId = id || fallbackId;
-  const describedBy =
-    [hint ? `${fieldId}-hint` : '', error ? `${fieldId}-error` : ''].filter(Boolean).join(' ') ||
-    undefined;
+  const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;
 
   const shape =
     variant === 'boxed'
       ? `rounded-ui border bg-surface px-3 py-2 ${
-          error ? 'border-danger focus:border-danger' : 'border-line focus:border-ink-soft'
+          error
+            ? 'border-danger focus:border-danger'
+            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
         }`
       : `border-b bg-transparent px-1 py-2 ${
-          error ? 'border-danger focus:border-danger' : 'border-line focus:border-ink-soft'
+          error
+            ? 'border-danger focus:border-danger'
+            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
         }`;
 
   return (
@@ -50,6 +50,12 @@ export function TextArea({
           className="mb-1.5 block text-xs uppercase tracking-widest text-ink-soft"
         >
           {label}
+          {props.required ? (
+            <span className="text-danger-text" aria-hidden="true">
+              {' '}
+              *
+            </span>
+          ) : null}
         </label>
       ) : null}
       <textarea
@@ -58,7 +64,7 @@ export function TextArea({
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={describedBy}
         className={cn(
-          'w-full resize-y text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50',
+          'w-full resize-y text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-11',
           size === 'sm' ? 'text-xs' : 'text-sm',
           shape,
         )}

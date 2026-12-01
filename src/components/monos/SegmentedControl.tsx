@@ -20,8 +20,8 @@ export type SegmentedControlProps = {
 };
 
 const SIZES: Record<'sm' | 'md', string> = {
-  sm: 'min-h-7 px-2.5 text-whisper',
-  md: 'min-h-8 px-3 text-xs',
+  sm: 'min-h-7 px-2.5 text-whisper touch:min-h-11',
+  md: 'min-h-8 px-3 text-xs touch:min-h-11',
 };
 
 /**
@@ -51,7 +51,10 @@ export function SegmentedControl({
     <div
       role="group"
       aria-label={label || undefined}
-      className={cn('inline-flex rounded-ui border border-line bg-surface p-0.5', className)}
+      className={cn(
+        'inline-flex max-w-full overflow-x-auto rounded-ui border border-line-control bg-surface p-0.5 touch:h-11',
+        className,
+      )}
     >
       {options.map((option) => (
         <button
@@ -61,14 +64,20 @@ export function SegmentedControl({
           disabled={disabled || option.disabled}
           onClick={() => pick(option)}
           className={cn(
-            'inline-flex items-center justify-center rounded-ui uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30 max-sm:min-h-11',
+            'relative inline-flex h-full min-w-0 shrink-0 items-center justify-center rounded-ui whitespace-nowrap uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30',
             SIZES[size] || SIZES.md,
             current === option.value
-              ? 'bg-canvas text-ink shadow-rest'
+              ? 'text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
               : 'text-ink-soft hover:text-ink',
           )}
         >
-          {option.label ?? option.value}
+          {current === option.value && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-ui bg-canvas shadow-[inset_0_0_0_1px_var(--ui-line-control)]"
+            />
+          )}
+          <span className="relative">{option.label ?? option.value}</span>
         </button>
       ))}
     </div>

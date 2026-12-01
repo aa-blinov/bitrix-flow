@@ -41,7 +41,12 @@ export function List({
     <ul className={cn(divided ? 'divide-y divide-line border-y border-line' : '', className)}>
       {items.length === 0 ? (
         <li>
-          <div className={cn('flex min-h-9 items-start gap-3 px-3 max-sm:min-h-11', padding)}>
+          <div
+            className={cn(
+              'flex min-h-9 items-start gap-3 px-3 max-sm:min-h-11 touch:min-h-11',
+              padding,
+            )}
+          >
             <span className="min-w-0 flex-1">
               <span className="block text-sm text-ink-faint">{emptyLabel}</span>
             </span>
@@ -50,7 +55,7 @@ export function List({
       ) : (
         items.map((item, index) => {
           const rowClass = cn(
-            'flex min-h-9 items-start gap-3 px-3 max-sm:min-h-11',
+            'flex min-h-9 items-start gap-3 px-3 max-sm:min-h-11 touch:min-h-11',
             padding,
             item.onSelect
               ? 'w-full text-left transition-colors duration-fast hover:bg-surface'

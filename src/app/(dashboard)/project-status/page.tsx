@@ -16,6 +16,7 @@ import { TextField } from '@/components/monos/TextField';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import { useKanbanStore } from '@/store/kanban';
+import { STATUS_OPTIONS } from '@/lib/project-status';
 import { dateFormat, t } from '@/lib/i18n';
 
 type ProjectStatusRow = {
@@ -30,8 +31,6 @@ type ProjectStatusRow = {
   ownerId: string;
   updatedAt: string;
 };
-
-const STATUS_OPTIONS = ['В работе', 'Ждёт договора', 'Не оформлен', 'Под угрозой', 'Готово'];
 
 // Цвет только ролью: подписи статусов соответствуют палитре приложения.
 const STATUS_TONE: Record<string, 'accent' | 'warning' | 'success' | 'danger' | 'neutral'> = {
@@ -72,7 +71,11 @@ export default function ProjectStatusPage() {
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
-    if (!memberId) return;
+    if (!memberId) {
+      setIsLoading(false);
+      setError(t('Не удалось определить аккаунт Битрикса. Обновите страницу.'));
+      return;
+    }
     setIsLoading(true);
     setError('');
     try {
@@ -248,7 +251,7 @@ export default function ProjectStatusPage() {
       cell: (row) => {
         const item = asRow(row);
         if (!item.status) return <Badge tone="neutral">{t('Не заведён')}</Badge>;
-        return <Badge tone={STATUS_TONE[item.status] || 'neutral'}>{item.status}</Badge>;
+        return <Badge tone={STATUS_TONE[item.status] || 'neutral'}>{t(item.status)}</Badge>;
       },
     },
     {
@@ -285,7 +288,7 @@ export default function ProjectStatusPage() {
     },
     {
       key: 'actions',
-      label: '',
+      label: t('Действия'),
       align: 'right',
       cell: (row) => {
         const status = asRow(row);
@@ -296,6 +299,7 @@ export default function ProjectStatusPage() {
               size="sm"
               aria-label={t('Правка')}
               title={t('Правка')}
+              className="max-sm:min-w-11"
               onClick={() => {
                 setSaveError('');
                 setEditing({ ...status });
@@ -308,6 +312,7 @@ export default function ProjectStatusPage() {
               size="sm"
               aria-label={t('Удалить')}
               title={t('Удалить')}
+              className="max-sm:min-w-11"
               onClick={() => void removeStatus(status)}
             >
               <Trash2 className="size-4" strokeWidth={1.7} />
@@ -339,7 +344,18 @@ export default function ProjectStatusPage() {
         <LoadingState />
       ) : error ? (
         <Card>
-          <p className="p-4 text-sm text-danger-text">{error}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p role="alert" className="text-sm text-danger-text">
+              {error}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => (memberId ? void load() : window.location.reload())}
+            >
+              {t('Повторить')}
+            </Button>
+          </div>
         </Card>
       ) : (
         <>
@@ -438,6 +454,7 @@ export default function ProjectStatusPage() {
               columns={columns}
               rows={visibleRows as unknown as Record<string, unknown>[]}
               rowKey={(row) => asRow(row).projectId}
+              className="[&_th:last-child]:sr-only"
               // Пустая выборка под фильтром это не «статусов нет»: иначе человек
               // идёт заводить запись, которая уже есть.
               emptyLabel={
@@ -496,7 +513,7 @@ export default function ProjectStatusPage() {
             />
             <SelectField
               label={t('Статус')}
-              options={STATUS_OPTIONS.map((option) => ({ value: option, label: option }))}
+              options={STATUS_OPTIONS.map((option) => ({ value: option, label: t(option) }))}
               value={editing.status}
               placeholder={t('Выберите статус')}
               onChange={(event) => setEditing({ ...editing, status: event.target.value })}

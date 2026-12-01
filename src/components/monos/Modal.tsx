@@ -6,6 +6,9 @@ import { cn } from '@/lib/utils';
 import { FONT, PAD } from '@/components/monos/scale';
 import { IconButton } from './IconButton';
 import { t } from '@/lib/i18n';
+import { trapTab } from './focus';
+import { registerOverlay } from './overlay-stack';
+import { lockScroll } from './scroll-lock';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -15,37 +18,6 @@ const SIZES: Record<ModalSize, string> = {
   lg: 'max-w-2xl',
   xl: 'max-w-4xl',
 };
-
-let counter = 0;
-
-// Блокировка прокрутки общая: во время перехода могут быть открыты два
-// окна, и страница остаётся заблокированной до закрытия последнего.
-let locks = 0;
-let previousOverflow = '';
-
-function lockScroll() {
-  if (typeof document === 'undefined') return;
-  if (locks === 0) {
-    previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-  }
-  locks += 1;
-}
-
-function unlockScroll() {
-  if (typeof document === 'undefined') return;
-  locks = Math.max(0, locks - 1);
-  if (locks === 0) document.body.style.overflow = previousOverflow;
-}
-
-function focusables(panel: HTMLElement | null): HTMLElement[] {
-  if (!panel) return [];
-  return [
-    ...panel.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ].filter((element) => element.offsetParent !== null || element === document.activeElement);
-}
 
 /**
  * Модальная панель. Называет себя заголовком, держит Tab внутри, закрывается
@@ -88,24 +60,43 @@ export function Modal({
 }: ModalProps) {
   const panel = React.useRef<HTMLElement | null>(null);
   const lastFocused = React.useRef<HTMLElement | null>(null);
-  const uid = React.useMemo(() => ++counter, []);
+  const wasOpen = React.useRef(false);
+  const onCloseRef = React.useRef(onClose);
+  const closeOnEscapeRef = React.useRef(closeOnEscape);
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+    closeOnEscapeRef.current = closeOnEscape;
+  }, [onClose, closeOnEscape]);
+  const uid = React.useId();
   const titleId = `ui-modal-title-${uid}`;
   const descriptionId = `ui-modal-description-${uid}`;
 
+  // React autoFocus срабатывает в commit, раньше passive effect. Запоминаем
+  // открыватель до монтирования панели, иначе после автoфокуса теряется он.
+  if (open && !wasOpen.current && typeof document !== 'undefined')
+    lastFocused.current = document.activeElement as HTMLElement | null;
+  wasOpen.current = open;
+
   React.useEffect(() => {
     if (!open) return;
-    lastFocused.current = document.activeElement as HTMLElement | null;
-    lockScroll();
+    return registerOverlay((event) => {
+      if (!closeOnEscapeRef.current) return;
+      event.preventDefault();
+      onCloseRef.current();
+    });
+  }, [open]);
 
+  React.useEffect(() => {
+    if (!open) return;
+    const unlock = lockScroll();
     const frame = window.requestAnimationFrame(() => {
-      // Фокус берёт запрошенный элемент или сама панель: первый контрол сразу
-      // показал бы свою подсказку в момент открытия.
+      if (panel.current?.contains(document.activeElement)) return;
       (initialFocus?.current || panel.current)?.focus();
     });
 
     return () => {
       window.cancelAnimationFrame(frame);
-      unlockScroll();
+      unlock();
       lastFocused.current?.focus?.();
       lastFocused.current = null;
     };
@@ -113,36 +104,10 @@ export function Modal({
 
   React.useEffect(() => {
     if (!open) return;
-    const onKeydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && closeOnEscape) {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const all = focusables(panel.current);
-      if (!all.length) {
-        event.preventDefault();
-        panel.current?.focus();
-        return;
-      }
-      const first = all[0];
-      const last = all[all.length - 1];
-      if (
-        event.shiftKey &&
-        (document.activeElement === first || document.activeElement === panel.current)
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
+    const onKeydown = (event: KeyboardEvent) => trapTab(event, panel.current);
     document.addEventListener('keydown', onKeydown);
     return () => document.removeEventListener('keydown', onKeydown);
-  }, [open, closeOnEscape, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -156,12 +121,12 @@ export function Modal({
           type="button"
           tabIndex={-1}
           aria-label={closeLabel}
-          className="animate-fade-in absolute inset-0 h-full w-full cursor-default bg-black/20 backdrop-blur-sm"
+          className="animate-fade-in absolute inset-0 h-full w-full cursor-default bg-scrim backdrop-blur-sm"
           onClick={onClose}
         />
       ) : (
         <div
-          className="animate-fade-in absolute inset-0 h-full w-full bg-black/20 backdrop-blur-sm"
+          className="animate-fade-in absolute inset-0 h-full w-full bg-scrim backdrop-blur-sm"
           aria-hidden="true"
         />
       )}
@@ -185,7 +150,7 @@ export function Modal({
             variant="ghost"
             size="sm"
             tooltipText=""
-            className="absolute right-3 top-3"
+            className="absolute end-3 top-3"
             onClick={onClose}
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">

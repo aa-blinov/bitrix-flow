@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongo';
+import { EN } from '@/lib/i18n-en';
 import { getProtectedMemberId } from '@/lib/portal';
 
 const APP_URL = process.env.BITRIX24_APP_URL || 'https://bitrix-flow.duckdns.org';
@@ -12,7 +13,8 @@ export async function GET(req: NextRequest) {
   const member_id = searchParams.get('member_id');
   const auth = searchParams.get('AUTH');
   const domain = searchParams.get('DOMAIN');
-  const lang = searchParams.get('LANG') || 'ru';
+  const requestedLang = searchParams.get('lang') || searchParams.get('LANG');
+  const lang = requestedLang?.toLowerCase().startsWith('en') ? 'en' : 'ru';
   const app_sid = searchParams.get('APP_SID');
 
   console.log('[INSTALL]', { member_id, domain, lang });
@@ -55,19 +57,35 @@ export async function GET(req: NextRequest) {
   }
 
   // Если нет auth - показываем страницу установки
-  return new NextResponse(getInstallHtml(domain || ''), {
+  return new NextResponse(getInstallHtml(domain || '', lang), {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
 }
 
-function getInstallHtml(domain: string) {
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+    return entities[char];
+  });
+}
+
+function getInstallHtml(domain: string, lang: 'ru' | 'en') {
+  // Язык страницы известен из запроса, поэтому словарь читаем напрямую: глобальный
+  // язык t() общий для серверных рендеров и не подходит для параллельных запросов.
+  const text = (key: string) => (lang === 'en' ? EN[key] || key : key);
   return `<!DOCTYPE html>
-<html lang="ru">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bitrix24 Kanban - Установка</title>
+  <title>${text('BitrixFlow: установка')}</title>
   <style>
     /* Палитра и радиусы — из набора @monos/ui (грувбокс, светлая): бумага,
        одна чернильная гарнитура, один радиус. */
@@ -109,21 +127,25 @@ function getInstallHtml(domain: string) {
   </style>
 </head>
 <body>
-  <div class="card">
+  <main class="card">
     <div class="icon">
       <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zm0 11h7v7h-7v-7zM3 14h7v7H3v-7z"/></svg>
     </div>
-    <h1>Bitrix24 Kanban</h1>
-    ${domain ? `<p class="domain">${domain}</p>` : ''}
-    <p>Современный интерфейс управления проектами в стиле Asana для Битрикс24</p>
+    <h1>BitrixFlow</h1>
+    ${domain ? `<p class="domain">${escapeHtml(domain)}</p>` : ''}
+    <p>${text('Современный интерфейс управления проектами в стиле Asana для Битрикс24')}</p>
     <ul class="features">
-      <li>Канбан-доска с реальной синхронизацией</li>
-      <li>Все этапы проекта отображаются</li>
-      <li>Учёт времени и оценка задач</li>
-      <li>Комментарии в реальном времени</li>
-      <li>Real-time обновления через SSE</li>
+      ${[
+        'Канбан-доска с реальной синхронизацией',
+        'Все этапы проекта отображаются',
+        'Учёт времени и оценка задач',
+        'Комментарии в реальном времени',
+        'Обновления в реальном времени через SSE',
+      ]
+        .map((feature) => `<li>${text(feature)}</li>`)
+        .join('')}
     </ul>
-  </div>
+  </main>
 </body>
 </html>`;
 }

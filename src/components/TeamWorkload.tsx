@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { useRouter } from 'next/navigation';
 import {
@@ -181,20 +181,26 @@ export default function TeamWorkload() {
 
   // Опрос и смена недели шлют запросы внахлёст: поздний ответ за прошлую неделю не должен
   // затереть факт выбранной.
-  const currentWeekRef = useRef(weekStartKey);
-  currentWeekRef.current = weekStartKey;
+  const timeRequest = useRef<{ id: number; controller: AbortController } | null>(null);
+  const timeKey = `${weekStartKey}|${selectedProjectId}`;
+  const currentTimeKey = useRef(timeKey);
+  currentTimeKey.current = timeKey;
 
-  const loadActualTime = async () => {
-    const week = weekStartKey;
+  const loadActualTime = useCallback(async () => {
+    const id = (timeRequest.current?.id || 0) + 1;
+    timeRequest.current?.controller.abort();
+    const controller = new AbortController();
+    timeRequest.current = { id, controller };
     try {
       const response = await fetch(
-        `/api/workload/time?start=${week}&project=${encodeURIComponent(selectedProjectId)}`,
+        `/api/workload/time?start=${weekStartKey}&project=${encodeURIComponent(selectedProjectId)}`,
         {
           cache: 'no-store',
+          signal: controller.signal,
         },
       );
       const payload = await response.json();
-      if (week !== currentWeekRef.current) return;
+      if (timeRequest.current?.id !== id) return;
       if (!response.ok) throw new Error(payload.error || `HTTP_${response.status}`);
       setTimeRows(payload.data?.rows || []);
       setTimeUpdatedAt(payload.data?.updatedAt || '');
@@ -203,18 +209,23 @@ export default function TeamWorkload() {
       setTimeRefreshing(Boolean(payload.refreshing));
       setTimeError(null);
     } catch (error) {
-      if (week !== currentWeekRef.current) return;
+      if (timeRequest.current?.id !== id) return;
       console.error('[workload-time] failed to load actual time', error);
       setTimeError(t('Не удалось загрузить факт времени'));
     }
-  };
+  }, [weekStartKey, selectedProjectId]);
 
   useEffect(() => {
     setTimeRows([]);
+    setTimeDetails([]);
+    setTimeTitles({});
+    setSelectedActual(null);
     void loadActualTime();
-    // selectedProjectId влияет и на факт: сервер фильтрует списания по проекту.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekStartKey, selectedProjectId]);
+    return () => {
+      if (timeRequest.current) timeRequest.current.id += 1;
+      timeRequest.current?.controller.abort();
+    };
+  }, [loadActualTime]);
 
   // Счётчики ячеек приходят с сервера по всему зеркалу задач — теми же
   // фильтрами, что применит /all-tasks при клике.
@@ -238,7 +249,10 @@ export default function TeamWorkload() {
   }, [selectedProjectId, weekStartKey]);
 
   const fade = useScrollFade<HTMLDivElement>([Boolean(summary)]);
-  const refreshActualTime = async () => {
+  const refreshActualTime = useCallback(async () => {
+    const key = timeKey;
+    const request = timeRequest.current;
+    if (request) request.id += 1;
     setTimeRefreshing(true);
     try {
       const response = await fetch('/api/workload/time', {
@@ -246,18 +260,19 @@ export default function TeamWorkload() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ start: weekStartKey, end: weekEndKey }),
       });
+      if (key !== currentTimeKey.current) return;
       if (!response.ok) throw new Error('refresh failed');
     } catch (reason) {
-      setTimeRefreshing(false);
+      if (key === currentTimeKey.current) setTimeRefreshing(false);
       throw reason;
     }
-  };
+  }, [weekStartKey, weekEndKey, timeKey]);
 
   useEffect(() => {
     if (!timeRefreshing) return;
     const timer = window.setInterval(() => void loadActualTime(), 5000);
     return () => window.clearInterval(timer);
-  }, [timeRefreshing, weekStartKey]);
+  }, [timeRefreshing, loadActualTime]);
 
   const actualHoursFor = (userId: string, day: string) => {
     const row = timeRows.find((item) => String(item.userId) === String(userId) && item.day === day);

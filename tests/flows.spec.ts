@@ -600,6 +600,71 @@ async function openDmitry(page: import('@playwright/test').Page) {
   return chat;
 }
 
+test('вложенный список закрывается по Escape раньше модалки и возвращает фокус', async ({
+  page,
+}) => {
+  await page.goto('/all-tasks');
+  const trigger = page.getByRole('button', { name: 'Новая задача' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Новая задача' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'Проект' }).click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test.describe('touch targets', () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
+
+  test('на широком тач-экране кнопка остаётся 44px', async ({ page }) => {
+    await page.goto('/all-tasks');
+    const button = page.getByRole('button', { name: 'Новая задача' });
+    const box = await button.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+test('busy-кнопка входа сохраняет фокус и не становится disabled', async ({ page }) => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/auth/login', async (route) => {
+    await gate;
+    await route.fulfill({ json: { ok: true, next: '/' } });
+  });
+  await page.goto('/login');
+  await page.getByLabel(/логин/i).fill('tester');
+  await page.getByLabel(/пароль/i).fill('tester-password');
+  const submit = page.locator('button[type="submit"]');
+  await submit.click();
+  try {
+    await expect(submit).toHaveAttribute('aria-busy', 'true');
+    expect(await submit.evaluate((element: HTMLButtonElement) => element.disabled)).toBe(false);
+    await expect(submit).toBeFocused();
+  } finally {
+    release();
+  }
+});
+
+test('прогресс: reduced motion сохраняет фактическую ширину', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const bar = page.getByRole('progressbar').first();
+  await expect(bar).toBeVisible();
+  const value = Number(await bar.getAttribute('aria-valuenow'));
+  const ratio = await bar.evaluate((element) => {
+    const fill = element.querySelector('.ui-progress-fill');
+    return fill ? fill.getBoundingClientRect().width / element.getBoundingClientRect().width : 1;
+  });
+  expect(ratio).toBeCloseTo(value / 100, 2);
+});
+
 test('мессенджер: длинный код не расширяет переписку за экран', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.route('**/api/messenger/messages?dialogId=2*', (route) =>
@@ -1306,6 +1371,42 @@ test('мессенджер: свой статус меняется из шапк
   await page.getByRole('menuitem', { name: 'Не беспокоить' }).click();
   expect((await change).postDataJSON()).toEqual({ status: 'dnd' });
   await expect(page.getByRole('button', { name: 'Мой статус: Не беспокоить' })).toBeVisible();
+});
+
+test('бейдж уведомлений считает всю историю, а не первые 50', async ({ page, testDb }) => {
+  const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
+  const docs = Array.from({ length: 55 }, (_, index) => ({
+    member_id: 'test-member',
+    id: `badge-test-${index}`,
+    type: 'task_updated',
+    title: `Событие ${index}`,
+    message: 'Проверка счётчика',
+    created_at: new Date(`2099-04-01T00:00:${String(index).padStart(2, '0')}.000Z`),
+  }));
+  try {
+    const db = client.db(testDb);
+    await db.collection('notifications').insertMany(docs);
+    await page.addInitScript(() => {
+      const seen = String(Date.parse('2099-03-03'));
+      // В mock-режиме OAuth возвращает mock-member, а сессия принадлежит test-member.
+      // Оба экземпляра колокольчика ходят в один API, поэтому метка нужна обеим.
+      localStorage.setItem('bitrix-notifications-seen:test-member', seen);
+      localStorage.setItem('bitrix-notifications-seen:mock-member', seen);
+    });
+    await page.goto('/');
+    const bell = page.getByRole('button', { name: /^Уведомления/ });
+    await expect(bell).toHaveAccessibleName('Уведомления: 55');
+    await expect(bell).toContainText('55');
+    await bell.click();
+    await expect(bell).toHaveAccessibleName('Уведомления');
+    await expect(bell).not.toContainText('55');
+  } finally {
+    await client
+      .db(testDb)
+      .collection('notifications')
+      .deleteMany({ id: /^badge-test-/ });
+    await client.close();
+  }
 });
 
 test('уведомления Битрикс24: приглашение принимается, на личное отвечают, лишнее удаляют', async ({

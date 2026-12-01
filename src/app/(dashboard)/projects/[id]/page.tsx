@@ -124,10 +124,17 @@ export default function ProjectPage() {
   const projectId = (params?.id as string) || '0';
   const notificationTaskId = searchParams.get('task');
   const initialStatus = searchParams.get('status') || 'all';
-  const [view, setView] = useState(() => {
-    const requested = searchParams.get('view') || '';
-    return VIEW_IDS.includes(requested) ? requested : 'kanban';
-  });
+  const requestedView = searchParams.get('view') || '';
+  const view = VIEW_IDS.includes(requestedView) ? requestedView : 'kanban';
+  const setView = (nextView: string) => {
+    const params = new URLSearchParams(window.location.search);
+    if (nextView === 'kanban') params.delete('view');
+    else params.set('view', nextView);
+    const next = params.toString();
+    router.replace(next ? `${window.location.pathname}?${next}` : window.location.pathname, {
+      scroll: false,
+    });
+  };
   // У задач без проекта нет ни доски, ни стадий, поэтому только список.
   const effectiveView = projectId === NO_PROJECT_ID ? 'grid' : view;
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -163,6 +170,7 @@ export default function ProjectPage() {
     updateProject,
     users,
     isLoading,
+    projectsError,
     projectDatesAvailable,
   } = useKanbanStore(
     useShallow((s) => ({
@@ -176,6 +184,7 @@ export default function ProjectPage() {
       updateProject: s.updateProject,
       users: s.users,
       isLoading: s.isLoading,
+      projectsError: s.error,
       projectDatesAvailable: s.projectDatesAvailable,
     })),
   );
@@ -250,48 +259,60 @@ export default function ProjectPage() {
   // Счётчики считает сервер по всему проекту: доска и список грузят только
   // свою страницу, а выбирать ради шапки все задачи из Битрикса — вторая
   // загрузка тех же данных.
-  const [stats, setStats] = useState({
-    total: 0,
-    done: 0,
-    overdue: 0,
-    unassigned: 0,
-    estimateHours: 0,
-    actualHours: 0,
-  });
-  // Нули до ответа читались как «в проекте правда 0 задач»: до ответа — заглушка.
-  const [statsLoaded, setStatsLoaded] = useState(false);
+  const [stats, setStats] = useState<{
+    total: number;
+    done: number;
+    overdue: number;
+    unassigned: number;
+    estimateHours: number;
+    actualHours: number;
+  } | null>(null);
+  const [statsError, setStatsError] = useState(false);
+  const [statsAttempt, setStatsAttempt] = useState(0);
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-    setStatsLoaded(false);
+    setStats(null);
+    setStatsError(false);
     void fetch(`/api/tasks/stats?projectId=${encodeURIComponent(projectId)}`)
-      .then((response) => response.json())
-      .then((data) => {
-        if (!cancelled && data && typeof data.total === 'number') setStats(data);
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setStatsLoaded(true);
+      .then((data) => {
+        if (!data || typeof data.total !== 'number') throw new Error();
+        if (!cancelled) setStats(data);
+      })
+      .catch(() => {
+        if (!cancelled) setStatsError(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
-  const completedTasks = stats.done;
-  const totalEstimate = stats.estimateHours;
-  const totalActual = stats.actualHours;
-  const overdueTasks = stats.overdue;
+  }, [projectId, statsAttempt]);
+  const completedTasks = stats?.done;
+  const totalEstimate = stats?.estimateHours;
+  const totalActual = stats?.actualHours;
+  const overdueTasks = stats?.overdue ?? 0;
   // Срок проекта прошёл, а проект не в архиве: красим период, как просрочку задач.
   const projectOverdue =
     !!currentProject?.finishDate &&
     !currentProject.isArchived &&
     currentProject.finishDate < toLocalInputValue(new Date().toISOString(), 'date');
-  const unassignedTasks = stats.unassigned;
+  const unassignedTasks = stats?.unassigned ?? 0;
 
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersLoadError, setMembersLoadError] = useState(false);
+  const [membersAttempt, setMembersAttempt] = useState(0);
   useEffect(() => {
     if (!membersOpen || !currentProject) return;
+    let cancelled = false;
+    setMembers([]);
+    setMembersLoading(true);
+    setMembersLoadError(false);
     void fetchProjectMembers(currentProject.id)
-      .then((result) =>
+      .then((result) => {
+        if (cancelled) return;
         setMembers(
           (Array.isArray(result) ? result : []).map((item: unknown) => {
             if (item && typeof item === 'object') {
@@ -304,10 +325,18 @@ export default function ProjectPage() {
             }
             return { id: String(item), role: 'K' as ProjectRole };
           }),
-        ),
-      )
-      .catch(() => setMembers([]));
-  }, [currentProject, membersOpen]);
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setMembersLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setMembersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentProject?.id, membersOpen, membersAttempt]);
 
   const memberOptions = useMemo(
     () =>
@@ -319,9 +348,14 @@ export default function ProjectPage() {
 
   async function addMember(userId: string) {
     if (!currentProject) return;
-    await addProjectMember(currentProject.id, userId);
-    setMembers((list) => [...list, { id: userId, role: 'K' }]);
-    await useKanbanStore.getState().loadProjects(true);
+    setMembersError('');
+    try {
+      await addProjectMember(currentProject.id, userId);
+      setMembers((list) => [...list, { id: userId, role: 'K' }]);
+      await useKanbanStore.getState().loadProjects(true);
+    } catch (error) {
+      setMembersError(error instanceof Error ? error.message : t('Не удалось добавить участника'));
+    }
   }
 
   async function removeMember(userId: string) {
@@ -336,9 +370,14 @@ export default function ProjectPage() {
       destructive: true,
     });
     if (!agreed) return;
-    await removeProjectMember(currentProject.id, userId);
-    setMembers((list) => list.filter((member) => member.id !== userId));
-    await useKanbanStore.getState().loadProjects(true);
+    setMembersError('');
+    try {
+      await removeProjectMember(currentProject.id, userId);
+      setMembers((list) => list.filter((member) => member.id !== userId));
+      await useKanbanStore.getState().loadProjects(true);
+    } catch (error) {
+      setMembersError(error instanceof Error ? error.message : t('Не удалось удалить участника'));
+    }
   }
 
   const [membersError, setMembersError] = useState('');
@@ -465,25 +504,37 @@ export default function ProjectPage() {
       confirmLabel: currentProject.isArchived ? t('Вернуть') : t('Архивировать'),
     });
     if (!agreed) return;
-    await updateProject(currentProject.id, { archived: !currentProject.isArchived });
-    setSettingsOpen(false);
+    setSettingsError('');
+    try {
+      await updateProject(currentProject.id, { archived: !currentProject.isArchived });
+      setSettingsOpen(false);
+    } catch (error) {
+      setSettingsError(error instanceof Error ? error.message : t('Не удалось изменить архив'));
+    }
   }
 
-  if (projects.length === 0) {
+  if (!isNoProject && projects.length === 0 && (!isRehydrated || isLoading)) {
     return <LoadingState />;
   }
 
   if (!currentProject) {
     // Пока список проектов ещё грузится, «не найден» — ложь: показаем загрузку,
     // а не тупик с кнопкой «На главную».
-    if (isLoading && projects.length === 0) {
-      return <LoadingState />;
-    }
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas">
         <div className="text-center">
-          <p className="mb-4 text-ink-soft">{t('Проект не найден')}</p>
-          <Button onClick={() => router.push('/')}>{t('На главную')}</Button>
+          <p className="mb-4 text-ink-soft">
+            {projectsError && projects.length === 0
+              ? t('Не удалось загрузить проекты.')
+              : t('Проект не найден')}
+          </p>
+          {projectsError && projects.length === 0 ? (
+            <Button onClick={() => void useKanbanStore.getState().loadProjects(true)}>
+              {t('Повторить')}
+            </Button>
+          ) : (
+            <Button onClick={() => router.push('/')}>{t('На главную')}</Button>
+          )}
         </div>
       </div>
     );
@@ -559,7 +610,19 @@ export default function ProjectPage() {
                     {projectPeriodLabel(currentProject.startDate, currentProject.finishDate)}
                   </Button>
                 )}
-                {statsLoaded ? (
+                {statsError ? (
+                  <span className="flex items-center gap-2 text-danger-text">
+                    {t('Не удалось загрузить статистику.')}
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      className="h-auto min-h-0 px-1 py-0 text-sm"
+                      onClick={() => setStatsAttempt((attempt) => attempt + 1)}
+                    >
+                      {t('Повторить')}
+                    </Button>
+                  </span>
+                ) : stats ? (
                   <>
                     <span>
                       {t('Задач:')} {stats.total}
@@ -591,10 +654,12 @@ export default function ProjectPage() {
                 <div className="text-center">
                   <p className="text-xs text-ink-faint">{t('План')}</p>
                   <p className="font-bold">
-                    {statsLoaded ? (
+                    {stats ? (
                       <>
-                        {totalEstimate.toFixed(1)} {t('ч')}
+                        {totalEstimate?.toFixed(1)} {t('ч')}
                       </>
+                    ) : statsError ? (
+                      '—'
                     ) : (
                       <Skeleton width="3.5rem" height="1rem" />
                     )}
@@ -603,10 +668,12 @@ export default function ProjectPage() {
                 <div className="text-center">
                   <p className="text-xs text-ink-faint">{t('Факт')}</p>
                   <p className="font-bold">
-                    {statsLoaded ? (
+                    {stats ? (
                       <>
-                        {totalActual.toFixed(1)} {t('ч')}
+                        {totalActual?.toFixed(1)} {t('ч')}
                       </>
+                    ) : statsError ? (
+                      '—'
                     ) : (
                       <Skeleton width="3.5rem" height="1rem" />
                     )}
@@ -636,6 +703,7 @@ export default function ProjectPage() {
       >
         <SelectField
           value=""
+          disabled={membersLoading || membersLoadError}
           onChange={(event) => {
             const value = event.target.value;
             if (!value) return;
@@ -647,6 +715,19 @@ export default function ProjectPage() {
           size="md"
           aria-label={t('Добавить участника')}
         />
+        {membersLoading && <Skeleton height="6rem" className="mt-4" />}
+        {membersLoadError && (
+          <div role="alert" className="mt-4 space-y-2 text-sm text-danger-text">
+            <p>{t('Не удалось загрузить участников проекта.')}</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setMembersAttempt((attempt) => attempt + 1)}
+            >
+              {t('Повторить')}
+            </Button>
+          </div>
+        )}
         <ul aria-label={t('Участники проекта')} className="mt-4 max-h-80 space-y-1 overflow-y-auto">
           {members.map(({ id, role }) => {
             const name = users.find((item) => item.id === id)?.name || t('Пользователь #{0}', id);

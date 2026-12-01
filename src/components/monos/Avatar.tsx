@@ -69,7 +69,7 @@ export function Avatar({ name, src, alt, size = 'md', status, className }: Avata
         className,
       )}
     >
-      <span className="relative inline-flex h-full w-full items-center justify-center overflow-hidden rounded-full border border-line bg-surface-2 text-ink-soft">
+      <span className="relative inline-flex h-full w-full items-center justify-center overflow-hidden rounded-full border border-line bg-surface-2 text-ink">
         {/* Инициалы лежат под картинкой всегда: CDN портала отвечает и по 20 секунд, и
             всё это время на месте аватарки был пустой круг, а не инициалы. */}
         <span
@@ -88,6 +88,7 @@ export function Avatar({ name, src, alt, size = 'md', status, className }: Avata
             src={src}
             alt={alt || name || ''}
             className="absolute inset-0 h-full w-full object-cover"
+            onLoad={() => setFailedSrc(null)}
             onError={() => setFailedSrc(src)}
           />
         ) : null}
@@ -96,7 +97,7 @@ export function Avatar({ name, src, alt, size = 'md', status, className }: Avata
         <span
           aria-hidden="true"
           className={cn(
-            'absolute bottom-0 right-0 rounded-full border-canvas',
+            'absolute bottom-0 end-0 rounded-full border-canvas',
             STATUS_SIZES[size] || STATUS_SIZES.md,
             STATUSES[status] || STATUSES.offline,
           )}

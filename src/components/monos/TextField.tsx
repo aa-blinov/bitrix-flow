@@ -39,17 +39,19 @@ export function TextField({
 }: TextFieldProps) {
   const fallbackId = `ui-field-${React.useId()}`;
   const fieldId = id || fallbackId;
-  const describedBy =
-    [hint ? `${fieldId}-hint` : '', error ? `${fieldId}-error` : ''].filter(Boolean).join(' ') ||
-    undefined;
+  const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;
 
   const shape =
     variant === 'boxed'
       ? `rounded-ui border bg-surface px-3 ${
-          error ? 'border-danger focus:border-danger' : 'border-line focus:border-ink-soft'
+          error
+            ? 'border-danger focus:border-danger'
+            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
         }`
       : `border-b bg-transparent px-1 ${
-          error ? 'border-danger focus:border-danger' : 'border-line focus:border-ink-soft'
+          error
+            ? 'border-danger focus:border-danger'
+            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
         }`;
 
   return (
@@ -60,6 +62,12 @@ export function TextField({
           className="mb-1.5 block text-xs uppercase tracking-widest text-ink-soft"
         >
           {label}
+          {props.required ? (
+            <span className="text-danger-text" aria-hidden="true">
+              {' '}
+              *
+            </span>
+          ) : null}
         </label>
       ) : null}
       <input
@@ -69,7 +77,7 @@ export function TextField({
         className={cn(
           'w-full text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50',
           SIZES[size],
-          'max-sm:h-11',
+          'max-sm:h-11 touch:h-11',
           shape,
         )}
         {...props}

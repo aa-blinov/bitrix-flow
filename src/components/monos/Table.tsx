@@ -87,14 +87,20 @@ export function Table({
 
   const pads = PADS[density] || PADS.comfortable;
 
+  const originalIndices = React.useMemo(
+    () => new Map(rows.map((row, index) => [row, index])),
+    [rows],
+  );
+
   const keyOf = React.useCallback(
     (row: Record<string, unknown>, index: number): string | number => {
-      if (typeof rowKey === 'function') return rowKey(row, index);
+      const originalIndex = originalIndices.get(row) ?? index;
+      if (typeof rowKey === 'function') return rowKey(row, originalIndex);
       const raw = row[rowKey];
       if (typeof raw === 'string' || typeof raw === 'number') return raw;
-      return index;
+      return originalIndex;
     },
-    [rowKey],
+    [rowKey, originalIndices],
   );
 
   const sortedRows = React.useMemo(() => {
@@ -155,8 +161,10 @@ export function Table({
     return activeSort.direction === 'desc' ? 'descending' : 'ascending';
   };
 
-  const rowLabel = (row: Record<string, unknown>, index: number) =>
-    selectRowLabel ? selectRowLabel(row, index) : `Select row ${index + 1}`;
+  const rowLabel = (row: Record<string, unknown>, index: number) => {
+    const originalIndex = originalIndices.get(row) ?? index;
+    return selectRowLabel ? selectRowLabel(row, originalIndex) : `Select row ${originalIndex + 1}`;
+  };
 
   return (
     <div className={cn('w-full overflow-x-auto rounded-ui border border-line', className)}>
@@ -192,7 +200,7 @@ export function Table({
                   {column.sortable ? (
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 text-left transition-colors duration-fast hover:text-ink max-sm:min-h-11"
+                      className="inline-flex items-center gap-1 text-left transition-colors duration-fast hover:text-ink max-sm:min-h-11 touch:min-h-11"
                       onClick={() => nextSort(column)}
                     >
                       {column.label}

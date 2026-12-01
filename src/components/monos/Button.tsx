@@ -1,36 +1,51 @@
 import * as React from 'react';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Spinner } from './Spinner';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'quiet' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
-/**
- * Кнопка-слово. В наборе нет ни залитой, ни обведённой кнопки: слово и есть
- * кнопка, а рамка принадлежит только выбору из вариантов.
- */
 const SIZES: Record<ButtonSize, string> = {
-  sm: 'min-h-7 px-3 text-xs',
-  md: 'min-h-9 px-4 text-sm',
-  lg: 'min-h-11 px-5 text-sm',
+  sm: 'min-h-7 text-xs',
+  md: 'min-h-9 text-sm',
+  lg: 'min-h-11 text-sm',
 };
 
+const PADDING: Record<ButtonSize, string> = {
+  sm: 'px-3',
+  md: 'px-4',
+  lg: 'px-5',
+};
+
+const FILLED =
+  'border font-bold text-canvas active:scale-[0.98] disabled:active:scale-100 forced-colors:[forced-color-adjust:none] forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]';
+const PLATE = 'border border-transparent hover:bg-surface active:bg-surface-2';
+
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'font-bold text-ink hover:opacity-70 active:opacity-60',
-  secondary: 'font-normal text-ink-soft hover:text-ink',
-  text: 'font-bold text-ink hover:opacity-60 active:opacity-50',
-  quiet: 'font-medium normal-case tracking-normal text-ink-soft hover:text-ink',
-  danger: 'font-bold text-danger-text hover:opacity-70 active:opacity-60',
+  primary: `${FILLED} border-ink bg-ink hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ui-ink)_18%,transparent)]`,
+  secondary:
+    'border border-line-control font-normal text-ink hover:border-ink-faint hover:bg-surface active:bg-surface-2 forced-colors:border-[CanvasText]',
+  text: `font-bold text-ink ${PLATE}`,
+  quiet: `font-medium normal-case tracking-normal text-ink-soft hover:text-ink active:text-ink ${PLATE}`,
+  danger: `${FILLED} border-danger-text bg-danger-text hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ui-danger)_22%,transparent)]`,
 };
 
 const BASE =
-  'inline-flex items-center justify-center gap-2 rounded-ui uppercase tracking-widest transition-colors duration-fast max-sm:min-h-11';
+  'inline-flex items-center justify-center gap-2 rounded-ui uppercase tracking-widest transition-[color,background-color,border-color,box-shadow,transform] duration-fast max-sm:min-h-11 touch:min-h-11';
 
-export type ButtonProps = React.ComponentProps<'button'> & {
+export type ButtonProps = Omit<React.ComponentProps<'button'>, 'href' | 'ref'> & {
+  ref?: React.Ref<HTMLButtonElement | HTMLAnchorElement>;
   variant?: ButtonVariant;
   size?: ButtonSize;
-  /** Показывает крутилку вместо иконки и блокирует нажатие. */
+  /** Показывает крутилку вместо иконки и блокирует нажатие, сохраняя фокус. */
   loading?: boolean;
+  loadingLabel?: string;
+  /** Ссылка, нарисованная кнопкой. */
+  href?: string | null;
+  target?: string;
+  rel?: string;
+  download?: boolean | string;
   /** Растягивает кнопку на всю ширину контейнера. */
   full?: boolean;
   /** Иконка перед подписью. */
@@ -46,30 +61,88 @@ export function Button({
   type = 'button',
   disabled = false,
   loading = false,
+  loadingLabel = t('Загрузка…'),
+  href,
+  target,
+  rel,
+  download,
   full = false,
   icon,
   trailing,
   children,
+  ref,
   ...props
 }: ButtonProps) {
+  const isLink = href != null;
+  const inert = disabled || loading;
+  const linkRel = rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined);
+  const ownPadding = /(^|\s)!?-?(p|px)-/.test(className || '');
+  const ownJustify = /(^|\s)!?justify-/.test(className || '');
+  const look =
+    isLink && inert
+      ? (VARIANTS[variant] || VARIANTS.primary).replace('active:scale-[0.98]', '')
+      : VARIANTS[variant] || VARIANTS.primary;
+  const state = loading
+    ? 'cursor-wait'
+    : isLink && disabled
+      ? 'cursor-not-allowed opacity-30'
+      : 'disabled:cursor-not-allowed disabled:opacity-30';
+  const guardClick = (event: React.MouseEvent) => {
+    if (!loading && !(isLink && disabled)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const shared = {
+    'aria-busy': loading ? ('true' as const) : undefined,
+    className: cn(
+      BASE,
+      SIZES[size] || SIZES.md,
+      ownPadding ? '' : PADDING[size] || PADDING.md,
+      ownJustify ? '' : 'justify-center',
+      look,
+      state,
+      full && 'w-full',
+      className,
+    ),
+    ...props,
+    onClickCapture: guardClick,
+  };
+  const content = (
+    <>
+      {loading ? <Spinner size={size === 'sm' ? 'sm' : 'md'} label={loadingLabel} /> : icon}
+      <span className="inline-flex min-w-0 flex-1 items-center [justify-content:inherit] gap-2 truncate">
+        {children}
+      </span>
+      {trailing}
+    </>
+  );
+
+  if (isLink)
+    return (
+      <a
+        {...(shared as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
+        ref={ref as React.Ref<HTMLAnchorElement>}
+        href={inert ? undefined : href}
+        target={inert ? undefined : target}
+        rel={inert ? undefined : linkRel}
+        download={inert ? undefined : download === true ? true : download || undefined}
+        role={inert ? 'link' : undefined}
+        tabIndex={disabled ? -1 : loading ? 0 : undefined}
+        aria-disabled={inert ? 'true' : undefined}
+      >
+        {content}
+      </a>
+    );
+
   return (
     <button
+      {...shared}
+      ref={ref as React.Ref<HTMLButtonElement>}
       type={type}
-      disabled={disabled || loading}
-      aria-busy={loading ? 'true' : undefined}
-      className={cn(
-        BASE,
-        SIZES[size],
-        VARIANTS[variant],
-        loading ? 'cursor-wait opacity-70' : 'disabled:cursor-not-allowed disabled:opacity-30',
-        full && 'w-full',
-        className,
-      )}
-      {...props}
+      disabled={disabled}
+      aria-disabled={loading ? 'true' : undefined}
     >
-      {loading ? <Spinner size={size === 'sm' ? 'sm' : 'md'} /> : icon}
-      <span className="truncate">{children}</span>
-      {trailing}
+      {content}
     </button>
   );
 }

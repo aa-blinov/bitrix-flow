@@ -375,7 +375,10 @@ function TemplatePicker({
             type="button"
             role="radio"
             aria-checked={chosen.id === template.id}
-            onClick={() => setChosen(template)}
+            onClick={() => {
+              setChosen(template);
+              if (!template.needsProject) setProjectId('');
+            }}
             className={cn(
               'rounded-ui border p-3 text-left transition-colors',
               chosen.id === template.id
@@ -750,8 +753,12 @@ function DrillDrawer({
   const [loadingMore, setLoadingMore] = useState(false);
   // Номер открытой расшифровки: поздняя страница старой плитки не дописывается в новую.
   const generation = useRef(0);
+  const loadingMoreRef = useRef(false);
   useEffect(() => {
     generation.current += 1;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    setData(undefined);
     if (!drill) return;
     let cancelled = false;
     drillQuery(drill.item, from, to, projectId, drill.key, 0)
@@ -759,13 +766,13 @@ function DrillDrawer({
       .catch(() => !cancelled && setData('error'));
     return () => {
       cancelled = true;
-      setData(undefined);
     };
   }, [drill, from, to, projectId]);
   // Список дочитывается страницами: за числом 1 200 должны быть доступны все 1 200 задач.
   const loadMore = async () => {
-    if (!drill || !data || data === 'error') return;
+    if (!drill || !data || data === 'error' || loadingMoreRef.current) return;
     const current = generation.current;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const next = await drillQuery(drill.item, from, to, projectId, drill.key, data.tasks.length);
@@ -774,7 +781,10 @@ function DrillDrawer({
     } catch {
       if (current === generation.current) setData('error');
     } finally {
-      setLoadingMore(false);
+      if (current === generation.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   };
   if (!drill) return null;
@@ -1083,18 +1093,32 @@ function DashboardsView() {
   const [loadFailed, setLoadFailed] = useState(false);
   const versions = useRef<Record<string, number>>({});
   const saving = useRef(Promise.resolve());
+  const loadRequest = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
-    const response = await fetch('/api/dashboards', { cache: 'no-store' });
-    if (!response.ok) throw new Error(String(response.status));
-    const data = (await response.json()) as { dashboards: Dashboard[] };
-    versions.current = Object.fromEntries(data.dashboards.map((item) => [item.id, item.version]));
-    setDashboards(data.dashboards);
+    loadRequest.current?.abort();
+    const controller = new AbortController();
+    loadRequest.current = controller;
+    setLoadFailed(false);
+    try {
+      const response = await fetch('/api/dashboards', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = (await response.json()) as { dashboards: Dashboard[] };
+      if (controller.signal.aborted) return;
+      versions.current = Object.fromEntries(data.dashboards.map((item) => [item.id, item.version]));
+      setDashboards(data.dashboards);
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    }
   }, []);
 
   useEffect(() => {
     if (!memberId) return;
     load().catch(() => setLoadFailed(true));
+    return () => loadRequest.current?.abort();
   }, [memberId, load]);
 
   // Пересчёт только при смене состава виджетов или периода: подпись и ширина числа
@@ -1187,9 +1211,25 @@ function DashboardsView() {
       destructive: true,
     });
     if (!ok) return;
-    setDashboards((list) => list?.filter((item) => item.id !== active.id) || []);
-    setParams({ d: null });
-    await fetch(`/api/dashboards?id=${encodeURIComponent(active.id)}`, { method: 'DELETE' });
+    const removed = active;
+    const index = dashboards?.findIndex((item) => item.id === removed.id) ?? -1;
+    setDashboards((list) => list?.filter((item) => item.id !== removed.id) || []);
+    try {
+      const response = await fetch(`/api/dashboards?id=${encodeURIComponent(removed.id)}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      delete versions.current[removed.id];
+      setParams({ d: null });
+    } catch {
+      setDashboards((list) => {
+        if (!list || list.some((item) => item.id === removed.id)) return list;
+        const restored = [...list];
+        restored.splice(index < 0 ? restored.length : index, 0, removed);
+        return restored;
+      });
+      setError(t('Не удалось удалить дашборд. Попробуйте ещё раз.'));
+    }
   };
 
   const move = (index: number, shift: number) => {
@@ -1247,7 +1287,14 @@ function DashboardsView() {
             </div>
           </Card>
         )}
-        {dashboards === null && loadFailed ? (
+        {!memberId ? (
+          <Notice tone="danger">
+            {t('Не удалось загрузить дашборды: нет данных пользователя.')}{' '}
+            <Button variant="text" size="sm" onClick={() => window.location.reload()}>
+              {t('Повторить')}
+            </Button>
+          </Notice>
+        ) : dashboards === null && loadFailed ? (
           <Notice tone="danger">
             {t('Не удалось загрузить дашборды.')}{' '}
             <button
@@ -1287,6 +1334,7 @@ function DashboardsView() {
             <div className="flex items-center gap-2">
               <Tabs
                 variant="pill"
+                className="w-0 flex-1"
                 label={t('Дашборды')}
                 items={dashboards.map((item) => ({ id: item.id, label: item.name }))}
                 value={active.id}

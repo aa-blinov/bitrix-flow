@@ -120,4 +120,75 @@ describe('setSelectedProject: грузит стадии и не выбирает
     expect(events).not.toContain('tasks:start');
     expect(useKanbanStore.getState().isLoading).toBe(false);
   });
+
+  it('не применяет стадии прошлого проекта после быстрого перехода', async () => {
+    let resolveFirst: ((response: Response) => void) | undefined;
+    global.fetch = vi.fn((url: any, init?: RequestInit) => {
+      const entity = new URLSearchParams(String(init?.body || '')).get('entityId');
+      if (entity === 'race-a')
+        return new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        });
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          result: {
+            B: { ID: 'B', TITLE: 'Stage B', SORT: '100', COLOR: '47d1e2' },
+          },
+        }),
+      } as Response);
+    }) as any;
+
+    useKanbanStore.setState({ selectedProjectId: 'race-a', stages: [], stagesLoadedFor: null });
+    const first = useKanbanStore.getState().loadStages('race-a');
+    useKanbanStore.setState({ selectedProjectId: 'race-b' });
+    const second = useKanbanStore.getState().loadStages('race-b');
+    await second;
+    resolveFirst?.({
+      ok: true,
+      json: async () => ({
+        result: {
+          A: { ID: 'A', TITLE: 'Stage A', SORT: '100', COLOR: '47d1e2' },
+        },
+      }),
+    } as Response);
+    await first;
+
+    expect(useKanbanStore.getState().stages.map((stage) => stage.id)).toEqual(['B']);
+    expect(useKanbanStore.getState().stagesLoadedFor).toBe('race-b');
+  });
+
+  it('не отправляет задаче стадию другого проекта', async () => {
+    let updated = false;
+    global.fetch = vi.fn(async (url: any) => {
+      const target = String(url);
+      if (target.includes('task.stages.get'))
+        return {
+          ok: true,
+          json: async () => ({
+            result: {
+              S11: { ID: 'S11', TITLE: 'Stage 11', SORT: '100', COLOR: '47d1e2' },
+            },
+          }),
+        } as Response;
+      if (target.includes('tasks.task.update')) {
+        updated = true;
+        return { ok: true, json: async () => ({ result: true }) } as Response;
+      }
+      return { ok: true, json: async () => ({ result: {} }) } as Response;
+    }) as any;
+
+    const task = { id: '1', projectId: 'validation-11', stageId: 'S11' } as any;
+    useKanbanStore.setState({
+      selectedProjectId: 'validation-10',
+      stages: [{ id: 'S10', entityId: 'validation-10' } as any],
+      tasks: [task],
+      allTasks: [task],
+    });
+
+    await expect(useKanbanStore.getState().moveTaskToStage('1', 'S10')).rejects.toThrow(
+      'Фаза не относится к проекту задачи',
+    );
+    expect(updated).toBe(false);
+  });
 });

@@ -4,10 +4,14 @@ import KeyboardShortcuts from '@/components/KeyboardShortcuts';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import UpdateNotice from '@/components/UpdateNotice';
 import { useKanbanStore } from '@/store/kanban';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSSE } from '@/hooks/useSSE';
 import { primeDialogs } from '@/components/messenger/dialog-cache';
+import { Button } from '@/components/monos/Button';
+import { Notice } from '@/components/monos/Notice';
+import LoadingState from '@/components/LoadingState';
+import { t } from '@/lib/i18n';
 
 export default function DashboardShell({
   children,
@@ -19,6 +23,10 @@ export default function DashboardShell({
   const rehydrate = useKanbanStore((s) => s.rehydrateFromStorage);
   const setMemberId = useKanbanStore((s) => s.setMemberId);
   const memberId = useKanbanStore((s) => s.memberId);
+  const [connectionState, setConnectionState] = useState<'checking' | 'ready' | 'error'>(
+    'checking',
+  );
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
 
   // Кеш проектов и пользователя поднимаем до первой отрисовки: иначе сайдбар успевал
   // нарисовать «Нет проектов», потом крутилку и только потом список, и подвал прыгал.
@@ -38,6 +46,7 @@ export default function DashboardShell({
 
   const pathname = usePathname();
   const router = useRouter();
+  const isConnectionPage = pathname === '/connect' || pathname === '/connection-help';
 
   // Чаты загружаем заранее, когда браузер свободен: список отдаёт портал за полсекунду, и
   // первый вход в «Сообщения» начинался с пустой колонки.
@@ -51,28 +60,69 @@ export default function DashboardShell({
   }, []);
 
   // Проверять подключение на каждой смене маршрута незачем: ответ один и тот
-  // же, а запрос уходил по три раза за одно открытие проекта.
+  // же, а запрос уходил по три раза за одно открытие проекта. После сбоя флаг
+  // не ставим, чтобы повтор действительно ушёл на сервер.
   const connectionChecked = useRef(false);
   useEffect(() => {
-    if (pathname === '/connect' || connectionChecked.current) return;
-    connectionChecked.current = true;
-    const storedMemberId = localStorage.getItem('bitrix_member_id') || '';
-    void fetch('/api/oauth/check', {
-      headers: { 'X-Member-Id': storedMemberId },
-    })
-      .then((response) => response.json())
-      .then((data) => {
+    if (isConnectionPage || connectionChecked.current) return;
+    let cancelled = false;
+    let storedMemberId = '';
+    try {
+      storedMemberId = localStorage.getItem('bitrix_member_id') || '';
+    } catch {}
+    setConnectionState('checking');
+
+    const check = async () => {
+      const response = await fetch('/api/oauth/check', {
+        headers: { 'X-Member-Id': storedMemberId },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error(`HTTP_${response.status}`);
+      const data = await response.json();
+      if (cancelled) return;
+
+      if (data.session === false) {
+        connectionChecked.current = true;
+        setConnectionState('ready');
+        router.replace('/login');
+        return;
+      }
+      if (data.error) throw new Error(data.error);
+      if (data.connected) {
         // Единственный надёжный источник member_id: сессия. В localStorage он
         // появляется только после OAuth-редиректа, а без него молчали и
         // уведомления, и подписка на события.
-        if (data.member_id) setMemberId(data.member_id);
-        if (data.session && !data.connected) {
-          const next = `${window.location.pathname}${window.location.search}`;
-          router.replace(`/connect?next=${encodeURIComponent(next)}`);
-        }
-      })
-      .catch(() => {});
-  }, [pathname, router, setMemberId]);
+        if (!data.member_id) throw new Error('MEMBER_ID_MISSING');
+        setMemberId(data.member_id);
+        connectionChecked.current = true;
+        setConnectionState('ready');
+        return;
+      }
+      if (data.session === true) {
+        connectionChecked.current = true;
+        setConnectionState('ready');
+        const next = `${window.location.pathname}${window.location.search}`;
+        router.replace(`/connect?next=${encodeURIComponent(next)}`);
+        return;
+      }
+      throw new Error('INVALID_CONNECTION_RESPONSE');
+    };
+
+    void check().catch(() => {
+      if (!cancelled) setConnectionState('error');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isConnectionPage, router, setMemberId, connectionAttempt]);
+
+  const retryConnection = () => {
+    connectionChecked.current = false;
+    setConnectionState('checking');
+    setConnectionAttempt((attempt) => attempt + 1);
+  };
+  const connectionBlocked = !isConnectionPage && !memberId && connectionState === 'error';
+  const connectionWaiting = !isConnectionPage && !memberId && connectionState === 'checking';
 
   // Список сам перезапрашивает открытую страницу. Раньше здесь грузилась первая
   // полусотня задач и заменяла стор: строки других страниц и сортировок не
@@ -83,13 +133,36 @@ export default function DashboardShell({
 
   return (
     <div className="min-h-screen bg-canvas" suppressHydrationWarning>
+      <a
+        href="#main-content"
+        className="sr-only z-modal rounded-ui bg-ink px-4 py-2 text-sm font-bold text-canvas focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        {t('Перейти к содержимому')}
+      </a>
       <Sidebar isAdmin={isAdmin} />
       {/* Кнопка меню висит над контентом: снизу оставляем место, иначе она
           перекрывает последнюю карточку списка. */}
       <KeyboardShortcuts />
       <ConnectionStatus />
       <UpdateNotice />
-      <main className="min-h-screen pb-20 lg:pb-0 lg:pl-64">{children}</main>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        aria-busy={connectionWaiting || undefined}
+        className="min-h-screen pb-20 focus:outline-none lg:pb-0 lg:pl-64"
+      >
+        {connectionState === 'error' && !isConnectionPage && (
+          <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-8">
+            <Notice tone="danger">
+              {t('Не удалось проверить подключение к Битриксу.')}{' '}
+              <Button size="sm" variant="text" onClick={retryConnection}>
+                {t('Повторить')}
+              </Button>
+            </Notice>
+          </div>
+        )}
+        {connectionBlocked ? null : connectionWaiting ? <LoadingState /> : children}
+      </main>
     </div>
   );
 }

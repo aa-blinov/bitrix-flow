@@ -60,7 +60,7 @@ export function SearchField({
       <Search
         strokeWidth={1.7}
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+        className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
       />
       <input
         id={id}
@@ -78,9 +78,9 @@ export function SearchField({
           }
         }}
         className={cn(
-          'w-full rounded-ui border border-line bg-surface text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint focus:border-ink-soft disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-search-cancel-button]:hidden',
+          'w-full rounded-ui border border-line-control bg-surface text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint focus:border-ink-soft forced-colors:border-[CanvasText] disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-search-cancel-button]:hidden',
           SIZES[size] || SIZES.md,
-          'max-sm:h-11',
+          'max-sm:h-11 touch:h-11',
         )}
       />
       {current ? (
@@ -88,7 +88,7 @@ export function SearchField({
           type="button"
           aria-label={t('Очистить')}
           onClick={clear}
-          className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-ui text-ink-soft transition-colors duration-fast hover:text-ink"
+          className="absolute end-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-ui text-ink-soft transition-colors duration-fast hover:text-ink max-sm:h-11 max-sm:w-11 touch:h-11 touch:w-11"
         >
           <X strokeWidth={1.7} aria-hidden="true" className="h-3.5 w-3.5" />
         </button>

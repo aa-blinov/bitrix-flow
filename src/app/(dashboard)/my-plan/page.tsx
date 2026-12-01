@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
+import { SelectField } from '@/components/monos/SelectField';
 import { useTaskModal } from '@/components/project/shared';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { dateFormat, t } from '@/lib/i18n';
 import type { PlanStage } from '@/app/api/my-plan/route';
 
@@ -21,8 +23,12 @@ export default function MyPlanPage() {
   }, [stages]);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
+  const [truncated, setTruncated] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const movingRef = useRef(false);
+  const isMobile = useIsMobile();
   const { open, modal } = useTaskModal();
   // Граница просрочки на момент открытия: Date.now() в рендере нечист.
   const [now] = useState(() => Date.now());
@@ -31,7 +37,9 @@ export default function MyPlanPage() {
     try {
       const response = await fetch('/api/my-plan');
       if (!response.ok) throw new Error();
-      setStages((await response.json()).stages || []);
+      const data = await response.json();
+      setStages(data.stages || []);
+      setTruncated(Boolean(data.truncated));
       setFailed(false);
     } catch {
       setFailed(true);
@@ -43,9 +51,11 @@ export default function MyPlanPage() {
 
   const move = async (taskId: string, stageId: string) => {
     const from = stages?.find((stage) => stage.tasks.some((task) => task.id === taskId));
-    if (!stages || !from || from.id === stageId) return;
+    if (!stages || !from || from.id === stageId || movingRef.current) return;
     const task = from.tasks.find((item) => item.id === taskId)!;
     const before = stages;
+    movingRef.current = true;
+    setMovingId(taskId);
     setStages(
       stages.map((stage) =>
         stage.id === from.id
@@ -56,14 +66,19 @@ export default function MyPlanPage() {
       ),
     );
     setError('');
-    const response = await fetch('/api/my-plan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ taskId, stageId }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      setStages(before);
-      setError(t('Не удалось перенести задачу в плане'));
+    try {
+      const response = await fetch('/api/my-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId, stageId }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        setStages(before);
+        setError(t('Не удалось перенести задачу в плане'));
+      }
+    } finally {
+      movingRef.current = false;
+      setMovingId(null);
     }
   };
 
@@ -76,6 +91,11 @@ export default function MyPlanPage() {
       {error && (
         <p role="alert" className="px-4 pt-3 text-sm text-danger-text lg:px-6">
           {error}
+        </p>
+      )}
+      {truncated && !failed && (
+        <p className="px-4 pt-3 text-sm text-ink-soft lg:px-6">
+          {t('Показаны не все задачи плана.')}
         </p>
       )}
       {failed ? (
@@ -113,28 +133,45 @@ export default function MyPlanPage() {
               </h2>
               <div className="-mr-1 flex min-h-16 flex-col gap-1.5 overflow-y-auto pr-1">
                 {stage.tasks.map((task) => (
-                  <button
+                  <div
                     key={task.id}
-                    type="button"
-                    draggable
-                    onDragStart={() => setDragId(task.id)}
-                    onDragEnd={() => setDragId(null)}
-                    onClick={() => void open(task.id)}
-                    className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-left text-sm text-ink hover:border-line-strong"
+                    className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-sm text-ink"
                   >
-                    <span className="line-clamp-2">{task.title}</span>
-                    {task.deadline && (
-                      <span
-                        className={`mt-1 block text-xs ${
-                          new Date(task.deadline).getTime() < now
-                            ? 'text-danger-text'
-                            : 'text-ink-soft'
-                        }`}
-                      >
-                        {DUE.format(new Date(task.deadline))}
-                      </span>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      draggable={!isMobile}
+                      onDragStart={() => setDragId(task.id)}
+                      onDragEnd={() => {
+                        setDragId(null);
+                        setOver(null);
+                      }}
+                      onClick={() => void open(task.id)}
+                      className="w-full rounded-ui text-left hover:underline"
+                    >
+                      <span className="line-clamp-2">{task.title}</span>
+                      {task.deadline && (
+                        <span
+                          className={`mt-1 block text-xs ${
+                            new Date(task.deadline).getTime() < now
+                              ? 'text-danger-text'
+                              : 'text-ink-soft'
+                          }`}
+                        >
+                          {DUE.format(new Date(task.deadline))}
+                        </span>
+                      )}
+                    </button>
+                    <SelectField
+                      size="sm"
+                      variant="underline"
+                      aria-label={t('Переместить задачу {0}', task.title)}
+                      value={stage.id}
+                      options={stages.map((item) => ({ value: item.id, label: item.title }))}
+                      disabled={movingId !== null}
+                      onChange={(event) => void move(task.id, event.currentTarget.value)}
+                      className="mt-1 [&_button]:h-11 sm:[&_button]:h-9"
+                    />
+                  </div>
                 ))}
               </div>
             </section>

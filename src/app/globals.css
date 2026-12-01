@@ -4,6 +4,8 @@
    пакета: цвета и размеры здесь не выдуманы, а взяты у набора. */
 @import '@monos/ui/styles.css';
 
+@custom-variant touch (@media (pointer: coarse));
+
 /* Мост в Tailwind 4.
    Набор приходит с пресетом для Tailwind 3 (`@monos/ui/tailwind-preset`),
    а приложение живёт на Tailwind 4, где тема описывается в CSS. Поэтому те
@@ -21,6 +23,7 @@
   --color-ink-muted: var(--ui-ink-muted);
   --color-line: var(--ui-line);
   --color-line-strong: var(--ui-line-strong);
+  --color-line-control: var(--ui-line-control);
   --color-accent: var(--ui-accent);
   --color-danger: var(--ui-danger);
   --color-warning: var(--ui-warning);
@@ -31,6 +34,7 @@
   --color-warning-text: var(--ui-warning-text);
   --color-success-text: var(--ui-success-text);
   --color-info-text: var(--ui-info-text);
+  --color-scrim: var(--ui-scrim);
 
   /* Один радиус на всё. */
   --radius-ui: var(--ui-radius);
@@ -183,6 +187,107 @@
   --ui-success-text: #566300;
   --ui-info-text: #1b6193;
   --ui-ink-muted: #6e7878;
+}
+
+/* System-режим появился в monos-ui 3.0. Держим те же поправки контраста,
+   что и для явных light/dark, включая обе ветки prefers-color-scheme. */
+@media (prefers-color-scheme: light) {
+  [data-theme='catppuccin'][data-mode='system'] {
+    --ui-ink-soft: #535660;
+    --ui-ink-faint: #535660;
+    --ui-accent-text: #1851c2;
+    --ui-danger-text: #b10d30;
+    --ui-warning-text: #983c07;
+    --ui-success-text: #29651b;
+    --ui-info-text: #1851c2;
+    --ui-ink-muted: #707280;
+  }
+  [data-theme='dracula'][data-mode='system'] {
+    --ui-accent-text: #035f87;
+    --ui-danger-text: #a32e22;
+    --ui-warning-text: #7c4f13;
+    --ui-success-text: #3a6230;
+    --ui-info-text: #035f87;
+  }
+  [data-theme='github'][data-mode='system'] {
+    --ui-accent-text: #0965d2;
+    --ui-danger-text: #c9212d;
+    --ui-warning-text: #b14800;
+    --ui-success-text: #197934;
+    --ui-info-text: #0965d2;
+    --ui-ink-muted: #818992;
+  }
+  [data-theme='gruvbox'][data-mode='system'] {
+    --ui-bg: #f6efdd;
+    --ui-ink-soft: #5b5149;
+    --ui-ink-faint: #5b5149;
+    --ui-accent-text: #2f595b;
+    --ui-danger-text: #a01c17;
+    --ui-warning-text: #883b09;
+    --ui-success-text: #55550e;
+    --ui-info-text: #2f595b;
+    --ui-ink-muted: #766a5e;
+  }
+  [data-theme='nord'][data-mode='system'] {
+    --ui-accent-text: #496485;
+    --ui-danger-text: #954b53;
+    --ui-warning-text: #855648;
+    --ui-success-text: #58664c;
+    --ui-info-text: #496485;
+    --ui-ink-muted: #727e95;
+  }
+  [data-theme='solarized'][data-mode='system'] {
+    --ui-ink: #4c6067;
+    --ui-ink-soft: #4f6066;
+    --ui-ink-faint: #4f6066;
+    --ui-accent-text: #1b6193;
+    --ui-danger-text: #b02826;
+    --ui-warning-text: #a23c12;
+    --ui-success-text: #566300;
+    --ui-info-text: #1b6193;
+    --ui-ink-muted: #6e7878;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-theme='catppuccin'][data-mode='system'] {
+    --ui-ink-muted: #787d95;
+  }
+  [data-theme='dracula'][data-mode='system'] {
+    --ui-danger-text: #ff9b9b;
+    --ui-ink-muted: #8095d6;
+  }
+  [data-theme='gruvbox'][data-mode='system'] {
+    --ui-ink-soft: #c9baa5;
+    --ui-ink-faint: #c9baa5;
+    --ui-accent-text: #9fc5b6;
+    --ui-danger-text: #ffa490;
+    --ui-warning-text: #ffaa21;
+    --ui-success-text: #c2c528;
+    --ui-info-text: #9fc5b6;
+    --ui-ink-muted: #a69584;
+  }
+  [data-theme='nord'][data-mode='system'] {
+    --ui-ink-soft: #babfcd;
+    --ui-ink-faint: #babfcd;
+    --ui-accent-text: #a2bfdc;
+    --ui-danger-text: #e9acb1;
+    --ui-warning-text: #ebad99;
+    --ui-success-text: #abc893;
+    --ui-info-text: #a2bfdc;
+    --ui-ink-muted: #8c9bb7;
+  }
+  [data-theme='solarized'][data-mode='system'] {
+    --ui-ink: #a1b5b7;
+    --ui-ink-soft: #a3b4b8;
+    --ui-ink-faint: #a3b4b8;
+    --ui-accent-text: #58bafe;
+    --ui-danger-text: #ff9592;
+    --ui-warning-text: #ff976b;
+    --ui-success-text: #a7bc17;
+    --ui-info-text: #58bafe;
+    --ui-ink-muted: #76949d;
+  }
 }
 
 /* Шрифт приходит из next/font: подставляем его в токен набора, чтобы

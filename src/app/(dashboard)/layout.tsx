@@ -12,6 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = await getSessionUser(cookie).catch(() => null);
   // Вошли паролем, но Битрикс не подключён: без него данных нет, вместо экранов просьба
   // подключить. Сессии нет совсем: этим занимается proxy, он уводит на /login.
-  if (user && !(await getSessionPerson(cookie).catch(() => null))) return <BitrixConnectGate />;
+  if (user && !(await getSessionPerson(cookie).catch(() => null)))
+    return <BitrixConnectGate>{children}</BitrixConnectGate>;
   return <DashboardShell isAdmin={user?.role === 'admin'}>{children}</DashboardShell>;
 }

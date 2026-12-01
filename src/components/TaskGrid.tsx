@@ -675,8 +675,11 @@ const FieldControls = memo(function FieldControls({
   // В таблице приходит одна колонка. Строим только её контрол, а не все пять
   // на каждую из 50 строк. В компактной карточке по-прежнему нужны все.
   const phase = () => {
-    const stageOptions = stages.length
-      ? stages
+    const projectStages = stages.filter(
+      (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
+    );
+    const stageOptions = projectStages.length
+      ? projectStages
       : [{ id: task.stageId, name: task.status === 'done' ? t('Завершена') : t('Без фазы') }];
     return (
       <InlineSelect
@@ -774,10 +777,17 @@ const FieldControls = memo(function FieldControls({
     </GridCell>
   );
   if (column) return cell(column);
-  if (compact && !readOnly)
+  if (compact)
     return (
       <div className="grid gap-1.5">
-        {label(t('Фаза'), phase())}
+        {label(
+          t('Фаза'),
+          readOnly ? (
+            <span className="px-2 text-sm text-ink-faint">{STATUS_LABELS[task.status] || '—'}</span>
+          ) : (
+            phase()
+          ),
+        )}
         {label(t('Исполнитель'), assignee())}
         {label(t('Приоритет'), priority())}
         {label(t('Дедлайн'), deadline())}
@@ -879,6 +889,22 @@ const TaskActions = memo(function TaskActions({
   );
 });
 
+function decodeGridFilters(raw: string | null) {
+  return raw === 'all' ? { ...EMPTY_FILTERS } : decodeFiltersParam(raw);
+}
+
+function gridUrlKey(params: URLSearchParams) {
+  return JSON.stringify([
+    params.get('filters'),
+    params.get('group'),
+    params.get('q'),
+    params.get('status'),
+    params.get('assignee'),
+    params.get('project'),
+    params.get('workload'),
+  ]);
+}
+
 export default function TaskGrid({
   tasks: initialTasks = EMPTY_TASKS,
   showProject = false,
@@ -942,10 +968,16 @@ export default function TaskGrid({
   const [isServerPageLoading, setIsServerPageLoading] = useState(false);
   const [serverPageError, setServerPageError] = useState<string | null>(null);
   const [serverPageRetry, setServerPageRetry] = useState(0);
+  const [loadedResultKey, setLoadedResultKey] = useState('');
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
   const loadPageRef = useRef(loadPage);
+  const previousLoadPageRef = useRef(loadPage);
+  const [loadPageVersion, setLoadPageVersion] = useState(0);
   useEffect(() => {
     loadPageRef.current = loadPage;
+    if (previousLoadPageRef.current === loadPage) return;
+    previousLoadPageRef.current = loadPage;
+    setLoadPageVersion((version) => version + 1);
   }, [loadPage]);
   // Строки серверной страницы подменяем версией из стора: инлайн-правки
   // (дата, исполнитель, приоритет, оценка) обновляют его оптимистично.
@@ -972,8 +1004,12 @@ export default function TaskGrid({
   // список можно переслать, а значения из ссылки важнее сохранённых.
   const urlParams = useSearchParams();
   const gridPathname = usePathname();
+  const filterUrlKey = gridUrlKey(urlParams);
+  const lastFilterUrlKeyRef = useRef(filterUrlKey);
+  const lastWrittenUrlKeyRef = useRef(filterUrlKey);
+  const skipUrlWriteRef = useRef(false);
   const [linkState] = useState(() => ({
-    filters: decodeFiltersParam(urlParams.get('filters')),
+    filters: decodeGridFilters(urlParams.get('filters')),
     group: urlParams.get('group') || '',
     query: urlParams.get('q') || '',
   }));
@@ -1014,20 +1050,51 @@ export default function TaskGrid({
   const currentUserId = useKanbanStore((state) => state.currentUser.id);
   const [draftQuery, setDraftQuery] = useState(linkState.query);
   useEffect(() => {
+    if (filterUrlKey === lastFilterUrlKeyRef.current) return;
+    lastFilterUrlKeyRef.current = filterUrlKey;
+    // Собственная запись URL отражает уже выбранное состояние. Не принимаем её
+    // за back/forward, иначе «Без группировки» отскакивает к initialGroupBy.
+    if (filterUrlKey === lastWrittenUrlKeyRef.current) return;
+    // Следующий эффект не должен затереть back/forward прежним локальным состоянием.
+    skipUrlWriteRef.current = true;
+    setFilters({
+      ...initialFilterValues(initialStatus, initialAssigneeId, initialProjectId),
+      ...decodeGridFilters(urlParams.get('filters')),
+    });
+    const nextGroup = urlParams.get('group') || '';
+    setGroupBy(isGroupBy(nextGroup) ? nextGroup : initialGroupBy);
+    const nextQuery = urlParams.get('q') || '';
+    setQuery(nextQuery);
+    setDraftQuery(nextQuery);
+    setActivePreset('');
+    setPage(1);
+  }, [
+    filterUrlKey,
+    urlParams,
+    initialStatus,
+    initialAssigneeId,
+    initialProjectId,
+    initialGroupBy,
+    setFilters,
+  ]);
+  useEffect(() => {
+    if (skipUrlWriteRef.current) {
+      skipUrlWriteRef.current = false;
+      return;
+    }
     // Пишем, только когда фильтры экрана уже подняты: иначе первый проход
     // стирал бы из ссылки то, что ещё не успело примениться.
     if (activeFilterScope !== (filterScope || layoutScope)) return;
     const params = new URLSearchParams(window.location.search);
     const encoded = encodeFiltersParam(filters);
-    if (encoded) params.set('filters', encoded);
-    else params.delete('filters');
-    if (groupBy !== 'none') params.set('group', groupBy);
-    else params.delete('group');
+    params.set('filters', encoded || 'all');
+    params.set('group', groupBy);
     if (query) params.set('q', query);
     else params.delete('q');
     // Старые одиночные параметры уже вошли в filters: оставь их — и сброшенный
     // фильтр вернулся бы после перезагрузки.
     for (const legacy of ['status', 'assignee', 'project']) params.delete(legacy);
+    lastWrittenUrlKeyRef.current = gridUrlKey(params);
     const next = params.toString();
     if (next !== window.location.search.replace(/^\?/, ''))
       window.history.replaceState(
@@ -1409,7 +1476,6 @@ export default function TaskGrid({
         : 'max-h-[calc(100dvh-28rem)]';
   const tableScrollClass =
     tableHeightClass === 'max-h-none' ? 'overflow-x-auto' : 'overflow-auto overscroll-contain';
-  const tableFade = useScrollFade<HTMLDivElement>([isMobile, serverPageReady, tasks.length]);
   const visiblePageCount = loadPage
     ? totalPageCount
     : !hasNarrowingFilter && totalCount
@@ -1524,13 +1590,8 @@ export default function TaskGrid({
   // запрос шёл с размером страницы десктопа, пока useIsMobile не ответил.
   // Теперь запрос откладывается на тик (схлопывает первые рендеры) и не
   // повторяется с тем же ключом; ответ применяется по номеру запроса.
-  const lastPageKeyRef = useRef('');
-  // Кнопка «Обновить» ждёт, пока страница перечитана: иначе нажатие нечем подтвердить.
-  const refreshWaiters = useRef<Array<{ ok: () => void; fail: () => void }>>([]);
-  const pageRequestIdRef = useRef(0);
-  useEffect(() => {
-    if (!loadPageRef.current) return;
-    const request = {
+  const pageRequest = useMemo<TaskGridPageQuery>(
+    () => ({
       page,
       query,
       limit: pageSize,
@@ -1538,21 +1599,49 @@ export default function TaskGrid({
       filters: { ...filters, project: showProject ? filters.project : 'all' },
       hierarchy: groupBy === 'hierarchy',
       groupBy: groupBy === 'hierarchy' ? 'none' : groupBy,
-    };
-    const key = JSON.stringify([request, serverPageRetry, tasksVersion]);
-    if (key === lastPageKeyRef.current) return;
+    }),
+    [filters, groupBy, page, pageSize, query, showProject, sorts],
+  );
+  const resultKey = JSON.stringify([pageRequest, loadPageVersion]);
+  const requestKey = JSON.stringify([resultKey, serverPageRetry, tasksVersion]);
+  const serverPageMatches = !loadPage || loadedResultKey === resultKey;
+  const isServerPagePending = Boolean(loadPage) && (!serverPageMatches || isServerPageLoading);
+  const blockPageActions = Boolean(loadPage) && (isServerPagePending || Boolean(serverPageError));
+  const showServerPageLoader = Boolean(loadPage) && (!serverPageReady || !serverPageMatches);
+  const showServerPageEmpty =
+    serverPageReady &&
+    serverPageMatches &&
+    !isServerPageLoading &&
+    tasks.length === 0 &&
+    !serverPageError;
+  const tableFade = useScrollFade<HTMLDivElement>([
+    isMobile,
+    serverPageReady,
+    serverPageMatches,
+    tasks.length,
+  ]);
+  const lastPageKeyRef = useRef('');
+  // Кнопка «Обновить» ждёт, пока страница перечитана: иначе нажатие нечем подтвердить.
+  const refreshWaiters = useRef<Array<{ ok: () => void; fail: () => void }>>([]);
+  const pageRequestIdRef = useRef(0);
+  useEffect(() => {
+    if (!loadPageRef.current) return;
+    if (requestKey === lastPageKeyRef.current) return;
+    // Новая выборка делается до нового запроса, поэтому старый ответ уже не текущий.
+    pageRequestIdRef.current += 1;
     const timer = window.setTimeout(() => {
       const load = loadPageRef.current;
       if (!load) return;
-      lastPageKeyRef.current = key;
+      lastPageKeyRef.current = requestKey;
       const requestId = ++pageRequestIdRef.current;
       const isCurrent = () => requestId === pageRequestIdRef.current;
       setIsServerPageLoading(true);
       setServerPageError(null);
-      void load(request)
+      void load(pageRequest)
         .then((nextPage) => {
           if (!isCurrent()) return;
           setServerPage(nextPage);
+          setLoadedResultKey(resultKey);
           setServerPageReady(true);
           setPagedTasks(nextPage.tasks, nextPage.total);
           refreshWaiters.current.splice(0).forEach((waiter) => waiter.ok());
@@ -1563,6 +1652,7 @@ export default function TaskGrid({
           // параметрами не сработает.
           lastPageKeyRef.current = '';
           refreshWaiters.current.splice(0).forEach((waiter) => waiter.fail());
+          setLoadedResultKey(resultKey);
           setServerPageError(t('Не удалось загрузить страницу. Повторите попытку.'));
           setServerPageReady(true);
         })
@@ -1571,18 +1661,12 @@ export default function TaskGrid({
         });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [
-    filters,
-    groupBy,
-    pageSize,
-    page,
-    query,
-    serverPageRetry,
-    setPagedTasks,
-    showProject,
-    sorts,
-    tasksVersion,
-  ]);
+  }, [pageRequest, requestKey, resultKey, setPagedTasks]);
+  useEffect(() => {
+    if (!loadPage || serverPageMatches) return;
+    setServerPage({ tasks: [], total: 0 });
+    setSelectedIds(new Set());
+  }, [loadPage, serverPageMatches]);
 
   const refreshPage = () =>
     new Promise<void>((resolve, reject) => {
@@ -1964,11 +2048,18 @@ export default function TaskGrid({
               className={`${toolbarControl} w-full max-sm:order-first sm:w-56 lg:w-auto lg:min-w-72 lg:flex-1 xl:max-w-[32rem] [&_input]:h-full`}
             />
             <div className={moreWrap}>
-              {loadPage && <RefreshButton onRefresh={refreshPage} className={toolbarControl} />}
+              {loadPage && (
+                <RefreshButton
+                  onRefresh={refreshPage}
+                  busy={isServerPagePending}
+                  className={toolbarControl}
+                />
+              )}
               <Button
                 variant="secondary"
                 size="sm"
                 className={toolbarControl}
+                disabled={blockPageActions}
                 onClick={() => void exportCsv()}
                 title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
                 icon={<Download size={14} strokeWidth={1.7} />}
@@ -2101,7 +2192,7 @@ export default function TaskGrid({
               <div className={`hidden md:flex ${toolbarPanel}`}>{filterControls}</div>
             )}
           </div>
-          {selectedIds.size > 0 && (
+          {selectedIds.size > 0 && !blockPageActions && (
             <div className="flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 text-sm">
               <span className="font-medium text-ink">
                 {t('Выбрано:')} {selectedIds.size}
@@ -2110,6 +2201,7 @@ export default function TaskGrid({
                 variant="secondary"
                 size="sm"
                 className={toolbarControl}
+                disabled={blockPageActions}
                 onClick={() => void exportCsv()}
                 icon={<Download size={14} strokeWidth={1.7} />}
               >
@@ -2149,16 +2241,16 @@ export default function TaskGrid({
             </div>
           )}
         </div>
-        <div className="min-h-72 p-0">
+        <div className="min-h-72 p-0" aria-busy={isServerPagePending}>
           {/* Смена фильтров и подгрузка меняют список без перезагрузки:
               живая область объявляет итог, иначе скринридер молчит. */}
           <p role="status" aria-live="polite" className="sr-only">
-            {serverPageReady
+            {serverPageReady && serverPageMatches && !serverPageError
               ? t('Показано задач: {0}', String(effectiveTotal ?? tasks.length))
               : ''}
           </p>
-          {!serverPageReady && !serverPageError && <LoadingState />}
-          {serverPageReady && tasks.length === 0 && !serverPageError && (
+          {showServerPageLoader && <LoadingState />}
+          {showServerPageEmpty && (
             <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center">
               <div className="rounded-full bg-surface-2 p-3 text-ink-faint">
                 <Circle size={24} strokeWidth={1.7} />
@@ -2187,7 +2279,7 @@ export default function TaskGrid({
               </div>
             </div>
           )}
-          {serverPageError && (
+          {serverPageError && serverPageMatches && (
             <div
               role="alert"
               className="flex items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-2 text-sm text-danger-text sm:px-6"
@@ -2204,8 +2296,8 @@ export default function TaskGrid({
           )}
           {/* Раньше обе разметки жили в DOM одновременно: 50 строк таблицы плюс
               50 карточек — вдвое больше узлов и работы на каждый рендер. */}
-          {isMobile && serverPageReady && tasks.length > 0 && (
-            <div className="divide-y px-4 sm:px-6">
+          {isMobile && serverPageReady && serverPageMatches && tasks.length > 0 && (
+            <div className="divide-y px-4 sm:px-6" inert={blockPageActions}>
               {groupedPageTasks
                 .flatMap((group) => [
                   ...(groupBy !== 'none' && groupBy !== 'hierarchy'
@@ -2395,7 +2487,7 @@ export default function TaskGrid({
                       </div>
                       {editingCardIds.has(task.id) && (
                         <div className="mt-3 rounded-ui border border-line bg-surface-2/30 p-3">
-                          <FieldControls task={task} compact />
+                          <FieldControls task={task} compact readOnly={showProject} />
                         </div>
                       )}
                     </article>
@@ -2403,9 +2495,10 @@ export default function TaskGrid({
                 })}
             </div>
           )}
-          {!isMobile && serverPageReady && tasks.length > 0 && (
+          {!isMobile && serverPageReady && serverPageMatches && tasks.length > 0 && (
             <div
               ref={tableFade.ref}
+              inert={blockPageActions}
               className={`${tableScrollClass} ${tableHeightClass} ${tableFade.className}`}
             >
               <table
@@ -2657,7 +2750,7 @@ export default function TaskGrid({
             </div>
           )}
         </div>
-        {(pageCount > 1 || hasMore) && (
+        {(pageCount > 1 || hasMore) && serverPageMatches && !serverPageError && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-6">
             <p className="text-sm text-ink-soft">
               {/* Считаем только совпадения: в иерархии к ним добавляются
@@ -2676,7 +2769,7 @@ export default function TaskGrid({
                 size="sm"
                 className="hidden sm:inline-flex"
                 onClick={() => setPage(1)}
-                disabled={isServerPageLoading || page === 1}
+                disabled={blockPageActions || page === 1}
               >
                 {t('Первая')}
               </Button>
@@ -2684,7 +2777,7 @@ export default function TaskGrid({
                 variant="secondary"
                 size="sm"
                 onClick={() => setPage((value) => value - 1)}
-                disabled={isServerPageLoading || page === 1}
+                disabled={blockPageActions || page === 1}
               >
                 {t('Назад')}
               </Button>
@@ -2701,7 +2794,7 @@ export default function TaskGrid({
                     className="w-9 px-0"
                     onClick={() => goToPage(number)}
                     disabled={
-                      isServerPageLoading ||
+                      blockPageActions ||
                       (!loadPage && number > loadedPageCount && number !== page + 1)
                     }
                   >
@@ -2713,7 +2806,7 @@ export default function TaskGrid({
                 variant="secondary"
                 size="sm"
                 onClick={() => void loadNextPage()}
-                disabled={isServerPageLoading || (page >= pageCount && !hasMore)}
+                disabled={blockPageActions || (page >= pageCount && !hasMore)}
               >
                 {t('Вперёд')}
               </Button>
@@ -2722,7 +2815,7 @@ export default function TaskGrid({
                 size="sm"
                 className="hidden sm:inline-flex"
                 onClick={() => setPage(pageCount)}
-                disabled={isServerPageLoading || hasMore || page === pageCount}
+                disabled={blockPageActions || hasMore || page === pageCount}
               >
                 {t('Последняя')}
               </Button>

@@ -12,7 +12,7 @@ export type RadioOption = {
 };
 
 export type RadioGroupProps = {
-  name: string;
+  name?: string;
   options: RadioOption[];
   value?: string;
   onChange?: (value: string) => void;
@@ -39,6 +39,8 @@ export function RadioGroup({
   className,
 }: RadioGroupProps) {
   const [internal, setInternal] = React.useState('');
+  const fallbackName = `ui-radio-${React.useId()}`;
+  const groupName = name || fallbackName;
   const controlled = value !== undefined;
   const current = controlled ? value : internal;
 
@@ -62,19 +64,19 @@ export function RadioGroup({
         <label
           key={option.value}
           className={cn(
-            'group flex min-h-6 items-start gap-2.5 max-sm:min-h-11',
+            'group flex min-h-6 items-start gap-2.5 max-sm:min-h-11 touch:min-h-11',
             disabled || option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
           )}
         >
           <span className="relative mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center">
             <input
               type="radio"
-              name={name}
+              name={groupName}
               value={option.value}
               checked={current === option.value}
               disabled={disabled || option.disabled}
               onChange={() => choose(option)}
-              className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-full border border-line bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink disabled:cursor-not-allowed"
+              className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-full border border-line-control bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink forced-colors:border-[CanvasText] forced-colors:checked:bg-[Highlight] disabled:cursor-not-allowed"
             />
             <span className="pointer-events-none absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-canvas opacity-0 peer-checked:opacity-100" />
           </span>

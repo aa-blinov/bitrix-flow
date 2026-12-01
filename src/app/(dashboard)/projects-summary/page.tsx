@@ -64,6 +64,7 @@ export default function ProjectsSummaryPage() {
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtersRef = useRef({ fromDate, toDate, dateField });
   filtersRef.current = { fromDate, toDate, dateField };
+  const request = useRef<{ id: number; controller: AbortController } | null>(null);
 
   // member_id берём из стора: в localStorage он появляется только после
   // OAuth-редиректа, и на свежем устройстве страница зависала в «Загрузка…»,
@@ -75,35 +76,43 @@ export default function ProjectsSummaryPage() {
         setIsLoading(false);
         return false;
       }
+      const id = (request.current?.id || 0) + 1;
+      request.current?.controller.abort();
+      const controller = new AbortController();
+      request.current = { id, controller };
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
       if (!silent) setIsLoading(true);
       setError('');
       try {
+        const filters = filtersRef.current;
         const params = new URLSearchParams();
         if (force) params.set('refresh', '1');
-        if (filtersRef.current.fromDate) params.set('from', filtersRef.current.fromDate);
-        if (filtersRef.current.toDate) params.set('to', filtersRef.current.toDate);
-        params.set('date_field', filtersRef.current.dateField);
+        if (filters.fromDate) params.set('from', filters.fromDate);
+        if (filters.toDate) params.set('to', filters.toDate);
+        params.set('date_field', filters.dateField);
         const response = await fetch(`/api/projects/summary?${params}`, {
           headers: { 'X-Member-Id': memberId },
+          signal: controller.signal,
         });
         const data = await response.json();
+        if (request.current?.id !== id) return false;
         if (!response.ok) throw new Error(data.message || t('Не удалось получить сводку'));
         setProjects(data.projects || []);
         setCalculatedAt(data.calculatedAt || '');
         setRefreshing(Boolean(data.refreshing));
         setRefreshError(data.refreshError ? t('Не удалось обновить сводку из Битрикса') : '');
         if (data.refreshing) {
-          if (refreshTimer.current) clearTimeout(refreshTimer.current);
           refreshTimer.current = setTimeout(() => {
             void load(false, true);
           }, 3000);
         }
         return true;
       } catch (reason) {
+        if (request.current?.id !== id) return false;
         setError(reason instanceof Error ? reason.message : t('Не удалось получить сводку'));
         return false;
       } finally {
-        setIsLoading(false);
+        if (request.current?.id === id) setIsLoading(false);
       }
     },
     [memberId],
@@ -113,6 +122,8 @@ export default function ProjectsSummaryPage() {
     void load();
     return () => {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      if (request.current) request.current.id += 1;
+      request.current?.controller.abort();
     };
   }, [load]);
   const refreshFromEvent = useCallback(() => {
@@ -433,7 +444,8 @@ export default function ProjectsSummaryPage() {
               onClick={() => {
                 setFromDate('');
                 setToDate('');
-                setTimeout(() => void load(false), 0);
+                filtersRef.current = { fromDate: '', toDate: '', dateField };
+                void load(false);
               }}
             >
               {t('Сбросить')}

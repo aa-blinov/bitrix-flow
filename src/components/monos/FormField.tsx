@@ -11,8 +11,6 @@ export type FormFieldProps = {
   children?: React.ReactNode;
 };
 
-let counter = 0;
-
 /**
  * Подпись, подсказка и ошибка вокруг любого элемента управления, который набор
  * не оборачивает: группы переключателей, ползунка, зоны загрузки. Ошибка
@@ -27,7 +25,7 @@ export function FormField({
   className,
   children,
 }: FormFieldProps) {
-  const fallbackId = React.useMemo(() => `ui-form-field-${++counter}`, []);
+  const fallbackId = `ui-form-field-${React.useId()}`;
   const fieldId = htmlFor || fallbackId;
   const hintId = `${fieldId}-hint`;
   const errorId = `${fieldId}-error`;
@@ -38,7 +36,9 @@ export function FormField({
   const control =
     describedBy && React.isValidElement<{ 'aria-describedby'?: string }>(children)
       ? React.cloneElement(children, {
-          'aria-describedby': children.props['aria-describedby'] ?? describedBy,
+          'aria-describedby': [children.props['aria-describedby'], describedBy]
+            .filter(Boolean)
+            .join(' '),
         })
       : children;
 

@@ -54,6 +54,7 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
   const createProject = useKanbanStore((s) => s.createProject);
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileMenuId = ['mobile', 'sidebar', 'menu'].join('-');
   const [projectQuery, setProjectQuery] = useState('');
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
@@ -459,6 +460,8 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
           label={t('Открыть меню')}
           variant="outline"
           size="lg"
+          aria-expanded={mobileOpen}
+          aria-controls={mobileOpen ? mobileMenuId : undefined}
           onClick={() => setMobileOpen(!mobileOpen)}
         >
           <Menu size={22} strokeWidth={1.7} />
@@ -472,7 +475,9 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
         title={t('Меню')}
         className="w-[86vw] max-w-sm p-0 lg:hidden"
       >
-        <SidebarContent />
+        <div id={mobileMenuId} className="h-full">
+          {SidebarContent()}
+        </div>
       </Drawer>
 
       {/* Desktop sidebar */}

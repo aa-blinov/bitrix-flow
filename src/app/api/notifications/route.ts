@@ -25,7 +25,10 @@ export async function GET(req: NextRequest) {
   const type = params.get('type');
   if (type && /^[a-z_]+$/.test(type)) filter.type = type;
   const collection = db.collection('notifications');
-  const [rows, total] = await Promise.all([
+  const sinceValue = Number(params.get('since'));
+  const since = Number.isFinite(sinceValue) && sinceValue > 0 ? new Date(sinceValue) : null;
+  const unreadFilter = since ? { ...filter, created_at: { $gt: since } } : filter;
+  const [rows, total, unread] = await Promise.all([
     collection
       .find(filter, { projection: { raw_event: 0 } })
       .sort({ created_at: -1, _id: -1 })
@@ -33,6 +36,7 @@ export async function GET(req: NextRequest) {
       .limit(limit)
       .toArray(),
     collection.countDocuments(filter),
+    collection.countDocuments(unreadFilter),
   ]);
   return NextResponse.json(
     {
@@ -41,6 +45,7 @@ export async function GET(req: NextRequest) {
         ...item,
       })),
       total,
+      unread,
     },
     { headers: { 'Cache-Control': 'private, max-age=10' } },
   );

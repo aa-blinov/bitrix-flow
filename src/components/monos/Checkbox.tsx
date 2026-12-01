@@ -22,13 +22,16 @@ export function Checkbox({
   id,
   ariaLabel,
   children,
+  onChange,
   ...props
 }: CheckboxProps) {
   const fallbackId = `ui-checkbox-${React.useId()}`;
   const fieldId = id || fallbackId;
   const input = React.useRef<HTMLInputElement | null>(null);
+  const [mixed, setMixed] = React.useState(indeterminate);
 
   React.useEffect(() => {
+    setMixed(indeterminate);
     if (input.current) input.current.indeterminate = indeterminate;
   }, [indeterminate]);
 
@@ -36,7 +39,7 @@ export function Checkbox({
     <label
       htmlFor={fieldId}
       className={cn(
-        'group inline-flex min-h-6 select-none items-center gap-2.5 max-sm:min-h-11',
+        'group inline-flex min-h-6 select-none items-center gap-2.5 max-sm:min-h-11 touch:min-h-11',
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         className,
       )}
@@ -49,10 +52,14 @@ export function Checkbox({
           aria-label={ariaLabel || undefined}
           checked={checked}
           disabled={disabled}
-          className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-ui border border-line bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink group-hover:border-line-strong disabled:cursor-not-allowed"
+          className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-ui border border-line-control bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink forced-colors:border-[CanvasText] forced-colors:checked:bg-[Highlight] group-hover:border-line-strong disabled:cursor-not-allowed"
           {...props}
+          onChange={(event) => {
+            setMixed(false);
+            onChange?.(event);
+          }}
         />
-        {indeterminate ? (
+        {mixed ? (
           <svg
             className="pointer-events-none absolute inset-0 m-auto h-3 w-3 text-canvas"
             viewBox="0 0 24 24"

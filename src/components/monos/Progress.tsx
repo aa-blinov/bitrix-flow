@@ -6,8 +6,10 @@ import { cn } from '@/lib/utils';
 export type ProgressTone = 'neutral' | 'accent' | 'danger' | 'warning' | 'success';
 
 export type ProgressProps = {
-  /** 0..100; если значения нет — полоса «без определения». */
+  /** 0..max; если значения нет — полоса «без определения». */
   value?: number;
+  /** Верхняя граница шкалы. */
+  max?: number;
   tone?: ProgressTone;
   /** Доступное имя полосы. */
   label?: string;
@@ -40,14 +42,12 @@ const SIZES: Record<'sm' | 'md' | 'lg', string> = {
  */
 const PROGRESS_CSS = `
 .ui-progress-fill {
-  width: 100%;
-  transform-origin: left;
-  transition: transform var(--ui-duration-base) ease;
+  transition: width var(--ui-duration-base) ease;
 }
 .ui-progress-indeterminate {
   position: absolute;
   inset-block: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 35%;
   border-radius: var(--ui-radius);
   animation: ui-progress 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
@@ -66,7 +66,6 @@ const PROGRESS_CSS = `
 @media (prefers-reduced-motion: reduce) {
   .ui-progress-fill {
     transition: none;
-    transform: none;
   }
   .ui-progress-indeterminate {
     width: 100%;
@@ -85,6 +84,7 @@ const PROGRESS_CSS = `
  */
 export function Progress({
   value,
+  max = 100,
   tone = 'accent',
   label,
   showValue = false,
@@ -92,15 +92,16 @@ export function Progress({
   className,
 }: ProgressProps) {
   const indeterminate = value === undefined;
-  const clamped = Math.min(100, Math.max(0, value ?? 0));
-  const percent = clamped;
+  const safeMax = max > 0 ? max : 100;
+  const clamped = Math.min(safeMax, Math.max(0, value ?? 0));
+  const percent = (clamped / safeMax) * 100;
 
   const bar = (
     <div
       role="progressbar"
       aria-label={label || undefined}
       aria-valuemin={0}
-      aria-valuemax={100}
+      aria-valuemax={safeMax}
       aria-valuenow={indeterminate ? undefined : clamped}
       className={cn(
         'relative w-full overflow-hidden rounded-ui bg-surface-2',
@@ -111,18 +112,27 @@ export function Progress({
     >
       {indeterminate ? (
         <>
-          <span className={cn('ui-progress-indeterminate', TONES[tone] || TONES.accent)} />
           <span
             className={cn(
-              'ui-progress-indeterminate ui-progress-delay',
+              'ui-progress-indeterminate forced-colors:bg-[Highlight]',
+              TONES[tone] || TONES.accent,
+            )}
+          />
+          <span
+            className={cn(
+              'ui-progress-indeterminate ui-progress-delay forced-colors:bg-[Highlight]',
               TONES[tone] || TONES.accent,
             )}
           />
         </>
       ) : (
         <span
-          className={cn('block h-full rounded-ui', TONES[tone] || TONES.accent, 'ui-progress-fill')}
-          style={{ transform: `scaleX(${Math.max(0, Math.min(100, percent || 0)) / 100})` }}
+          className={cn(
+            'block h-full rounded-ui forced-colors:border-[CanvasText] forced-colors:bg-[Highlight]',
+            TONES[tone] || TONES.accent,
+            'ui-progress-fill',
+          )}
+          style={{ width: `${Math.max(0, Math.min(100, percent))}%` }}
         />
       )}
     </div>

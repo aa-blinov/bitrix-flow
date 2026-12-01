@@ -196,9 +196,21 @@ function HoursAnalyticsView() {
   const [report, setReport] = useState<HoursReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
+  const [savingTask, setSavingTask] = useState('');
+  const request = useRef<{ id: number; key: string; controller: AbortController } | null>(null);
+  const operation = useRef(0);
+  const currentKey = useRef('');
+  const requestKey = `${memberId}|${from}|${to}`;
 
   const load = useCallback(
-    async (silent = false) => {
+    async (silent = false, expectedKey?: string) => {
+      if (expectedKey && expectedKey !== currentKey.current) return;
+      const id = (request.current?.id || 0) + 1;
+      request.current?.controller.abort();
+      const controller = new AbortController();
+      request.current = { id, key: requestKey, controller };
       if (!memberId) {
         setIsLoading(false);
         return;
@@ -207,28 +219,38 @@ function HoursAnalyticsView() {
       setError('');
       try {
         const params = new URLSearchParams({ from, to });
-        const response = await fetch(`/api/analytics/hours?${params}`);
+        const response = await fetch(`/api/analytics/hours?${params}`, {
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error(t('Не удалось получить часы'));
-        setReport(await response.json());
+        const data = (await response.json()) as HoursReport;
+        if (request.current?.id === id) setReport(data);
       } catch (reason) {
+        if (controller.signal.aborted || request.current?.id !== id) return;
         setError(reason instanceof Error ? reason.message : t('Не удалось получить часы'));
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted && request.current?.id === id) setIsLoading(false);
       }
     },
-    [memberId, from, to],
+    [memberId, from, to, requestKey],
   );
 
   useEffect(() => {
+    currentKey.current = requestKey;
+    operation.current += 1;
+    setStarting(false);
+    setStartError('');
+    setSavingTask('');
     void load();
-  }, [load]);
+    return () => {
+      request.current?.controller.abort();
+    };
+  }, [load, requestKey]);
 
   // Ночной сбор видит списания только до вчерашнего дня: «Обновить» забирает их из
   // портала заново за весь период. Сбор идёт на сервере в фоне, признак «обновляется»
   // приходит с отчётом: после перезагрузки страница снова ждёт его и тихо перечитывает
   // отчёт. Ошибка не прячет уже показанные цифры.
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState('');
   const refreshing = starting || Boolean(report?.refreshing);
   const refreshError =
     startError || (report?.refreshError ? t('Не удалось забрать свежие часы из Битрикса') : '');
@@ -238,6 +260,8 @@ function HoursAnalyticsView() {
     return () => window.clearInterval(timer);
   }, [report?.refreshing, load]);
   const refresh = useCallback(async (): Promise<boolean> => {
+    const key = requestKey;
+    const id = ++operation.current;
     setStarting(true);
     setStartError('');
     try {
@@ -246,6 +270,7 @@ function HoursAnalyticsView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ from, to }),
       });
+      if (key !== currentKey.current || id !== operation.current) return false;
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(
@@ -255,16 +280,17 @@ function HoursAnalyticsView() {
         );
       }
       await load(true);
-      return true;
+      return id === operation.current;
     } catch (reason) {
-      setStartError(
-        reason instanceof Error ? reason.message : t('Не удалось забрать свежие часы из Битрикса'),
-      );
-      return false;
+      if (id !== operation.current) return false;
+      const message =
+        reason instanceof Error ? reason.message : t('Не удалось забрать свежие часы из Битрикса');
+      setStartError(message);
+      throw new Error(message);
     } finally {
-      setStarting(false);
+      if (id === operation.current) setStarting(false);
     }
-  }, [from, to, load]);
+  }, [from, to, load, requestKey]);
   const periodPreset =
     (Object.keys(PERIOD_PRESETS) as PeriodPreset[]).find((key) => {
       const preset = PERIOD_PRESETS[key]();
@@ -274,12 +300,12 @@ function HoursAnalyticsView() {
   // Класс ставится тегом в самом Битриксе: аналитика своей разметки не хранит. Прокси
   // обновляет зеркало до ответа, поэтому сразу после записи отчёт уже видит тег, а с ним
   // и подзадачи, которые наследуют класс.
-  const [savingTask, setSavingTask] = useState('');
   const [classError, setClassError] = useState('');
   const assignClass = useCallback(
     async (taskId: string, cls: HourClass) => {
       const own = report?.taskTags?.[taskId] || [];
       const tags = [...own.filter((tag) => !CLASS_TAG_KEYS.has(tagKey(tag))), HOUR_CLASS_TAG[cls]];
+      const id = ++operation.current;
       setSavingTask(taskId);
       setClassError('');
       // Класс виден сразу: запись в портал, обновление зеркала и пересчёт отчёта идут
@@ -303,11 +329,11 @@ function HoursAnalyticsView() {
         setClassError(t('Не удалось поставить класс задаче #{0}', taskId));
       } finally {
         // И после успеха, и после ошибки: правда в портале, а не в оптимистичной копии.
-        await load();
-        setSavingTask('');
+        await load(false, requestKey);
+        if (id === operation.current) setSavingTask('');
       }
     },
-    [report, load],
+    [report, load, requestKey],
   );
   const classSelect = useCallback(
     (row: HourRow) => (
@@ -325,7 +351,7 @@ function HoursAnalyticsView() {
                 ? t('Класс взят у проекта')
                 : undefined
         }
-        disabled={savingTask === row.taskId}
+        disabled={starting || Boolean(savingTask)}
         value={row.hourClass === UNASSIGNED ? '' : row.hourClass}
         placeholder={row.conflict ? t('Два тега, выбрать') : t('Выбрать класс')}
         options={HOUR_CLASSES.map((cls) => ({
@@ -361,6 +387,7 @@ function HoursAnalyticsView() {
         }))
       )
         return;
+      const id = ++operation.current;
       setSavingTask(`project:${projectId}`);
       setClassError('');
       // Как и у задачи, класс проекта виден сразу. Он достаётся строкам без своего
@@ -396,11 +423,11 @@ function HoursAnalyticsView() {
       } catch {
         setClassError(t('Не удалось поставить класс проекту'));
       } finally {
-        await load();
-        setSavingTask('');
+        await load(false, requestKey);
+        if (id === operation.current) setSavingTask('');
       }
     },
-    [load],
+    [load, requestKey],
   );
   // Разовая переразметка задним числом: класс из выпадашки уже стоит, меняются только
   // теги задач, размеченных прошлой сменой класса.
@@ -434,7 +461,7 @@ function HoursAnalyticsView() {
                   )
                 : t('Задачи проекта без своего тега получают этот класс')
             }
-            disabled={savingTask === `project:${projectId}`}
+            disabled={starting || Boolean(savingTask)}
             value={report?.projectClasses?.[projectId] || ''}
             options={[
               { value: '', label: t('Класс не выбран') },
@@ -450,7 +477,7 @@ function HoursAnalyticsView() {
               aria-label={t('Разметить задачи проекта этим классом задним числом')}
               title={t('Разметить задачи проекта этим классом задним числом')}
               className="text-ink-soft hover:text-ink"
-              disabled={savingTask === `project:${projectId}`}
+              disabled={starting || Boolean(savingTask)}
               onClick={() => backfillProjectClass(projectId, report.projectClasses[projectId])}
             >
               <History size={14} />
@@ -801,6 +828,7 @@ function HoursAnalyticsView() {
               size="sm"
               onClick={exportCsv}
               disabled={!detail.length}
+              aria-label={t('Скачать CSV')}
               icon={<Download size={14} strokeWidth={1.7} />}
             >
               <span className="hidden sm:inline">CSV</span>
@@ -809,10 +837,8 @@ function HoursAnalyticsView() {
               label={t('Обновить')}
               title={t('Забрать свежие списания из Битрикса')}
               doneText={t('Обновление запущено')}
-              busy={isLoading || refreshing}
-              onRefresh={async () => {
-                if (!(await refresh())) throw new Error('refresh failed');
-              }}
+              busy={isLoading || refreshing || Boolean(savingTask)}
+              onRefresh={refresh}
             />
           </div>
         }
@@ -900,8 +926,8 @@ function HoursAnalyticsView() {
               partial.length === 1
                 ? 'Неделя с {0} собрана с пропусками: часть списаний могла не доехать, цифры занижены.'
                 : 'Недели с {0} по {1} собраны с пропусками: часть списаний могла не доехать, цифры занижены.',
-              partial[0],
-              partial[partial.length - 1],
+              weekDate(partial[0]),
+              weekDate(partial[partial.length - 1]),
             )}
           </Notice>
         ) : null}
@@ -917,6 +943,13 @@ function HoursAnalyticsView() {
 
         {error ? (
           <Notice tone="danger">{error}</Notice>
+        ) : !memberId ? (
+          <Notice tone="danger">
+            {t('Не удалось загрузить аналитику: нет данных пользователя.')}{' '}
+            <Button variant="text" size="sm" onClick={() => window.location.reload()}>
+              {t('Повторить')}
+            </Button>
+          </Notice>
         ) : isLoading && !report ? (
           <LoadingState />
         ) : (

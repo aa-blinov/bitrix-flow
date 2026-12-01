@@ -20,34 +20,44 @@ const SIGNAL_ROLES = ['accent', 'danger', 'warning', 'success', 'info'];
 
 function parseThemes(css) {
   const themes = new Map();
-  const blockRe = /\[data-theme="([^"]+)"\]\[data-mode="([^"]+)"\]\s*\{([^}]*)\}/g;
-  let match;
-  while ((match = blockRe.exec(css))) {
-    const [, name, mode, body] = match;
-    const tokens = {};
-    for (const [, key, value] of body.matchAll(/--ui-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)) {
-      tokens[key] = value;
+  const parse = (segment, systemSuffix = '-light') => {
+    const blockRe = /\[data-theme=["']([^"']+)["']\]\[data-mode=["']([^"']+)["']\]\s*\{([^}]*)\}/g;
+    let match;
+    while ((match = blockRe.exec(segment))) {
+      const [, name, mode, body] = match;
+      const tokens = {};
+      for (const [, key, value] of body.matchAll(/--ui-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)) {
+        tokens[key] = value;
+      }
+      const keyMode = mode === 'system' ? `system${systemSuffix}` : mode;
+      themes.set(`${name}/${keyMode}`, tokens);
     }
-    themes.set(`${name}/${mode}`, tokens);
+  };
+
+  // С 3.0 у набора появился system-режим: светлые блокы лежат в корне, тёмные
+  // внутри prefers-color-scheme. Проверяем их отдельно, иначе Map затирает светлую
+  // версию тёмной и половина палитр остаётся непроверенной.
+  let cursor = 0;
+  const mediaRe = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{/g;
+  let match;
+  while ((match = mediaRe.exec(css))) {
+    parse(css.slice(cursor, match.index));
+    let depth = 1;
+    let end = mediaRe.lastIndex;
+    for (; end < css.length && depth > 0; end += 1) {
+      if (css[end] === '{') depth += 1;
+      else if (css[end] === '}') depth -= 1;
+    }
+    parse(css.slice(mediaRe.lastIndex, end - 1), '-dark');
+    cursor = end;
+    mediaRe.lastIndex = end;
   }
+  parse(css.slice(cursor));
   return themes;
 }
 
 /** Переопределения приложения из globals.css. */
-function parseOverrides(css) {
-  const overrides = new Map();
-  const blockRe = /\[data-theme='([^']+)'\]\[data-mode='([^']+)'\]\s*\{([^}]*)\}/g;
-  let match;
-  while ((match = blockRe.exec(css))) {
-    const [, name, mode, body] = match;
-    const tokens = {};
-    for (const [, key, value] of body.matchAll(/--ui-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)) {
-      tokens[key] = value;
-    }
-    overrides.set(`${name}/${mode}`, tokens);
-  }
-  return overrides;
-}
+const parseOverrides = parseThemes;
 
 const hexToRgb = (hex) => {
   const value = hex.replace('#', '');

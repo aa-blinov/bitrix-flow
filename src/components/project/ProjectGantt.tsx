@@ -29,7 +29,7 @@ export default function ProjectGantt({
   projectId: string;
   toolbar: ReactNode;
 }) {
-  const { tasks, failed } = useProjectTasks(projectId);
+  const { tasks, failed, truncated } = useProjectTasks(projectId);
   const { open, modal } = useTaskModal(tasks);
   const confirm = useConfirm();
   const [links, setLinks] = useState<GanttLink[]>([]);
@@ -77,17 +77,21 @@ export default function ProjectGantt({
 
   const changeLink = async (method: 'POST' | 'DELETE', from: string, to: string) => {
     setError('');
-    const response = await fetch('/api/projects/gantt', {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to }),
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      setError(data.message || t('Не удалось изменить связь'));
-      return;
+    try {
+      const response = await fetch('/api/projects/gantt', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from, to }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setError(data.message || t('Не удалось изменить связь'));
+        return;
+      }
+      await loadLinks();
+    } catch {
+      setError(t('Не удалось изменить связь'));
     }
-    await loadLinks();
   };
 
   const pick = (taskId: string) => {
@@ -129,6 +133,11 @@ export default function ProjectGantt({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">{toolbar}</div>
+      {truncated && (
+        <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
+          {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}
+        </p>
+      )}
       {linkFrom && (
         <div
           role="status"
@@ -306,8 +315,14 @@ export default function ProjectGantt({
                           strokeWidth={10}
                           className="pointer-events-auto cursor-pointer"
                           role="button"
+                          tabIndex={0}
                           aria-label={t('Связь: {0} → {1}', fromRow.task.title, toRow.task.title)}
                           onClick={() => void removeLink(link)}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'Enter' && event.key !== ' ') return;
+                            event.preventDefault();
+                            void removeLink(link);
+                          }}
                         />
                       </g>
                     );

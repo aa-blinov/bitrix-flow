@@ -117,7 +117,15 @@ export default function AccountsPage() {
           <LoadingState />
         ) : (
           <Card padding="none">
-            <ul className="divide-y divide-line">
+            {accounts.length === 0 && (
+              <div className="p-6 text-center">
+                <p className="text-sm font-bold text-ink">{t('Учётных записей пока нет')}</p>
+                <p className="mt-1 text-sm text-ink-soft">
+                  {t('Учётная запись появится после первого входа через Битрикс.')}
+                </p>
+              </div>
+            )}
+            <ul className={accounts.length === 0 ? 'hidden' : 'divide-y divide-line'}>
               {accounts.map((account) => (
                 <li key={account.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">

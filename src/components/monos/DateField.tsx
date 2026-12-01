@@ -64,6 +64,8 @@ export function DateField({
   className,
   onBlur,
   placeholder,
+  name,
+  disabled,
   ...props
 }: DateFieldProps) {
   const [text, setText] = React.useState(() => show(value, withTime));
@@ -92,6 +94,8 @@ export function DateField({
     <div className={cn('relative self-center', className)}>
       <TextField
         {...props}
+        name={undefined}
+        disabled={disabled}
         size={size}
         type="text"
         inputMode="numeric"
@@ -108,7 +112,7 @@ export function DateField({
       />
       <button
         type="button"
-        tabIndex={-1}
+        disabled={disabled}
         aria-label={t('Открыть календарь')}
         title={t('Открыть календарь')}
         // mousedown не отдаём браузеру: иначе нажатие уводит фокус с поля и
@@ -126,7 +130,7 @@ export function DateField({
         // Кнопка прижата к низу и высотой с само поле: на всю обёртку она захватывала и
         // подпись над полем, и календарь у полей с подписью вставал выше центра поля.
         className={cn(
-          'absolute right-0 bottom-0 flex w-8 items-center justify-center text-ink-soft transition-colors duration-fast hover:text-ink max-sm:h-11 max-sm:w-11',
+          'absolute end-0 bottom-0 flex w-8 items-center justify-center text-ink-soft transition-colors duration-fast hover:text-ink max-sm:h-11 max-sm:w-11 touch:h-11 touch:w-11',
           BUTTON_HEIGHT[size],
         )}
       >
@@ -136,11 +140,13 @@ export function DateField({
         ref={pickerRef}
         type={withTime ? 'datetime-local' : 'date'}
         value={value}
+        disabled={disabled}
         tabIndex={-1}
         aria-hidden="true"
         onChange={(event) => event.target.value && change(show(event.target.value, withTime))}
-        className="pointer-events-none absolute right-0 bottom-0 size-px opacity-0"
+        className="pointer-events-none absolute end-0 bottom-0 size-px opacity-0"
       />
+      {name ? <input type="hidden" name={name} value={value} disabled={disabled} /> : null}
     </div>
   );
 }

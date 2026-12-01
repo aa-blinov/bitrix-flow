@@ -296,6 +296,11 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
       ? `${user.name} (${user.email})`
       : user.name;
   const commentsRef = useRef<HTMLDivElement>(null);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+  const titleEditRef = useRef<HTMLButtonElement>(null);
+  const descriptionEditRef = useRef<HTMLButtonElement>(null);
+  const restoreCommentFocus = useRef(false);
+  const cancelledInlineEdit = useRef(false);
 
   const ensureProjectMembers = useCallback(() => {
     if (!task.projectId || task.projectId === NO_PROJECT_ID) return Promise.resolve();
@@ -328,6 +333,14 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     const element = commentsRef.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [task.id, task.comments.length]);
+
+  useEffect(() => {
+    if (!restoreCommentFocus.current) return;
+    restoreCommentFocus.current = false;
+    const textarea = commentRef.current;
+    textarea?.focus();
+    textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+  }, [comment]);
 
   useEffect(() => {
     const query = parentQuery.trim();
@@ -798,6 +811,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   ];
 
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
+  const subtasksPanelId = `task-subtasks-${task.id}`;
+  const detailsPanelId = `task-details-${task.id}`;
+  const timePanelId = `task-time-${task.id}`;
 
   const projectOptions = [
     { value: 'none', label: t('Без проекта') },
@@ -980,7 +996,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               label={t('Изменить название')}
               variant="ghost"
               size="sm"
+              ref={titleEditRef}
               onClick={() => {
+                cancelledInlineEdit.current = false;
                 setEditingField('title');
                 setEditValue(task.title);
               }}
@@ -1008,8 +1026,20 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               autoFocus
               value={editValue}
               onChange={(event) => setEditValue(event.target.value)}
-              onBlur={() => void handleUpdateField('title', editValue)}
+              onBlur={() => {
+                if (cancelledInlineEdit.current) return;
+                void handleUpdateField('title', editValue);
+              }}
               onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  cancelledInlineEdit.current = true;
+                  setEditingField(null);
+                  setEditValue('');
+                  window.requestAnimationFrame(() => titleEditRef.current?.focus());
+                  return;
+                }
                 if (event.key === 'Enter') void handleUpdateField('title', editValue);
               }}
               aria-label={t('Название задачи')}
@@ -1032,28 +1062,48 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                   autoFocus
                   value={editValue}
                   onChange={(event) => setEditValue(event.target.value)}
-                  onBlur={() => void handleUpdateField('description', editValue)}
+                  onBlur={() => {
+                    if (cancelledInlineEdit.current) return;
+                    void handleUpdateField('description', editValue);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape') return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelledInlineEdit.current = true;
+                    setEditingField(null);
+                    setEditValue('');
+                    window.requestAnimationFrame(() => descriptionEditRef.current?.focus());
+                  }}
+                  aria-label={t('Описание задачи')}
                 />
               ) : (
-                <div
-                  className="min-h-[50px] cursor-pointer rounded-ui bg-surface-2 p-3 text-sm text-ink"
-                  onClick={() => {
-                    setEditingField('description');
-                    setEditValue(task.description);
-                  }}
-                >
-                  {task.description ? (
-                    <BitrixText text={task.description} />
-                  ) : (
-                    <span className="text-ink-faint">{t('Добавить описание…')}</span>
-                  )}
+                <div className="relative min-h-[50px] rounded-ui bg-surface-2 p-3 text-sm text-ink">
+                  <div className="relative [&_a]:relative [&_a]:z-10">
+                    {task.description ? (
+                      <BitrixText text={task.description} />
+                    ) : (
+                      <span className="text-ink-faint">{t('Добавить описание…')}</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    ref={descriptionEditRef}
+                    aria-label={`${t('Изменить')}: ${t('Описание')}`}
+                    className="absolute inset-0 cursor-pointer rounded-ui focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    onClick={() => {
+                      cancelledInlineEdit.current = false;
+                      setEditingField('description');
+                      setEditValue(task.description);
+                    }}
+                  />
                 </div>
               )}
               {/* Вложения описания кликабельны и вне режима редактирования */}
               <FileAttachments files={task.attachments} attached />
               <div className="mt-2 flex items-center gap-2">
                 <label
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-ui border border-line px-3 py-1.5 text-xs text-ink-soft transition-colors hover:text-ink ${
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-ui border border-line px-3 py-1.5 text-xs text-ink-soft transition-colors hover:text-ink focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
                     isAttaching ? 'pointer-events-none opacity-60' : ''
                   }`}
                 >
@@ -1061,8 +1111,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                   {isAttaching ? t('Прикрепляем…') : t('Прикрепить файл')}
                   <input
                     type="file"
-                    className="hidden"
+                    className="sr-only"
                     aria-label={t('Прикрепить файл к задаче')}
+                    disabled={isAttaching}
                     onChange={(event) => {
                       void handleAttachFile(event.target.files?.[0]);
                       event.target.value = '';
@@ -1144,6 +1195,8 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                 onClick={() => setShowSubtasks(!showSubtasks)}
                 variant="quiet"
                 size="sm"
+                aria-expanded={showSubtasks}
+                aria-controls={showSubtasks ? subtasksPanelId : undefined}
                 className="h-auto w-full justify-start gap-2 px-4 py-3"
                 icon={<CheckSquare size={14} strokeWidth={1.7} className="text-ink-faint" />}
                 trailing={
@@ -1159,7 +1212,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               </Button>
 
               {showSubtasks && (
-                <div className="space-y-2 p-3">
+                <div id={subtasksPanelId} className="space-y-2 p-3">
                   {taskSubtasks.map((sub) => (
                     <div
                       key={sub.id}
@@ -1333,24 +1386,41 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                                 value={checklistItemDraft}
                                 aria-label={t('Название пункта чек-листа')}
                                 onChange={(event) => setChecklistItemDraft(event.target.value)}
-                                onBlur={() => void commitChecklistItemRename(item.id)}
+                                onBlur={() => {
+                                  if (cancelledInlineEdit.current) return;
+                                  void commitChecklistItemRename(item.id);
+                                }}
                                 onKeyDown={(event) => {
-                                  if (event.key === 'Enter')
-                                    void commitChecklistItemRename(item.id);
                                   if (event.key === 'Escape') {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    cancelledInlineEdit.current = true;
+                                    const row = event.currentTarget.parentElement;
                                     setEditingChecklistItemId(null);
                                     setChecklistItemDraft('');
+                                    window.requestAnimationFrame(() =>
+                                      row
+                                        ?.querySelector<HTMLButtonElement>(
+                                          '[data-checklist-rename]',
+                                        )
+                                        ?.focus(),
+                                    );
+                                    return;
                                   }
+                                  if (event.key === 'Enter')
+                                    void commitChecklistItemRename(item.id);
                                 }}
                               />
                             ) : (
                               <button
                                 type="button"
+                                data-checklist-rename
                                 title={t('Переименовать пункт')}
                                 className={`min-w-0 flex-1 text-left text-sm ${
                                   item.completed ? 'text-ink-faint line-through' : 'text-ink'
                                 }`}
                                 onClick={() => {
+                                  cancelledInlineEdit.current = false;
                                   setEditingChecklistItemId(item.id);
                                   setChecklistItemDraft(item.title);
                                 }}
@@ -1428,6 +1498,8 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                 onClick={() => setShowDetails(!showDetails)}
                 variant="quiet"
                 size="sm"
+                aria-expanded={showDetails}
+                aria-controls={showDetails ? detailsPanelId : undefined}
                 className="h-auto w-full justify-start gap-2 px-4 py-3"
                 icon={<Layers size={14} strokeWidth={1.7} className="text-ink-faint" />}
                 trailing={
@@ -1442,7 +1514,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               </Button>
 
               {showDetails && (
-                <div className="space-y-4 p-4">
+                <div id={detailsPanelId} className="space-y-4 p-4">
                   <div>
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Layers size={12} strokeWidth={1.7} /> {t('Проект')}
@@ -1506,12 +1578,14 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                         options={assigneeOptions}
                       />
                     ) : (
-                      <p
-                        className="-mx-1 cursor-pointer rounded-ui px-1 py-0.5 text-sm font-medium text-ink hover:bg-surface-2"
+                      <button
+                        type="button"
+                        aria-label={`${t('Изменить')}: ${t('Исполнитель')}`}
+                        className="-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium text-ink hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
                         onClick={() => setEditingField('assigneeId')}
                       >
                         {task.assigneeName || t('Не назначен')}
-                      </p>
+                      </button>
                     )}
                   </div>
 
@@ -1645,12 +1719,14 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                         options={priorityOptions}
                       />
                     ) : (
-                      <p
-                        className={`-mx-1 cursor-pointer rounded-ui px-1 py-0.5 text-sm font-medium hover:bg-surface-2 ${PRIORITY_LABELS[task.priority]?.color}`}
+                      <button
+                        type="button"
+                        aria-label={`${t('Изменить')}: ${t('Приоритет')}`}
+                        className={`-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11 ${PRIORITY_LABELS[task.priority]?.color}`}
                         onClick={() => setEditingField('priority')}
                       >
                         {PRIORITY_LABELS[task.priority]?.label}
-                      </p>
+                      </button>
                     )}
                   </div>
 
@@ -1675,15 +1751,17 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                         autoFocus
                       />
                     ) : (
-                      <p
-                        className={`-mx-1 cursor-pointer rounded-ui px-1 py-0.5 text-sm font-medium hover:bg-surface-2 ${isOverdue ? 'text-danger-text' : 'text-ink'}`}
+                      <button
+                        type="button"
+                        aria-label={`${t('Изменить')}: ${t('Дедлайн')}`}
+                        className={`-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11 ${isOverdue ? 'text-danger-text' : 'text-ink'}`}
                         onClick={() => setEditingField('deadline')}
                       >
                         {task.dueDate ? formatDate(task.dueDate) : t('Без дедлайна')}
                         {isOverdue && (
                           <AlertTriangle size={12} strokeWidth={1.7} className="ml-1 inline" />
                         )}
-                      </p>
+                      </button>
                     )}
                   </div>
 
@@ -1761,6 +1839,8 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                 onClick={() => setShowTimeEntry(!showTimeEntry)}
                 variant="quiet"
                 size="sm"
+                aria-expanded={showTimeEntry}
+                aria-controls={showTimeEntry ? timePanelId : undefined}
                 className="h-auto w-full justify-start gap-2 px-4 py-3"
                 icon={<Clock size={14} strokeWidth={1.7} className="text-ink-faint" />}
                 trailing={
@@ -1775,7 +1855,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               </Button>
 
               {showTimeEntry && (
-                <div className="space-y-3 p-4">
+                <div id={timePanelId} className="space-y-3 p-4">
                   <TextField
                     variant="underline"
                     type="number"
@@ -1945,6 +2025,21 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                           value={editingResultText}
                           onChange={(event) => setEditingResultText(event.target.value)}
                           rows={3}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'Escape') return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setEditingResultId(null);
+                            setEditingResultText('');
+                            window.requestAnimationFrame(() =>
+                              document
+                                .querySelector<HTMLButtonElement>(
+                                  `[data-result-edit="${resultItem.id}"]`,
+                                )
+                                ?.focus(),
+                            );
+                          }}
+                          aria-label={t('Изменить результат')}
                         />
                         <div className="flex gap-2">
                           <Button size="sm" onClick={() => void handleUpdateResult(resultItem.id)}>
@@ -1971,6 +2066,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                         label={t('Изменить результат')}
                         variant="ghost"
                         size="sm"
+                        data-result-edit={resultItem.id}
                         onClick={() => {
                           setEditingResultId(resultItem.id);
                           setEditingResultText(resultItem.text);
@@ -2102,6 +2198,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
             <div className="flex items-end gap-2">
               <div className="relative flex-1">
                 <TextArea
+                  ref={commentRef}
                   variant="boxed"
                   value={comment}
                   onChange={(event) => setComment(event.target.value)}
@@ -2124,11 +2221,12 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                         variant="quiet"
                         size="sm"
                         className="h-auto w-full justify-start px-2 py-1.5"
-                        onClick={() =>
+                        onClick={() => {
+                          restoreCommentFocus.current = true;
                           setComment((text) =>
                             text.replace(/@[^\s]*$/, `[USER=${user.id}]${user.name}[/USER] `),
-                          )
-                        }
+                          );
+                        }}
                       >
                         {user.name}
                       </Button>

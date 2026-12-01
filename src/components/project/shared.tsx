@@ -14,6 +14,7 @@ const MAX_PAGES = 5;
 export function useProjectTasks(projectId: string) {
   const [tasks, setTasks] = useState<BxTask[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
   const activeRequest = useRef<AbortController | null>(null);
 
@@ -22,6 +23,9 @@ export function useProjectTasks(projectId: string) {
     const controller = new AbortController();
     activeRequest.current = controller;
     const { signal } = controller;
+    setTasks(null);
+    setFailed(false);
+    setTruncated(false);
     const fetchPage = (page: number) =>
       fetchTaskGridPage(
         {
@@ -52,6 +56,7 @@ export function useProjectTasks(projectId: string) {
         }
       }
       setTasks(all);
+      setTruncated(all.length < first.total);
       setFailed(false);
     } catch {
       if (signal.aborted) return;
@@ -66,7 +71,7 @@ export function useProjectTasks(projectId: string) {
     return () => activeRequest.current?.abort();
   }, [load, tasksVersion]);
 
-  return { tasks, setTasks, failed, reload: load };
+  return { tasks, setTasks, failed, truncated, reload: load };
 }
 
 /** Карточка задачи поверх вида: задача кладётся в общий стор, чтобы карточка могла её править. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import LoadingState from '@/components/LoadingState';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
@@ -56,39 +56,54 @@ export default function ProjectSprints({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const { open, modal } = useTaskModal();
+  const request = useRef<AbortController | null>(null);
+  const currentProject = useRef(projectId);
+  currentProject.current = projectId;
 
   const load = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setBoard(null);
+    setFailed(false);
     try {
-      const response = await fetch(`/api/scrum?projectId=${projectId}`);
+      const response = await fetch(`/api/scrum?projectId=${projectId}`, {
+        signal: controller.signal,
+      });
       if (!response.ok) throw new Error(`HTTP_${response.status}`);
       const data = (await response.json()) as ScrumBoard;
       if (!data.scrum) throw new Error('NOT_SCRUM');
-      setBoard(data);
-      setFailed(false);
+      if (!controller.signal.aborted) setBoard(data);
     } catch {
-      setFailed(true);
+      if (!controller.signal.aborted) setFailed(true);
     }
   }, [projectId]);
   useEffect(() => {
+    currentProject.current = projectId;
+    setBusy(false);
     void load();
-  }, [load, tasksVersion]);
+    return () => request.current?.abort();
+  }, [load, tasksVersion, projectId]);
 
   async function act(body: Record<string, unknown>, done?: string) {
+    const target = projectId;
+    const isCurrent = () => currentProject.current === target;
     setBusy(true);
     try {
       const response = await fetch('/api/scrum', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ projectId, ...body }),
+        body: JSON.stringify({ projectId: target, ...body }),
       });
       const data = await response.json().catch(() => null);
+      if (!isCurrent()) return;
       if (!response.ok) throw new Error(data?.message || data?.error || `HTTP_${response.status}`);
       if (done) toasts.saved(done);
       await load();
     } catch (error) {
-      toasts.failed(t('Не удалось выполнить действие.'), error);
+      if (isCurrent()) toasts.failed(t('Не удалось выполнить действие.'), error);
     } finally {
-      setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   }
 

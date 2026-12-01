@@ -1,0 +1,292 @@
+import { MongoClient } from 'mongodb';
+import { test, expect, type Page } from './fixtures';
+
+async function openTask(page: Page) {
+  await page.goto('/projects/10');
+  await page
+    .getByRole('button', { name: 'Открыть задачу Перевести справочники на GraphQL' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test('install экранирует DOMAIN и имеет main', async ({ page }) => {
+  await page.goto('/install?DOMAIN=%3Cimg%20id%3Daudit-marker%20src%3Dx%3E');
+  await expect(page.locator('main')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'BitrixFlow' })).toBeVisible();
+  await expect(page.locator('#audit-marker')).toHaveCount(0);
+  await expect(page.locator('.domain')).toContainText('<img id=audit-marker src=x>');
+});
+
+test('connect передаёт исходный путь в OAuth', async ({ page }) => {
+  await page.route('**/api/oauth?next=*', (route) => route.fulfill({ body: 'ok' }));
+  await page.goto('/connect?next=%2Fanalytics%3Ffrom%3D2026-11-01');
+  await page.getByRole('button', { name: 'Подключить Битрикс24' }).click();
+  await expect(page).toHaveURL(/\/api\/oauth\?next=%2Fanalytics%3Ffrom%3D2026-11-01/);
+});
+
+test('connection-help открывается без подключения', async ({ page }) => {
+  await page.route('**/api/oauth/check', (route) =>
+    route.fulfill({ json: { connected: false, session: true } }),
+  );
+  await page.goto('/connection-help');
+  await expect(page.getByText('Нужно подключить Битрикс24')).toBeVisible();
+});
+
+test('мобильный поиск проектов не теряет фокус', { tag: '@mobile' }, async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Открыть меню' }).click();
+  const search = page.locator('input[aria-label="Поиск по проектам"]:visible');
+  await search.fill('а');
+  await expect(search).toBeFocused();
+});
+
+test('SelectField забирает фокус и Tab возвращает его в диалог', async ({ page }) => {
+  const dialog = await openTask(page);
+  const combo = dialog.getByRole('combobox', { name: 'Фаза задачи' });
+  await expect(combo).toBeVisible();
+  await combo.press('ArrowDown');
+  await expect(page.getByRole('option').first()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(combo).toBeFocused();
+  await expect(dialog).toBeVisible();
+});
+
+test('Escape в переименовании отменяет правку и возвращает фокус', async ({ page }) => {
+  const dialog = await openTask(page);
+  const trigger = dialog.getByRole('button', { name: 'Изменить название' });
+  await trigger.click();
+  const input = dialog.getByRole('textbox', { name: 'Название задачи' });
+  await input.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(input).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('сохранение названия не сбрасывает фокус на панель', async ({ page }) => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/bitrix/tasks.task.update', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const dialog = await openTask(page);
+  await dialog.getByRole('button', { name: 'Изменить название' }).click();
+  const input = dialog.getByRole('textbox', { name: 'Название задачи' });
+  await input.focus();
+  const request = page.waitForRequest('**/api/bitrix/tasks.task.update');
+  await input.press('Enter');
+  await request;
+  try {
+    await expect(input).toBeFocused();
+  } finally {
+    release();
+  }
+});
+
+test('смена периода во время обновления не оставляет аналитику в busy', async ({ page }) => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/analytics/hours', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/analytics');
+  const refresh = page.getByRole('button', { name: 'Обновить' });
+  await expect(refresh).toBeVisible();
+  const request = page.waitForRequest(
+    (item) => item.url().endsWith('/api/analytics/hours') && item.method() === 'POST',
+  );
+  await refresh.click();
+  await request;
+  await page.getByRole('button', { name: 'Прошлый месяц' }).click();
+  release();
+  await expect(refresh).not.toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByText('Не удалось обновить')).toHaveCount(0);
+  await expect(page.getByText('Обновление запущено')).toHaveCount(0);
+});
+
+test('мобильная аналитика называет кнопку CSV', { tag: '@mobile' }, async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile');
+  await page.goto('/analytics');
+  await expect(page.getByRole('button', { name: 'Скачать CSV' })).toBeVisible();
+});
+
+test('пустой список проектов не вешает загрузку и открывает «Без проекта»', async ({ page }) => {
+  await page.route('**/api/dashboard', (route) =>
+    route.fulfill({
+      json: {
+        projects: [],
+        projectDates: true,
+        users: [],
+        hiddenUsers: [],
+        currentUser: { id: '1', name: 'Тест' },
+      },
+    }),
+  );
+  await page.goto('/');
+  await expect(page.getByText('Проектов пока нет')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Без проекта/ }).first()).toBeVisible();
+  await page.goto('/projects/0');
+  await expect(page.getByText('Загрузка…')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Без проекта' })).toBeVisible();
+});
+
+test(
+  'мобильный общий список не позволяет менять фазу',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.goto('/all-tasks');
+    const card = page.locator('article').filter({ hasText: 'Разобрать входящие обращения' });
+    await card.getByRole('button', { name: /Изменить поля задачи/ }).click();
+    await expect(card.getByText('Фаза', { exact: true })).toBeVisible();
+    await expect(card.getByRole('combobox', { name: 'Фаза' })).toHaveCount(0);
+  },
+);
+
+test('старые строки задач скрыты до ответа нового фильтра', async ({ page }) => {
+  let fail = false;
+  await page.route('**/api/tasks/all?*', async (route) => {
+    if (!fail) return route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fulfill({ status: 500, json: { error: 'fail' } });
+  });
+  await page.goto('/all-tasks');
+  await expect(page.getByText('Перевести справочники на GraphQL')).toBeVisible();
+  fail = true;
+  const search = page.getByLabel('Поиск задач');
+  await search.fill('zzz');
+  await search.press('Enter');
+  await expect(page.locator('div[aria-busy="true"]')).toBeVisible();
+  await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
+  await expect(page.getByText('Не удалось загрузить страницу. Повторите попытку.')).toBeVisible();
+});
+
+test('явный пустой набор фильтров перекрывает «Мои задачи»', async ({ page }) => {
+  await page.goto('/my-tasks?filters=all');
+  await expect(page.getByRole('heading', { name: 'Мои задачи' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Убрать фильтр «Исполнитель»/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/filters=all/);
+});
+
+test('«Без группировки» не отскакивает к начальной фазе', async ({ page }) => {
+  await page.goto('/projects/10?view=grid');
+  const group = page.getByRole('combobox', { name: 'Группировка' });
+  await expect(group).toBeVisible();
+  await group.click();
+  await page.getByRole('option', { name: 'По исполнителю' }).click();
+  await group.click();
+  await page.getByRole('option', { name: 'Без группировки' }).click();
+  await expect(group).toHaveAttribute('data-value', 'none');
+  await expect(page).not.toHaveURL(/group=stage/);
+});
+
+test('обновление канбана перечитывает колонки', async ({ page }) => {
+  await page.goto('/projects/10');
+  await expect(page.getByText('Перевести справочники на GraphQL')).toBeVisible();
+  const boardRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/tasks/all') && request.url().includes('board=1'))
+      boardRequests.push(request.url());
+  });
+  await page.getByRole('button', { name: 'Обновить список' }).click();
+  await expect.poll(() => boardRequests.length).toBeGreaterThan(0);
+});
+
+test('ручное обновление доски не использует старый поиск', async ({ page }) => {
+  await page.goto('/projects/10');
+  await expect(page.getByText('Перевести справочники на GraphQL')).toBeVisible();
+  const boardUrls: string[] = [];
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let hold = true;
+  await page.route('**/api/tasks/all?*', async (route) => {
+    const url = route.request().url();
+    if (!url.includes('board=1')) return route.continue();
+    boardUrls.push(url);
+    if (hold) {
+      hold = false;
+      await gate;
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Обновить список' }).click();
+  await expect.poll(() => boardUrls.length).toBe(1);
+  await page.getByLabel('Поиск задач на доске').fill('GraphQL');
+  await expect.poll(() => boardUrls.some((url) => url.includes('query=GraphQL'))).toBe(true);
+  release();
+  await page.waitForTimeout(300);
+  expect(boardUrls.at(-1)).toContain('query=GraphQL');
+});
+
+test('отказ колонок канбана не выглядит как успешное обновление', async ({ page }) => {
+  await page.goto('/projects/10');
+  await expect(page.getByText('Перевести справочники на GraphQL')).toBeVisible();
+  let fail = false;
+  await page.route('**/api/tasks/all?*', async (route) => {
+    if (!fail || !route.request().url().includes('board=1')) return route.continue();
+    await route.fulfill({ status: 500, json: { error: 'fail' } });
+  });
+  fail = true;
+  await page.getByRole('button', { name: 'Обновить список' }).click();
+  await expect(page.getByText('Не все колонки обновились')).toBeVisible();
+  await expect(page.getByText('Не удалось обновить')).toBeVisible();
+  await expect(page.getByText('Список обновлён')).toHaveCount(0);
+});
+
+test(
+  '«Мой план» переносит задачу через select на телефоне',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.goto('/my-plan');
+    const combo = page.getByRole('combobox', { name: /Переместить задачу/ }).first();
+    await expect(combo).toBeVisible();
+    const request = page.waitForRequest(
+      (item) => item.url().endsWith('/api/my-plan') && item.method() === 'POST',
+    );
+    await combo.click();
+    const options = page.getByRole('option');
+    const count = await options.count();
+    expect(count).toBeGreaterThan(1);
+    await options.nth(count - 1).click();
+    await request;
+  },
+);
+
+test('очистка уведомлений подтверждает всю историю, а не фильтр', async ({ page, testDb }) => {
+  const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
+  const docs = Array.from({ length: 55 }, (_, index) => ({
+    member_id: 'test-member',
+    id: `clear-count-${index}`,
+    type: 'task_updated',
+    title: `Событие ${index}`,
+    message: 'Проверка очистки',
+    projectId: index % 2 ? '11' : '10',
+    created_at: new Date(`2099-04-01T00:00:${String(index).padStart(2, '0')}.000Z`),
+  }));
+  try {
+    await client.db(testDb).collection('notifications').insertMany(docs);
+    await page.goto('/notifications');
+    await page.getByRole('combobox', { name: 'Проект' }).click();
+    await page.getByRole('option', { name: 'Разработка API v2' }).click();
+    await page.getByRole('button', { name: 'Очистить', exact: true }).click();
+    await expect(page.getByText('Очистить все уведомления (57)?')).toBeVisible();
+  } finally {
+    await client
+      .db(testDb)
+      .collection('notifications')
+      .deleteMany({ id: /^clear-count-/ });
+    await client.close();
+  }
+});

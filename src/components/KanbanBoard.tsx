@@ -445,13 +445,17 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     [deferredSearch, taskFilters, kanbanSort, selectedProjectId, stageQueries],
   );
   const loadBoardPages = useCallback(
-    async (requestVersion = stageRequestVersion.current) => {
-      if (!selectedProjectId) return;
+    async (requestVersion = stageRequestVersion.current, stagesForColumns: Bx24Stage[]) => {
+      if (!selectedProjectId) return false;
+      const coveredIds = coveredStageIds(stagesForColumns).join(',');
       const columns = [
-        ...stageQueries.map((item) => ({ id: item.columnId, stageId: item.query })),
-        ...(restStageIds ? [{ id: REST_STAGES_COLUMN, excludeStageIds: restStageIds }] : []),
+        ...boardStageQueries(stagesForColumns).map((item) => ({
+          id: item.columnId,
+          stageId: item.query,
+        })),
+        ...(coveredIds ? [{ id: REST_STAGES_COLUMN, excludeStageIds: coveredIds }] : []),
       ];
-      if (!columns.length) return;
+      if (!columns.length) return false;
       setBoardError(false);
       setStagePages((current) => {
         const next = { ...current };
@@ -503,15 +507,16 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           const response = await fetch(`/api/tasks/all?${params.toString()}`);
           if (!response.ok) throw new Error(`tasks/all HTTP ${response.status}`);
           const data = await response.json();
-          if (requestVersion !== stageRequestVersion.current) return;
+          if (requestVersion !== stageRequestVersion.current) return false;
           applyColumns(
             Array.isArray(data.columns)
               ? data.columns
               : batch.map((column) => ({ id: column.id, tasks: [], total: 0, nextOffset: null })),
           );
         }
+        return true;
       } catch {
-        if (requestVersion !== stageRequestVersion.current) return;
+        if (requestVersion !== stageRequestVersion.current) return false;
         setBoardError(true);
         setStagePages((current) => {
           const next = { ...current };
@@ -523,13 +528,16 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           }
           return next;
         });
+        return false;
       }
     },
-    [deferredSearch, restStageIds, selectedProjectId, stageQueries, taskFilters, kanbanSort],
+    [deferredSearch, selectedProjectId, taskFilters, kanbanSort],
   );
   // Доска с теми же проектом, фазами, фильтрами и сортировкой: только тогда прошлые
   // колонки годятся как первый кадр.
   const boardKey = `${selectedProjectId}|${stageSignature}|${JSON.stringify(taskFilters)}|${deferredSearch}|${kanbanSort}`;
+  const boardKeyRef = useRef(boardKey);
+  boardKeyRef.current = boardKey;
   // Пока фильтры экрана не переключились на этот проект, в сторе ещё фильтры прошлого экрана:
   // доска уходила за колонками с ними, промахивалась мимо кэша и сразу грузила второй раз.
   const filtersScope = useKanbanStore((s) => s.taskFiltersScope);
@@ -552,7 +560,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     const reveal = () => {
       if (requestVersion === stageRequestVersion.current) setBoardReady(true);
     };
-    void loadBoardPages(requestVersion).then(reveal).catch(reveal);
+    void loadBoardPages(requestVersion, allStages).then(reveal).catch(reveal);
     // boardKey меняется вместе с loadBoardPages и stageSignature, отдельно не нужен.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadBoardPages, selectedProjectId, stageKey, stageSignature, ownFilters]);
@@ -579,7 +587,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     if (!selectedProjectId || !stageKey) return;
     const timer = window.setTimeout(() => {
       const requestVersion = ++stageRequestVersion.current;
-      void loadBoardPages(requestVersion);
+      void loadBoardPages(requestVersion, allStages);
     }, 500);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadBoardPages описан stageKey и фильтрами
@@ -892,9 +900,30 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               <RefreshButton
                 className={toolbarControl}
                 onRefresh={async () => {
-                  const { loadTasks, selectedProjectId: project } = useKanbanStore.getState();
-                  await loadTasks(project ?? undefined);
+                  const refreshKey = boardKeyRef.current;
+                  const {
+                    loadTasks,
+                    loadStages,
+                    selectedProjectId: project,
+                  } = useKanbanStore.getState();
+                  await Promise.all([
+                    loadTasks(project ?? undefined),
+                    project ? loadStages(project) : Promise.resolve(),
+                  ]);
                   if (useKanbanStore.getState().error) throw new Error('refresh failed');
+                  if (!project || useKanbanStore.getState().selectedProjectId !== project)
+                    return false;
+                  // Пока шло ручное обновление, фильтр мог смениться. Новый экран
+                  // уже запустил свою загрузку, старый callback её не должен отменять.
+                  if (boardKeyRef.current !== refreshKey) return false;
+                  const freshStages = useKanbanStore.getState().stages;
+                  const requestVersion = ++stageRequestVersion.current;
+                  const loaded = await loadBoardPages(
+                    requestVersion,
+                    freshStages.length ? freshStages : allStages,
+                  );
+                  if (boardKeyRef.current !== refreshKey) return false;
+                  if (!loaded) throw new Error('refresh failed');
                 }}
               />
             </div>
@@ -1016,7 +1045,11 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-4 py-2 text-sm text-danger-text sm:px-6"
         >
           <span>{t('Не все колонки обновились')}</span>
-          <Button variant="quiet" size="sm" onClick={() => void loadBoardPages()}>
+          <Button
+            variant="quiet"
+            size="sm"
+            onClick={() => void loadBoardPages(stageRequestVersion.current, allStages)}
+          >
             {t('Повторить')}
           </Button>
         </div>

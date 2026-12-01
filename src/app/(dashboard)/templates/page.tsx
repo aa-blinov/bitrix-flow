@@ -50,6 +50,7 @@ export default function TemplatesPage() {
   );
   const [templates, setTemplates] = useState<TaskTemplate[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<TaskTemplate | 'new' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,6 +62,7 @@ export default function TemplatesPage() {
   }, [projects.length, loadProjects]);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const response = await fetch('/api/templates');
       if (!response.ok) throw new Error();
@@ -68,6 +70,8 @@ export default function TemplatesPage() {
       setFailed(false);
     } catch {
       setFailed(true);
+    } finally {
+      setLoading(false);
     }
   }, []);
   useEffect(() => {
@@ -141,9 +145,12 @@ export default function TemplatesPage() {
           </p>
         )}
         {failed ? (
-          <p role="alert" className="py-8 text-center text-danger-text">
-            {t('Не удалось загрузить шаблоны.')}
-          </p>
+          <div role="alert" className="space-y-3 py-8 text-center text-danger-text">
+            <p>{t('Не удалось загрузить шаблоны.')}</p>
+            <Button variant="secondary" disabled={loading} onClick={() => void load()}>
+              {t('Повторить')}
+            </Button>
+          </div>
         ) : !templates ? (
           <LoadingState />
         ) : templates.length === 0 ? (

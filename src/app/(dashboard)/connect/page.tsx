@@ -57,8 +57,9 @@ export default function ConnectPage() {
 
   const handleConnect = () => {
     const next = new URLSearchParams(window.location.search).get('next');
-    if (next && isLocalPath(next)) sessionStorage.setItem('bitrix-connect-next', next);
-    window.location.href = '/api/oauth';
+    const target = next && isLocalPath(next) ? next : '/';
+    sessionStorage.setItem('bitrix-connect-next', target);
+    window.location.href = `/api/oauth?next=${encodeURIComponent(target)}`;
   };
 
   return (

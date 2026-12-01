@@ -21,8 +21,6 @@ export type TabsProps = {
   className?: string;
 };
 
-let counter = 0;
-
 /**
  * Список вкладок по WAI-ARIA: в порядке табуляции только активная вкладка,
  * стрелки и Home/End переключают. Панель рисуется, когда передан `panel`.
@@ -38,7 +36,7 @@ export function Tabs({
 }: TabsProps) {
   const controlled = value !== undefined;
   const [internal, setInternal] = React.useState('');
-  const baseId = React.useMemo(() => `ui-tabs-${++counter}`, []);
+  const baseId = React.useId();
   const panelId = `${baseId}-panel`;
   const listEl = React.useRef<HTMLDivElement | null>(null);
   const focusPending = React.useRef(false);
@@ -77,8 +75,9 @@ export function Tabs({
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, item: TabItem) => {
     const position = enabled.findIndex((entry) => entry.id === item.id);
     let next = position;
-    if (event.key === 'ArrowRight') next = position + 1;
-    else if (event.key === 'ArrowLeft') next = position - 1;
+    const direction = getComputedStyle(event.currentTarget).direction;
+    if (event.key === 'ArrowRight') next = position + (direction === 'rtl' ? -1 : 1);
+    else if (event.key === 'ArrowLeft') next = position + (direction === 'rtl' ? 1 : -1);
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = enabled.length - 1;
     else return;
@@ -93,7 +92,7 @@ export function Tabs({
 
   const tabClass = (item: TabItem) => {
     const base =
-      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30';
+      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30';
     if (variant === 'pill') {
       return cn(
         'min-h-7 rounded-ui px-3',
@@ -118,7 +117,7 @@ export function Tabs({
         aria-label={label || undefined}
         className={
           variant === 'pill'
-            ? 'inline-flex max-w-full overflow-x-auto overflow-y-hidden rounded-ui border border-line bg-surface p-0.5'
+            ? 'inline-flex max-w-full overflow-x-auto overflow-y-hidden rounded-ui border border-line-control bg-surface p-0.5'
             : 'flex max-w-full gap-6 overflow-x-auto overflow-y-hidden border-b border-line'
         }
       >
@@ -150,7 +149,7 @@ export function Tabs({
           id={panelId}
           aria-labelledby={`${baseId}-tab-${active}`}
           tabIndex={0}
-          className="mt-4 outline-none"
+          className="mt-4 rounded-ui outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {panel(active)}
         </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
 import { Button } from '@/components/monos/Button';
@@ -44,7 +44,7 @@ export default function ProjectCalendar({
   projectId: string;
   toolbar: ReactNode;
 }) {
-  const { tasks, failed } = useProjectTasks(projectId);
+  const { tasks, failed, truncated } = useProjectTasks(projectId);
   const { open, modal } = useTaskModal(tasks);
   const [month, setMonth] = useState(() => {
     const now = new Date();
@@ -53,26 +53,34 @@ export default function ProjectCalendar({
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventsFailed, setEventsFailed] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
+  const eventsRequest = useRef<AbortController | null>(null);
 
   // Граница просрочки берётся при открытии вида: в рендере Date.now() нечист.
   const [now] = useState(() => Date.now());
   const grid = useMemo(() => monthGrid(month), [month]);
   const loadEvents = useCallback(async () => {
+    eventsRequest.current?.abort();
+    const controller = new AbortController();
+    eventsRequest.current = controller;
     const from = dayKey(grid[0]);
     const to = dayKey(grid[grid.length - 1]);
+    setEvents([]);
+    setEventsFailed(false);
     try {
       const response = await fetch(
         `/api/projects/calendar?projectId=${projectId}&from=${from}&to=${to}`,
+        { signal: controller.signal },
       );
       if (!response.ok) throw new Error();
-      setEvents((await response.json()).events || []);
-      setEventsFailed(false);
+      const data = (await response.json()) as { events?: CalendarEvent[] };
+      if (!controller.signal.aborted) setEvents(data.events || []);
     } catch {
-      setEventsFailed(true);
+      if (!controller.signal.aborted) setEventsFailed(true);
     }
   }, [grid, projectId]);
   useEffect(() => {
     void loadEvents();
+    return () => eventsRequest.current?.abort();
   }, [loadEvents]);
 
   const byDay = useMemo(() => {
@@ -161,12 +169,17 @@ export default function ProjectCalendar({
             variant="secondary"
             size="sm"
             icon={<Plus className="size-4" strokeWidth={1.7} />}
-            onClick={() => setCreating(today)}
+            onClick={() => setCreating(dayKey(month))}
           >
             {t('Встреча')}
           </Button>
         </div>
       </div>
+      {truncated && (
+        <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
+          {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}
+        </p>
+      )}
       {(failed || eventsFailed) && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {failed

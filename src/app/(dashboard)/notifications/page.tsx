@@ -156,22 +156,38 @@ export default function NotificationsPage() {
   }, [page, projectFilter, typeFilter]);
 
   async function clearHistory() {
-    if (!items.length) return;
-    const agreed = await confirm({
-      title: t('Очистить все уведомления ({0})?', String(items.length)),
-      description: t('Записи удалятся безвозвратно, сами задачи в Битриксе не изменятся.'),
-      confirmLabel: t('Очистить'),
-      destructive: true,
-    });
-    if (!agreed) return;
+    if (!total || clearing) return;
     setClearing(true);
+    setError('');
     try {
+      // Кнопка удаляет всю историю, поэтому в подтверждении нужно общее число,
+      // а не размер текущей страницы или фильтра.
+      const countResponse = await fetch('/api/notifications?limit=1');
+      if (!countResponse.ok) throw new Error();
+      const countData = await countResponse.json();
+      const count = Number(countData.total) || 0;
+      if (!count) {
+        setItems([]);
+        setTotal(0);
+        return;
+      }
+      const agreed = await confirm({
+        title: t('Очистить все уведомления ({0})?', String(count)),
+        description: t('Записи удалятся безвозвратно, сами задачи в Битриксе не изменятся.'),
+        confirmLabel: t('Очистить'),
+        destructive: true,
+      });
+      if (!agreed) return;
       const response = await fetch('/api/notifications', { method: 'DELETE' });
       if (response.ok) {
         setItems([]);
         setTotal(0);
         goToPage(1);
-      } else setError(t('Не удалось очистить историю. Попробуйте ещё раз.'));
+      } else {
+        setError(t('Не удалось очистить историю. Попробуйте ещё раз.'));
+      }
+    } catch {
+      setError(t('Не удалось очистить историю. Попробуйте ещё раз.'));
     } finally {
       setClearing(false);
     }
@@ -187,7 +203,7 @@ export default function NotificationsPage() {
             variant="secondary"
             size="sm"
             onClick={() => void clearHistory()}
-            disabled={!items.length || clearing}
+            disabled={!total || clearing}
           >
             {t('Очистить')}
           </Button>

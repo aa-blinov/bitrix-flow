@@ -7,6 +7,21 @@ export const dynamic = 'force-dynamic';
 export type PlanTask = { id: string; title: string; deadline: string; groupId: string };
 export type PlanStage = { id: string; title: string; color: string; tasks: PlanTask[] };
 
+const PLAN_PAGE_SIZE = 50;
+const PLAN_TASK_LIMIT = 200;
+
+function planTasks(value: any): any[] {
+  const result = value?.result ?? value;
+  if (Array.isArray(result?.tasks)) return result.tasks;
+  return Array.isArray(result) ? result : [];
+}
+
+function planTotal(value: any): number | null {
+  const result = value?.result ?? value;
+  const total = Number(value?.total ?? result?.total);
+  return Number.isFinite(total) && total >= 0 ? total : null;
+}
+
 // «Мой план» у каждого свой, поэтому только токен человека: токен портала вернул бы
 // план владельца приложения. Стадии это task.stages.get с entityId 0.
 // Строка команды классического batch: tasks.task.list?filter[STAGES_ID]=31&select[0]=ID…
@@ -60,33 +75,66 @@ export function GET(req: NextRequest) {
       false,
       true,
     ).catch(() => null);
-    const result: PlanStage[] = await Promise.all(
+    const result = await Promise.all(
       stages.map(async ({ id, title, color }) => {
         const head = first?.result?.[`s${id}`];
-        const tasks: any[] = [...((head?.tasks || head || []) as any[])].filter(Boolean);
+        const tasks: any[] = planTasks(head).filter(Boolean);
+        let total = planTotal(head);
+        let truncated = false;
         // ponytail: до 4 страниц по 50, дальше колонка обрезается; хватит, пока в плане не сотни задач.
-        for (let start = 50; tasks.length === start && start < 200; start += 50) {
+        for (
+          let start = PLAN_PAGE_SIZE;
+          tasks.length === start && start < PLAN_TASK_LIMIT;
+          start += PLAN_PAGE_SIZE
+        ) {
           const list = await call('tasks.task.list', query(id, start), false, true).catch(
             () => null,
           );
-          const page = (list?.tasks || list || []) as any[];
-          if (!Array.isArray(page) || !page.length) break;
+          if (!list) {
+            truncated = true;
+            break;
+          }
+          const page = planTasks(list).filter(Boolean);
+          if (total === null) total = planTotal(list);
+          if (!page.length) break;
           tasks.push(...page);
         }
+        truncated ||= total !== null && total > tasks.length;
+        if (tasks.length >= PLAN_TASK_LIMIT) {
+          // Один лишний запрос отличает ровно 200 задач от действительно обрезанной колонки.
+          const probe = await call(
+            'tasks.task.list',
+            query(id, PLAN_TASK_LIMIT),
+            false,
+            true,
+          ).catch(() => null);
+          truncated ||= !probe || planTasks(probe).length > 0;
+          if (total === null) total = planTotal(probe);
+        }
         return {
-          id,
-          title,
-          color,
-          tasks: tasks.map((task) => ({
-            id: String(task.id ?? task.ID),
-            title: String(task.title ?? task.TITLE ?? ''),
-            deadline: String(task.deadline ?? task.DEADLINE ?? ''),
-            groupId: String(task.groupId ?? task.GROUP_ID ?? '0'),
-          })),
+          stage: {
+            id,
+            title,
+            color,
+            tasks: tasks.map((task) => ({
+              id: String(task.id ?? task.ID),
+              title: String(task.title ?? task.TITLE ?? ''),
+              deadline: String(task.deadline ?? task.DEADLINE ?? ''),
+              groupId: String(task.groupId ?? task.GROUP_ID ?? '0'),
+            })),
+          },
+          total,
+          truncated,
         };
       }),
     );
-    return NextResponse.json({ stages: result });
+    const total = result.every((item) => item.total !== null)
+      ? result.reduce((sum, item) => sum + (item.total ?? 0), 0)
+      : null;
+    const truncated = result.some(
+      (item) => item.truncated || (item.total !== null && item.total > item.stage.tasks.length),
+    );
+    return NextResponse.json({ stages: result.map((item) => item.stage), truncated, total });
   });
 }
 

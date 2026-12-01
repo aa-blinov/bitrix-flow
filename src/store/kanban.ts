@@ -308,6 +308,8 @@ export function convertBxTask(bxTask: Bx24Task): BxTask {
 
 // Один общий запрос проектов на все одновременные вызовы loadProjects.
 let inFlightProjects: Promise<void> | null = null;
+// Быстрый переход A → B → A не должен позволить старому ответу A перезаписать стадии нового A.
+let stagesRequestId = 0;
 
 // Кэш поднимается в DashboardLayout после гидратации. Не читаем localStorage
 // при инициализации стора: сервер и первый клиентский рендер должны совпадать.
@@ -462,8 +464,11 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     }),
 
   loadStages: async (entityId: string) => {
+    const requestId = ++stagesRequestId;
+    const isCurrent = () => requestId === stagesRequestId && get().selectedProjectId === entityId;
     try {
       const stages = await fetchProjectStages(entityId);
+      if (!isCurrent()) return;
       set({ stages, stagesLoadedFor: entityId });
       if (typeof window !== 'undefined') {
         try {
@@ -473,6 +478,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
         } catch {}
       }
     } catch (err) {
+      if (!isCurrent()) return;
       // Даже при ошибке доска не должна ждать вечно: пусть покажет фолбэк.
       set({ stagesLoadedFor: entityId });
       console.error('Failed to load stages:', err);
@@ -1015,6 +1021,28 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       get().tasks.find((task) => task.id === taskId) ||
       get().allTasks.find((task) => task.id === taskId);
     if (!previous || previous.stageId === stageId) return;
+    if (!previous.projectId || previous.projectId === NO_PROJECT_ID)
+      throw new Error(t('Фаза не относится к проекту задачи'));
+
+    // В сторе лежат стадии только выбранного проекта. Для задачи из общего
+    // списка проверяем её проект отдельно, иначе чужой stageId уйдёт в Битрикс.
+    const loadedStages = get().stages;
+    const projectStages =
+      loadedStages.length &&
+      loadedStages.every(
+        (stage) => !stage.entityId || String(stage.entityId) === String(previous.projectId),
+      )
+        ? loadedStages
+        : await fetchProjectStages(previous.projectId).catch(() => []);
+    if (!projectStages.some((stage) => String(stage.id) === String(stageId)))
+      throw new Error(t('Фаза не относится к проекту задачи'));
+
+    // Пока проверялись стадии, задачу могли переместить в другой проект.
+    const current =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    if (!current || current.projectId !== previous.projectId)
+      throw new Error(t('Фаза не относится к проекту задачи'));
 
     const updateStage = (task: BxTask) => (task.id === taskId ? { ...task, stageId } : task);
     set((state) => ({

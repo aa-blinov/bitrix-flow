@@ -32,7 +32,7 @@ export default function DeadlineBoard({
   projectId: string;
   toolbar: ReactNode;
 }) {
-  const { tasks, setTasks, failed } = useProjectTasks(projectId);
+  const { tasks, setTasks, failed, truncated } = useProjectTasks(projectId);
   const { open, modal } = useTaskModal(tasks);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<DeadlineBucket | null>(null);
@@ -63,6 +63,11 @@ export default function DeadlineBoard({
   return (
     <div>
       <div className="flex items-center gap-3 px-4 py-3 lg:px-6">{toolbar}</div>
+      {truncated && (
+        <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
+          {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}
+        </p>
+      )}
       {error && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {error}

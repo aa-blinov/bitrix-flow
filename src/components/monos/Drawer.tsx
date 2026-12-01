@@ -5,6 +5,9 @@ import { cn } from '@/lib/utils';
 import { FONT, PAD } from '@/components/monos/scale';
 import { IconButton } from './IconButton';
 import { t } from '@/lib/i18n';
+import { trapTab } from './focus';
+import { registerOverlay } from './overlay-stack';
+import { lockScroll } from './scroll-lock';
 
 export type DrawerProps = {
   open: boolean;
@@ -40,35 +43,6 @@ const DRAWER_CSS = `
 }
 `;
 
-// Блокировка прокрутки общая: во время перехода могут быть открыты два
-// окна, и страница остаётся заблокированной до закрытия последнего.
-let locks = 0;
-let previousOverflow = '';
-
-function lockScroll() {
-  if (typeof document === 'undefined') return;
-  if (locks === 0) {
-    previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-  }
-  locks += 1;
-}
-
-function unlockScroll() {
-  if (typeof document === 'undefined') return;
-  locks = Math.max(0, locks - 1);
-  if (locks === 0) document.body.style.overflow = previousOverflow;
-}
-
-function focusables(panel: HTMLElement | null): HTMLElement[] {
-  if (!panel) return [];
-  return [
-    ...panel.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ].filter((element) => element.offsetParent !== null || element === document.activeElement);
-}
-
 /**
  * Ящик — это модальное окно сбоку: фокус заперт внутри, страница не
  * скроллится, Escape и фон закрывают ящик, а фокус возвращается тому, что
@@ -86,22 +60,32 @@ export function Drawer({
 }: DrawerProps) {
   const panel = React.useRef<HTMLElement | null>(null);
   const lastFocused = React.useRef<HTMLElement | null>(null);
+  const wasOpen = React.useRef(false);
+  const onCloseRef = React.useRef(onClose);
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
   const uid = React.useId();
   const titleId = `ui-drawer-title-${uid}`;
   const descriptionId = `ui-drawer-description-${uid}`;
 
+  if (open && !wasOpen.current && typeof document !== 'undefined')
+    lastFocused.current = document.activeElement as HTMLElement | null;
+  wasOpen.current = open;
+
   React.useEffect(() => {
     if (!open) return;
-    lastFocused.current = document.activeElement as HTMLElement | null;
-    lockScroll();
-
-    const frame = window.requestAnimationFrame(() => {
-      panel.current?.focus();
+    const unlock = lockScroll();
+    const unregister = registerOverlay((event) => {
+      event.preventDefault();
+      onCloseRef.current();
     });
+    const frame = window.requestAnimationFrame(() => panel.current?.focus());
 
     return () => {
       window.cancelAnimationFrame(frame);
-      unlockScroll();
+      unregister();
+      unlock();
       lastFocused.current?.focus?.();
       lastFocused.current = null;
     };
@@ -109,36 +93,10 @@ export function Drawer({
 
   React.useEffect(() => {
     if (!open) return;
-    const onKeydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const all = focusables(panel.current);
-      if (!all.length) {
-        event.preventDefault();
-        panel.current?.focus();
-        return;
-      }
-      const first = all[0];
-      const last = all[all.length - 1];
-      if (
-        event.shiftKey &&
-        (document.activeElement === first || document.activeElement === panel.current)
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
+    const onKeydown = (event: KeyboardEvent) => trapTab(event, panel.current);
     document.addEventListener('keydown', onKeydown);
     return () => document.removeEventListener('keydown', onKeydown);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -150,7 +108,7 @@ export function Drawer({
           type="button"
           tabIndex={-1}
           aria-label={closeLabel}
-          className="absolute inset-0 h-full w-full cursor-default bg-black/20 backdrop-blur-sm"
+          className="absolute inset-0 h-full w-full cursor-default bg-scrim backdrop-blur-sm"
           onClick={onClose}
         />
         <section
@@ -162,7 +120,7 @@ export function Drawer({
           tabIndex={-1}
           className={cn(
             'ui-drawer absolute inset-y-0',
-            side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
+            side === 'left' ? 'start-0 border-e' : 'end-0 border-s',
             'w-full overflow-y-auto border-line bg-canvas text-ink shadow-overlay outline-none',
             PAD.dialog,
             'max-w-md',
@@ -175,7 +133,7 @@ export function Drawer({
             variant="ghost"
             size="sm"
             tooltipText=""
-            className="absolute right-3 top-3"
+            className="absolute end-3 top-3"
             onClick={onClose}
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">

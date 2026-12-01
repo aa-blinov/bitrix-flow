@@ -1,6 +1,6 @@
 # Портирование @monos/ui в React
 
-Приложение живёт на Next.js 16 и React 19, а набор @monos/ui написан на Svelte 4.
+Приложение живёт на Next.js 16 и React 19, а набор @monos/ui 3.4.0 разрабатывается на Svelte 5 и поддерживает Svelte 4 и 5.
 Svelte-компоненты в React-приложение не встают, поэтому набор переносится вручную:
 исходник каждого компонента лежит в `/tmp/monos-ui-ref/src/components/*.svelte`
 (клон `github:aa-blinov/monos-ui`), и порт повторяет его разметку, классы и
@@ -43,12 +43,13 @@ Svelte-компоненты в React-приложение не встают, п�
    один вид, и переписывание классов ломает галерею.
 2. **Только имена из моста.** Разрешены `bg-canvas`, `bg-surface`, `bg-surface-2`,
    `text-ink`, `text-ink-soft`, `text-ink-faint`, `text-ink-muted`, `border-line`,
-   `border-line-strong`, `text-accent`, `text-danger`, `text-warning`,
+   `border-line-strong`, `border-line-control`, `bg-scrim`, `text-accent`, `text-danger`, `text-warning`,
    `text-success`, `text-info`, `text-accent-text`, `text-danger-text`,
    `text-warning-text`, `text-success-text`, `text-info-text`, `rounded-ui`,
    `shadow-rest`, `shadow-lift`, `shadow-overlay`, `duration-fast`, `duration-base`,
    `z-menu`, `z-modal`, `z-tooltip`, `text-whisper`, `text-whisper-lg`, а также
-   обычные утилиты Tailwind (`h-9`, `px-4`, `text-sm`, `gap-2`).
+   обычные утилиты Tailwind (`h-9`, `px-4`, `text-sm`, `gap-2`). Вариант
+   `touch:` включает 44px по `pointer: coarse`, в том числе на широком планшете.
 3. **Никаких `dark:`-вариантов.** Тёмный режим — это `[data-mode="dark"]` из
    палитры набора; роль цвета одна и та же в обеих темах.
 4. **Никаких shadcn-имён** (`bg-card`, `text-muted-foreground`, `rounded-lg`,
@@ -104,8 +105,9 @@ Svelte-компоненты в React-приложение не встают, п�
 | `text-[11px]`, `text-[10px]`                | `text-whisper`                           |
 | `h-10 sm:h-8`                               | `h-11 sm:h-9` (контрол набора: 44/36/32) |
 
-Кнопки shadcn заменяются кнопками набора, и варианты меняются по правилам
-набора: залитой кнопки в нём нет.
+Кнопки shadcn заменяются кнопками набора. В 3.x у кнопок появился видимый ранг:
+`primary` и `danger` залиты, `secondary` обведена, `text` и `quiet` остаются
+словами с плашкой при наведении.
 
 | shadcn                  | monos                 |
 | ----------------------- | --------------------- |
@@ -116,7 +118,7 @@ Svelte-компоненты в React-приложение не встают, п�
 | `variant="destructive"` | `variant="danger"`    |
 
 Поля ввода: `Input` → `TextField`, `Textarea` → `TextArea`,
-`Select` → `SelectField` (нативный список), `Checkbox` → `Checkbox`,
+`Select` → `SelectField` (кастомный listbox с hidden input), `Checkbox` → `Checkbox`,
 `Dialog` → `Modal`, `Sheet` → `Drawer`, `DropdownMenu` → `Menu` или `Popover`,
 `Tabs` → `Tabs`, `Table` → `Table`, `Badge` → `Badge`, `Separator` → `Separator`,
 `Skeleton` → `Skeleton`, `Tooltip` → `Tooltip`, `useToast` → `useToast`
