@@ -212,30 +212,27 @@ export default function NotificationsPage() {
       <div className="mx-auto max-w-4xl p-4 lg:p-6">
         {/* Колокольчик Битрикса (встречи, напоминания, почта) живёт отдельно от событий
             задач: у него свои кнопки и своя прочитанность в портале. */}
-        <SegmentedControl
-          label={t('Источник уведомлений')}
-          size="sm"
-          className="mb-3"
-          options={[
-            { value: 'events', label: t('События задач') },
-            {
-              value: 'portal',
-              label: portalUnread ? t('Битрикс24 ({0})', portalUnread) : t('Битрикс24'),
-            },
-          ]}
-          value={source}
-          onChange={(value) => setSource(value as 'events' | 'portal')}
-        />
-        {source === 'portal' ? (
-          <PortalNotifications onUnread={setPortalUnread} />
-        ) : (
-          <>
-            {/* Лента за все проекты длинная: фильтр по проекту и типу события. */}
-            <div className="mb-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <div className="mb-3 flex items-center gap-2 overflow-x-auto pb-1">
+          <SegmentedControl
+            label={t('Источник уведомлений')}
+            size="sm"
+            className="shrink-0"
+            options={[
+              { value: 'events', label: t('События задач') },
+              {
+                value: 'portal',
+                label: portalUnread ? t('Битрикс24 ({0})', portalUnread) : t('Битрикс24'),
+              },
+            ]}
+            value={source}
+            onChange={(value) => setSource(value as 'events' | 'portal')}
+          />
+          {source === 'events' && (
+            <>
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} w-full sm:w-56`}
+                className={`${toolbarSelect} w-56 shrink-0`}
                 aria-label={t('Проект')}
                 value={projectFilter}
                 onChange={(event) => changeFilter(() => setProjectFilter(event.target.value))}
@@ -249,13 +246,19 @@ export default function NotificationsPage() {
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} w-full sm:w-44`}
+                className={`${toolbarSelect} w-44 shrink-0`}
                 aria-label={t('Тип события')}
                 value={typeFilter}
                 onChange={(event) => changeFilter(() => setTypeFilter(event.target.value))}
                 options={TYPE_OPTIONS}
               />
-            </div>
+            </>
+          )}
+        </div>
+        {source === 'portal' ? (
+          <PortalNotifications onUnread={setPortalUnread} />
+        ) : (
+          <>
             {error && (
               <p role="alert" className="mb-3 text-sm text-danger-text">
                 {error}

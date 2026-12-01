@@ -309,6 +309,32 @@ test(
   },
 );
 
+test(
+  'переключатель и фильтры уведомлений стоят в одной строке',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.goto('/notifications');
+    const source = page.getByRole('group', { name: 'Источник уведомлений' });
+    const project = page.getByRole('combobox', { name: 'Проект' });
+    const type = page.getByRole('combobox', { name: 'Тип события' });
+    const [sourceBox, projectBox, typeBox] = await Promise.all([
+      source.boundingBox(),
+      project.boundingBox(),
+      type.boundingBox(),
+    ]);
+    expect(sourceBox).not.toBeNull();
+    expect(projectBox).not.toBeNull();
+    expect(typeBox).not.toBeNull();
+    expect(Math.abs((sourceBox?.y || 0) - (projectBox?.y || 0))).toBeLessThanOrEqual(1);
+    expect(Math.abs((sourceBox?.y || 0) - (typeBox?.y || 0))).toBeLessThanOrEqual(1);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  },
+);
+
 test('очистка уведомлений подтверждает всю историю, а не фильтр', async ({ page, testDb }) => {
   const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
   const docs = Array.from({ length: 55 }, (_, index) => ({
