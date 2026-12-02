@@ -1111,6 +1111,37 @@ test(
   },
 );
 
+test(
+  'мессенджер открывается без заметного сдвига вёрстки',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.addInitScript(() => {
+      const scope = window as unknown as { __layoutShifts: number[] };
+      scope.__layoutShifts = [];
+      new PerformanceObserver((list) => {
+        const entries = list.getEntries() as Array<
+          PerformanceEntry & { hadRecentInput: boolean; value: number }
+        >;
+        for (const entry of entries)
+          if (!entry.hadRecentInput) scope.__layoutShifts.push(entry.value);
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await page.route('**/api/messenger/messages?*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    });
+    const chat = await openDmitry(page);
+    await expect(chat).toContainText('Посмотришь ревью?');
+    await page.waitForTimeout(500);
+    const maxShift = await page.evaluate(() =>
+      Math.max(0, ...(window as unknown as { __layoutShifts: number[] }).__layoutShifts),
+    );
+    expect(maxShift).toBeLessThan(0.1);
+  },
+);
+
 test('мессенджер: свои сообщения правятся и удаляются, чужие нет', async ({ page }) => {
   const chat = await openDmitry(page);
   const calls: { method: string; body: unknown }[] = [];

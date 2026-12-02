@@ -117,25 +117,29 @@ export const MessageRows = memo(function MessageRows({
   pressing,
   actions,
 }: MessageRowsProps) {
-  return messages.map((message) => (
-    <MessageRow
-      key={message.id}
-      message={message}
-      me={me}
-      dialogId={dialogId}
-      dialogKind={dialogKind}
-      chatId={chatId}
-      people={people}
-      readers={message.authorId === me ? readers : null}
-      role={role}
-      pinned={pins.some((pin) => pin.id === message.id)}
-      highlighted={highlightId === message.id}
-      actionsOpen={actionsFor === message.id}
-      reactionsOpen={reactingTo === message.id}
-      pressingKey={pressing?.startsWith(`${message.id}:`) ? pressing : null}
-      actions={actions}
-    />
-  ));
+  return (
+    <div className="animate-fade-in space-y-2">
+      {messages.map((message) => (
+        <MessageRow
+          key={message.id}
+          message={message}
+          me={me}
+          dialogId={dialogId}
+          dialogKind={dialogKind}
+          chatId={chatId}
+          people={people}
+          readers={message.authorId === me ? readers : null}
+          role={role}
+          pinned={pins.some((pin) => pin.id === message.id)}
+          highlighted={highlightId === message.id}
+          actionsOpen={actionsFor === message.id}
+          reactionsOpen={reactingTo === message.id}
+          pressingKey={pressing?.startsWith(`${message.id}:`) ? pressing : null}
+          actions={actions}
+        />
+      ))}
+    </div>
+  );
 });
 
 export const MessageRow = memo(function MessageRow({

@@ -351,7 +351,6 @@ export default function Conversation({
   const polls = useRef(0);
   const jumpedRef = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
-  const bottom = useRef<HTMLDivElement>(null);
   const newestRef = useRef(0);
   // Читатель отлистал вверх: новое сообщение не должно утаскивать его вниз.
   const stickToBottom = useRef(true);
@@ -611,8 +610,10 @@ export default function Conversation({
   const viewerIndex = media.findIndex((file) => file.id === viewingId);
 
   const newestId = messages?.at(-1)?.id;
-  useEffect(() => {
-    if (stickToBottom.current) bottom.current?.scrollIntoView({ block: 'end' });
+  useLayoutEffect(() => {
+    if (!stickToBottom.current) return;
+    const box = scroller.current;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [newestId]);
   // Высоту ленты после первой прокрутки меняют картинки, превью ссылок и полоса закрепа:
   // раньше диалог открывался не внизу. Пока читатель у низа, держим его там при любой
@@ -1763,7 +1764,6 @@ export default function Conversation({
             </IconButton>
           </div>
         )}
-        <div ref={bottom} />
       </div>
       {error && (
         <p role="alert" className="px-4 pb-1 text-sm text-danger-text">

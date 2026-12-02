@@ -10,6 +10,7 @@ import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { SearchField } from '@/components/monos/SearchField';
 import { SegmentedControl } from '@/components/monos/SegmentedControl';
+import { Skeleton } from '@/components/monos/Skeleton';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
 import Conversation from '@/components/messenger/Conversation';
@@ -695,7 +696,7 @@ export default function Messenger() {
                 )}
               </div>
             ) : (
-              <ul>
+              <ul className="animate-fade-in">
                 {visible.map((dialog) => (
                   <li key={dialog.id} className="group relative">
                     <button
@@ -875,11 +876,13 @@ const statusLabel = (status: MyStatusValue) =>
 
 function MyStatus() {
   const [status, setStatus] = useState<MyStatusValue | null>(null);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     fetch('/api/messenger/status')
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => data?.status && setStatus(data.status))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   }, []);
   async function change(next: MyStatusValue) {
     const before = status;
@@ -891,7 +894,12 @@ function MyStatus() {
     }).catch(() => null);
     if (!response?.ok) setStatus(before);
   }
-  if (!status) return null;
+  if (!status)
+    return loaded ? null : (
+      <span className="inline-block h-11 w-36 md:h-7">
+        <Skeleton width="100%" height="100%" />
+      </span>
+    );
   return (
     <Menu
       portal
@@ -902,6 +910,7 @@ function MyStatus() {
         <Button
           variant="secondary"
           size="sm"
+          className="w-36"
           aria-label={t('Мой статус: {0}', statusLabel(status))}
         >
           {/* Button кладёт всё содержимое в один span, gap кнопки сюда не доходит. */}
