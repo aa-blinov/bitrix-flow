@@ -172,7 +172,7 @@ function AudioPlayer({
           if (el.paused) void el.play().catch(media.onError);
           else el.pause();
         }}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-canvas hover:opacity-80"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-canvas hover:opacity-80 md:size-8"
       >
         {media.status === 'loading' && playing ? (
           <Spinner label={t('Загрузка файла')} size="sm" />
@@ -208,7 +208,7 @@ function AudioPlayer({
           setRate(next);
           if (audio.current) audio.current.playbackRate = next;
         }}
-        className="shrink-0 rounded-ui border border-line px-1.5 py-0.5 text-xs text-ink-soft hover:text-ink"
+        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-ui border border-line px-1.5 py-0.5 text-xs text-ink-soft hover:text-ink md:min-h-0 md:min-w-0"
       >
         {rate}×
       </button>
@@ -315,7 +315,7 @@ export function FileView({
       <a
         href={fileUrl(dialogId, file, true)}
         download={file.name}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-ui border border-line px-2 py-1.5 text-sm text-ink hover:bg-surface-2"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-ui border border-line px-2 py-1.5 text-sm text-ink hover:bg-surface-2"
       >
         <FileText className="size-4 shrink-0 text-ink-soft" strokeWidth={1.7} />
         <span className="min-w-0 flex-1 truncate">{file.name}</span>

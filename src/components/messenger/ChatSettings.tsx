@@ -296,11 +296,16 @@ export function ChatSettingsModal({
                       setColor(item.hex);
                     }, t('Не удалось сменить цвет: на это нужны права в чате.'))
                   }
-                  style={{ backgroundColor: item.hex }}
-                  className={`size-6 rounded-full border-2 ${
-                    color === item.hex ? 'border-ink' : 'border-transparent'
-                  }`}
-                />
+                  className="flex size-11 items-center justify-center rounded-ui"
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: item.hex }}
+                    className={`size-6 rounded-full border-2 ${
+                      color === item.hex ? 'border-ink' : 'border-transparent'
+                    }`}
+                  />
+                </button>
               ))}
             </div>
             <input
@@ -351,7 +356,7 @@ export function ChatSettingsModal({
                         aria-label={t('Сделать владельцем: {0}', member.name)}
                         title={t('Сделать владельцем')}
                         onClick={() => setNewOwner(member)}
-                        className="shrink-0 text-ink-soft hover:text-ink disabled:opacity-30"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:opacity-30"
                       >
                         <Crown className="size-4" strokeWidth={1.7} />
                       </button>
@@ -368,7 +373,7 @@ export function ChatSettingsModal({
                           await loadMembers();
                         }, t('Не удалось исключить: на это нужны права в чате.'))
                       }
-                      className="shrink-0 text-ink-soft hover:text-ink disabled:opacity-30"
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:opacity-30"
                     >
                       <X className="size-4" strokeWidth={1.7} />
                     </button>

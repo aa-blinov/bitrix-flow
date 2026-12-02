@@ -1074,6 +1074,43 @@ test(
   },
 );
 
+test(
+  'мессенджер: на узком экране поле и действия сообщения помещаются',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.setViewportSize({ width: 320, height: 740 });
+    const chat = await openDmitry(page);
+    const field = chat.getByLabel('Сообщение', { exact: true });
+    const fieldBox = await field.boundingBox();
+    expect(fieldBox?.width || 0).toBeGreaterThanOrEqual(150);
+    expect(await field.evaluate((element) => getComputedStyle(element).fontSize)).toBe('16px');
+
+    const message = await bubble(chat, 'Сообщение 55');
+    for (const name of ['Ответить', 'Нравится', 'Реакция', 'Переслать', 'Ещё']) {
+      const control = message.getByRole('button', { name, exact: true });
+      await expect(control).toBeVisible();
+      const box = await control.boundingBox();
+      expect(box?.width || 0).toBeGreaterThanOrEqual(44);
+      expect(box?.height || 0).toBeGreaterThanOrEqual(44);
+      expect(box?.x || 0).toBeGreaterThanOrEqual(0);
+      expect((box?.x || 0) + (box?.width || 0)).toBeLessThanOrEqual(320);
+    }
+    await expect(message.getByRole('button', { name: 'Создать задачу' })).toBeHidden();
+    await expect(message.getByRole('button', { name: 'Изменить' })).toBeHidden();
+    await expect(message.getByRole('button', { name: 'Удалить' })).toBeHidden();
+
+    await message.getByRole('button', { name: 'Ещё' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Создать задачу' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Изменить' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Удалить' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu', { name: 'Ещё' })).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(message.getByRole('button', { name: 'Ответить' })).toBeHidden();
+  },
+);
+
 test('мессенджер: свои сообщения правятся и удаляются, чужие нет', async ({ page }) => {
   const chat = await openDmitry(page);
   const calls: { method: string; body: unknown }[] = [];

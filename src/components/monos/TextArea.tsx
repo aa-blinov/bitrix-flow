@@ -66,6 +66,7 @@ export function TextArea({
         className={cn(
           'w-full resize-y text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-11',
           size === 'sm' ? 'text-xs' : 'text-sm',
+          'max-sm:text-[16px]',
           shape,
         )}
         {...props}

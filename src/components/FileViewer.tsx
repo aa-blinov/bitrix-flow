@@ -33,6 +33,12 @@ export default function FileViewer({
   const item = items[index];
   const hasPrev = index > 0;
   const hasNext = index < items.length - 1;
+  // При листании эффект не перевешивается: между очисткой и новым подпискиванием
+  // нажатие Escape терялось.
+  const latest = useRef({ index, hasPrev, hasNext, onIndex, onClose });
+  useEffect(() => {
+    latest.current = { index, hasPrev, hasNext, onIndex, onClose };
+  }, [index, hasPrev, hasNext, onIndex, onClose]);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -47,11 +53,12 @@ export default function FileViewer({
 
   useEffect(() => {
     const onKeydown = (event: KeyboardEvent) => {
+      const current = latest.current;
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
-      } else if (event.key === 'ArrowLeft' && hasPrev) onIndex(index - 1);
-      else if (event.key === 'ArrowRight' && hasNext) onIndex(index + 1);
+        current.onClose();
+      } else if (event.key === 'ArrowLeft' && current.hasPrev) current.onIndex(current.index - 1);
+      else if (event.key === 'ArrowRight' && current.hasNext) current.onIndex(current.index + 1);
       else if (event.key === 'Tab') {
         // Фокус остаётся внутри просмотрщика, пока он открыт.
         const controls = [
@@ -71,7 +78,7 @@ export default function FileViewer({
     };
     document.addEventListener('keydown', onKeydown);
     return () => document.removeEventListener('keydown', onKeydown);
-  }, [index, hasPrev, hasNext, onIndex, onClose]);
+  }, []);
 
   if (!item) return null;
 

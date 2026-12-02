@@ -580,7 +580,7 @@ export default function Messenger() {
             <div className="flex items-center gap-2">
               <SearchField
                 label={t('Поиск по диалогам')}
-                placeholder={t('Поиск по диалогам')}
+                placeholder={t('Поиск')}
                 size="sm"
                 value={query}
                 onChange={setQuery}

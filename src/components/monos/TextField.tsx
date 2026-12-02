@@ -77,7 +77,7 @@ export function TextField({
         className={cn(
           'w-full text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50',
           SIZES[size],
-          'max-sm:h-11 touch:h-11',
+          'max-sm:h-11 max-sm:text-[16px] touch:h-11',
           shape,
         )}
         {...props}

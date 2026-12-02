@@ -155,6 +155,9 @@ test('фоновое обновление проектов не сдвигает
     });
   });
   await page.goto('/');
+  const intro = page.getByRole('status').filter({ hasText: 'Новое: дашборды' });
+  await expect(intro).toBeVisible();
+  await intro.getByRole('button', { name: 'Закрыть' }).click();
   const row = page.locator('main').getByRole('link', { name: /Разработка API v2/ });
   await expect(row).toBeVisible();
   const before = await row.boundingBox();

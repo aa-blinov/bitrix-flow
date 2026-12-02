@@ -315,6 +315,16 @@ export default function Conversation({
   const [notice, setNotice] = useState('');
   // Сообщение, у которого открыта панель действий (на телефоне вместо наведения).
   const [actionsFor, setActionsFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (actionsFor === null) return;
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setActionsFor(null);
+      setReactingTo(null);
+    };
+    document.addEventListener('keydown', onKeydown);
+    return () => document.removeEventListener('keydown', onKeydown);
+  }, [actionsFor]);
   const [mention, setMention] = useState<{ query: string; from: number } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [members, setMembers] = useState<UserHit[] | null>(null);
@@ -323,6 +333,19 @@ export default function Conversation({
   const [results, setResults] = useState<Message[] | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
   const [highlightId, setHighlightId] = useState<number | null>(null);
+  useEffect(() => {
+    if (
+      replyTo ||
+      editing ||
+      forwarding ||
+      taskFrom ||
+      deleting ||
+      searchOpen ||
+      settingsOpen ||
+      driveOpen
+    )
+      setActionsFor(null);
+  }, [replyTo, editing, forwarding, taskFrom, deleting, searchOpen, settingsOpen, driveOpen]);
   // После перехода к найденному сообщению окно истории не доходит до последних.
   const [jumped, setJumped] = useState(false);
   const polls = useRef(0);
@@ -1527,17 +1550,17 @@ export default function Conversation({
           {t('Отпустите файлы, чтобы прикрепить')}
         </div>
       )}
-      <div className="flex min-h-14 items-center gap-2 border-b border-line px-3 sm:gap-3">
+      <div className="flex min-h-14 items-center gap-1.5 border-b border-line px-2 sm:gap-3 sm:px-3">
         <Button
           variant="quiet"
           size="sm"
-          className="md:hidden"
+          className="md:hidden w-11 px-0"
           onClick={onBack}
           aria-label={t('К списку диалогов')}
         >
           <ArrowLeft className="size-4" strokeWidth={1.7} />
         </Button>
-        <span className="relative shrink-0">
+        <span className="relative hidden shrink-0 min-[360px]:inline-flex">
           <Avatar name={dialog.title} src={dialog.avatar} size="sm" />
           <PresenceDot
             presence={dialog.presence}
@@ -1545,7 +1568,7 @@ export default function Conversation({
           />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-bold text-ink">{dialog.title}</h2>
+          <h2 className="truncate text-base font-bold text-ink sm:text-sm">{dialog.title}</h2>
           {presenceText(dialog.presence) && (
             <p
               className={`truncate text-xs ${
@@ -1628,7 +1651,7 @@ export default function Conversation({
                   <button
                     type="button"
                     onClick={() => void jumpTo(message.id)}
-                    className="block w-full rounded-ui px-2 py-1.5 text-left hover:bg-surface-2"
+                    className="flex min-h-11 w-full flex-col justify-center rounded-ui px-2 py-1.5 text-left hover:bg-surface-2"
                   >
                     <span className="flex items-baseline justify-between gap-2 text-xs text-ink-soft">
                       <span className="truncate">{nameOf(message)}</span>
@@ -1673,6 +1696,11 @@ export default function Conversation({
         // иначе уходила бы под шапку диалога.
         className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pt-10 pb-4"
         aria-live="polite"
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return;
+          setActionsFor(null);
+          setReactingTo(null);
+        }}
         onScroll={(event) => {
           const box = event.currentTarget;
           const distance = box.scrollHeight - box.scrollTop - box.clientHeight;
@@ -1821,7 +1849,7 @@ export default function Conversation({
                   aria-selected={index === mentionIndex}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => pickMention(user)}
-                  className={`cursor-pointer rounded-ui px-2 py-1.5 text-sm text-ink ${
+                  className={`flex min-h-11 cursor-pointer items-center rounded-ui px-2 py-1.5 text-sm text-ink ${
                     index === mentionIndex ? 'bg-surface-2' : ''
                   }`}
                 >
@@ -1836,7 +1864,7 @@ export default function Conversation({
             </ul>
           )}
           <form
-            className="flex items-end gap-2 p-3 md:max-lg:pr-20"
+            className="flex items-end gap-1.5 p-2 md:max-lg:pr-20"
             onSubmit={(event) => {
               event.preventDefault();
               void send();
@@ -1859,6 +1887,7 @@ export default function Conversation({
               disabled={sending}
               onClick={() => picker.current?.click()}
               aria-label={t('Прикрепить файл')}
+              className="w-11 px-0"
             >
               <Paperclip className="size-4" strokeWidth={1.7} />
             </Button>
@@ -1877,7 +1906,12 @@ export default function Conversation({
               placement="top"
               panelClassName="w-72 p-1"
               trigger={
-                <Button variant="quiet" disabled={sending} aria-label={t('Эмодзи')}>
+                <Button
+                  variant="quiet"
+                  disabled={sending}
+                  aria-label={t('Эмодзи')}
+                  className="w-11 px-0"
+                >
                   <Smile className="size-4" strokeWidth={1.7} />
                 </Button>
               }
@@ -1949,6 +1983,7 @@ export default function Conversation({
                 disabled={sending}
                 onClick={() => void startRecording()}
                 aria-label={t('Записать голосовое')}
+                className="w-11 px-0"
               >
                 <Mic className="size-4" strokeWidth={1.7} />
               </Button>
@@ -1957,6 +1992,7 @@ export default function Conversation({
                 type="submit"
                 disabled={(!draft.trim() && !pending.length) || sending}
                 aria-label={t('Отправить')}
+                className="w-11 px-0"
               >
                 <Send className="size-4" strokeWidth={1.7} />
               </Button>
@@ -2065,7 +2101,7 @@ function PendingFile({
         onClick={onRemove}
         disabled={disabled}
         aria-label={t('Убрать {0}', file.name)}
-        className="shrink-0 text-ink-soft hover:text-ink disabled:opacity-30"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:opacity-30"
       >
         <X className="size-3.5" strokeWidth={1.7} />
       </button>

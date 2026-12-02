@@ -207,6 +207,34 @@ export const MessageRow = memo(function MessageRow({
     [actions, chatId, message, mine, pinned, role],
   );
 
+  const mobileMenuItems = useMemo(
+    () => [
+      {
+        label: t('Создать задачу'),
+        onSelect: () => void actions.onCreateTask(message),
+      },
+      ...(mine && message.text
+        ? [
+            {
+              label: t('Изменить'),
+              onSelect: () => void actions.onEdit(message),
+            },
+          ]
+        : []),
+      ...(mine || role === 'owner' || role === 'manager'
+        ? [
+            {
+              label: t('Удалить'),
+              danger: true,
+              onSelect: () => void actions.onDelete(message),
+            },
+          ]
+        : []),
+      ...menuItems,
+    ],
+    [actions, menuItems, message, mine, role],
+  );
+
   if (message.authorId === 0)
     return (
       <p className="text-center text-xs text-ink-soft">
@@ -238,7 +266,7 @@ export const MessageRow = memo(function MessageRow({
       >
         {!deleted && (
           <div
-            className={`absolute ${mine ? 'right-2' : 'left-2'} bottom-full z-10 mb-1 gap-0.5 rounded-ui border border-line bg-canvas p-0.5 shadow-overlay group-focus-within:flex group-hover:flex ${
+            className={`absolute ${mine ? 'right-2' : 'left-2'} bottom-full z-10 mb-1 gap-0.5 rounded-ui border border-line bg-canvas p-0.5 shadow-overlay [@media(hover:hover)]:group-focus-within:flex [@media(hover:hover)]:group-hover:flex ${
               actionsOpen ? 'flex' : 'hidden'
             }`}
             onClick={(event) => event.stopPropagation()}
@@ -247,7 +275,7 @@ export const MessageRow = memo(function MessageRow({
               label={t('Ответить')}
               variant="ghost"
               size="sm"
-              className="max-sm:h-9 max-sm:w-9"
+              className="max-sm:h-11 max-sm:w-11"
               onClick={() => actions.onReply(message)}
             >
               <CornerUpLeft className="size-3.5" strokeWidth={1.7} />
@@ -256,7 +284,7 @@ export const MessageRow = memo(function MessageRow({
               label={liked ? t('Убрать лайк') : t('Нравится')}
               variant="ghost"
               size="sm"
-              className="max-sm:h-9 max-sm:w-9"
+              className="max-sm:h-11 max-sm:w-11"
               pressed={liked}
               onClick={() => void actions.onLike(message)}
             >
@@ -277,7 +305,7 @@ export const MessageRow = memo(function MessageRow({
                   variant="ghost"
                   size="sm"
                   tooltipText=""
-                  className="max-sm:h-9 max-sm:w-9"
+                  className="max-sm:h-11 max-sm:w-11"
                 >
                   <SmilePlus className="size-3.5" strokeWidth={1.7} />
                 </IconButton>
@@ -302,7 +330,7 @@ export const MessageRow = memo(function MessageRow({
               label={t('Создать задачу')}
               variant="ghost"
               size="sm"
-              className="max-sm:h-9 max-sm:w-9"
+              className="max-sm:hidden"
               onClick={() => actions.onCreateTask(message)}
             >
               <ListPlus className="size-3.5" strokeWidth={1.7} />
@@ -311,7 +339,7 @@ export const MessageRow = memo(function MessageRow({
               label={t('Переслать')}
               variant="ghost"
               size="sm"
-              className="max-sm:h-9 max-sm:w-9"
+              className="max-sm:h-11 max-sm:w-11"
               onClick={() => actions.onForward(message)}
             >
               <Forward className="size-3.5" strokeWidth={1.7} />
@@ -321,7 +349,7 @@ export const MessageRow = memo(function MessageRow({
                 label={t('Изменить')}
                 variant="ghost"
                 size="sm"
-                className="max-sm:h-9 max-sm:w-9"
+                className="max-sm:hidden"
                 onClick={() => actions.onEdit(message)}
               >
                 <Pencil className="size-3.5" strokeWidth={1.7} />
@@ -332,7 +360,7 @@ export const MessageRow = memo(function MessageRow({
                 label={t('Удалить')}
                 variant="ghost"
                 size="sm"
-                className="max-sm:h-9 max-sm:w-9"
+                className="max-sm:hidden"
                 onClick={() => actions.onDelete(message)}
               >
                 <Trash2 className="size-3.5" strokeWidth={1.7} />
@@ -343,18 +371,32 @@ export const MessageRow = memo(function MessageRow({
               align="end"
               width="auto"
               portal
+              className="hidden sm:inline-block"
+              trigger={
+                <IconButton label={t('Ещё')} variant="ghost" size="sm" tooltipText="">
+                  <Ellipsis className="size-3.5" strokeWidth={1.7} />
+                </IconButton>
+              }
+              items={menuItems}
+            />
+            <Menu
+              label={t('Ещё')}
+              align="end"
+              width="menu"
+              portal
+              className="inline-block sm:hidden"
               trigger={
                 <IconButton
                   label={t('Ещё')}
                   variant="ghost"
                   size="sm"
                   tooltipText=""
-                  className="max-sm:h-9 max-sm:w-9"
+                  className="max-sm:h-11 max-sm:w-11"
                 >
                   <Ellipsis className="size-3.5" strokeWidth={1.7} />
                 </IconButton>
               }
-              items={menuItems}
+              items={mobileMenuItems}
             />
           </div>
         )}
@@ -365,7 +407,7 @@ export const MessageRow = memo(function MessageRow({
           </p>
         )}
         {message.text && (
-          <div className="break-words text-sm text-ink">
+          <div className="break-words text-base leading-relaxed text-ink sm:text-sm sm:leading-normal">
             <BitrixText text={message.text} markdown />
           </div>
         )}
