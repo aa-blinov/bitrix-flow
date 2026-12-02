@@ -11,9 +11,13 @@ export function lockScroll(): () => void {
   if (locks === 0) {
     previousOverflow = document.body.style.overflow;
     previousPadding = document.body.style.paddingInlineEnd;
-    const gap = scrollbarWidth();
+    const gapBefore = scrollbarWidth();
     const currentPadding = Number.parseFloat(getComputedStyle(document.body).paddingInlineEnd) || 0;
     document.body.style.overflow = 'hidden';
+    // При «всегда показывать скроллбары» и scrollbar-gutter полоса остаётся
+    // и после блокировки. Тогда компенсировать надо только исчезнувшую часть,
+    // иначе лишний отступ сдвигает шапку и контент при открытии любого окна.
+    const gap = Math.max(0, gapBefore - scrollbarWidth());
     if (gap > 0) document.body.style.paddingInlineEnd = `${currentPadding + gap}px`;
   }
   locks += 1;
