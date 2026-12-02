@@ -6,12 +6,22 @@ import { postBitrixJson } from '@/lib/bitrix-request';
 import { getAuthorizedMemberId } from '@/lib/authorized-member';
 import { sessionCookie } from '@/lib/session';
 import { rollupPlan } from '@/lib/planned-hours';
+import { bitrixTaskTags } from '@/lib/task-tags';
+import { isSprintService } from '@/lib/sprint-shared';
 
 type RawTask = {
   id?: string;
   ID?: string;
   title?: string;
   TITLE?: string;
+  description?: string;
+  DESCRIPTION?: string;
+  startDatePlan?: string;
+  START_DATE_PLAN?: string;
+  endDatePlan?: string;
+  END_DATE_PLAN?: string;
+  tags?: unknown;
+  TAGS?: unknown;
   status?: string;
   STATUS?: string;
   parentId?: string;
@@ -38,6 +48,9 @@ const TASK_FIELDS = [
   'TAGS',
   'ID',
   'TITLE',
+  'DESCRIPTION',
+  'START_DATE_PLAN',
+  'END_DATE_PLAN',
   'STATUS',
   'PARENT_ID',
   'GROUP_ID',
@@ -96,7 +109,12 @@ function calculatePlannedHours(tasks: RawTask[]) {
 
 function summarize(projects: any[], tasks: RawTask[]) {
   const byProject = new Map<string, RawTask[]>();
-  for (const task of tasks) {
+  // В снимке оставляем все задачи: из него заполняется зеркало, включая спринты.
+  // В счётчики проекта служебные задачи спринтов не входят.
+  const reportTasks = tasks.filter(
+    (task) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)),
+  );
+  for (const task of reportTasks) {
     const projectId = projectIdOf(task);
     if (!byProject.has(projectId)) byProject.set(projectId, []);
     byProject.get(projectId)!.push(task);

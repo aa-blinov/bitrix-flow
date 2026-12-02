@@ -2,6 +2,8 @@ import { getDb } from './mongo';
 import { invalidateByPrefix } from './server-cache';
 import { bx24OAuth } from './oauth-client';
 import { portalDay } from './planned-hours';
+import { bitrixTaskTags } from './task-tags';
+import { isSprintService } from './sprint-shared';
 
 const MAX_CONCURRENT_REQUESTS = 2;
 
@@ -80,15 +82,20 @@ async function fallbackEntries(memberId: string, start: string, end: string) {
   const [mirrored, recent] = await Promise.all([
     db
       .collection('task_mirror')
-      .find({ member_id: memberId }, { projection: { id: 1 } })
+      .find({ member_id: memberId }, { projection: { id: 1, 'data.tags': 1, 'data.TAGS': 1 } })
       .toArray(),
     db
       .collection('tasks')
-      .find({ member_id: memberId }, { projection: { id: 1 } })
+      .find({ member_id: memberId }, { projection: { id: 1, 'data.tags': 1, 'data.TAGS': 1 } })
       .toArray(),
   ]);
   const taskIds = [
-    ...new Set([...mirrored, ...recent].map((task) => String(task.id)).filter(Boolean)),
+    ...new Set(
+      [...mirrored, ...recent]
+        .filter((task) => !isSprintService(bitrixTaskTags(task.data?.tags ?? task.data?.TAGS)))
+        .map((task) => String(task.id))
+        .filter(Boolean),
+    ),
   ];
   const entries: TimeEntry[] = [];
   let skipped = 0;

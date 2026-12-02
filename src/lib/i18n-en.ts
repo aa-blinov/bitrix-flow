@@ -1,24 +1,15 @@
 // Английский перевод интерфейса: ключ это русская строка из t('…'). Порядок слов в {0}-подстановках
 // свободный. Строки, уходящие коллегам в Битрикс, не переводятся и сюда не попадают.
 export const EN: Record<string, string> = {
-  'Логин: от 2 до 64 символов, латиница, цифры и . _ @ -, начинается с буквы или цифры.':
-    'Login: 2 to 64 characters, Latin letters, digits and . _ @ -, starting with a letter or digit.',
-  'Пароль короче 12 символов.': 'The password is shorter than 12 characters.',
-  'Пароль не подходит.': 'The password is not acceptable.',
-  'Такой логин уже есть.': 'This login already exists.',
   'Себя заблокировать, удалить или лишить прав нельзя.':
     'You cannot block, delete or demote yourself.',
   'Это последний активный администратор.': 'This is the last active administrator.',
   'Учётной записи уже нет.': 'The account no longer exists.',
   'Не удалось выполнить действие.': 'The action failed.',
-  'Учётная запись создана': 'Account created',
-  'Пароль сброшен, открытые сессии закрыты': 'Password reset, open sessions closed',
   'Удалить учётную запись {0}?': 'Delete the account {0}?',
   'Человек потеряет доступ сразу, его открытые сессии закроются.':
     'The person loses access immediately and their open sessions are closed.',
   'Учётные записи': 'Accounts',
-  'Личные логины для входа в приложение: доступ к порталу остаётся на сервере':
-    'Personal logins for the app: access to the portal stays on the server',
   'Раздел доступен только администраторам.': 'This section is available to administrators only.',
   Администратор: 'Administrator',
   Заблокирован: 'Blocked',
@@ -28,15 +19,10 @@ export const EN: Record<string, string> = {
   'Учётная запись заблокирована': 'Account blocked',
   Разблокировать: 'Unblock',
   Заблокировать: 'Block',
-  'Сбросить пароль': 'Reset password',
   'Роль изменена': 'Role changed',
   'Снять права': 'Remove admin rights',
   'Сделать администратором': 'Make administrator',
-  'Новая учётная запись': 'New account',
-  'Пароль виден только сейчас: скопируйте его и передайте человеку.':
-    'The password is shown only now: copy it and give it to the person.',
   Роль: 'Role',
-  'Сбросить пароль: {0}': 'Reset password: {0}',
   'Учётная запись заблокирована. Обратитесь к администратору.':
     'The account is blocked. Contact an administrator.',
   Сотрудник: 'Employee',
@@ -62,8 +48,6 @@ export const EN: Record<string, string> = {
     'Access keys are stored on the app server only',
   'Webhook подтверждает доставку событий, но сам по себе не создаёт доступ к данным в этом браузере.':
     'A webhook confirms event delivery, but by itself it does not grant access to data in this browser.',
-  '[kanban] {0} задач(а) вне известных стадий — проверь task.stages.get':
-    '[kanban] {0} tasks outside known stages: check task.stages.get',
   'useTheme работает только внутри ThemeProvider': 'useTheme works only inside ThemeProvider',
   '{0} Б': '{0} B',
   '{0} КБ': '{0} KB',
@@ -81,7 +65,6 @@ export const EN: Record<string, string> = {
   '» не найдены': '" not found',
   Активные: 'Active',
   Архив: 'Archive',
-  'Архив (': 'Archive (',
   Архивировать: 'Archive',
   'Архивировать проект?': 'Archive the project?',
   Б: 'B',
@@ -94,8 +77,6 @@ export const EN: Record<string, string> = {
   'Без срока': 'No due date',
   'Без фазы': 'No phase',
   'Остальные фазы': 'Other phases',
-  'Браузер не разрешил уведомления: включите их в настройках сайта.':
-    'The browser did not allow notifications: enable them in the site settings.',
   Был: 'Was online',
   Была: 'Was online',
   'В проекте нет этапов для переноса задачи': 'The project has no stages to move the task to',
@@ -225,16 +206,12 @@ export const EN: Record<string, string> = {
   Правка: 'Edit',
   'Статусы проектов': 'Project statuses',
   'Добавить статус': 'Add status',
-  'Не удалось получить историю': 'Failed to load the history',
   'Переименовать фазу {0}': 'Rename stage {0}',
-  'Не удалось загрузить историю статуса': 'Failed to load the status history',
   'Неделя с {0} собрана с пропусками: часть списаний могла не доехать, цифры занижены.':
     'The week of {0} was collected with gaps: some entries may be missing, numbers are understated.',
   'Недели с {0} по {1} собраны с пропусками: часть списаний могла не доехать, цифры занижены.':
     'Weeks from {0} to {1} were collected with gaps: some entries may be missing, numbers are understated.',
   История: 'History',
-  'История статуса': 'Status history',
-  'Правок пока не было': 'No changes yet',
   Пользователь: 'User',
   'Новый статус проекта': 'New project status',
   Клиент: 'Client',
@@ -471,7 +448,6 @@ export const EN: Record<string, string> = {
   'Ответ для {0}: {1}': 'Reply to {0}: {1}',
   Ответить: 'Reply',
   'Отключить звук': 'Mute',
-  'Отключить уведомления': 'Disable notifications',
   Открепить: 'Unpin',
   'Открепить диалог': 'Unpin the dialog',
   'Открыть {0} в новой вкладке': 'Open {0} in a new tab',
@@ -539,8 +515,6 @@ export const EN: Record<string, string> = {
   'Битрикс: #{0}': 'Bitrix: #{0}',
   'Битрикс не подключён': 'Bitrix not connected',
   'Войти через Битрикс': 'Sign in with Bitrix',
-  'Или по паролю учётной записи. Данные откроются после подключения Битрикса.':
-    'Or with the account password. Data opens once Bitrix is connected.',
   'Этот аккаунт Битрикса с другого портала. Войдите аккаунтом своей компании.':
     'This Bitrix account belongs to another portal. Sign in with your company account.',
   'Этот аккаунт Битрикса уже привязан к другой учётной записи.':
@@ -913,7 +887,6 @@ export const EN: Record<string, string> = {
   Запущено: 'Started',
   Согласование: 'Approval',
   'На ревью': 'In review',
-  'Задача обновлена': 'Task updated',
   'Задача удалена': 'Task deleted',
   'Новый комментарий': 'New comment',
   'Неизвестный пользователь': 'Unknown user',
@@ -983,10 +956,6 @@ export const EN: Record<string, string> = {
   'Класс проекта {0}': 'Class of project {0}',
   'Задачи проекта без своего тега получают этот класс':
     'Project tasks without their own tag get this class',
-  'Класс будет действовать с сегодняшнего дня, часы старых задач не перепишутся. Продолжить?':
-    "The class will apply from today; hours of older tasks won't be rewritten. Continue?",
-  'Переразметить задачи проекта старым правилом, задним числом?':
-    'Retag the project tasks retroactively, the old way?',
   'Действует с {0}; задачи до этой даты остаются в прежнем классе':
     'In effect since {0}; tasks created before that date keep the previous class',
   'Разметить задачи проекта этим классом задним числом':
@@ -1006,8 +975,6 @@ export const EN: Record<string, string> = {
   'Разница, %': 'Difference, %',
   Разница: 'Difference',
   'Задач с оценкой за период нет': 'No estimated tasks in the period',
-  'Открытые задачи и закрытые за период. Факт это все списания задачи и её подзадач без своей оценки; подзадача с оценкой идёт своей строкой.':
-    'Open tasks and tasks closed in the period. Actual is all time logged on the task and its subtasks without their own estimate; a subtask with an estimate gets its own row.',
   Сроки: 'Deadlines',
   'Что закрыли позже дедлайна и что просрочено сейчас':
     'What was closed after the deadline and what is overdue now',
@@ -1016,25 +983,17 @@ export const EN: Record<string, string> = {
   'Закрыто с опозданием': 'Closed late',
   'Медиана опоздания, дн': 'Median delay, days',
   'Просрочено сейчас': 'Overdue now',
-  'Опоздания и просрочки': 'Delays and overdue tasks',
   'Дней сверх срока': 'Days past deadline',
-  'Опозданий нет': 'No delays',
-  'Опоздание: задача закрыта в периоде позже дедлайна. Просрочка: открытая задача с прошедшим дедлайном, отложенные не считаются.':
-    'Late: closed in the period after the deadline. Overdue: an open task past its deadline; deferred tasks are not counted.',
   'Поток задач': 'Task flow',
   'Сколько задач приходит и уходит по неделям и растёт ли хвост':
     'How many tasks come in and go out each week, and whether the backlog grows',
   Создано: 'Created',
   Закрыто: 'Closed',
-  'Прирост хвоста': 'Backlog growth',
   'Медиана до закрытия, дн': 'Median time to close, days',
   'По неделям': 'By week',
   Неделя: 'Week',
-  Прирост: 'Growth',
   'Открыто на конец недели': 'Open at week end',
   'Задач за период нет': 'No tasks in the period',
-  'Удалённые задачи в зеркале не хранятся и в поток не входят.':
-    'Deleted tasks are not kept in the mirror and are not counted.',
   'Доля брака в оплачиваемой работе по проектам и месяцам':
     'Share of defect hours in billable work by project and month',
   Коммерция: 'Commercial',
@@ -1044,8 +1003,6 @@ export const EN: Record<string, string> = {
   'Коммерция, ч': 'Commercial, h',
   'Брак, ч': 'Defect, h',
   'Часов коммерции и брака за период нет': 'No commercial or defect hours in the period',
-  'Классы часов те же, что в аналитике часов: тег задачи, тег предка или класс проекта.':
-    'Hour classes are the same as in hours analytics: task tag, ancestor tag or project class.',
   'Списание часов': 'Timesheets',
   'Кто списал меньше нормы и какие задачи закрыты без списаний':
     'Who logged less than the norm and which tasks were closed without time',
@@ -1060,8 +1017,6 @@ export const EN: Record<string, string> = {
   'Людей нет': 'No people',
   'Закрыты без списаний': 'Closed without time',
   'Все закрытые задачи со списаниями': 'All closed tasks have logged time',
-  'Норма: 8 ч в будний день периода, праздники не учтены. Люди: все, кто списывал часы, и исполнители открытых задач.':
-    'Norm: 8 h per weekday in the period, holidays not counted. People: everyone who logged time and assignees of open tasks.',
   'Зависшие задачи': 'Stalled tasks',
   'Не удалось отметить все диалоги прочитанными.': 'Could not mark all chats as read.',
   'Прочитать все': 'Mark all as read',
@@ -1198,16 +1153,11 @@ export const EN: Record<string, string> = {
   Списком: 'List',
   'По проектам': 'By project',
   'По людям': 'By person',
-  'Списания в базе собраны с {0}: часов раньше этой даты в отчёте нет.':
-    'Time entries are collected from {0}: hours before this date are not in the report.',
-  'За часть недель периода списания не собраны: цифры за них занижены.':
-    'Time entries for some weeks of the period are not collected: those numbers are understated.',
   'Выберите проект, чтобы построить отчёт.': 'Choose a project to build the report.',
   Контроль: 'Control',
   'Создано задач': 'Tasks created',
   'Открытые задачи сейчас': 'Open tasks now',
   'Доля закрытых в срок': 'Closed on time share',
-  'Медиана дней до закрытия': 'Median days to close',
   'Списано часов': 'Hours logged',
   Итог: 'Total',
   'По статусам': 'By status',
@@ -1238,8 +1188,6 @@ export const EN: Record<string, string> = {
   Обзор: 'Overview',
   'Новый дашборд': 'New dashboard',
   'Действия с дашбордом': 'Dashboard actions',
-  'Списания в базе собраны с {0}: часы до этой даты не видны.':
-    'Time entries are collected since {0}: hours before that date are not visible.',
   'Виджетов пока нет': 'No widgets yet',
   'Выберите, что считать и в каком разрезе: превью покажет сразу.':
     'Pick a metric and a breakdown: the preview shows it right away.',
@@ -1249,15 +1197,8 @@ export const EN: Record<string, string> = {
   Выше: 'Move up',
   Ниже: 'Move down',
   'Задачи, созданные в выбранном периоде.': 'Tasks created in the selected period.',
-  'Задачи, завершённые в выбранном периоде.': 'Tasks completed in the selected period.',
-  'Незакрытые задачи, у которых срок уже прошёл, на сегодня. Период на число не влияет.':
-    'Open tasks past their deadline as of today. The period does not affect this number.',
   'Задачи со сроком, завершённые в периоде позже срока.':
     'Tasks with a deadline completed in the period after the deadline.',
-  'Из задач со сроком, завершённых в периоде: какая часть закрыта до срока.':
-    'Of the tasks with a deadline completed in the period, the share closed on time.',
-  'От создания до завершения, для задач, закрытых в периоде. Половина задач закрывается быстрее.':
-    'From creation to completion for tasks closed in the period. Half of the tasks close faster.',
   'Часы из списаний за период, по дню списания.':
     'Logged hours in the period, by the day they were logged.',
   'на сегодня': 'as of today',
@@ -1355,12 +1296,8 @@ export const EN: Record<string, string> = {
     'Tasks completed in the selected period, by their current state: a reopened task drops out of closed.',
   'Незакрытые задачи с прошедшим сроком на сегодня, без отложенных. Период на число не влияет.':
     'Open tasks past their deadline as of today, excluding deferred. The period does not affect the number.',
-  'Из задач со сроком, завершённых в периоде: какая часть закрыта до срока. Задачи без срока не входят, под числом видно, из скольких задач доля.':
-    'Of tasks with a deadline completed in the period: the share closed on time. Tasks without a deadline are excluded; the line below shows how many tasks the share is based on.',
   'Медиана дней от создания до завершения для задач, закрытых в периоде: середина ряда, а не среднее.':
     'Median days from creation to completion for tasks closed in the period: the middle value, not the average.',
-  'Часы из списаний за период, по дню списания. Списания удалённых задач не учитываются.':
-    'Hours from time logs in the period, by log date. Logs of deleted tasks are not counted.',
   'из {0} задач со сроком': 'of {0} tasks with a deadline',
   'по {0} задачам': 'over {0} tasks',
   'нет данных': 'no data',
@@ -1388,13 +1325,9 @@ export const EN: Record<string, string> = {
     "Tasks open today and tasks closed in the period; plan and actual cover the task's whole life, not just the period. Actual is the time logged on the task and its unestimated subtasks, even in another project; an estimated subtask has its own row.",
   'Задачи со сроком': 'Tasks with a deadline',
   'Задач со сроком за период нет': 'No tasks with a deadline in the period',
-  'Опоздание: задача закрыта в периоде позже дедлайна, с точностью до минуты; неполные сутки сверх срока считаются днём. Просрочка: открытая задача с прошедшим дедлайном на сегодня, отложенные не считаются. Нажмите на плитку, чтобы оставить в таблице только её задачи.':
-    'Late: closed in the period after the deadline, to the minute; a partial day over counts as a day. Overdue: an open task past its deadline as of today, deferred excluded. Click a tile to keep only its tasks in the table.',
   'Создано минус закрыто': 'Created minus closed',
   'Больше нуля: приходит больше, чем уходит': 'Above zero: more comes in than goes out',
   'Задачи периода': 'Tasks in the period',
-  'Считается по текущему состоянию задач: переоткрытая задача уходит из закрытых своей недели, удалённые не учитываются. Подзадачи считаются отдельными задачами. Нажмите на плитку, чтобы увидеть задачи за числом.':
-    "Based on the current state of tasks: a reopened task drops out of its week's closed, deleted tasks are not counted. Subtasks count as separate tasks. Click a tile to see the tasks behind the number.",
   'Часы других классов': 'Hours of other classes',
   'Внутренние, пресейл, прочие и нераспределённые: в долю брака не входят':
     'Internal, presale, other and unassigned: not part of the defect share',
@@ -1405,12 +1338,8 @@ export const EN: Record<string, string> = {
   'Люди за период': 'People over the period',
   'Норма: часы в будний день из настроек (по умолчанию 8), у людей с неполным днём своя; праздники и отпуска не учтены. Люди: кто списывал часы за период или за 8 недель до него, и исполнители открытых задач. Новичку и ушедшему норма начисляется за весь период: смотрите на них отдельно.':
     'Norm: hours per weekday from settings (8 by default), part-timers have their own; holidays and vacations not counted. People: anyone who logged time in the period or 8 weeks before it, and assignees of open tasks. Newcomers and leavers get the norm for the whole period: review them separately.',
-  'Активные задачи: всё, кроме завершённых и отложенных. Движение это последняя активность в Битриксе: комментарий, смена статуса, правка. Дни без движения это полные сутки с момента активности. Нажмите на плитку, чтобы оставить только её задачи.':
-    'Active tasks: everything except completed and deferred. Movement is the latest activity in Bitrix: a comment, status change or edit. Idle days are full 24-hour periods since that activity. Click a tile to keep only its tasks.',
   'Другие задачи с часами за период': 'Other tasks with hours in the period',
   'Других задач с часами нет': 'No other tasks with hours',
-  'В работе: открытые задачи без отложенных. Часы за период это все списания по задачам проекта, «Другие задачи» это закрытые раньше периода и отложенные. Состав строится по текущему состоянию задач: переоткрытая задача уйдёт из «Сделано».':
-    'In progress: open tasks excluding deferred. Hours in the period are all time logs on project tasks; "Other tasks" are those closed before the period and deferred ones. Built from the current state of tasks: a reopened task leaves "Done".',
   'Закрыта в срок': 'Closed on time',
   Открыть: 'Open',
   'Задачи в аналитике часов': 'Tasks in hours analytics',
@@ -1427,8 +1356,6 @@ export const EN: Record<string, string> = {
   'задач: {0}': 'tasks: {0}',
   'Задачи из Битрикса ещё не загружены: нули в виджетах значат «нет данных».':
     'Tasks from Bitrix are not loaded yet: zeros in widgets mean "no data".',
-  'Часы собраны {0}: более поздних списаний в виджетах нет.':
-    'Hours collected {0}: later time logs are not in the widgets.',
   'Доля среди закрытых в периоде задач с дедлайном, не позднее срока':
     'Share of tasks with a deadline closed in the period, no later than the deadline',
   'Опоздание: задача закрыта в периоде позже дедлайна, с точностью до минуты; неполные сутки сверх срока считаются днём. Просрочка: открытая задача с прошедшим дедлайном на сегодня, отложенные не считаются. «В срок» это доля среди закрытых с дедлайном. Нажмите на плитку, чтобы оставить в таблице только её задачи.':
@@ -1441,16 +1368,12 @@ export const EN: Record<string, string> = {
   '{0} мин': '{0} min',
   'Задачи из Битрикса ещё не загружены: нули в отчёте значат «нет данных».':
     'Tasks from Bitrix are not loaded yet: zeros in the report mean "no data".',
-  'Часы собраны {0}: более поздних списаний в отчёте нет.':
-    'Hours collected {0}: later time logs are not in the report.',
   'Как в виджетах': 'As set in widgets',
   'Часы собраны не позже {0}: списаний, сделанных после, в виджетах может не быть.':
     'Hours collected no later than {0}: time logged after that may be missing from the widgets.',
   'макс. {0}': 'max {0}',
   'Часы собраны не позже {0}: списаний, сделанных после, в отчёте может не быть.':
     'Hours collected no later than {0}: time logged after that may be missing from the report.',
-  'У части завершённых задач нет даты закрытия: в закрытые и в хвост на конец недели они не входят.':
-    'Some completed tasks have no close date: they are not counted in closed or in the end-of-week backlog.',
   'из {0}': 'of {0}',
   'Завершённых задач без даты закрытия: {0}. Их не отнести к периоду, в закрытые и долю в срок они не входят.':
     'Completed tasks without a close date: {0}. They cannot be placed in a period and are not counted in closed or the on-time share.',
@@ -1763,13 +1686,8 @@ export const EN: Record<string, string> = {
   'Спринт запущен': 'Sprint started',
   Запустить: 'Start',
   'Завершить «{0}»?': 'Complete "{0}"?',
-  'Незакрытые задачи ({0}) вернутся в бэклог. Это действие в Битриксе, отменить его нельзя.':
-    'Unfinished tasks ({0}) go back to the backlog. This happens in Bitrix24 and cannot be undone.',
   'Спринт завершён': 'Sprint completed',
   'Прогресс {0}': 'Progress of {0}',
-  'Готово задач {0} из {1}, очков {2} из {3}': 'Done {0} of {1} tasks, {2} of {3} pts',
-  'без размера: {0}': 'unsized: {0}',
-  'оценка {0} ч': 'estimate {0} h',
   'В спринте пока нет задач. Перенесите их из бэклога.':
     'No tasks in this sprint yet. Move them from the backlog.',
   'Спринт создан': 'Sprint created',
@@ -1778,21 +1696,7 @@ export const EN: Record<string, string> = {
     'Only projects whose estimates cover at least a quarter of the actual hours',
   'по проектам: {0}': 'projects: {0}',
   'ранние недели на {0}': 'earlier weeks as of {0}',
-  'Включить скрам?': 'Turn on scrum?',
-  'Выключить скрам?': 'Turn off scrum?',
-  'Проект в Битриксе станет скрамом: появятся бэклог и спринты, скрам-мастером станете вы. Задачи останутся на месте.':
-    'The Bitrix project becomes a scrum: a backlog and sprints appear, and you become the scrum master. Tasks stay where they are.',
-  'Вкладка «Спринты» пропадёт. Спринты, бэклог и размеры задач останутся в Битриксе и вернутся, если включить скрам снова.':
-    'The Sprints tab disappears. Sprints, the backlog and task sizes stay in Bitrix and come back if you turn scrum on again.',
-  Включить: 'Turn on',
-  Выключить: 'Turn off',
-  'Не удалось переключить скрам: {0}': 'Could not switch scrum: {0}',
-  'Скрам: спринты и размер задач': 'Scrum: sprints and task sizes',
-  'Меняет проект в Битриксе сразу, без кнопки «Сохранить».':
-    'Changes the Bitrix project right away, without the Save button.',
   'Не удалось загрузить спринты.': 'Could not load sprints.',
-  'задач {0}, очков {1}': '{0} tasks, {1} pts',
-  'очков {0}, задач {1}': '{0} pts, {1} tasks',
   'Бэклог пуст.': 'The backlog is empty.',
   '{0} с': '{0} s',
   'Поллер задач': 'Task poller',
@@ -1944,4 +1848,60 @@ export const EN: Record<string, string> = {
   'Не удалось загрузить участников проекта.': 'Failed to load project members.',
   'Показаны не все задачи плана.': 'Not all plan tasks are shown.',
   'Фаза не относится к проекту задачи': "Stage does not belong to the task's project",
+
+  'XL не предлагается: разбейте задачу на несколько меньших.':
+    'XL is not offered: split the task into several smaller ones.',
+  'Ёмкость спринта': 'Sprint capacity',
+  'Активного спринта нет. Создайте и запустите спринт, чтобы собрать план недели.':
+    'No active sprint. Create and start a sprint to plan the week.',
+  'Без исполнителя: задач {0}, часов {1}. Ёмкость проверить нельзя.':
+    'No assignee: {0} tasks, {1} hours. Capacity cannot be checked.',
+  'Без размера': 'No size',
+  'Без размера: {0}': 'No size: {0}',
+  'Введите название спринта.': 'Enter a sprint name.',
+  'Все в бэклог': 'All to backlog',
+  'Все в следующий спринт': 'All to next sprint',
+  'Всё равно перенести': 'Move anyway',
+  'Всё равно сохранить': 'Save anyway',
+  'Выберите, куда перейти незавершённым задачам. Завершённые останутся в истории.':
+    'Choose where unfinished tasks go. Completed tasks stay in the history.',
+  'Готово задач {0} из {1}, часов {2} из {3}': 'Done {0} of {1} tasks, {2} of {3} hours',
+  'Завершить спринт': 'Complete sprint',
+  'Задач: {0}, часов: {1}': 'Tasks: {0}, hours: {1}',
+  'Задача «{0}» перенесена в «{1}»': 'Task “{0}” moved to “{1}”',
+  'Запланированные спринты': 'Planned sprints',
+  'История спринтов': 'Sprint history',
+  'Куда перенести {0} после завершения': 'Where to move {0} after completion',
+  'Лимит: {0} ч на человека': 'Limit: {0} hours per person',
+  'Например, спринт 12': 'For example, sprint 12',
+  'Незавершённых задач нет.': 'There are no unfinished tasks.',
+  'Обычно это понедельник и воскресенье одной недели.':
+    'Usually this is Monday and Sunday of the same week.',
+  'Перегрузка: {0}': 'Overload: {0}',
+  'Перегрузка: {0} ч при лимите {1} ч': 'Overload: {0} hours with a {1}-hour limit',
+  'После изменения размера у человека будет {0} ч при лимите {1} ч. Всё равно сохранить?':
+    'After the size change the person will have {0} hours with a {1}-hour limit. Save anyway?',
+  'После переноса у человека будет {0} ч при лимите {1} ч. Всё равно перенести задачу?':
+    'After the move the person will have {0} hours with a {1}-hour limit. Move the task anyway?',
+  'Размер задачи': 'Task size',
+  'Размер задачи «{0}»: {1}, {2}': 'Size of task “{0}”: {1}, {2}',
+  'Служебные теги спринтов редактируются на вкладке «Спринты».':
+    'Sprint system tags are edited on the Sprints tab.',
+  'Спринт живёт в Битрикс24 обычной задачей с служебным тегом.':
+    'A sprint is a regular Bitrix24 task with a system tag.',
+  'У задачи «{0}» убран размер': 'Size removed from task “{0}”',
+  'Фаза задачи {0}': 'Stage of task {0}',
+  'Цель спринта': 'Sprint goal',
+  'Что должно измениться к концу недели': 'What should change by the end of the week',
+  'готово {0} ч': '{0} hours done',
+  'Служебную задачу спринта нельзя переносить между проектами.':
+    'A sprint service task cannot be moved between projects.',
+  'Служебную задачу спринта редактируют на вкладке «Спринты».':
+    'Sprint service tasks are edited on the Sprints tab.',
+  'Это служебная задача спринта. Её теги и удаление управляются на вкладке «Спринты».':
+    'This is a sprint service task. Its tags and deletion are managed on the Sprints tab.',
+  'Ответственный: {0}': 'Owner: {0}',
+  'Оценка Битрикс: {0} ч': 'Bitrix estimate: {0} h',
+  'Сначала перенесите задачу в бэклог на вкладке «Спринты».':
+    'Move the task to the backlog on the Sprints tab first.',
 };

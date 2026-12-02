@@ -105,6 +105,44 @@ const PALETTES = ['gruvbox', 'github', 'dracula', 'nord', 'solarized', 'catppucc
 
 const MODES = ['light', 'dark'] as const;
 
+for (const mode of MODES) {
+  test(`gruvbox/${mode}: спринты и создание спринта доступны`, async ({ page }) => {
+    await page.addInitScript((value) => {
+      localStorage.setItem('bitrix-flow-theme', `gruvbox:${value}`);
+    }, mode);
+    await page.route('**/api/sprints**', (route) =>
+      route.fulfill({
+        json: {
+          projectId: '10',
+          sprints: [],
+          backlog: [],
+          backlogStats: {
+            tasks: 0,
+            done: 0,
+            plannedHours: 0,
+            doneHours: 0,
+            unsized: 0,
+            people: [],
+          },
+        },
+      }),
+    );
+    const problems = trackConsole(page);
+    await page.goto('/projects/10?view=sprints');
+    await settle(page);
+    await expect(page.getByRole('tab', { name: 'Спринты' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
+    expect(await audit(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Новый спринт' }).click();
+    await expect(page.getByRole('dialog', { name: 'Новый спринт' })).toBeVisible();
+    expect(await audit(page)).toEqual([]);
+    expect(problems, problems.join('\n')).toHaveLength(0);
+  });
+}
+
 // Полный набор экранов — для палитры по умолчанию; остальные проверяются на
 // трёх самых разных: список, таблица и доска.
 const FULL_SCREENS = SCREENS;

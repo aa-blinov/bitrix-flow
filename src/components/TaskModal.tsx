@@ -60,6 +60,16 @@ import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
 import {
+  SIZE_HOURS,
+  SPRINT_SERVICE_TAG,
+  SPRINT_SIZES,
+  isSprintSystemTag,
+  sizeFromTags,
+  sprintIdFromTags,
+  withSizeTag,
+  type SprintSize,
+} from '@/lib/sprint-shared';
+import {
   fetchProjectMembers,
   fetchTaskById,
   fetchTaskActions,
@@ -459,14 +469,20 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   // Штатные теги (без #) сохраняются целиком; #хэштеги — те, что Битрикс ещё
   // не превратил в штатные. Тег, который есть в тексте, крестиком не убрать:
   // Битрикс вернёт его при следующем сохранении описания.
+  const reservedTags = useMemo(() => (task.tags || []).filter(isSprintSystemTag), [task.tags]);
+  const isSprintService = reservedTags.some((tag) => tagKey(tag) === SPRINT_SERVICE_TAG);
   const ownTags = useMemo(
-    () => (task.tags || []).filter((tag) => !tag.startsWith('#')),
+    () => (task.tags || []).filter((tag) => !tag.startsWith('#') && !isSprintSystemTag(tag)),
     [task.tags],
   );
   const textTags = useMemo(
-    () => (task.tags || []).filter((tag) => tag.startsWith('#')),
+    () => (task.tags || []).filter((tag) => tag.startsWith('#') && !isSprintSystemTag(tag)),
     [task.tags],
   );
+  const preserveReservedTags = (tags: string[]) => [
+    ...tags,
+    ...reservedTags.filter((tag) => !tags.some((item) => tagKey(item) === tagKey(tag))),
+  ];
   const isFromText = (tag: string) => textTagKeys.has(tagKey(tag));
   const [tagDraft, setTagDraft] = useState('');
   const [tagSuggestions, setTagSuggestions] = useState<string[] | null>(null);
@@ -482,7 +498,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
         setTagSuggestions(
           (Array.isArray(data.tags) ? data.tags : [])
             .map((item: { tag: string }) => String(item.tag))
-            .filter((tag: string) => !tag.startsWith('#')),
+            .filter((tag: string) => !tag.startsWith('#') && !isSprintSystemTag(tag)),
         ),
       )
       .catch(() => {});
@@ -490,14 +506,16 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   const addTag = (raw: string) => {
     const tag = raw.trim().replace(/^#/, '').replace(/,$/, '').trim();
     setTagDraft('');
-    if (!tag || (task.tags || []).some((item) => tagKey(item) === tagKey(tag))) return;
-    void handleUpdateField('tags', [...ownTags, tag]);
+    if (!tag) return;
+    if (isSprintSystemTag(tag)) {
+      setFieldError(t('Служебные теги спринтов редактируются на вкладке «Спринты».'));
+      return;
+    }
+    if ((task.tags || []).some((item) => tagKey(item) === tagKey(tag))) return;
+    void handleUpdateField('tags', preserveReservedTags([...ownTags, tag]));
   };
   const removeTag = (tag: string) =>
-    void handleUpdateField(
-      'tags',
-      ownTags.filter((item) => item !== tag),
-    );
+    void handleUpdateField('tags', preserveReservedTags(ownTags.filter((item) => item !== tag)));
   const projectStages = useMemo(
     () =>
       stages.filter(
@@ -570,6 +588,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
 
   const confirm = useConfirm();
   const removeTask = async () => {
+    if (isSprintService) return;
     const ok = await confirm({
       title: t('Удалить задачу «{0}»?', task.title),
       description: t('Задача удалится в Битриксе у всех, вернуть её будет нельзя.'),
@@ -586,6 +605,10 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   };
 
   const handleUpdateField = async (field: string, value: any) => {
+    if ((field === 'tags' || field === 'status') && isSprintService) {
+      setFieldError(t('Служебную задачу спринта редактируют на вкладке «Спринты».'));
+      return;
+    }
     // Пока статус меняется, кнопки статуса прячем: права ещё старые.
     if (field === 'status') setAllowedActions(null);
     setMutating((count) => count + 1);
@@ -656,6 +679,10 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   // закрывалась и открывалась доска нового проекта, и человек терял место,
   // где работал. Теперь остаёмся здесь, а в проект ведёт кнопка в тосте.
   const handleMoveProject = async (projectId: string) => {
+    if (isSprintService) {
+      setFieldError(t('Служебную задачу спринта нельзя переносить между проектами.'));
+      return;
+    }
     // Псевдо-проект «Без проекта» — это GROUP_ID = 0, отдельной сущности нет.
     const isNoProject = projectId === 'none' || projectId === NO_PROJECT_ID;
     const projectName = isNoProject
@@ -663,6 +690,12 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
       : projects.find((project) => project.id === projectId)?.name || t('проект');
     const targetId = isNoProject ? NO_PROJECT_ID : projectId;
     try {
+      // Перенос проекта не должен менять состав спринта за спиной: историю
+      // membership делает экран спринтов, а общий прокси такие правки запрещает.
+      if (sprintIdFromTags(task.tags || [])) {
+        setFieldError(t('Сначала перенесите задачу в бэклог на вкладке «Спринты».'));
+        return;
+      }
       await moveTaskToProject(task.id, projectId);
     } catch (error) {
       setFieldError(error instanceof Error ? error.message : t('Не удалось перенести задачу'));
@@ -954,8 +987,8 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
           <Badge tone={statusTone(task.status)}>{STATUS_LABELS[task.status] || task.status}</Badge>
           <div
             className={`flex shrink-0 flex-wrap items-center gap-1 ${allowedActions ? '' : 'opacity-50'}`}
-            inert={!allowedActions}
-            aria-busy={!allowedActions || undefined}
+            inert={!allowedActions || isSprintService}
+            aria-busy={!allowedActions || isSprintService || undefined}
           >
             {/* Отложенную Битрикс не «стартует», а возвращает в «Новая» (renew)
                 или завершает: раньше тут ждали start, и шапка была пустой. */}
@@ -1077,6 +1110,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               size="sm"
               className="w-40"
               value={selectedStageId ?? ''}
+              disabled={isSprintService}
               onChange={(event) => {
                 if (event.target.value) void moveTaskToStage(task.id, event.target.value);
               }}
@@ -1105,7 +1139,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               state={personal}
               onWatchChange={() => void useKanbanStore.getState().loadTaskById(task.id)}
               onDelegate={can('delegate') ? () => setEditingField('assigneeId') : undefined}
-              onRemove={can('remove') ? () => void removeTask() : undefined}
+              onRemove={!isSprintService && can('remove') ? () => void removeTask() : undefined}
             />
           </div>
         </div>
@@ -1215,71 +1249,79 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               </div>
             </div>
 
-            <div>
-              <h3 className="mb-2 text-whisper font-bold uppercase tracking-widest text-ink-faint">
-                {t('Теги')}
-              </h3>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {ownTags.map((tag) =>
-                  isFromText(tag) ? (
-                    <Chip
-                      key={tag}
-                      size="md"
-                      title={t('Из названия или описания: убирается правкой текста')}
-                    >
-                      {tag}
-                    </Chip>
-                  ) : (
-                    <Chip
-                      key={tag}
-                      size="md"
-                      removable
-                      removeLabel={t('Убрать тег {0}', tag)}
-                      onRemove={() => void removeTag(tag)}
-                    >
-                      {tag}
-                    </Chip>
-                  ),
+            {isSprintService ? (
+              <Notice>
+                {t(
+                  'Это служебная задача спринта. Её теги и удаление управляются на вкладке «Спринты».',
                 )}
-                {textTags.map((tag) => (
-                  <Chip
-                    key={tag}
-                    size="md"
-                    title={t('Хэштег из названия или описания: убирается правкой текста')}
-                  >
-                    {tag}
-                  </Chip>
-                ))}
-                <TextField
-                  size="sm"
-                  className="w-36"
-                  value={tagDraft}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (value.endsWith(',')) addTag(value);
-                    else setTagDraft(value);
-                  }}
-                  onFocus={loadTagSuggestions}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      addTag(tagDraft);
-                    }
-                  }}
-                  onBlur={() => tagDraft.trim() && addTag(tagDraft)}
-                  list={`task-tags-${task.id}`}
-                  placeholder={t('Добавить тег…')}
-                  aria-label={t('Добавить тег')}
-                />
-                <datalist id={`task-tags-${task.id}`}>
-                  {(tagSuggestions || [])
-                    .filter((tag) => !ownTags.includes(tag))
-                    .map((tag) => (
-                      <option key={tag} value={tag} />
-                    ))}
-                </datalist>
+              </Notice>
+            ) : (
+              <div>
+                <h3 className="mb-2 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                  {t('Теги')}
+                </h3>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ownTags.map((tag) =>
+                    isFromText(tag) ? (
+                      <Chip
+                        key={tag}
+                        size="md"
+                        title={t('Из названия или описания: убирается правкой текста')}
+                      >
+                        {tag}
+                      </Chip>
+                    ) : (
+                      <Chip
+                        key={tag}
+                        size="md"
+                        removable
+                        removeLabel={t('Убрать тег {0}', tag)}
+                        onRemove={() => void removeTag(tag)}
+                      >
+                        {tag}
+                      </Chip>
+                    ),
+                  )}
+                  {textTags.map((tag) => (
+                    <Chip
+                      key={tag}
+                      size="md"
+                      title={t('Хэштег из названия или описания: убирается правкой текста')}
+                    >
+                      {tag}
+                    </Chip>
+                  ))}
+                  <TextField
+                    size="sm"
+                    className="w-36"
+                    value={tagDraft}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (value.endsWith(',')) addTag(value);
+                      else setTagDraft(value);
+                    }}
+                    onFocus={loadTagSuggestions}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        addTag(tagDraft);
+                      }
+                    }}
+                    onBlur={() => tagDraft.trim() && addTag(tagDraft)}
+                    list={`task-tags-${task.id}`}
+                    placeholder={t('Добавить тег…')}
+                    aria-label={t('Добавить тег')}
+                  />
+                  <datalist id={`task-tags-${task.id}`}>
+                    {(tagSuggestions || [])
+                      .filter((tag) => !ownTags.includes(tag))
+                      .map((tag) => (
+                        <option key={tag} value={tag} />
+                      ))}
+                  </datalist>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Subtasks - Collapsible */}
             <Card padding="none" className="overflow-hidden">
@@ -1615,6 +1657,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                       variant="boxed"
                       aria-label={t('Проект')}
                       value={task.projectId || 'none'}
+                      disabled={isSprintService}
                       onChange={(event) => {
                         void handleMoveProject(event.target.value);
                       }}
@@ -1680,6 +1723,38 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                       </button>
                     )}
                   </div>
+
+                  {!isSprintService && (
+                    <div>
+                      <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                        <Clock size={12} strokeWidth={1.7} /> {t('Размер задачи')}
+                      </p>
+                      <SelectField
+                        variant="boxed"
+                        aria-label={t('Размер задачи')}
+                        value={sizeFromTags(task.tags || []) || ''}
+                        onChange={(event) =>
+                          void handleUpdateField(
+                            'tags',
+                            withSizeTag(
+                              task.tags || [],
+                              (event.target.value || null) as SprintSize | null,
+                            ),
+                          )
+                        }
+                        options={[
+                          { value: '', label: t('Без размера') },
+                          ...SPRINT_SIZES.map((size) => ({
+                            value: size,
+                            label: `${size} · ${SIZE_HOURS[size]} ${t('ч')}`,
+                          })),
+                        ]}
+                      />
+                      <p className="mt-1 text-xs text-ink-soft">
+                        {t('XL не предлагается: разбейте задачу на несколько меньших.')}
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">

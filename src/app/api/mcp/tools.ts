@@ -1,7 +1,7 @@
 // Тулы MCP. Они не дублируют логику, а зовут те же роуты, что и интерфейс, с сессией владельца
 // токена: фильтры, ранжирование поиска и проверки доступа остаются в одном месте. Цель MCP это
 // ответы о состоянии работы, а не сырые задачи (сырой Битрикс уже есть в bx24 MCP), поэтому
-// единственная запись здесь это реестр статусов проектов: его ведёт BitrixFlow.
+// записи только в реестр статусов проектов и план недельных спринтов.
 import { NextRequest } from 'next/server';
 import { GET as tasksAll } from '@/app/api/tasks/all/route';
 import { GET as myPlan } from '@/app/api/my-plan/route';
@@ -23,8 +23,8 @@ import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { REPORT_KINDS, type ReportKind } from '@/lib/pm-reports-data';
 import type { ReportRow } from '@/lib/pm-reports';
 import { isDay } from '@/lib/report-period';
-import { GET as scrumGet, POST as scrumPost } from '@/app/api/scrum/route';
-import { SIZES, type ScrumBoard } from '@/lib/scrum-shared';
+import { GET as sprintsGet, POST as sprintsPost } from '@/app/api/sprints/route';
+import { SPRINT_SIZES, type SprintBoard } from '@/lib/sprint-shared';
 import { getDb } from '@/lib/mongo';
 import { getSessionPerson } from '@/lib/people';
 import { STATUS_OPTIONS, type ProjectStatus } from '@/lib/project-status';
@@ -961,26 +961,28 @@ export const TOOLS: Tool[] = [
   {
     name: 'sprint_board',
     description:
-      'Спринты скрам-проекта Битрикса: активный и запланированные спринты (даты, задачи, ' +
-      'прогресс, ёмкость по людям в очках и часах оценки) и бэклог. Размер задач футболками ' +
-      'XS, S, M, L, XL; очки XS=1, S=2, M=3, L=5, XL=8. У обычного проекта спринтов нет.',
+      'Недельные спринты проекта BitrixFlow: активный и запланированные спринты, даты, задачи, ' +
+      'прогресс, ёмкость по людям в часах и бэклог. Размеры XS=3 ч, S=6 ч, M=18 ч, L=30 ч. ' +
+      'XL требует декомпозиции. Работает для обычных проектов без нативного скрама Битрикса.',
     inputSchema: {
       type: 'object',
-      properties: { project_id: { type: 'string', description: 'ID скрам-проекта' } },
+      properties: { project_id: { type: 'string', description: 'ID проекта' } },
       required: ['project_id'],
       additionalProperties: false,
     },
     async run(args, cookie) {
       const projectId = id(args.project_id);
       if (!projectId) throw new ToolError('project_id должен быть числом');
-      const board = (await callRoute(scrumGet, '/api/scrum', cookie, { projectId })) as ScrumBoard;
-      if (!board.scrum) throw new ToolError('Проект не скрам: спринтов у него нет');
-      const task = (item: Extract<ScrumBoard, { scrum: true }>['backlog'][number]) => ({
+      const board = (await callRoute(sprintsGet, '/api/sprints', cookie, {
+        projectId,
+      })) as SprintBoard;
+      const task = (item: SprintBoard['backlog'][number]) => ({
         id: item.id,
         title: decodeEntities(item.title),
         size: item.size,
+        sizeHours: item.sizeHours,
         done: item.done,
-        responsible: item.responsible || null,
+        responsible: item.responsibleName || null,
         estimateHours: item.estimateHours || undefined,
         url: taskLink(item.id),
       });
@@ -1001,8 +1003,8 @@ export const TOOLS: Tool[] = [
   {
     name: 'move_task_to_sprint',
     description:
-      'Перенести задачу скрам-проекта в спринт (sprint_id из sprint_board) или обратно в бэклог ' +
-      '(to: "backlog"). Так собирается план спринта; запуск и завершение спринта делает человек в BitrixFlow.',
+      'Перенести задачу проекта в недельный спринт (sprint_id из sprint_board) или обратно в бэклог ' +
+      '(to: "backlog"). Перенос пишет отметку в историю задачи Битрикса.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1013,14 +1015,14 @@ export const TOOLS: Tool[] = [
       required: ['project_id', 'task_id', 'to'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async run(args, cookie) {
       const to = args.to === 'backlog' ? 'backlog' : id(args.to);
       if (!id(args.project_id) || !id(args.task_id) || !to)
         throw new ToolError('project_id и task_id числа, to это ID спринта или backlog');
       await callRoute(
-        scrumPost,
-        '/api/scrum',
+        sprintsPost,
+        '/api/sprints',
         cookie,
         {},
         {
@@ -1039,13 +1041,13 @@ export const TOOLS: Tool[] = [
   {
     name: 'set_task_size',
     description:
-      'Оценить задачу скрам-проекта футболкой: XS, S, M, L, XL, пустая строка снимает оценку.',
+      'Оценить задачу недельного спринта: XS=3 ч, S=6 ч, M=18 ч, L=30 ч. Пустая строка снимает оценку. XL нужно разбить.',
     inputSchema: {
       type: 'object',
       properties: {
         project_id: { type: 'string' },
         task_id: { type: 'string' },
-        size: { type: 'string', enum: [...SIZES, ''] },
+        size: { type: 'string', enum: [...SPRINT_SIZES, ''] },
       },
       required: ['project_id', 'task_id', 'size'],
       additionalProperties: false,
@@ -1055,11 +1057,11 @@ export const TOOLS: Tool[] = [
       const size = String(args.size ?? '');
       if (!id(args.project_id) || !id(args.task_id))
         throw new ToolError('project_id и task_id числа');
-      if (size && !(SIZES as readonly string[]).includes(size))
-        throw new ToolError(`size: одно из ${SIZES.join(', ')} или пустая строка`);
+      if (size && !(SPRINT_SIZES as readonly string[]).includes(size))
+        throw new ToolError(`size: одно из ${SPRINT_SIZES.join(', ')} или пустая строка`);
       await callRoute(
-        scrumPost,
-        '/api/scrum',
+        sprintsPost,
+        '/api/sprints',
         cookie,
         {},
         {

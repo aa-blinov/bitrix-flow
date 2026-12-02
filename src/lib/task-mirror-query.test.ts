@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Db } from 'mongodb';
-import { currentVersion, taskMergeStages, timezoneOffsetString } from './task-mirror-query';
+import {
+  currentVersion,
+  normalizedSprintFields,
+  normalizedTaskFields,
+  taskMergeStages,
+  timezoneOffsetString,
+} from './task-mirror-query';
+import { SPRINT_SERVICE_TAG } from './sprint-shared';
 
 describe('timezoneOffsetString', () => {
   it('matches the local offset the browser uses for calendar day keys', () => {
@@ -51,6 +58,24 @@ describe('taskMergeStages', () => {
     const sortIndex = stages.findIndex((stage) => '$sort' in stage);
     expect(sortIndex).toBeGreaterThanOrEqual(0);
     expect(groupIndex).toBeGreaterThan(sortIndex);
+  });
+});
+
+describe('normalized sprint fields', () => {
+  it('reads native tags from both object maps and arrays', () => {
+    const input = (normalizedTaskFields.bitrixTags as any).$map.input;
+    expect(input.$cond[0]).toEqual({ $eq: [{ $type: expect.anything() }, 'array'] });
+    expect(input.$cond[1]).toEqual({ $ifNull: ['$data.tags', '$data.TAGS'] });
+    expect(input.$cond[2].$cond[1]).toEqual({ $objectToArray: expect.anything() });
+  });
+
+  it('normalizes the service marker, membership and valid sizes', () => {
+    expect(normalizedSprintFields.isSprintTask).toEqual({
+      $in: [SPRINT_SERVICE_TAG, expect.anything()],
+    });
+    expect(JSON.stringify(normalizedSprintFields.sprintId)).toContain('^sprint:[0-9]{1,12}$');
+    expect(JSON.stringify(normalizedSprintFields.size)).toContain('^size:(xs|s|m|l)$');
+    expect(JSON.stringify(normalizedSprintFields.hasSprintTag)).toContain('^sprint:');
   });
 });
 

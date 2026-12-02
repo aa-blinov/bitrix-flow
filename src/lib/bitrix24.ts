@@ -1,5 +1,6 @@
 // Используем in-memory fallback для клиента, MongoDB для сервера
 import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from './task-tags';
+import { isSprintService } from './sprint-shared';
 import { portalDay } from './utils';
 
 const isClient = typeof window !== 'undefined';
@@ -199,6 +200,8 @@ const TASK_LIST_FIELDS = [
   'CREATED_DATE',
   'CHANGED_DATE',
   'DEADLINE',
+  'START_DATE_PLAN',
+  'END_DATE_PLAN',
   'TIME_ESTIMATE',
   'TIME_SPENT_IN_LOGS',
   'GROUP_ID',
@@ -399,8 +402,11 @@ export async function fetchTasksByProject(
   if (offset === 0 && status === 'all') {
     const cached = await tasksCacheGet(groupId);
     if (cached && cached.length > 0) {
-      const page = cached.slice(offset, offset + limit).map(mapTask);
-      return { tasks: page, hasMore: offset + limit < cached.length, total: cached.length };
+      const visible = cached.filter(
+        (task) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)),
+      );
+      const page = visible.slice(offset, offset + limit).map(mapTask);
+      return { tasks: page, hasMore: offset + limit < visible.length, total: visible.length };
     }
   }
 
@@ -425,14 +431,17 @@ export async function fetchTasksByProject(
 
   try {
     const result = await bx24('tasks.task.list', params);
-    const tasks = result.tasks || [];
+    const all = result.tasks || [];
+    const tasks = all.filter(
+      (task: any) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)),
+    );
 
     const mapped = tasks.map(mapTask);
 
     const result_data = {
       tasks: mapped,
       hasMore: result.next !== undefined && result.next !== null,
-      total: Number(result.total) || tasks.length,
+      total: Math.max(0, (Number(result.total) || all.length) - (all.length - tasks.length)),
     };
 
     // Кешируем в MongoDB если это полная загрузка
@@ -510,7 +519,9 @@ export async function searchProjectTasks(projectId: string, query: string): Prom
     else params['filter[%TITLE]'] = normalizedQuery;
 
     const result = await bx24('tasks.task.list', params);
-    const tasks = (result.tasks || []).map((task: any): Bx24Task => mapTask(task));
+    const tasks = (result.tasks || [])
+      .filter((task: any) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)))
+      .map((task: any): Bx24Task => mapTask(task));
     await cacheSet(key, tasks, 30);
     return tasks;
   } catch {
@@ -531,7 +542,9 @@ export async function fetchSubtasks(parentId: string): Promise<Bx24Task[]> {
       'filter[PARENT_ID]': parentId,
     });
 
-    const tasks = (result.tasks || []).map((t: any): Bx24Task => mapTask(t));
+    const tasks = (result.tasks || [])
+      .filter((task: any) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)))
+      .map((t: any): Bx24Task => mapTask(t));
     await cacheSet(key, tasks, 60);
     return tasks;
   } catch {

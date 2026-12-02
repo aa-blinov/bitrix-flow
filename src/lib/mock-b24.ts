@@ -1,6 +1,8 @@
 // Dev-only мок Bitrix24. Включается переменной окружения MOCK_B24=1 —
 // используется чтобы снять скриншоты UI без живого OAuth-подключения.
 // В проде ничего не делает: getMock() возвращает null, код идёт в обычный путь.
+import { bitrixTaskTags } from './task-tags';
+import { isSprintService } from './sprint-shared';
 
 const ON = process.env.MOCK_B24 === '1';
 
@@ -514,6 +516,18 @@ const ALL_TASKS: Record<string, any[]> = {
   '12': TASKS_12,
 };
 
+// Сидовые массивы не меняем: UI-тесты делят один мок-сервер, а правка одного
+// сценария не должна менять исходные задачи следующего. Созданные задачи и
+// переопределения живут отдельно и применяются при чтении.
+const ADDED_TASKS: Record<string, any[]> = {};
+const TASK_OVERRIDES = new Map<string, Record<string, any>>();
+const withTaskOverride = (task: any) => {
+  const override = TASK_OVERRIDES.get(String(task.id));
+  return override ? { ...task, ...override } : task;
+};
+const allTasks = () =>
+  [...Object.values(ALL_TASKS).flat(), ...Object.values(ADDED_TASKS).flat()].map(withTaskOverride);
+
 const STAGES_MAP: Record<string, Record<string, any>> = {
   '10': STAGES_10,
   '11': STAGES_11,
@@ -899,9 +913,7 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
       for (const [taskId, item] of SCRUM_ITEMS)
         if (
           item.entityId === sprint.id &&
-          Object.values(ALL_TASKS)
-            .flat()
-            .find((task) => String(task.id) === String(taskId))?.status !== '5'
+          allTasks().find((task) => String(task.id) === String(taskId))?.status !== '5'
         )
           item.entityId = SCRUM_BACKLOG;
       return sprint;
@@ -981,7 +993,7 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
     }
 
     case 'tasks.task.list': {
-      const all = Object.values(ALL_TASKS).flat();
+      const all = allTasks();
       const planFilter = (
         params as unknown as { filter?: { STAGES_ID?: unknown; MEMBER?: number } }
       ).filter;
@@ -1004,7 +1016,7 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
         return { tasks, next: undefined, total: tasks.length };
       }
       const groupId = params['filter[GROUP_ID]'] || params.groupId;
-      const tasks = groupId && ALL_TASKS[groupId] ? ALL_TASKS[groupId] : [];
+      const tasks = groupId ? all.filter((task) => String(task.groupId) === String(groupId)) : [];
       return { tasks, next: undefined, total: tasks.length };
     }
 
@@ -1014,7 +1026,14 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
       // Прокси шлёт fields строкой, серверные роуты объектом.
       const raw = params.fields as unknown;
       const fields = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw || {};
-      const id = `mock-${Date.now()}`;
+      const id = String(
+        Math.max(
+          0,
+          ...allTasks()
+            .map((task) => Number(task.id))
+            .filter(Number.isFinite),
+        ) + 1,
+      );
       const task = {
         id,
         title: fields.TITLE || 'Новая задача',
@@ -1031,10 +1050,13 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
         creatorId: '1',
         commentsCount: '0',
         stageId: fields.STAGE_ID || '0',
+        tags: Array.isArray(fields.TAGS) ? fields.TAGS.map(String) : [],
+        startDatePlan: fields.START_DATE_PLAN || null,
+        endDatePlan: fields.END_DATE_PLAN || null,
       };
       const groupId = String(fields.GROUP_ID || '0');
-      if (!ALL_TASKS[groupId]) ALL_TASKS[groupId] = [];
-      ALL_TASKS[groupId].push(task);
+      if (!ADDED_TASKS[groupId]) ADDED_TASKS[groupId] = [];
+      ADDED_TASKS[groupId].push(task);
       return { task: { id } };
     }
 
@@ -1046,22 +1068,37 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
     case 'tasks.task.approve':
     case 'tasks.task.disapprove':
     case 'tasks.task.update': {
+      const taskId = String(params.taskId);
       if (method === 'tasks.task.update') {
-        const fields = JSON.parse(params.fields || '{}');
-        if (Array.isArray(fields.DEPENDS_ON))
-          DEPENDS[params.taskId] = fields.DEPENDS_ON.map(String);
-        if (Array.isArray(fields.UF_CRM_TASK))
-          CRM_LINKS[params.taskId] = fields.UF_CRM_TASK.map(String);
+        const raw = params.fields as unknown;
+        const fields = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw || {};
+        if (Array.isArray(fields.DEPENDS_ON)) DEPENDS[taskId] = fields.DEPENDS_ON.map(String);
+        if (Array.isArray(fields.UF_CRM_TASK)) CRM_LINKS[taskId] = fields.UF_CRM_TASK.map(String);
+        if (Array.isArray(fields.TAGS))
+          TASK_OVERRIDES.set(taskId, {
+            ...TASK_OVERRIDES.get(taskId),
+            tags: fields.TAGS.map(String),
+          });
       }
-      // Подтверждаем правку, но данные не меняем: мок живёт весь прогон
-      // UI-тестов, и перенос задачи в одном тесте сдвинул бы снимки остальных.
-      return { task: { id: params.taskId } };
+      if (method === 'tasks.task.start' || method === 'tasks.task.complete') {
+        const task = allTasks().find((item) => String(item.id) === taskId);
+        // Статус обычных задач не переопределяем: иначе один UI-тест протекает
+        // в следующий. Lifecycle нужен только служебным задачам спринтов.
+        if (isSprintService(bitrixTaskTags(task?.tags)))
+          TASK_OVERRIDES.set(taskId, {
+            ...TASK_OVERRIDES.get(taskId),
+            status: method === 'tasks.task.start' ? '3' : '5',
+          });
+      }
+      return { task: { id: taskId } };
     }
+
+    case 'tasks.task.chat.message.send':
+      return { result: true };
 
     case 'tasks.task.get': {
       const id = params.taskId || params['filter[ID]'];
-      const all = Object.values(ALL_TASKS).flat();
-      const task = all.find((t) => String(t.id) === String(id));
+      const task = allTasks().find((t) => String(t.id) === String(id));
       return task
         ? {
             ...task,

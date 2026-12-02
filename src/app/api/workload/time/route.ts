@@ -3,6 +3,8 @@ import { getAuthorizedMemberId } from '@/lib/authorized-member';
 import { getDb } from '@/lib/mongo';
 import { sessionCookie } from '@/lib/session';
 import { mirrorProjectId } from '@/lib/hours';
+import { bitrixTaskTags } from '@/lib/task-tags';
+import { isSprintService } from '@/lib/sprint-shared';
 import {
   getWorkloadTime,
   refreshStatus,
@@ -33,6 +35,41 @@ export async function GET(request: NextRequest) {
   // строки из деталей по проектам задач из зеркала. Без фильтра план и факт в ячейке
   // считались бы по разным наборам задач.
   let data = aggregate as Aggregate | null;
+  if (data) {
+    const ids = [...new Set(data.details.map((entry) => String(entry.taskId)))];
+    const docs = ids.length
+      ? await (
+          await getDb()
+        )
+          .collection('task_mirror')
+          .find(
+            { member_id: member, id: { $in: [...ids, ...ids.map(Number)] } },
+            { projection: { id: 1, 'data.tags': 1, 'data.TAGS': 1 } },
+          )
+          .toArray()
+      : [];
+    const serviceIds = new Set(
+      docs
+        .filter((doc) => isSprintService(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
+        .map((doc) => String(doc.id)),
+    );
+    if (serviceIds.size) {
+      const details = data.details.filter((entry) => !serviceIds.has(String(entry.taskId)));
+      const rows = new Map<string, number>();
+      for (const entry of details) {
+        const key = `${entry.userId}:${entry.day}`;
+        rows.set(key, (rows.get(key) || 0) + entry.seconds);
+      }
+      data = {
+        ...data,
+        details,
+        rows: [...rows].map(([key, seconds]) => {
+          const [userId, day] = key.split(':');
+          return { userId, day, seconds };
+        }),
+      };
+    }
+  }
   const project = request.nextUrl.searchParams.get('project');
   if (data && project && project !== 'all') {
     const ids = [...new Set(data.details.map((entry) => String(entry.taskId)))];

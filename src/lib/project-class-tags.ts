@@ -14,6 +14,7 @@ import { findPersonToken } from './people';
 import { getDb } from '@/lib/mongo';
 import { bx24OAuth } from '@/lib/oauth-client';
 import { bitrixTaskTags, tagKey } from '@/lib/task-tags';
+import { isSprintService } from '@/lib/sprint-shared';
 
 export type TaskNode = {
   id: string;
@@ -42,6 +43,7 @@ export function nextTags(
   next: HourClass,
   previous: HourClass | null,
 ): string[] | null {
+  if (isSprintService(task.tags)) return null;
   const own = resolveHourClass(task.tags);
   if (own.conflict) return null;
   if (own.hourClass !== UNASSIGNED) {
@@ -187,6 +189,7 @@ export async function applyClassTags(
       pack.forEach((change, index) => {
         const freshTask = freshResult[`g${index}`];
         const current = bitrixTaskTags((freshTask?.task || freshTask)?.tags);
+        if (isSprintService(current)) return;
         const own = resolveHourClass(current);
         if (own.conflict) return;
         if (own.hourClass !== UNASSIGNED && !(own.hourClass === previous && previous !== next))
@@ -243,12 +246,15 @@ async function writeMirror(
 ) {
   for (const change of pack) {
     const tags = withClassTag(change.to, next);
-    await db
-      .collection('task_mirror')
-      .updateOne(
-        { member_id: memberId, id: change.taskId },
-        { $set: { 'data.tags': Object.fromEntries(tags.map((title, i) => [i, { title }])) } },
-      );
+    await db.collection('task_mirror').updateOne(
+      { member_id: memberId, id: change.taskId },
+      {
+        $set: {
+          'data.tags': Object.fromEntries(tags.map((title, i) => [i, { title }])),
+          updated_at: new Date(),
+        },
+      },
+    );
   }
 }
 

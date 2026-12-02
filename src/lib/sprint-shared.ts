@@ -1,0 +1,165 @@
+import { tagKey } from './task-tags';
+
+export const SPRINT_SERVICE_TAG = 'bitrixflow:sprint';
+export const SPRINT_CAPACITY_HOURS = 30;
+export const SPRINT_SIZES = ['XS', 'S', 'M', 'L'] as const;
+export type SprintSize = (typeof SPRINT_SIZES)[number];
+export const SIZE_HOURS: Record<SprintSize, number> = { XS: 3, S: 6, M: 18, L: 30 };
+
+export type SprintTask = {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  done: boolean;
+  responsibleId: string;
+  responsibleName: string;
+  deadline: string | null;
+  estimateHours: number;
+  size: SprintSize | null;
+  sizeHours: number;
+  sprintId: string | null;
+  stageId: string;
+  priority: string;
+};
+
+export type SprintPerson = {
+  id: string;
+  name: string;
+  tasks: number;
+  hours: number;
+  doneHours: number;
+  overloaded: boolean;
+};
+
+export type SprintStats = {
+  tasks: number;
+  done: number;
+  plannedHours: number;
+  doneHours: number;
+  unsized: number;
+  people: SprintPerson[];
+};
+
+export type Sprint = {
+  id: string;
+  name: string;
+  goal: string;
+  status: 'planned' | 'active' | 'completed';
+  dateStart: string | null;
+  dateEnd: string | null;
+  ownerId: string;
+  ownerName: string;
+  tasks: SprintTask[];
+  stats: SprintStats;
+};
+
+export type SprintBoard = {
+  projectId: string;
+  sprints: Sprint[];
+  backlog: SprintTask[];
+  backlogStats: SprintStats;
+};
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+export function isSprintSystemTag(tag: string) {
+  const key = tagKey(tag);
+  return key === SPRINT_SERVICE_TAG || key.startsWith('size:') || key.startsWith('sprint:');
+}
+
+export function isSprintService(tags: string[]) {
+  return tags.some((tag) => !tag.startsWith('#') && tagKey(tag) === SPRINT_SERVICE_TAG);
+}
+
+export function isSprintSize(value: unknown): value is SprintSize {
+  return SPRINT_SIZES.includes(value as SprintSize);
+}
+
+export function sizeFromTags(tags: string[]): SprintSize | null {
+  const values = new Set<SprintSize>();
+  for (const tag of tags) {
+    if (tag.startsWith('#')) continue;
+    const key = tagKey(tag);
+    if (!key.startsWith('size:')) continue;
+    const size = key.slice(5).toUpperCase();
+    if (isSprintSize(size)) values.add(size);
+  }
+  return values.size === 1 ? [...values][0] : null;
+}
+
+export function sprintIdFromTags(tags: string[]): string | null {
+  const values = new Set<string>();
+  for (const tag of tags) {
+    if (tag.startsWith('#')) continue;
+    const key = tagKey(tag);
+    if (!key.startsWith('sprint:')) continue;
+    const id = key.slice(7);
+    if (/^\d{1,12}$/.test(id)) values.add(id);
+  }
+  return values.size === 1 ? [...values][0] : null;
+}
+
+export function withSizeTag(tags: string[], size: SprintSize | null): string[] {
+  const next = tags.filter((tag) => !tagKey(tag).startsWith('size:'));
+  if (size) next.push(`size:${size}`);
+  return next;
+}
+
+export function withSprintTag(tags: string[], sprintId: string | null): string[] {
+  const next = tags.filter((tag) => !tagKey(tag).startsWith('sprint:'));
+  if (sprintId) next.push(`sprint:${sprintId}`);
+  return next;
+}
+
+export function sprintStats(tasks: SprintTask[]): SprintStats {
+  const people = new Map<string, SprintPerson>();
+  let plannedHours = 0;
+  let doneHours = 0;
+  let unsized = 0;
+  for (const task of tasks) {
+    if (!task.size) unsized += 1;
+    plannedHours += task.sizeHours;
+    if (task.done) doneHours += task.sizeHours;
+    const id = task.responsibleId || 'unassigned';
+    const person = people.get(id) || {
+      id,
+      name: task.responsibleName || 'Не назначен',
+      tasks: 0,
+      hours: 0,
+      doneHours: 0,
+      overloaded: false,
+    };
+    person.tasks += 1;
+    person.hours += task.sizeHours;
+    if (task.done) person.doneHours += task.sizeHours;
+    person.overloaded = person.hours > SPRINT_CAPACITY_HOURS;
+    people.set(id, person);
+  }
+  return {
+    tasks: tasks.length,
+    done: tasks.filter((task) => task.done).length,
+    plannedHours: round(plannedHours),
+    doneHours: round(doneHours),
+    unsized,
+    people: [...people.values()].sort((a, b) => b.hours - a.hours || b.tasks - a.tasks),
+  };
+}
+
+// Понедельник по Москве: спринт неделя с понедельника по воскресеньем.
+export function nextSprintDates(sprints: { dateEnd: string | null }[], today = new Date()) {
+  const day = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: 'Europe/Moscow' });
+  const latestEnd = sprints
+    .map((sprint) => (sprint.dateEnd ? day(new Date(sprint.dateEnd)) : ''))
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  const todayDay = day(today);
+  const base = new Date(`${latestEnd && latestEnd > todayDay ? latestEnd : todayDay}T12:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + 1);
+  while (base.getUTCDay() !== 1) base.setUTCDate(base.getUTCDate() + 1);
+  const start = base.toISOString().slice(0, 10);
+  base.setUTCDate(base.getUTCDate() + 6);
+  const end = base.toISOString().slice(0, 10);
+  return { dateStart: `${start}T00:00:00+03:00`, dateEnd: `${end}T23:59:59+03:00` };
+}

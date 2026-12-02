@@ -1,5 +1,8 @@
 import type { Db } from 'mongodb';
 import { getDb } from '@/lib/mongo';
+import { SPRINT_SERVICE_TAG } from './sprint-shared';
+
+const rawTags = { $ifNull: ['$data.tags', '$data.TAGS'] };
 
 // Нормализация task_mirror: полезная нагрузка приходит и из REST, и из вебхуков,
 // поэтому у полей два регистра. Приводим один раз — этими же полями фильтрует
@@ -118,6 +121,8 @@ export const normalizedTaskFields = {
   changedDate: { $ifNull: ['$data.changedDate', '$data.CHANGED_DATE'] },
   createdDate: { $ifNull: ['$data.createdDate', '$data.CREATED_DATE'] },
   deadline: { $ifNull: ['$data.deadline', '$data.DEADLINE'] },
+  planStart: { $ifNull: ['$data.startDatePlan', '$data.START_DATE_PLAN'] },
+  planEnd: { $ifNull: ['$data.endDatePlan', '$data.END_DATE_PLAN'] },
   priorityValue: { $ifNull: ['$data.priority', '$data.PRIORITY'] },
   stageId: {
     $convert: {
@@ -148,18 +153,118 @@ export const normalizedTaskFields = {
   },
   comments: { $ifNull: ['$data.commentsCount', '$data.COMMENTS_COUNT'] },
   parent: { $ifNull: ['$data.parentId', '$data.PARENT_ID'] },
-  // Штатные теги приходят объектом id -> { id, title }; нам нужны названия.
+  // Штатные теги приходят объектом id -> { id, title } или массивом строк.
   bitrixTags: {
     $map: {
       input: {
         $cond: [
-          { $eq: [{ $type: { $ifNull: ['$data.tags', '$data.TAGS'] } }, 'object'] },
-          { $objectToArray: { $ifNull: ['$data.tags', '$data.TAGS'] } },
-          [],
+          { $eq: [{ $type: rawTags }, 'array'] },
+          rawTags,
+          {
+            $cond: [{ $eq: [{ $type: rawTags }, 'object'] }, { $objectToArray: rawTags }, []],
+          },
         ],
       },
-      as: 'entry',
-      in: { $ifNull: ['$$entry.v.title', '$$entry.v.TITLE'] },
+      as: 'tag',
+      in: {
+        $let: {
+          vars: {
+            value: {
+              $cond: [
+                { $eq: [{ $type: '$$tag' }, 'string'] },
+                '$$tag',
+                { $ifNull: ['$$tag.v', '$$tag'] },
+              ],
+            },
+          },
+          in: {
+            $cond: [
+              { $eq: [{ $type: '$$value' }, 'string'] },
+              '$$value',
+              { $ifNull: ['$$value.title', { $ifNull: ['$$value.TITLE', ''] }] },
+            ],
+          },
+        },
+      },
+    },
+  },
+};
+
+// Поля спринтов считаются после bitrixTags: в одном $set Mongo ещё не видит
+// соседнее вычисленное поле. Системные теги читаем только из штатных, #хэштег
+// из текста задачи остаётся пользовательским.
+const systemTagKeys = {
+  $map: {
+    input: {
+      $filter: {
+        input: { $ifNull: ['$bitrixTags', []] },
+        as: 'tag',
+        cond: { $ne: [{ $substrCP: ['$$tag', 0, 1] }, '#'] },
+      },
+    },
+    as: 'tag',
+    in: { $toLower: '$$tag' },
+  },
+};
+
+const sprintTagIds = {
+  $map: {
+    input: {
+      $filter: {
+        input: systemTagKeys,
+        as: 'tag',
+        cond: { $regexMatch: { input: '$$tag', regex: '^sprint:[0-9]{1,12}$' } },
+      },
+    },
+    as: 'tag',
+    in: { $substrCP: ['$$tag', 7, 12] },
+  },
+};
+
+const sizeTagValues = {
+  $map: {
+    input: {
+      $filter: {
+        input: systemTagKeys,
+        as: 'tag',
+        cond: { $regexMatch: { input: '$$tag', regex: '^size:(xs|s|m|l)$' } },
+      },
+    },
+    as: 'tag',
+    in: { $toUpper: { $substrCP: ['$$tag', 5, 2] } },
+  },
+};
+
+export const normalizedSprintFields = {
+  isSprintTask: { $in: [SPRINT_SERVICE_TAG, systemTagKeys] },
+  hasSprintTag: {
+    $gt: [
+      {
+        $size: {
+          $filter: {
+            input: systemTagKeys,
+            as: 'tag',
+            cond: { $regexMatch: { input: '$$tag', regex: '^sprint:' } },
+          },
+        },
+      },
+      0,
+    ],
+  },
+  sprintId: {
+    $let: {
+      vars: { ids: { $setUnion: [sprintTagIds] } },
+      in: {
+        $cond: [{ $eq: [{ $size: '$$ids' }, 1] }, { $arrayElemAt: ['$$ids', 0] }, null],
+      },
+    },
+  },
+  size: {
+    $let: {
+      vars: { sizes: { $setUnion: [sizeTagValues] } },
+      in: {
+        $cond: [{ $eq: [{ $size: '$$sizes' }, 1] }, { $arrayElemAt: ['$$sizes', 0] }, null],
+      },
     },
   },
 };
@@ -213,6 +318,7 @@ export function taskMergeStages(memberId: string): Record<string, unknown>[] {
     { $set: normalizedTaskFields },
     {
       $set: {
+        ...normalizedSprintFields,
         deadlineDate: {
           $convert: { input: '$deadline', to: 'date', onError: null, onNull: null },
         },
@@ -265,6 +371,8 @@ async function ensureMergedIndexes(db: Db, memberId: string) {
   const specs: Array<Record<string, 1 | -1>> = [
     { taskId: 1 },
     { groupId: 1, stageId: 1 },
+    { groupId: 1, isSprintTask: 1 },
+    { groupId: 1, sprintId: 1 },
     { responsibleId: 1 },
     { deadlineDate: 1 },
     { changedAt: -1 },
@@ -363,7 +471,10 @@ async function ensureMerged(db: Db, memberId: string) {
  * Стадии для агрегации по task_mirror: $match по _id: null ничего не находит по индексу, и подмешивание готовой
  * склейки. Вызывающим ничего менять не надо: документы те же, что дал бы taskMergeStages.
  */
-export async function taskMirrorStages(memberId: string) {
+export async function taskMirrorStages(
+  memberId: string,
+  options: { includeService?: boolean } = {},
+) {
   const db = await getDb();
   await ensureMerged(db, memberId);
   return {
@@ -371,6 +482,9 @@ export async function taskMirrorStages(memberId: string) {
     stages: [
       { $match: { _id: null } },
       { $unionWith: { coll: mergedCollection(memberId), pipeline: [] } },
+      // Служебные задачи спринтов не задачи проекта: по умолчанию они не попадают
+      // в списки, отчёты и нагрузку. Доска спринтов явно просит includeService.
+      ...(options.includeService ? [] : [{ $match: { isSprintTask: { $ne: true } } }]),
     ] as Record<string, unknown>[],
   };
 }

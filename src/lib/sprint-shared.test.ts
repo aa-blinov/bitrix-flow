@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import {
+  SIZE_HOURS,
+  SPRINT_CAPACITY_HOURS,
+  isSprintService,
+  isSprintSystemTag,
+  nextSprintDates,
+  sizeFromTags,
+  sprintIdFromTags,
+  sprintStats,
+  withSizeTag,
+  withSprintTag,
+  type SprintTask,
+} from './sprint-shared';
+
+const task = (overrides: Partial<SprintTask> = {}): SprintTask => ({
+  id: '1',
+  title: 'Задача',
+  description: '',
+  status: '2',
+  done: false,
+  responsibleId: '1',
+  responsibleName: 'Анна',
+  deadline: null,
+  estimateHours: 0,
+  size: null,
+  sizeHours: 0,
+  sprintId: null,
+  stageId: '100',
+  priority: '2',
+  ...overrides,
+});
+
+describe('sprint tags', () => {
+  it('uses hours from a six-hour working day', () => {
+    expect(SIZE_HOURS).toEqual({ XS: 3, S: 6, M: 18, L: 30 });
+    expect(SPRINT_CAPACITY_HOURS).toBe(30);
+  });
+
+  it('reads reserved tags only from native task tags', () => {
+    expect(sizeFromTags(['size:M', 'project'])).toBe('M');
+    expect(sprintIdFromTags(['sprint:42', 'project'])).toBe('42');
+    expect(sizeFromTags(['#size:M'])).toBeNull();
+    expect(sprintIdFromTags(['#sprint:42'])).toBeNull();
+  });
+
+  it('replaces all conflicting reserved tags and preserves user tags', () => {
+    expect(withSizeTag(['size:M', 'size:L', 'project'], 'S')).toEqual(['project', 'size:S']);
+    expect(withSprintTag(['sprint:1', 'sprint:2', 'project'], '3')).toEqual([
+      'project',
+      'sprint:3',
+    ]);
+    expect(withSizeTag(['size:M', 'project'], null)).toEqual(['project']);
+    expect(withSprintTag(['sprint:1', 'project'], null)).toEqual(['project']);
+  });
+
+  it('recognizes system tags case-insensitively', () => {
+    expect(isSprintSystemTag('BitrixFlow:Sprint')).toBe(true);
+    expect(isSprintSystemTag('SIZE:M')).toBe(true);
+    expect(isSprintSystemTag('Sprint:42')).toBe(true);
+    expect(isSprintSystemTag('project')).toBe(false);
+    expect(isSprintService(['BitrixFlow:Sprint'])).toBe(true);
+    expect(isSprintService(['#bitrixflow:sprint'])).toBe(false);
+  });
+});
+
+describe('sprint capacity', () => {
+  it('counts planned and done hours per person and flags overload', () => {
+    const stats = sprintStats([
+      task({ id: '1', size: 'M', sizeHours: 18 }),
+      task({ id: '2', size: 'S', sizeHours: 6 }),
+      task({ id: '3', size: 'L', sizeHours: 30, done: true, status: '5' }),
+      task({ id: '4', responsibleId: '', responsibleName: '', size: 'XS', sizeHours: 3 }),
+      task({ id: '5', responsibleId: '2', responsibleName: 'Илья', size: null, sizeHours: 0 }),
+    ]);
+
+    expect(stats.tasks).toBe(5);
+    expect(stats.done).toBe(1);
+    expect(stats.plannedHours).toBe(57);
+    expect(stats.doneHours).toBe(30);
+    expect(stats.unsized).toBe(1);
+    expect(stats.people.find((person) => person.id === '1')).toMatchObject({
+      tasks: 3,
+      hours: 54,
+      doneHours: 30,
+      overloaded: true,
+    });
+    expect(stats.people.find((person) => person.id === 'unassigned')).toMatchObject({
+      tasks: 1,
+      hours: 3,
+    });
+  });
+});
+
+describe('nextSprintDates', () => {
+  it('starts on the next Monday and ends on Sunday', () => {
+    expect(nextSprintDates([], new Date('2026-11-27T10:00:00Z'))).toEqual({
+      dateStart: '2026-11-30T00:00:00+03:00',
+      dateEnd: '2026-12-06T23:59:59+03:00',
+    });
+  });
+
+  it('does not create a sprint in the past after a long pause', () => {
+    expect(
+      nextSprintDates([{ dateEnd: '2026-01-04T23:59:59+03:00' }], new Date('2026-11-27T10:00:00Z')),
+    ).toEqual({
+      dateStart: '2026-11-30T00:00:00+03:00',
+      dateEnd: '2026-12-06T23:59:59+03:00',
+    });
+  });
+});

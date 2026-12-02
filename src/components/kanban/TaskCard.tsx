@@ -7,6 +7,7 @@ import { Chip } from '@/components/monos/Chip';
 import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { extractTaskTags } from '@/lib/task-tags';
+import { SIZE_HOURS, isSprintSystemTag, sizeFromTags } from '@/lib/sprint-shared';
 import Link from 'next/link';
 import { dateFormat, t } from '@/lib/i18n';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
@@ -63,7 +64,10 @@ export function TaskCard({
 }) {
   const priority = PRIORITY_LABELS[task.priority] || PRIORITY_LABELS.medium;
   const priorityTone = PRIORITY_TONES[task.priority] || PRIORITY_TONES.medium;
-  const taskTags = task.tags?.length ? task.tags : extractTaskTags(task.title, task.description);
+  const taskTags = (
+    task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
+  ).filter((tag) => !isSprintSystemTag(tag));
+  const size = sizeFromTags(task.tags || []);
   const isCompleted = task.status === 'done';
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
   const dueDate = formatDeadline(task.dueDate);
@@ -72,7 +76,7 @@ export function TaskCard({
   // «Обычный» стоит почти на всех задачах: чип на каждой карточке — шум, а не
   // сигнал. Показываем только отличие от нормы.
   const showPriority = task.priority !== 'medium';
-  const hasChips = showPriority || taskTags.length > 0 || Boolean(task.parentId);
+  const hasChips = showPriority || Boolean(size) || taskTags.length > 0 || Boolean(task.parentId);
 
   return (
     <Card
@@ -142,6 +146,11 @@ export function TaskCard({
               className={`shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5 ${priorityTone.className}`}
             >
               {priority.label}
+            </Badge>
+          )}
+          {size && (
+            <Badge tone="neutral" className="shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5">
+              {size} · {SIZE_HOURS[size]} {t('ч')}
             </Badge>
           )}
           {taskTags.slice(0, 3).map((tag) => (

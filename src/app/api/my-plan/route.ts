@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withMessenger } from '@/lib/messenger-api';
 import { serverCache } from '@/lib/server-cache';
+import { bitrixTaskTags } from '@/lib/task-tags';
+import { isSprintService } from '@/lib/sprint-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +22,14 @@ function planTotal(value: any): number | null {
   const result = value?.result ?? value;
   const total = Number(value?.total ?? result?.total);
   return Number.isFinite(total) && total >= 0 ? total : null;
+}
+
+function visiblePlanTasks(value: any) {
+  const all = planTasks(value).filter(Boolean);
+  return {
+    all,
+    tasks: all.filter((task) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS))),
+  };
 }
 
 // «Мой план» у каждого свой, поэтому только токен человека: токен портала вернул бы
@@ -59,7 +69,7 @@ export function GET(req: NextRequest) {
       // проверка на портале показала 19 случайных задач из 100. Нераспланированные
       // портал сам держит в первой стадии. MEMBER оставляет только задачи человека.
       filter: { STAGES_ID: Number(id), MEMBER: Number(userId), '!STATUS': 5 },
-      select: ['ID', 'TITLE', 'DEADLINE', 'GROUP_ID'],
+      select: ['ID', 'TITLE', 'DEADLINE', 'GROUP_ID', 'TAGS'],
       order: { DEADLINE: 'asc' },
       start,
     });
@@ -78,13 +88,16 @@ export function GET(req: NextRequest) {
     const result = await Promise.all(
       stages.map(async ({ id, title, color }) => {
         const head = first?.result?.[`s${id}`];
-        const tasks: any[] = planTasks(head).filter(Boolean);
+        const firstPage = visiblePlanTasks(head);
+        const tasks: any[] = [...firstPage.tasks];
+        let rawCount = firstPage.all.length;
         let total = planTotal(head);
+        if (total !== null) total = Math.max(0, total - (firstPage.all.length - tasks.length));
         let truncated = false;
         // ponytail: до 4 страниц по 50, дальше колонка обрезается; хватит, пока в плане не сотни задач.
         for (
           let start = PLAN_PAGE_SIZE;
-          tasks.length === start && start < PLAN_TASK_LIMIT;
+          rawCount === start && start < PLAN_TASK_LIMIT;
           start += PLAN_PAGE_SIZE
         ) {
           const list = await call('tasks.task.list', query(id, start), false, true).catch(
@@ -94,13 +107,15 @@ export function GET(req: NextRequest) {
             truncated = true;
             break;
           }
-          const page = planTasks(list).filter(Boolean);
+          const page = visiblePlanTasks(list);
+          rawCount += page.all.length;
           if (total === null) total = planTotal(list);
-          if (!page.length) break;
-          tasks.push(...page);
+          if (total !== null) total = Math.max(0, total - (page.all.length - page.tasks.length));
+          if (!page.all.length) break;
+          tasks.push(...page.tasks);
         }
         truncated ||= total !== null && total > tasks.length;
-        if (tasks.length >= PLAN_TASK_LIMIT) {
+        if (rawCount >= PLAN_TASK_LIMIT) {
           // Один лишний запрос отличает ровно 200 задач от действительно обрезанной колонки.
           const probe = await call(
             'tasks.task.list',
@@ -108,8 +123,11 @@ export function GET(req: NextRequest) {
             false,
             true,
           ).catch(() => null);
-          truncated ||= !probe || planTasks(probe).length > 0;
+          const probePage = visiblePlanTasks(probe);
+          truncated ||= !probe || probePage.all.length > 0;
           if (total === null) total = planTotal(probe);
+          if (total !== null)
+            total = Math.max(0, total - (probePage.all.length - probePage.tasks.length));
         }
         return {
           stage: {

@@ -6,6 +6,8 @@ import { hoursSettings } from './hours-settings';
 import { excludedUsers, loadHours, staffUsers, mirrorProjectId, weekStarts } from './hours';
 import { getDb } from './mongo';
 import { isDay } from './report-period';
+import { bitrixTaskTags } from './task-tags';
+import { isSprintService } from './sprint-shared';
 import {
   clientReport,
   closedWithoutTime,
@@ -115,9 +117,9 @@ async function readTasks(memberId: string): Promise<ReportTask[]> {
       { projection: Object.fromEntries([['id', 1], ...keys.map((key) => [`data.${key}`, 1])]) },
     )
     .toArray();
-  const mirrored = docs.map((doc) =>
-    toReportTask(doc.id, doc.data || {}, mirrorProjectId(doc.data || {})),
-  );
+  const mirrored = docs
+    .filter((doc) => !isSprintService(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
+    .map((doc) => toReportTask(doc.id, doc.data || {}, mirrorProjectId(doc.data || {})));
   // Задача, которую зеркало ещё не догнало, уже лежит в tasks: без неё новая задача
   // проекта до сверки не видна ни в «В работе», ни в закрытых, даже без списаний.
   const known = new Set(mirrored.map((task) => task.id));
@@ -139,6 +141,7 @@ async function readTasks(memberId: string): Promise<ReportTask[]> {
     : [];
   const extra = recent
     .filter((doc) => !known.has(text(doc.id)))
+    .filter((doc) => !isSprintService(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
     .map((doc) => toReportTask(doc.id, doc.data || {}, text(doc.groupId) || '0'));
   return [...mirrored, ...extra];
 }

@@ -84,20 +84,5 @@ export function sprintStats(tasks: ScrumTask[]): SprintStats {
   };
 }
 
-// Понедельник по Москве: спринт неделя с понедельника по воскресенье, как в планировании команды.
-export function nextSprintDates(sprints: { dateEnd: string | null }[], today = new Date()) {
-  const day = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: 'Europe/Moscow' });
-  const latestEnd = sprints
-    .map((sprint) => (sprint.dateEnd ? day(new Date(sprint.dateEnd)) : ''))
-    .filter(Boolean)
-    .sort()
-    .at(-1);
-  const base = new Date(`${latestEnd || day(today)}T12:00:00Z`);
-  // После последнего спринта или с ближайшего понедельника, если спринтов ещё нет.
-  base.setUTCDate(base.getUTCDate() + 1);
-  while (base.getUTCDay() !== 1) base.setUTCDate(base.getUTCDate() + 1);
-  const start = base.toISOString().slice(0, 10);
-  base.setUTCDate(base.getUTCDate() + 6);
-  const end = base.toISOString().slice(0, 10);
-  return { dateStart: `${start}T00:00:00+03:00`, dateEnd: `${end}T23:59:59+03:00` };
-}
+// Понедельник по Москве: общий расчёт для старого скрама и новых недельных спринтов.
+export { nextSprintDates } from './sprint-shared';

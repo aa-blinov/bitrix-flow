@@ -8,6 +8,7 @@ import { sessionCookie } from '@/lib/session';
 import { taskMirrorStages } from '@/lib/task-mirror-query';
 import { MONGO_HASHTAG_REGEX } from '@/lib/task-tags';
 import { serverCache } from '@/lib/server-cache';
+import { isSprintSystemTag } from '@/lib/sprint-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,6 +80,9 @@ export async function GET(req: NextRequest) {
   );
 
   return NextResponse.json({
-    tags: rows.map((row) => ({ tag: String(row._id), label: String(row._id), count: row.count })),
+    tags: rows
+      .filter((row) => !isSprintSystemTag(String(row._id)))
+      .slice(0, MAX_TAGS)
+      .map((row) => ({ tag: String(row._id), label: String(row._id), count: row.count })),
   });
 }
