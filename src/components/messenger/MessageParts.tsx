@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/monos/Button';
 import { Popover } from '@/components/monos/Popover';
-import { Skeleton } from '@/components/monos/Skeleton';
+import { MediaFrame, StableImage } from '@/components/monos/MediaFrame';
 import { Spinner } from '@/components/monos/Spinner';
 import BitrixText from '@/components/BitrixText';
 import { MediaError, useMediaLoad } from '@/components/MediaState';
@@ -28,7 +28,7 @@ import {
   type Reader,
 } from '@/lib/messenger';
 import { internalHref } from '@/lib/portal-links';
-import { safeHref } from '@/lib/safe-url';
+import { safeHref, safeImageSrc } from '@/lib/safe-url';
 import { t } from '@/lib/i18n';
 
 export function ReadMark({
@@ -237,56 +237,52 @@ export function FileView({
 
   if (file.kind === 'image' || file.kind === 'video') {
     if (media.status === 'error') return <MediaError name={file.name} onRetry={media.retry} />;
-    const loading = media.status === 'loading';
-    // Место под файл занимает заглушка, а сам файл догружается поверх невидимым:
-    // так переписка не прыгает, и ленивая загрузка картинки остаётся ленивой.
-    const hidden = 'absolute inset-0 size-full opacity-0';
     return (
       <div className="mt-1">
         <button
           type="button"
           onClick={() => onOpen(file.id)}
-          aria-label={file.kind === 'video' ? t('Открыть видео {0}', file.name) : undefined}
+          aria-label={file.kind === 'video' ? t('Открыть видео {0}', file.name) : file.name}
           className={`relative block ${file.kind === 'image' ? 'cursor-zoom-in' : ''}`}
         >
-          {loading && (
-            <span className="relative block h-40 w-56 max-w-full">
-              <Skeleton width="100%" height="100%" />
-              <Spinner
-                label={t('Загрузка файла')}
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-ink-soft"
-              />
-            </span>
-          )}
-          {file.kind === 'image' ? (
-            <img
-              key={media.attempt}
-              src={src}
-              alt={file.name}
-              loading="lazy"
-              onLoad={media.onReady}
-              onError={media.onError}
-              className={loading ? hidden : 'max-h-64 max-w-full rounded-ui'}
-            />
-          ) : (
-            <>
-              <video
+          <MediaFrame status={media.status} label={file.name} className="my-0 h-40 w-56 max-w-full">
+            {file.kind === 'image' ? (
+              // eslint-disable-next-line @next/next/no-img-element -- файл отдаёт наш роут
+              <img
                 key={media.attempt}
-                preload="metadata"
-                muted
-                playsInline
                 src={src}
-                onLoadedData={media.onReady}
+                alt={file.name}
+                loading="lazy"
+                onLoad={media.onReady}
                 onError={media.onError}
-                className={loading ? hidden : 'max-h-64 max-w-full rounded-ui'}
+                className="size-full object-contain"
               />
-              {!loading && (
-                <PlayCircle
-                  className="absolute top-1/2 left-1/2 size-10 -translate-x-1/2 -translate-y-1/2 text-ink"
-                  strokeWidth={1.4}
+            ) : (
+              <>
+                <video
+                  key={media.attempt}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  src={src}
+                  onLoadedData={media.onReady}
+                  onError={media.onError}
+                  className="size-full object-contain"
                 />
-              )}
-            </>
+                {media.status === 'ready' && (
+                  <PlayCircle
+                    className="absolute top-1/2 left-1/2 size-10 -translate-x-1/2 -translate-y-1/2 text-ink"
+                    strokeWidth={1.4}
+                  />
+                )}
+              </>
+            )}
+          </MediaFrame>
+          {media.status === 'loading' && (
+            <Spinner
+              label={t('Загрузка файла')}
+              className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-ink-soft"
+            />
           )}
         </button>
         <Caption>{`${file.name} · ${formatBytes(file.size)}`}</Caption>
@@ -345,7 +341,7 @@ export function AttachView({ attach }: { attach: Attach }) {
         if (block.type === 'text')
           return (
             <div key={index}>
-              <BitrixText text={block.text} markdown />
+              <BitrixText text={block.text} markdown stableImages />
             </div>
           );
         if (block.type === 'user')
@@ -374,14 +370,13 @@ export function AttachView({ attach }: { attach: Attach }) {
               {block.desc && <p className="line-clamp-3 text-xs text-ink-soft">{block.desc}</p>}
               {/* Картинку превью портал берёт с самого сайта. no-referrer: сайту незачем
                   знать, из какого чата по ней пришли. */}
-              {block.preview && (
-                // eslint-disable-next-line @next/next/no-img-element -- чужой адрес, не наша статика
-                <img
-                  src={block.preview}
-                  alt=""
-                  loading="lazy"
+              {block.preview && safeImageSrc(block.preview) && (
+                <StableImage
+                  src={safeImageSrc(block.preview)!}
+                  alt={block.name}
                   referrerPolicy="no-referrer"
-                  className="mt-1 max-h-40 w-auto max-w-full rounded-ui border border-line object-cover"
+                  imageClassName="object-cover"
+                  className="h-40 w-full max-w-80"
                 />
               )}
             </div>

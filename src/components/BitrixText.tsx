@@ -6,10 +6,11 @@ import { internalHref, internalLabel, ownPortalHost } from '@/lib/portal-links';
 import { dateLocale, t } from '@/lib/i18n';
 import { safeHref, safeImageSrc } from '@/lib/safe-url';
 import { cn } from '@/lib/utils';
+import { StableImage } from '@/components/monos/MediaFrame';
 
-function render(nodes: BitrixNode[]): ReactNode[] {
+function render(nodes: BitrixNode[], stableImages: boolean): ReactNode[] {
   return nodes.map((node, index) => {
-    const children = render('children' in node ? node.children : []);
+    const children = render('children' in node ? node.children : [], stableImages);
     if (node.type === 'text') return <Fragment key={index}>{node.text}</Fragment>;
     if (node.type === 'link') {
       // Задача или проект портала открываются у нас, остальное во внешней вкладке.
@@ -42,15 +43,20 @@ function render(nodes: BitrixNode[]): ReactNode[] {
         </a>
       );
     }
-    if (node.type === 'image')
-      return (
+    if (node.type === 'image') {
+      const src = safeImageSrc(node.src);
+      if (!src) return null;
+      return stableImages ? (
+        <StableImage key={index} src={src} alt={t('Изображение')} />
+      ) : (
         <img
           key={index}
-          src={safeImageSrc(node.src)}
+          src={src}
           alt={t('Изображение')}
           className="my-1 inline-block max-h-80 max-w-full rounded-ui"
         />
       );
+    }
     if (node.type === 'code' && node.block)
       return (
         <pre
@@ -86,7 +92,7 @@ function render(nodes: BitrixNode[]): ReactNode[] {
           className={`my-2 list-inside ${node.ordered ? 'list-decimal' : 'list-disc'} pl-2 marker:text-ink-faint`}
         >
           {node.items.map((item, itemIndex) => (
-            <li key={itemIndex}>{render(item)}</li>
+            <li key={itemIndex}>{render(item, stableImages)}</li>
           ))}
         </List>
       );
@@ -103,10 +109,12 @@ export default function BitrixText({
   text,
   className,
   markdown = false,
+  stableImages = false,
 }: {
   text?: string;
   className?: string;
   markdown?: boolean;
+  stableImages?: boolean;
 }) {
   // text приходит из событий портала и бывает undefined — парсер ждёт строку.
   const source = typeof text === 'string' ? text : '';
@@ -116,6 +124,6 @@ export default function BitrixText({
     () => (markdown ? parseMessageNodes(source) : parseBitrixNodes(source)),
     [source, markdown, locale, portalHost],
   );
-  const content = useMemo(() => render(nodes), [nodes, portalHost]);
+  const content = useMemo(() => render(nodes, stableImages), [nodes, portalHost, stableImages]);
   return <span className={cn('whitespace-pre-wrap wrap-anywhere', className)}>{content}</span>;
 }

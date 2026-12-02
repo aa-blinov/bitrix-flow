@@ -87,6 +87,8 @@ export function Avatar({ name, src, alt, size = 'md', status, className }: Avata
           <img
             src={src}
             alt={alt || name || ''}
+            loading="lazy"
+            decoding="async"
             className="absolute inset-0 h-full w-full object-cover"
             onLoad={() => setFailedSrc(null)}
             onError={() => setFailedSrc(src)}

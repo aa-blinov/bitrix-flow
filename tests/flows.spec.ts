@@ -1346,6 +1346,110 @@ test('мессенджер: каналы Битрикса лежат на сво
   await expect(chat.getByLabel('Сообщение', { exact: true })).toHaveCount(0);
 });
 
+test('мессенджер: в группе у автора виден аватар', async ({ page }) => {
+  await page.route('**/api/messenger/messages?dialogId=chat20*', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (data.people?.['2']) data.people['2'].avatar = 'https://example.com/avatar.png';
+    await route.fulfill({ response, json: data });
+  });
+  await page.route('https://example.com/avatar.png', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    }),
+  );
+  await page.goto('/messenger');
+  const list = page.getByRole('region', { name: 'Диалоги' });
+  await list.getByRole('button', { name: /Разработка API v2/ }).click();
+  const chat = page.getByRole('region', { name: 'Переписка' });
+  await expect(chat.getByText('Привет, команда')).toBeVisible();
+  await expect(chat.getByRole('img', { name: 'Дмитрий Соколов' })).toHaveAttribute(
+    'src',
+    'https://example.com/avatar.png',
+  );
+});
+
+test('мессенджер: медиа не сдвигает сообщения после загрузки', async ({ page }) => {
+  let releaseFile = () => {};
+  let releasePreview = () => {};
+  const fileGate = new Promise<void>((resolve) => {
+    releaseFile = resolve;
+  });
+  const previewGate = new Promise<void>((resolve) => {
+    releasePreview = resolve;
+  });
+  await page.route('**/api/messenger/messages?dialogId=2*', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const message = data.messages.find((item: { id: number }) => item.id === 57);
+    if (message)
+      message.attach = [
+        {
+          blocks: [
+            {
+              type: 'link',
+              link: 'https://example.com/page',
+              name: 'Пример ссылки',
+              desc: 'Описание ссылки',
+              preview: 'https://example.com/preview.png',
+            },
+          ],
+        },
+      ];
+    await route.fulfill({ response, json: data });
+  });
+  await page.route('**/api/messenger/file?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('fileId') === '503') await fileGate;
+    await route.continue();
+  });
+  await page.route('https://example.com/preview.png', async (route) => {
+    await previewGate;
+    await route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    });
+  });
+
+  const chat = await openDmitry(page);
+  await chat.locator('#message-53').scrollIntoViewIfNeeded();
+  await chat.locator('#message-57').scrollIntoViewIfNeeded();
+  const target = chat.locator('#message-60');
+  const before = await target.boundingBox();
+  expect(before).toBeTruthy();
+  const fileLoaded = page.waitForResponse((response) => response.url().includes('fileId=503'));
+  const previewLoaded = page.waitForResponse(
+    (response) => response.url() === 'https://example.com/preview.png',
+  );
+  releaseFile();
+  releasePreview();
+  await Promise.all([fileLoaded, previewLoaded]);
+  await page.waitForFunction(() => {
+    const frames = [
+      ...document.querySelectorAll('#message-53 [aria-busy], #message-57 [aria-busy]'),
+    ];
+    return (
+      frames.length === 2 &&
+      frames.every((frame) => frame.getAttribute('aria-busy') === 'false') &&
+      frames.every((frame) => {
+        const image = frame.querySelector('img');
+        return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
+      })
+    );
+  });
+  const after = await target.boundingBox();
+  expect(after).toBeTruthy();
+  expect(after!.y).toBeCloseTo(before!.y, 0);
+});
+
 test('мессенджер: ссылка на задачу портала открывается в BitrixFlow', async ({ page }) => {
   const chat = await openDmitry(page);
   const link = chat.getByRole('link', { name: 'Задача #4521' });

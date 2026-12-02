@@ -26,6 +26,7 @@ import { Menu } from '@/components/monos/Menu';
 import { Popover } from '@/components/monos/Popover';
 import { AttachView, FileView, ReadMark } from '@/components/messenger/MessageParts';
 import { PresenceDot } from '@/components/messenger/Presence';
+import { Avatar } from '@/components/monos/Avatar';
 import { when } from '@/components/messenger/util';
 import {
   REACTIONS,
@@ -317,7 +318,7 @@ export const MessageRow = memo(function MessageRow({
   if (message.authorId === 0)
     return (
       <p className="text-center text-xs text-ink-soft">
-        <BitrixText text={message.text} />
+        <BitrixText text={message.text} stableImages />
       </p>
     );
 
@@ -481,13 +482,19 @@ export const MessageRow = memo(function MessageRow({
         )}
         {!mine && dialogKind !== 'user' && (
           <p className="flex items-center gap-1.5 text-xs font-medium text-accent-text">
-            <PresenceDot presence={people[String(message.authorId)]?.presence} className="size-2" />
+            <span className="relative inline-flex">
+              <Avatar name={authorName} src={people[String(message.authorId)]?.avatar} size="xs" />
+              <PresenceDot
+                presence={people[String(message.authorId)]?.presence}
+                className="absolute right-0 bottom-0 size-2"
+              />
+            </span>
             {authorName}
           </p>
         )}
         {message.text && (
           <div className="break-words text-base leading-relaxed text-ink sm:text-sm sm:leading-normal">
-            <BitrixText text={message.text} markdown />
+            <BitrixText text={message.text} markdown stableImages />
           </div>
         )}
         {message.files.map((file) => (
