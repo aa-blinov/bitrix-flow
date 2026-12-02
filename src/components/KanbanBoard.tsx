@@ -141,6 +141,8 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     renameStage,
     isLoading,
     stagesLoadedFor,
+    setProjectStages,
+    loadStages,
     taskFilters,
     taskSearch,
     setTaskFilter,
@@ -162,6 +164,8 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       renameStage: s.renameStage,
       isLoading: s.isLoading,
       stagesLoadedFor: s.stagesLoadedFor,
+      setProjectStages: s.setProjectStages,
+      loadStages: s.loadStages,
       taskFilters: s.taskFilters,
       taskSearch: s.taskSearch,
       setTaskFilter: s.setTaskFilter,
@@ -223,13 +227,38 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   // и только после ответа task.stages.get: иначе доска успевала нарисоваться
   // по заглушкам New/In Progress/Done, загрузить по ним задачи и через
   // полсекунды перестроиться на настоящие стадии. Это и было мигание.
-  // Если Битрикс не ответил на task.stages.get за пару секунд, рисуем
-  // системные колонки: лучше фолбэк, чем спиннер без конца.
+  // Если стадии не ответили за пару секунд, рисуем системные колонки:
+  // лучше фолбэк, чем спиннер без конца.
   const [stagesTimedOut, setStagesTimedOut] = useState(false);
+  const stageRequestVersion = useRef(0);
+  const projectVersion = useRef(0);
+  const loadedBoard = useRef<{ requestKey: string; stageIds: string } | null>(null);
+  const bootstrapInFlight = useRef<string | null>(null);
+  useEffect(() => {
+    projectVersion.current += 1;
+    return () => {
+      projectVersion.current += 1;
+    };
+  }, [selectedProjectId]);
+  useEffect(
+    () => () => {
+      stageRequestVersion.current += 1;
+      bootstrapInFlight.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     setStagesTimedOut(false);
     if (!selectedProjectId) return;
-    const timer = window.setTimeout(() => setStagesTimedOut(true), 2500);
+    const timer = window.setTimeout(() => {
+      if (bootstrapInFlight.current) {
+        stageRequestVersion.current += 1;
+        bootstrapInFlight.current = null;
+        if (useKanbanStore.getState().selectedProjectId === selectedProjectId)
+          void useKanbanStore.getState().loadStages(selectedProjectId);
+      }
+      setStagesTimedOut(true);
+    }, 2500);
     return () => window.clearTimeout(timer);
   }, [selectedProjectId]);
   const stagesReady = stages.length > 0 || stagesLoadedFor === selectedProjectId || stagesTimedOut;
@@ -270,7 +299,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   }, [selectedProjectId]);
   const stageKey = allStages.map((stage) => stage.id).join(',');
   const [stagePages, setStagePages] = useState<Record<string, KanbanStagePage>>({});
-  const stageRequestVersion = useRef(0);
   // Колонки доски живут в локальном состоянии, поэтому правки из карточки (фаза, статус,
   // срок) они сами не видят. Переносим изменение из стора и перекладываем задачу в новую колонку.
   const storeTasks = useKanbanStore((s) => s.allTasks);
@@ -363,6 +391,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   const [boardReady, setBoardReady] = useState(false);
   const [boardError, setBoardError] = useState(false);
   const isMobile = useIsMobile();
+  const boardRequestKey = `${selectedProjectId}|${JSON.stringify(taskFilters)}|${deferredSearch}|${kanbanSort}`;
   const loadStagePage = useCallback(
     async (
       stageId: string,
@@ -445,30 +474,38 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     [deferredSearch, taskFilters, kanbanSort, selectedProjectId, stageQueries],
   );
   const loadBoardPages = useCallback(
-    async (requestVersion = stageRequestVersion.current, stagesForColumns: Bx24Stage[]) => {
-      if (!selectedProjectId) return false;
-      const coveredIds = coveredStageIds(stagesForColumns).join(',');
-      const columns = [
-        ...boardStageQueries(stagesForColumns).map((item) => ({
-          id: item.columnId,
-          stageId: item.query,
-        })),
-        ...(coveredIds ? [{ id: REST_STAGES_COLUMN, excludeStageIds: coveredIds }] : []),
-      ];
-      if (!columns.length) return false;
+    async (
+      requestVersion = stageRequestVersion.current,
+      stagesForColumns?: Bx24Stage[],
+    ): Promise<Bx24Stage[] | null> => {
+      if (!selectedProjectId) return null;
+      const requestProjectVersion = projectVersion.current;
+      const bootstrap = !stagesForColumns;
+      const coveredIds = stagesForColumns ? coveredStageIds(stagesForColumns).join(',') : '';
+      const columns = stagesForColumns
+        ? [
+            ...boardStageQueries(stagesForColumns).map((item) => ({
+              id: item.columnId,
+              stageId: item.query,
+            })),
+            ...(coveredIds ? [{ id: REST_STAGES_COLUMN, excludeStageIds: coveredIds }] : []),
+          ]
+        : [];
+      if (!bootstrap && !columns.length) return null;
       setBoardError(false);
-      setStagePages((current) => {
-        const next = { ...current };
-        for (const column of columns) {
-          next[column.id] = {
-            tasks: current[column.id]?.tasks || [],
-            total: current[column.id]?.total || 0,
-            loading: true,
-            next: current[column.id]?.next ?? null,
-          };
-        }
-        return next;
-      });
+      if (!bootstrap)
+        setStagePages((current) => {
+          const next = { ...current };
+          for (const column of columns) {
+            next[column.id] = {
+              tasks: current[column.id]?.tasks || [],
+              total: current[column.id]?.total || 0,
+              loading: true,
+              next: current[column.id]?.next ?? null,
+            };
+          }
+          return next;
+        });
       const params = new URLSearchParams({
         ...filterQueryParams(taskFilters),
         limit: KANBAN_OFFSET_STEP,
@@ -477,6 +514,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         sortKey: kanbanSort === 'urgency' ? 'deadline' : kanbanSort,
         sortDirection: 'asc',
         board: '1',
+        ...(bootstrap ? { bootstrap: '1' } : {}),
       });
       try {
         const applyColumns = (
@@ -490,7 +528,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           setStagePages((current) => {
             const next = { ...current };
             for (const column of loaded) {
-              if (!columns.some((item) => item.id === column.id)) continue;
               next[column.id] = {
                 tasks: (Array.isArray(column.tasks) ? column.tasks : []).map(convertBxTask),
                 total: Number(column.total) || 0,
@@ -501,22 +538,62 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             return next;
           });
         };
+        if (bootstrap) {
+          const response = await fetch(`/api/tasks/all?${params.toString()}`);
+          if (!response.ok) throw new Error(`tasks/all HTTP ${response.status}`);
+          const data = await response.json();
+          const stages = Array.isArray(data.stages) ? (data.stages as Bx24Stage[]) : [];
+          if (requestProjectVersion !== projectVersion.current) return null;
+          if (requestVersion !== stageRequestVersion.current) {
+            // Таймаут мог запустить fallback, а отдельный loadStages не удался.
+            // Поздний bootstrap всё ещё полезен как источник стадий, но колонки
+            // уже перечитает основной эффект. Свежие стадии не перезаписываем.
+            const state = useKanbanStore.getState();
+            if (
+              stages.length &&
+              state.selectedProjectId === selectedProjectId &&
+              state.stages.length === 0
+            )
+              setProjectStages(selectedProjectId, stages);
+            return null;
+          }
+          if (stages.length) {
+            loadedBoard.current = {
+              requestKey: boardRequestKey,
+              stageIds: stages
+                .map((stage) => stage.id)
+                .sort()
+                .join(','),
+            };
+            setProjectStages(selectedProjectId, stages);
+          }
+          applyColumns(Array.isArray(data.columns) ? data.columns : []);
+          return stages.length ? stages : null;
+        }
         for (let offset = 0; offset < columns.length; offset += BOARD_COLUMN_BATCH) {
           const batch = columns.slice(offset, offset + BOARD_COLUMN_BATCH);
           params.set('columns', JSON.stringify(batch));
           const response = await fetch(`/api/tasks/all?${params.toString()}`);
           if (!response.ok) throw new Error(`tasks/all HTTP ${response.status}`);
           const data = await response.json();
-          if (requestVersion !== stageRequestVersion.current) return false;
+          if (requestVersion !== stageRequestVersion.current) return null;
           applyColumns(
             Array.isArray(data.columns)
               ? data.columns
               : batch.map((column) => ({ id: column.id, tasks: [], total: 0, nextOffset: null })),
           );
         }
-        return true;
+        if (stagesForColumns?.length)
+          loadedBoard.current = {
+            requestKey: boardRequestKey,
+            stageIds: stagesForColumns
+              .map((stage) => stage.id)
+              .sort()
+              .join(','),
+          };
+        return stagesForColumns || null;
       } catch {
-        if (requestVersion !== stageRequestVersion.current) return false;
+        if (requestVersion !== stageRequestVersion.current) return null;
         setBoardError(true);
         setStagePages((current) => {
           const next = { ...current };
@@ -528,10 +605,10 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           }
           return next;
         });
-        return false;
+        return null;
       }
     },
-    [deferredSearch, selectedProjectId, taskFilters, kanbanSort],
+    [deferredSearch, selectedProjectId, taskFilters, kanbanSort, setProjectStages, boardRequestKey],
   );
   // Доска с теми же проектом, фазами, фильтрами и сортировкой: только тогда прошлые
   // колонки годятся как первый кадр.
@@ -543,7 +620,14 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   const filtersScope = useKanbanStore((s) => s.taskFiltersScope);
   const ownFilters = filtersScope === `project:${selectedProjectId}`;
   useEffect(() => {
-    if (!selectedProjectId || !stageKey || !ownFilters) return;
+    if (!selectedProjectId || !ownFilters) return;
+    const stageIds = allStages
+      .map((stage) => stage.id)
+      .sort()
+      .join(',');
+    const loaded = loadedBoard.current;
+    if (loaded?.requestKey === boardRequestKey && loaded.stageIds === stageIds) return;
+    if (bootstrapInFlight.current === boardRequestKey) return;
     const requestVersion = ++stageRequestVersion.current;
     const cached = boardCache.get(boardKey);
     if (cached) {
@@ -551,19 +635,41 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       boardCache.set(boardKey, cached);
       setStagePages(cached);
       setBoardReady(true);
+      loadedBoard.current = { requestKey: boardRequestKey, stageIds };
     } else {
       setBoardReady(false);
       startTransition(() => setStagePages({}));
     }
-    // Колонки приходят батчами, но первый кадр открываем после всей загрузки:
-    // так доска не мигает пустыми фазами между запросами.
+    // Первый кадр открываем после всей загрузки: так доска не мигает пустыми фазами.
     const reveal = () => {
       if (requestVersion === stageRequestVersion.current) setBoardReady(true);
     };
-    void loadBoardPages(requestVersion, allStages).then(reveal).catch(reveal);
-    // boardKey меняется вместе с loadBoardPages и stageSignature, отдельно не нужен.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadBoardPages, selectedProjectId, stageKey, stageSignature, ownFilters]);
+    if (!allStages.length && !stagesTimedOut) {
+      // Стадии и задачи грузиваются одним серверным запросом, без клиентского водопада.
+      bootstrapInFlight.current = boardRequestKey;
+      void loadBoardPages(requestVersion).then((stages) => {
+        if (bootstrapInFlight.current === boardRequestKey) bootstrapInFlight.current = null;
+        if (!stages?.length && requestVersion === stageRequestVersion.current) {
+          setStagesTimedOut(true);
+          if (useKanbanStore.getState().selectedProjectId === selectedProjectId)
+            void loadStages(selectedProjectId);
+          return;
+        }
+        reveal();
+      });
+    } else void loadBoardPages(requestVersion, allStages).then(reveal);
+  }, [
+    loadBoardPages,
+    selectedProjectId,
+    stageKey,
+    stageSignature,
+    ownFilters,
+    stagesTimedOut,
+    allStages,
+    boardKey,
+    boardRequestKey,
+    loadStages,
+  ]);
   useEffect(() => {
     if (boardReady && !boardError && !Object.values(stagePages).some((page) => page.loading))
       rememberBoardCache(boardKey, stagePages);
@@ -901,6 +1007,8 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                 className={toolbarControl}
                 onRefresh={async () => {
                   const refreshKey = boardKeyRef.current;
+                  bootstrapInFlight.current = null;
+                  stageRequestVersion.current += 1;
                   const {
                     loadTasks,
                     loadStages,
@@ -924,6 +1032,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                   );
                   if (boardKeyRef.current !== refreshKey) return false;
                   if (!loaded) throw new Error('refresh failed');
+                  if (requestVersion === stageRequestVersion.current) setBoardReady(true);
                 }}
               />
             </div>

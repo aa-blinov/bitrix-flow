@@ -139,11 +139,12 @@ interface KanbanStore {
   error: string | null;
 
   // Actions
-  setSelectedProject: (id: string | null) => void;
+  setSelectedProject: (id: string | null, options?: { deferStages?: boolean }) => void;
   setSelectedTask: (id: string | null) => void;
   setCurrentUser: (user: { id: string; name: string; photo?: string }) => void;
   loadProjects: (force?: boolean) => Promise<void>;
   loadStages: (entityId: string) => Promise<void>;
+  setProjectStages: (entityId: string, stages: Bx24Stage[]) => void;
   // Проект, для которого стадии уже получены: до этого доска не должна
   // строиться по системным заглушкам.
   stagesLoadedFor: string | null;
@@ -351,7 +352,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   isRehydrated: false,
   error: null,
 
-  setSelectedProject: (id) => {
+  setSelectedProject: (id, options) => {
     const cachedStages = id ? get().stages.filter((stage) => stage.entityId === id) : [];
     set({
       stagesLoadedFor: cachedStages.length ? id : null,
@@ -363,9 +364,9 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     });
     if (id) {
       // Задачи проекта грузят сами доска и список (постранично, из зеркала).
-      // Раньше здесь дополнительно выбирался весь проект из Битрикса — те же
-      // данные во второй раз, из-за чего открытие проекта грузилось дважды.
-      void get().loadStages(id);
+      // Холодная доска получает стадии своим bootstrap-запросом, прогретый
+      // кэш и остальные виды обновляем обычным запросом.
+      if (!options?.deferStages || cachedStages.length) void get().loadStages(id);
       set({ isLoading: false });
     }
   },
@@ -463,20 +464,23 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       };
     }),
 
+  setProjectStages: (entityId, stages) => {
+    if (get().selectedProjectId === entityId) set({ stages, stagesLoadedFor: entityId });
+    if (typeof window !== 'undefined') {
+      try {
+        const all = (persist.loadFromStorage().stages as any) || {};
+        all[entityId] = stages;
+        persist.saveToStorage({ stages: all });
+      } catch {}
+    }
+  },
   loadStages: async (entityId: string) => {
     const requestId = ++stagesRequestId;
     const isCurrent = () => requestId === stagesRequestId && get().selectedProjectId === entityId;
     try {
       const stages = await fetchProjectStages(entityId);
       if (!isCurrent()) return;
-      set({ stages, stagesLoadedFor: entityId });
-      if (typeof window !== 'undefined') {
-        try {
-          const all = (persist.loadFromStorage().stages as any) || {};
-          all[entityId] = stages;
-          persist.saveToStorage({ stages: all });
-        } catch {}
-      }
+      get().setProjectStages(entityId, stages);
     } catch (err) {
       if (!isCurrent()) return;
       // Даже при ошибке доска не должна ждать вечно: пусть покажет фолбэк.

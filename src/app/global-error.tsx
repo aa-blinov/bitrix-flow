@@ -2,7 +2,7 @@
 
 // Последний рубеж: падение в корневом layout, когда своя разметка уже недоступна.
 import { useEffect } from 'react';
-import * as Sentry from '@sentry/nextjs';
+import { captureException } from '@/lib/sentry-client';
 import { t } from '@/lib/i18n';
 
 export default function GlobalError({
@@ -13,7 +13,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    Sentry.captureException(error, { tags: { source: 'global-error' } });
+    captureException(error, { tags: { source: 'global-error' } });
   }, [error]);
 
   return (

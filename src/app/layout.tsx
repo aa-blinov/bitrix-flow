@@ -56,6 +56,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               const el = document.documentElement;
               el.setAttribute('data-theme', theme);
               el.setAttribute('data-mode', mode);
+              if (localStorage.getItem('bitrix-flow-dashboards-intro'))
+                el.setAttribute('data-dashboards-intro', 'hidden');
             } catch {} })()`,
           }}
         />

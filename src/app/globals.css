@@ -306,6 +306,11 @@ html[data-mode='dark'] {
   color-scheme: dark;
 }
 
+/* Плашку главной рисуем на сервере, но уже закрытую скрываем до первого кадра. */
+html[data-dashboards-intro='hidden'] .dashboard-intro {
+  display: none;
+}
+
 body {
   background: var(--ui-bg);
   color: var(--ui-ink);

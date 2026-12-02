@@ -389,6 +389,102 @@ test(
   },
 );
 
+test('главная не сдвигает список при появлении плашки', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem('bitrix-flow-dashboards-intro');
+    const scope = window as unknown as { __layoutShifts: number[] };
+    scope.__layoutShifts = [];
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        if (!(entry as PerformanceEntry & { hadRecentInput: boolean }).hadRecentInput)
+          scope.__layoutShifts.push((entry as PerformanceEntry & { value: number }).value);
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  const statsResponse = page.waitForResponse((response) =>
+    response.url().includes('/api/tasks/stats?byProject=true'),
+  );
+  await page.goto('/');
+  await statsResponse;
+  await expect(page.getByText('Новое: дашборды')).toBeVisible();
+  await page.waitForTimeout(300);
+  const cls = await page.evaluate(() =>
+    (window as unknown as { __layoutShifts: number[] }).__layoutShifts.reduce(
+      (total, value) => total + value,
+      0,
+    ),
+  );
+  expect(cls).toBeLessThan(0.01);
+
+  await page.getByRole('button', { name: 'Закрыть' }).click();
+  await page.locator('a[href^="/all-tasks"]').first().click();
+  await expect(page).toHaveURL(/\/all-tasks/);
+  await page.locator('a[href="/"]').first().click();
+  await expect(page.getByText('Новое: дашборды')).toBeHidden();
+});
+
+test('доска отдаёт стадии и колонки одним запросом', async ({ page }) => {
+  const response = await page.request.get(
+    '/api/tasks/all?board=1&bootstrap=1&projectId=10&limit=50&sortKey=deadline&sortDirection=asc',
+  );
+  expect(response.ok()).toBe(true);
+  const data = await response.json();
+  expect(Array.isArray(data.stages)).toBe(true);
+  expect(data.stages.length).toBeGreaterThan(0);
+  expect(Array.isArray(data.columns)).toBe(true);
+  expect(data.columns.length).toBeGreaterThan(0);
+});
+
+test('доска не ждёт отдельный запрос стадий', async ({ page }) => {
+  const stageRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/bitrix/task.stages.get')) stageRequests.push(request.url());
+  });
+  const bootstrap = page.waitForResponse((response) => {
+    const url = response.url();
+    return url.includes('/api/tasks/all?') && url.includes('bootstrap=1');
+  });
+  await page.goto('/projects/10');
+  await bootstrap;
+  await page.waitForTimeout(300);
+  expect(stageRequests).toEqual([]);
+});
+
+test('доска не ждёт зависший bootstrap дольше таймаута', async ({ page }) => {
+  await page.route(/\/api\/tasks\/all\?.*bootstrap=1/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await route.abort().catch(() => {});
+  });
+  const fallback = page.waitForResponse(
+    (response) => {
+      const url = response.url();
+      return url.includes('/api/tasks/all?') && url.includes('board=1') && url.includes('columns=');
+    },
+    { timeout: 3500 },
+  );
+  await page.goto('/projects/10');
+  await fallback;
+});
+
+test('поздний bootstrap восстанавливает стадии после таймаута', async ({ page }) => {
+  await page.route('**/api/bitrix/task.stages.get*', (route) => route.abort());
+  await page.route(/\/api\/tasks\/all\?.*bootstrap=1/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3500));
+    await route.continue();
+  });
+  await page.goto('/projects/10');
+  await expect(page.getByText('Бэклог', { exact: true })).toBeVisible({ timeout: 6000 });
+});
+
+test('ручное обновление открывает доску при зависшем bootstrap', async ({ page }) => {
+  await page.route(/\/api\/tasks\/all\?.*bootstrap=1/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    await route.abort().catch(() => {});
+  });
+  await page.goto('/projects/10');
+  await page.getByRole('button', { name: 'Обновить список' }).click();
+  await expect(page.getByText('Перевести справочники на GraphQL')).toBeVisible({ timeout: 4000 });
+});
+
 test('настройки ждут все разделы одним загрузчиком', async ({ page }) => {
   for (const [url, delay] of [
     ['**/api/admin/hours-settings', 250],

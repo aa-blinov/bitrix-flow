@@ -13,7 +13,14 @@ import { escapeRegex, mongoHashtagMatch } from '@/lib/task-tags';
 import { rankTasks, searchTokens } from '@/lib/task-search';
 import { parseBoardColumns } from '@/lib/board-columns';
 import { postBitrixJson } from '@/lib/bitrix-request';
+import { fetchProjectStagesServer } from '@/lib/project-stages-server';
+import { boardStageQueries, coveredStageIds, REST_STAGES_COLUMN } from '@/lib/kanban-stage-queries';
 export const dynamic = 'force-dynamic';
+
+// Bootstrap и fallback могут одновременно обнаружить пустое зеркало. Полный
+// backfill должен быть один на участника, иначе медленный холодный старт
+// дважды обходит весь портал и дважды пишет те же задачи.
+const coldStarts = new Map<string, Promise<boolean>>();
 
 // The Mongo mirror holds full Bitrix task payloads (checklists, group/user objects,
 // action maps, etc.). The grid only needs this compact shape; task details are
@@ -431,10 +438,27 @@ export async function GET(req: NextRequest) {
   const { stages } = await taskMirrorStages(memberId);
   // Канбан просит все колонки одним запросом. Раньше каждая колонка отдельно
   // повторяла авторизацию, подсчёт версии зеркала и HTTP-round-trip.
-  const boardColumns =
-    req.nextUrl.searchParams.get('board') === '1'
-      ? parseBoardColumns(req.nextUrl.searchParams.get('columns'))
-      : [];
+  const board = req.nextUrl.searchParams.get('board') === '1';
+  const bootstrap = board && req.nextUrl.searchParams.get('bootstrap') === '1';
+  if (bootstrap && !/^\d{1,12}$/.test(projectId))
+    return NextResponse.json({ error: 'BAD_PROJECT_ID' }, { status: 400 });
+  let boardStages: Awaited<ReturnType<typeof fetchProjectStagesServer>> = [];
+  let boardColumns = board ? parseBoardColumns(req.nextUrl.searchParams.get('columns')) : [];
+  if (bootstrap) {
+    // Клиенту не нужно ждать отдельный task.stages.get, чтобы начать загрузку доски.
+    // Сервер берёт стадии из кэша и сразу собирает колонки; клиент получит их вместе с задачами.
+    boardStages = await fetchProjectStagesServer(memberId, projectId).catch(() => []);
+    const covered = coveredStageIds(boardStages);
+    boardColumns = [
+      ...boardStageQueries(boardStages).map((column) => ({
+        id: column.columnId,
+        stageId: column.query,
+      })),
+      ...(covered ? [{ id: REST_STAGES_COLUMN, excludeStageIds: covered.join(',') }] : []),
+    ];
+  }
+  if (bootstrap && !boardColumns.length)
+    return NextResponse.json({ columns: [], stages: boardStages });
   if (boardColumns.length && hasMirroredTasks) {
     const facet: Record<string, Array<Record<string, unknown>>> = {};
     for (const [index, column] of boardColumns.entries()) {
@@ -468,7 +492,7 @@ export async function GET(req: NextRequest) {
         nextOffset: limit < total ? limit : null,
       };
     });
-    return NextResponse.json({ columns });
+    return NextResponse.json({ columns, ...(bootstrap ? { stages: boardStages } : {}) });
   }
   // Группировка на сервере: сортируем сначала по ключу группы, поэтому группы
   // идут подряд через страницы, а итоги считаются по всему списку. Раньше грид
@@ -580,44 +604,75 @@ export async function GET(req: NextRequest) {
   }
 
   if (total === 0 && !hasMirroredTasks) {
-    const allTasks: any[] = [];
-    let start = 0;
-    const visited = new Set<number>();
-    while (!visited.has(start)) {
-      visited.add(start);
-      const response = await postBitrixJson(
-        `https://${token.domain}/rest/tasks.task.list?auth=${token.access_token}`,
-        { order: { ID: 'DESC' }, select: ['*', 'TAGS'], start },
-        true,
-      );
-      if (response.error) throw new Error(`${response.error}: ${response.error_description}`);
-      const tasks = response.result?.tasks || [];
-      allTasks.push(...tasks);
-      if (response.next === undefined || response.next === null) break;
-      start = Number(response.next);
+    let coldStart = coldStarts.get(memberId);
+    if (!coldStart) {
+      // Пока этот запрос ждал стадии, другой мог уже заполнить зеркало и
+      // удалить запись из single-flight. Перечитываем факт, а не свой старый флаг.
+      const filled = await db
+        .collection('task_mirror')
+        .findOne({ member_id: memberId }, { projection: { _id: 1 } });
+      if (filled) return GET(req);
+      coldStart = coldStarts.get(memberId);
     }
-    if (allTasks.length) {
-      await db.collection('task_mirror').bulkWrite(
-        allTasks.map((task) => ({
-          updateOne: {
-            filter: { member_id: memberId, id: String(task.id) },
-            update: {
-              $set: {
-                member_id: memberId,
-                id: String(task.id),
-                data: task,
-                updated_at: new Date(),
+    if (!coldStart) {
+      coldStart = (async () => {
+        const allTasks: any[] = [];
+        let start = 0;
+        const visited = new Set<number>();
+        while (!visited.has(start)) {
+          visited.add(start);
+          const response = await postBitrixJson(
+            `https://${token.domain}/rest/tasks.task.list?auth=${token.access_token}`,
+            { order: { ID: 'DESC' }, select: ['*', 'TAGS'], start },
+            true,
+          );
+          if (response.error) throw new Error(`${response.error}: ${response.error_description}`);
+          const tasks = response.result?.tasks || [];
+          allTasks.push(...tasks);
+          if (response.next === undefined || response.next === null) break;
+          start = Number(response.next);
+        }
+        if (allTasks.length) {
+          await db.collection('task_mirror').bulkWrite(
+            allTasks.map((task) => ({
+              updateOne: {
+                filter: { member_id: memberId, id: String(task.id) },
+                update: {
+                  $set: {
+                    member_id: memberId,
+                    id: String(task.id),
+                    data: task,
+                    updated_at: new Date(),
+                  },
+                },
+                upsert: true,
               },
-            },
-            upsert: true,
-          },
-        })),
-      );
+            })),
+          );
+        }
+        return allTasks.length > 0;
+      })();
+      coldStarts.set(memberId, coldStart);
     }
-    if (allTasks.length === 0) {
-      return NextResponse.json({ tasks: [], total: 0, nextOffset: null, page: requestedPage });
+    try {
+      const hasTasks = await coldStart;
+      if (!hasTasks) {
+        if (bootstrap)
+          return NextResponse.json({
+            columns: boardColumns.map((column) => ({
+              id: column.id,
+              tasks: [],
+              total: 0,
+              nextOffset: null,
+            })),
+            stages: boardStages,
+          });
+        return NextResponse.json({ tasks: [], total: 0, nextOffset: null, page: requestedPage });
+      }
+      return await GET(req);
+    } finally {
+      if (coldStarts.get(memberId) === coldStart) coldStarts.delete(memberId);
     }
-    return GET(req);
   }
 
   return NextResponse.json({

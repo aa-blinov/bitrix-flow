@@ -1190,6 +1190,59 @@ test(
   },
 );
 
+test(
+  'мессенджер: длинная история рисует окно и держит позицию при подгрузке',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.route('**/api/messenger/messages?dialogId=2*', async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const base = data.messages[0];
+      const beforeId = Number(new URL(route.request().url()).searchParams.get('beforeId'));
+      const from = beforeId ? 1 : 51;
+      const to = beforeId ? 50 : 200;
+      data.messages = Array.from({ length: to - from + 1 }, (_, index) => {
+        const id = from + index;
+        return {
+          ...base,
+          id,
+          text: id === 200 ? 'Посмотришь ревью?' : `Сообщение ${id}`,
+          date: new Date(2026, 2, 2, 9, id).toISOString(),
+          files: [],
+          attach: [],
+          likes: [],
+          reactions: undefined,
+          keyboard: undefined,
+        };
+      });
+      await route.fulfill({ response, json: data });
+    });
+    const chat = await openDmitry(page);
+    await expect(chat.getByText('Посмотришь ревью?', { exact: true })).toBeVisible();
+    const rendered = await chat.locator('[id^="message-"]').count();
+    expect(rendered).toBeGreaterThan(0);
+    expect(rendered).toBeLessThan(50);
+
+    const anchorOffset = () =>
+      chat.locator('#message-51').evaluate((node) => {
+        const box = node.closest('[aria-live="polite"]')!;
+        return node.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      });
+    const older = chat.getByRole('button', { name: 'Показать более ранние' });
+    await older.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    const before = await anchorOffset();
+    expect(before).toBeGreaterThan(0);
+    const olderResponse = page.waitForResponse((response) =>
+      response.url().includes('beforeId=51'),
+    );
+    await older.dispatchEvent('click');
+    await olderResponse;
+    await page.waitForTimeout(300);
+    expect(await anchorOffset()).toBeCloseTo(before, 0);
+  },
+);
+
 test('мессенджер: свои сообщения правятся и удаляются, чужие нет', async ({ page }) => {
   const chat = await openDmitry(page);
   const calls: { method: string; body: unknown }[] = [];

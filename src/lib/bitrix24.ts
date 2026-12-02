@@ -367,7 +367,7 @@ export async function fetchProjectStages(entityId: string): Promise<Bx24Stage[]>
 
 // The server proxy returns camelCase fields, while older cache records use
 // Bitrix uppercase fields. Accept both so names never disappear after reload.
-function mapStage(stage: any): Bx24Stage {
+export function mapStage(stage: any): Bx24Stage {
   return {
     id: stage.id || stage.ID,
     name: stage.name || stage.title || stage.TITLE || 'Без названия',

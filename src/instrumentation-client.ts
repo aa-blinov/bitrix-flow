@@ -1,13 +1,11 @@
-// Sentry в браузере. Без NEXT_PUBLIC_SENTRY_DSN (локально, в тестах) SDK молчит.
-import * as Sentry from '@sentry/nextjs';
+import { captureEarlyErrors, captureRouterTransitionStart, loadSentry } from '@/lib/sentry-client';
 
-Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
-  environment: process.env.NODE_ENV,
-  release: process.env.NEXT_PUBLIC_APP_RELEASE,
-  // Внутренний инструмент на пару десятков человек: 10% трасс хватает, чтобы
-  // видеть медленные экраны, и не съедает квоту.
-  tracesSampleRate: 0.1,
-});
+if (typeof window !== 'undefined') {
+  captureEarlyErrors();
+  const start = () => void loadSentry();
+  if (typeof window.requestIdleCallback === 'function')
+    window.requestIdleCallback(start, { timeout: 2000 });
+  else window.setTimeout(start, 0);
+}
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+export const onRouterTransitionStart = captureRouterTransitionStart;

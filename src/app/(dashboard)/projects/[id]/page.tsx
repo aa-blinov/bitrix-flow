@@ -198,9 +198,11 @@ export default function ProjectPage() {
 
   useEffect(() => {
     if (isRehydrated && projectId && projectId !== selectedProjectId) {
-      setSelectedProject(projectId);
+      // Холодную доску стадии приходят вместе с колонками. Остальным видам
+      // и прогретому кэшу нужен обычный запрос, чтобы не задержать открытие.
+      setSelectedProject(projectId, { deferStages: effectiveView === 'kanban' });
     }
-  }, [isRehydrated, projectId, selectedProjectId, setSelectedProject]);
+  }, [isRehydrated, projectId, selectedProjectId, setSelectedProject, effectiveView]);
 
   // Computed values
   // Задачи вне проектов Bitrix никуда не показывает, а их 69 штук. Даём им

@@ -4,7 +4,7 @@
 // оставалась только в консоли.
 import Link from 'next/link';
 import { useEffect } from 'react';
-import * as Sentry from '@sentry/nextjs';
+import { captureException } from '@/lib/sentry-client';
 import { t } from '@/lib/i18n';
 
 export default function Error({
@@ -29,7 +29,7 @@ export default function Error({
       } catch {}
     }
     console.error(t('Ошибка страницы'), error);
-    Sentry.captureException(error, { tags: { source: 'error-boundary' } });
+    captureException(error, { tags: { source: 'error-boundary' } });
   }, [error]);
 
   return (

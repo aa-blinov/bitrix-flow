@@ -1,6 +1,14 @@
 'use client';
 
-import { memo, useMemo } from 'react';
+import {
+  forwardRef,
+  memo,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  type RefObject,
+} from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   CornerUpLeft,
   Ellipsis,
@@ -84,8 +92,14 @@ type Props = {
   actions: MessageRowActions;
 };
 
+export type MessageRowsHandle = {
+  scrollToId: (id: number) => void;
+};
+
 type MessageRowsProps = {
   messages: Message[];
+  scrollRef: RefObject<HTMLDivElement | null>;
+  stickToBottomRef: RefObject<boolean>;
   me: number;
   dialogId: string;
   dialogKind: Dialog['kind'];
@@ -101,46 +115,107 @@ type MessageRowsProps = {
   actions: MessageRowActions;
 };
 
-export const MessageRows = memo(function MessageRows({
-  messages,
-  me,
-  dialogId,
-  dialogKind,
-  chatId,
-  people,
-  readers,
-  role,
-  pins,
-  highlightId,
-  actionsFor,
-  reactingTo,
-  pressing,
-  actions,
-}: MessageRowsProps) {
+// После нескольких подгрузок всё равно рисуем только окно сообщений: иначе длинная
+// переписка превращается в сотни DOM-узлов и тормозит прокрутку на телефоне.
+const VIRTUAL_THRESHOLD = 120;
+
+const MessageList = forwardRef<MessageRowsHandle, MessageRowsProps>(function MessageList(
+  {
+    messages,
+    scrollRef,
+    stickToBottomRef,
+    me,
+    dialogId,
+    dialogKind,
+    chatId,
+    people,
+    readers,
+    role,
+    pins,
+    highlightId,
+    actionsFor,
+    reactingTo,
+    pressing,
+    actions,
+  },
+  ref,
+) {
+  const virtual = messages.length > VIRTUAL_THRESHOLD;
+  const virtualizer = useVirtualizer({
+    count: virtual ? messages.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 128,
+    overscan: 6,
+    getItemKey: (index) => messages[index]?.id ?? index,
+  });
+  const totalSize = virtualizer.getTotalSize();
+  useLayoutEffect(() => {
+    if (!virtual || !stickToBottomRef.current) return;
+    const box = scrollRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [totalSize, virtual, scrollRef, stickToBottomRef]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToId(id) {
+        const index = messages.findIndex((message) => message.id === id);
+        if (index < 0) return;
+        if (virtual) virtualizer.scrollToIndex(index, { align: 'center' });
+        else document.getElementById(`message-${id}`)?.scrollIntoView({ block: 'center' });
+      },
+    }),
+    [messages, virtual, virtualizer],
+  );
+  const row = (message: Message) => (
+    <MessageRow
+      message={message}
+      me={me}
+      dialogId={dialogId}
+      dialogKind={dialogKind}
+      chatId={chatId}
+      people={people}
+      readers={message.authorId === me ? readers : null}
+      role={role}
+      pinned={pins.some((pin) => pin.id === message.id)}
+      highlighted={highlightId === message.id}
+      actionsOpen={actionsFor === message.id}
+      reactionsOpen={reactingTo === message.id}
+      pressingKey={pressing?.startsWith(`${message.id}:`) ? pressing : null}
+      actions={actions}
+    />
+  );
+  if (!virtual)
+    return (
+      <div className="animate-fade-in space-y-2">
+        {messages.map((message) => (
+          <div key={message.id}>{row(message)}</div>
+        ))}
+      </div>
+    );
   return (
-    <div className="animate-fade-in space-y-2">
-      {messages.map((message) => (
-        <MessageRow
-          key={message.id}
-          message={message}
-          me={me}
-          dialogId={dialogId}
-          dialogKind={dialogKind}
-          chatId={chatId}
-          people={people}
-          readers={message.authorId === me ? readers : null}
-          role={role}
-          pinned={pins.some((pin) => pin.id === message.id)}
-          highlighted={highlightId === message.id}
-          actionsOpen={actionsFor === message.id}
-          reactionsOpen={reactingTo === message.id}
-          pressingKey={pressing?.startsWith(`${message.id}:`) ? pressing : null}
-          actions={actions}
-        />
+    <div className="relative w-full animate-fade-in" style={{ height: virtualizer.getTotalSize() }}>
+      {virtualizer.getVirtualItems().map((item) => (
+        <div
+          key={item.key}
+          data-index={item.index}
+          ref={virtualizer.measureElement}
+          className="pb-2"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            transform: `translateY(${item.start}px)`,
+          }}
+        >
+          {row(messages[item.index])}
+        </div>
       ))}
     </div>
   );
 });
+
+export const MessageRows = memo(MessageList);
 
 export const MessageRow = memo(function MessageRow({
   message,

@@ -121,6 +121,31 @@ describe('setSelectedProject: грузит стадии и не выбирает
     expect(useKanbanStore.getState().isLoading).toBe(false);
   });
 
+  it('откладывает стадии для холодной доски', async () => {
+    await useKanbanStore.getState().setSelectedProject('group-1', { deferStages: true });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(events).not.toContain('stages:start');
+    expect(useKanbanStore.getState().selectedProjectId).toBe('group-1');
+  });
+
+  it('не записывает стадии невыбранного проекта', () => {
+    useKanbanStore.setState({ selectedProjectId: 'group-2', stages: [], stagesLoadedFor: null });
+    useKanbanStore.getState().setProjectStages('group-1', [
+      {
+        id: 'A',
+        name: 'A',
+        color: '47d1e2',
+        sort: 100,
+        systemType: 'PROCESS',
+        entityId: 'group-1',
+      },
+    ]);
+
+    expect(useKanbanStore.getState().stages).toEqual([]);
+    expect(useKanbanStore.getState().stagesLoadedFor).toBeNull();
+  });
+
   it('не применяет стадии прошлого проекта после быстрого перехода', async () => {
     let resolveFirst: ((response: Response) => void) | undefined;
     global.fetch = vi.fn((url: any, init?: RequestInit) => {

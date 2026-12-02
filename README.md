@@ -281,10 +281,10 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE \
 
 ### Ошибки и алерты
 
-Ошибки и трейсы уходят в Sentry через `@sentry/nextjs`: сервер и edge через
-`src/sentry.*.config.ts` и хук `onRequestError`, браузер через `src/instrumentation-client.ts`
-и оба error boundary. Задай `SENTRY_DSN` в `.env.local`; без него отправка выключена, и
-локальные запуски с тестами остаются тихими.
+Ошибки и трейсы уходят в Sentry: сервер и edge через `@sentry/nextjs`,
+`src/sentry.*.config.ts` и хук `onRequestError`, браузер через ленивый `@sentry/browser`
+в `src/instrumentation-client.ts` и оба error boundary. Задай `SENTRY_DSN` в `.env.local`;
+без него отправка выключена, и локальные запуски с тестами остаются тихими.
 
 DSN также зашит в клиентский бандл на этапе сборки (build-arg `NEXT_PUBLIC_SENTRY_DSN`,
 прописан в `docker-compose.yml`). Сорс-мапы загружаются, только если на сборке задан

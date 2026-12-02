@@ -33,7 +33,11 @@ import QuickCreateTask from '@/components/QuickCreateTask';
 import { ChatSettingsModal } from '@/components/messenger/ChatSettings';
 import { ForwardModal } from '@/components/messenger/Dialogs';
 import { DrivePicker } from '@/components/messenger/DrivePicker';
-import { MessageRows, type MessageRowActions } from '@/components/messenger/MessageRow';
+import {
+  MessageRows,
+  type MessageRowActions,
+  type MessageRowsHandle,
+} from '@/components/messenger/MessageRow';
 import { PresenceDot } from '@/components/messenger/Presence';
 import { useMessengerEvents, useRealtime } from '@/components/messenger/realtime';
 import { usePolling, when } from '@/components/messenger/util';
@@ -352,10 +356,12 @@ export default function Conversation({
   const polls = useRef(0);
   const jumpedRef = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const messageRowsRef = useRef<MessageRowsHandle>(null);
   const newestRef = useRef(0);
   // Читатель отлистал вверх: новое сообщение не должно утаскивать его вниз.
   const stickToBottom = useRef(true);
   const heightBeforePrepend = useRef(0);
+  const prependAnchor = useRef<{ id: string; offset: number; generation: number } | null>(null);
 
   const dialogId = dialog.id;
   const request = useCallback(
@@ -572,12 +578,30 @@ export default function Conversation({
   const oldestId = messages?.[0]?.id;
   async function loadOlder() {
     if (!oldestId || loadingOlder) return;
+    const box = scroller.current;
+    heightBeforePrepend.current = box?.scrollHeight || 0;
+    if (box) {
+      const top = box.getBoundingClientRect().top;
+      for (const node of box.querySelectorAll<HTMLElement>('[id^="message-"]')) {
+        const rect = node.getBoundingClientRect();
+        if (rect.bottom <= top) continue;
+        prependAnchor.current = {
+          id: node.id,
+          offset: rect.top - top,
+          generation: generation.current,
+        };
+        break;
+      }
+    }
     setLoadingOlder(true);
     const gen = generation.current;
     try {
       const data = await request(`&beforeId=${oldestId}`);
-      if (gen !== generation.current) return;
-      heightBeforePrepend.current = scroller.current?.scrollHeight || 0;
+      if (gen !== generation.current) {
+        prependAnchor.current = null;
+        heightBeforePrepend.current = 0;
+        return;
+      }
       // Старая страница только добавляет недостающее: версии, уже обновлённые опросом,
       // поздний ответ не откатывает.
       setMessages((current) => {
@@ -587,7 +611,12 @@ export default function Conversation({
           data.messages.filter((m) => !known.has(m.id)),
         );
       });
-      setPeople((known) => ({ ...known, ...data.people }));
+      setPeople((known) => {
+        const entries = Object.entries(data.people || {});
+        if (entries.every(([id, person]) => JSON.stringify(known[id]) === JSON.stringify(person)))
+          return known;
+        return { ...known, ...data.people };
+      });
       // Портал может вернуть больше LIMIT, но не меньше, пока история не кончилась.
       setHasOlder(data.messages.length >= MESSAGES_PAGE);
     } catch {
@@ -598,12 +627,52 @@ export default function Conversation({
   }
 
   // Добавленная сверху история сдвигает всё вниз: возвращаем читателя на то же сообщение.
-  useLayoutEffect(() => {
+  // У виртуального списка высоты новых строк уточняются после рендера, поэтому
+  // одной компенсации scrollHeight мало: держим якорь до стабилизации измерений.
+  const restorePrependAnchor = useCallback(() => {
+    const anchor = prependAnchor.current;
     const box = scroller.current;
-    if (!box || !heightBeforePrepend.current) return;
-    box.scrollTop += box.scrollHeight - heightBeforePrepend.current;
-    heightBeforePrepend.current = 0;
-  }, [oldestId]);
+    if (!anchor || !box) return true;
+    if (anchor.generation !== generation.current) {
+      prependAnchor.current = null;
+      heightBeforePrepend.current = 0;
+      return true;
+    }
+    const element = box.querySelector<HTMLElement>(`#${anchor.id}`);
+    if (!element) {
+      const id = Number(anchor.id.replace('message-', ''));
+      if (Number.isFinite(id)) messageRowsRef.current?.scrollToId(id);
+      return false;
+    }
+    const delta =
+      element.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offset;
+    if (Math.abs(delta) < 1) return true;
+    box.scrollTop += delta;
+    return false;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!heightBeforePrepend.current && !prependAnchor.current) return;
+    let frame = 0;
+    let frames = 0;
+    let stableFrames = 0;
+    const settle = () => {
+      stableFrames = restorePrependAnchor() ? stableFrames + 1 : 0;
+      if (stableFrames >= 5 || ++frames >= 60) {
+        prependAnchor.current = null;
+        heightBeforePrepend.current = 0;
+        return;
+      }
+      frame = window.requestAnimationFrame(settle);
+    };
+    if (prependAnchor.current) settle();
+    else {
+      const box = scroller.current;
+      if (box) box.scrollTop += box.scrollHeight - heightBeforePrepend.current;
+      heightBeforePrepend.current = 0;
+    }
+    return () => window.cancelAnimationFrame(frame);
+  }, [oldestId, restorePrependAnchor]);
 
   // Фото и видео всего диалога листаются в одном просмотрщике, по порядку сообщений.
   const media = useMemo(
@@ -1321,7 +1390,7 @@ export default function Conversation({
 
   useEffect(() => {
     if (highlightId === null) return;
-    document.getElementById(`message-${highlightId}`)?.scrollIntoView({ block: 'center' });
+    messageRowsRef.current?.scrollToId(highlightId);
     const timer = window.setTimeout(() => setHighlightId(null), 2500);
     return () => window.clearTimeout(timer);
   }, [highlightId, messages]);
@@ -1757,7 +1826,7 @@ export default function Conversation({
         ref={scroller}
         // Сверху запас под панель действий: она стоит над сообщением, и у самого первого
         // иначе уходила бы под шапку диалога.
-        className={`min-h-0 flex-1 space-y-2 overflow-y-auto ${
+        className={`min-h-0 flex-1 space-y-2 overflow-y-auto [overflow-anchor:none] ${
           messages === null ? '' : 'px-4 pt-10 pb-4'
         }`}
         aria-live="polite"
@@ -1799,6 +1868,9 @@ export default function Conversation({
           )
         ) : (
           <MessageRows
+            ref={messageRowsRef}
+            scrollRef={scroller}
+            stickToBottomRef={stickToBottom}
             messages={messages}
             me={me}
             dialogId={dialog.id}

@@ -1,0 +1,188 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+
+const mocks = vi.hoisted(() => ({
+  getAuthorizedMemberId: vi.fn(),
+  getDb: vi.fn(),
+  taskMirrorStages: vi.fn(),
+  postBitrixJson: vi.fn(),
+  fetchProjectStagesServer: vi.fn(),
+}));
+
+vi.mock('@/lib/authorized-member', () => ({
+  getAuthorizedMemberId: mocks.getAuthorizedMemberId,
+}));
+vi.mock('@/lib/session', () => ({ sessionCookie: { name: 'session' } }));
+vi.mock('@/lib/mongo', () => ({ getDb: mocks.getDb }));
+vi.mock('@/lib/task-mirror-query', () => ({ taskMirrorStages: mocks.taskMirrorStages }));
+vi.mock('@/lib/bitrix-request', () => ({ postBitrixJson: mocks.postBitrixJson }));
+vi.mock('@/lib/project-stages-server', () => ({
+  fetchProjectStagesServer: mocks.fetchProjectStagesServer,
+}));
+
+const { GET } = await import('./route');
+
+describe('board bootstrap cold start', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    let mirrored = false;
+    const task = {
+      ID: '1',
+      TITLE: 'Cold task',
+      GROUP_ID: '10',
+      STAGE_ID: '100',
+      STATUS: '2',
+      PRIORITY: '1',
+    };
+    const aggregate = vi.fn((pipeline: Array<Record<string, any>>) => {
+      const facet = pipeline.find((stage) => stage.$facet)?.$facet;
+      if (facet?.c0_tasks)
+        return {
+          next: async () => ({
+            c0_tasks: [task],
+            c0_total: [{ value: 1 }],
+            c1_tasks: [],
+            c1_total: [],
+          }),
+        };
+      return { next: async () => ({ tasks: [], total: [] }) };
+    });
+    mocks.getAuthorizedMemberId.mockResolvedValue('member-1');
+    mocks.getDb.mockResolvedValue({
+      collection(name: string) {
+        return {
+          findOne: async () =>
+            name === 'user_tokens'
+              ? { domain: 'example.bitrix24.ru', access_token: 'token' }
+              : mirrored
+                ? { _id: 1 }
+                : null,
+          aggregate,
+          bulkWrite: async () => {
+            mirrored = true;
+            return {};
+          },
+        };
+      },
+    });
+    mocks.taskMirrorStages.mockResolvedValue({ stages: [] });
+    mocks.fetchProjectStagesServer.mockResolvedValue([
+      { id: '100', name: 'New', color: '47d1e2', sort: 100, systemType: 'NEW', entityId: '10' },
+    ]);
+    mocks.postBitrixJson.mockResolvedValue({ result: { tasks: [task] } });
+  });
+
+  it('fills an empty mirror before returning bootstrap columns', async () => {
+    const response = await GET(
+      new NextRequest('http://localhost/api/tasks/all?board=1&bootstrap=1&projectId=10&limit=50'),
+    );
+    const data = await response.json();
+
+    expect(mocks.postBitrixJson).toHaveBeenCalledTimes(1);
+    expect(data.stages).toHaveLength(1);
+    expect(data.columns).toHaveLength(2);
+    expect(data.columns[0].tasks[0].title).toBe('Cold task');
+  });
+
+  it('shares one cold start between simultaneous bootstrap requests', async () => {
+    let release = () => {};
+    let markStarted = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    mocks.postBitrixJson.mockImplementation(async () => {
+      markStarted();
+      await gate;
+      return {
+        result: {
+          tasks: [{ ID: '1', TITLE: 'Cold task', GROUP_ID: '10', STAGE_ID: '100', STATUS: '2' }],
+        },
+      };
+    });
+    const request = () =>
+      GET(
+        new NextRequest('http://localhost/api/tasks/all?board=1&bootstrap=1&projectId=10&limit=50'),
+      );
+    const first = request();
+    const second = request();
+    await started;
+    release();
+    const [left, right] = await Promise.all([first, second]);
+
+    expect(mocks.postBitrixJson).toHaveBeenCalledTimes(1);
+    expect((await left.json()).columns[0].tasks[0].title).toBe('Cold task');
+    expect((await right.json()).columns[0].tasks[0].title).toBe('Cold task');
+  });
+
+  it('rechecks the mirror after a delayed stage fetch', async () => {
+    let releaseBackfill = () => {};
+    let releaseStages = () => {};
+    let markBackfillStarted = () => {};
+    let markSecondStages = () => {};
+    const backfillGate = new Promise<void>((resolve) => {
+      releaseBackfill = resolve;
+    });
+    const stageGate = new Promise<void>((resolve) => {
+      releaseStages = resolve;
+    });
+    const backfillStarted = new Promise<void>((resolve) => {
+      markBackfillStarted = resolve;
+    });
+    const secondStagesStarted = new Promise<void>((resolve) => {
+      markSecondStages = resolve;
+    });
+    let stageCalls = 0;
+    mocks.fetchProjectStagesServer.mockImplementation(async () => {
+      stageCalls += 1;
+      if (stageCalls === 2) {
+        markSecondStages();
+        await stageGate;
+      }
+      return [
+        { id: '100', name: 'New', color: '47d1e2', sort: 100, systemType: 'NEW', entityId: '10' },
+      ];
+    });
+    mocks.postBitrixJson.mockImplementation(async () => {
+      markBackfillStarted();
+      await backfillGate;
+      return {
+        result: {
+          tasks: [{ ID: '1', TITLE: 'Cold task', GROUP_ID: '10', STAGE_ID: '100', STATUS: '2' }],
+        },
+      };
+    });
+    const request = () =>
+      GET(
+        new NextRequest('http://localhost/api/tasks/all?board=1&bootstrap=1&projectId=10&limit=50'),
+      );
+    const first = request();
+    await backfillStarted;
+    const second = request();
+    await secondStagesStarted;
+    releaseBackfill();
+    await first;
+    releaseStages();
+    const response = await second;
+
+    expect(mocks.postBitrixJson).toHaveBeenCalledTimes(1);
+    expect((await response.json()).columns[0].tasks[0].title).toBe('Cold task');
+  });
+
+  it('keeps bootstrap shape when the portal has no tasks', async () => {
+    mocks.postBitrixJson.mockResolvedValue({ result: { tasks: [] } });
+    const response = await GET(
+      new NextRequest('http://localhost/api/tasks/all?board=1&bootstrap=1&projectId=10&limit=50'),
+    );
+    const data = await response.json();
+
+    expect(data.stages).toHaveLength(1);
+    expect(data.columns).toHaveLength(2);
+    expect(data.columns.every((column: { tasks: unknown[] }) => column.tasks.length === 0)).toBe(
+      true,
+    );
+    expect(data.tasks).toBeUndefined();
+  });
+});
