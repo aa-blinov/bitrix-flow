@@ -9,6 +9,7 @@ import { Menu } from '@/components/monos/Menu';
 import { extractTaskTags } from '@/lib/task-tags';
 import Link from 'next/link';
 import { dateFormat, t } from '@/lib/i18n';
+import { prefetchTaskModal } from '@/components/LazyTaskModal';
 
 // Форматтеры один раз на модуль: toLocale*String строит новый на каждый
 // вызов, а formatDeadline зовётся на каждую карточку доски.
@@ -93,6 +94,8 @@ export function TaskCard({
         type="button"
         className="absolute inset-0 rounded-ui"
         onClick={onClick}
+        onPointerEnter={prefetchTaskModal}
+        onFocus={prefetchTaskModal}
         aria-label={t('Открыть задачу {0}', task.title)}
       />
       {/* Перенос карточки: HTML5 drag&drop не работает на тач-экранах, поэтому

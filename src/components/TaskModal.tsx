@@ -2,7 +2,7 @@
 import { Bx24User, BxFile, BxTask, PRIORITY_LABELS, STATUS_LABELS } from '@/types/bitrix';
 import { convertBxTask, useKanbanStore, useUserDirectory } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -56,6 +56,7 @@ import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { toLocalInputValue } from '@/lib/utils';
 import LoadingState from '@/components/LoadingState';
 import BitrixText from '@/components/BitrixText';
+import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
 import {
@@ -124,7 +125,13 @@ function ParentTitle({ id, known }: { id: string; known?: string }) {
   return <>{known || (loaded?.id === id && loaded.title) || `#${id}`}</>;
 }
 
-function FileAttachments({ files, attached }: { files?: BxFile[]; attached?: boolean }) {
+const FileAttachments = memo(function FileAttachments({
+  files,
+  attached,
+}: {
+  files?: BxFile[];
+  attached?: boolean;
+}) {
   if (!files?.length) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-2">
@@ -140,13 +147,7 @@ function FileAttachments({ files, attached }: { files?: BxFile[]; attached?: boo
               title={file.name}
               className="block overflow-hidden rounded-ui border border-line"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={href}
-                alt={file.name}
-                loading="lazy"
-                className="max-h-56 w-auto max-w-full object-contain"
-              />
+              <StableImage src={href} alt={file.name} className="h-40 w-56 max-w-full" />
             </a>
           );
         }
@@ -164,7 +165,65 @@ function FileAttachments({ files, attached }: { files?: BxFile[]; attached?: boo
       })}
     </div>
   );
-}
+});
+
+const TaskCommentList = memo(function TaskCommentList({
+  comments,
+  isLoading,
+}: {
+  comments: BxTask['comments'];
+  isLoading: boolean;
+}) {
+  const formatDate = (value: string) => (value ? formatBitrixDateTime(value) : '');
+  if (isLoading && comments.length === 0) return <LoadingState compact />;
+  if (comments.length === 0)
+    return <p className="py-6 text-center text-sm text-ink-soft">{t('Комментариев пока нет')}</p>;
+  return (
+    <>
+      {comments.map((commentItem) =>
+        commentItem.isSystem ? (
+          <div
+            key={commentItem.id}
+            className="rounded-ui border border-dashed border-line bg-canvas px-3 py-2 text-sm text-ink-soft"
+          >
+            <div className="mb-1 flex items-center gap-1.5 text-whisper font-bold text-ink-faint">
+              <Settings2 size={13} strokeWidth={1.7} /> {t('Система')}
+              <span className="font-normal">
+                {t('от')} {formatDate(commentItem.createdDate)}
+              </span>
+            </div>
+            <div className="leading-relaxed text-ink-soft">
+              <BitrixText text={commentItem.text} />
+              <FileAttachments files={commentItem.files} />
+            </div>
+          </div>
+        ) : (
+          <article
+            key={commentItem.id}
+            className="flex gap-3 rounded-ui border border-line bg-canvas p-3 shadow-rest"
+          >
+            <Avatar name={commentItem.authorName} size="sm" />
+            <div className="min-w-0 flex-1">
+              <div className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="text-sm font-bold text-ink">{commentItem.authorName}</span>
+                <time className="text-whisper text-ink-faint">
+                  {formatDate(commentItem.createdDate)}
+                </time>
+              </div>
+              <div className="break-words text-sm leading-relaxed text-ink">
+                <BitrixText text={commentItem.text} />
+                <FileAttachments files={commentItem.files} />
+              </div>
+            </div>
+          </article>
+        ),
+      )}
+    </>
+  );
+});
+
+const MemoTaskHistory = memo(TaskHistory);
+const MemoTaskRelations = memo(TaskRelations);
 
 function formatFileSize(bytes: number) {
   if (!bytes) return '';
@@ -243,6 +302,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     })),
   );
   const directory = useUserDirectory();
+  const locale = dateLocale();
 
   const router = useRouter();
   const toast = useToast();
@@ -285,16 +345,25 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   );
   const [membersLoading, setMembersLoading] = useState(false);
   const memberRequest = useRef<{ projectId: string; promise: Promise<void> } | null>(null);
-  const projectMemberIds = projectMembers?.projectId === task.projectId ? projectMembers.ids : [];
+  const projectMemberIds = useMemo(
+    () => (projectMembers?.projectId === task.projectId ? projectMembers.ids : []),
+    [projectMembers, task.projectId],
+  );
   const [actionsVersion, setActionsVersion] = useState(0);
   const [allowedActions, setAllowedActions] = useState<Record<string, boolean> | null>(
     task.actions || knownActions.get(task.id) || null,
   );
   const [focusConflict, setFocusConflict] = useState<BxTask | null>(null);
-  const userLabel = (user: Bx24User) =>
-    users.filter((candidate) => candidate.name === user.name).length > 1 && user.email
-      ? `${user.name} (${user.email})`
-      : user.name;
+  const duplicateNames = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const user of users) counts.set(user.name, (counts.get(user.name) || 0) + 1);
+    return new Set([...counts].filter(([, count]) => count > 1).map(([name]) => name));
+  }, [users]);
+  const userLabel = useCallback(
+    (user: Bx24User) =>
+      duplicateNames.has(user.name) && user.email ? `${user.name} (${user.email})` : user.name,
+    [duplicateNames],
+  );
   const commentsRef = useRef<HTMLDivElement>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const titleEditRef = useRef<HTMLButtonElement>(null);
@@ -380,15 +449,24 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     };
   }, [existingSubtaskQuery, task.projectId]);
 
-  const taskSubtasks = subtasks[task.id] || [];
+  const taskSubtasks = useMemo(() => subtasks[task.id] || [], [subtasks, task.id]);
   // Теги двух видов: штатные поля TAGS (правятся здесь) и #хэштеги из
   // названия/описания (живут в тексте, убираются правкой текста).
-  const textTagKeys = new Set(extractTaskTags(task.title, task.description).map(tagKey));
+  const textTagKeys = useMemo(
+    () => new Set(extractTaskTags(task.title, task.description).map(tagKey)),
+    [task.title, task.description],
+  );
   // Штатные теги (без #) сохраняются целиком; #хэштеги — те, что Битрикс ещё
   // не превратил в штатные. Тег, который есть в тексте, крестиком не убрать:
   // Битрикс вернёт его при следующем сохранении описания.
-  const ownTags = (task.tags || []).filter((tag) => !tag.startsWith('#'));
-  const textTags = (task.tags || []).filter((tag) => tag.startsWith('#'));
+  const ownTags = useMemo(
+    () => (task.tags || []).filter((tag) => !tag.startsWith('#')),
+    [task.tags],
+  );
+  const textTags = useMemo(
+    () => (task.tags || []).filter((tag) => tag.startsWith('#')),
+    [task.tags],
+  );
   const isFromText = (tag: string) => textTagKeys.has(tagKey(tag));
   const [tagDraft, setTagDraft] = useState('');
   const [tagSuggestions, setTagSuggestions] = useState<string[] | null>(null);
@@ -420,23 +498,27 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
       'tags',
       ownTags.filter((item) => item !== tag),
     );
-  const projectStages = stages.filter(
-    (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
+  const projectStages = useMemo(
+    () =>
+      stages.filter(
+        (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
+      ),
+    [stages, task.projectId],
   );
-  const selectedStageId =
-    projectStages.find((stage) => stage.id === task.stageId)?.id ||
-    (task.stageId === '0'
-      ? projectStages.find((stage) => stage.systemType === 'NEW')?.id || projectStages[0]?.id
-      : task.stageId);
+  const selectedStageId = useMemo(
+    () =>
+      projectStages.find((stage) => stage.id === task.stageId)?.id ||
+      (task.stageId === '0'
+        ? projectStages.find((stage) => stage.systemType === 'NEW')?.id || projectStages[0]?.id
+        : task.stageId),
+    [projectStages, task.stageId],
+  );
   const mentionQuery = comment.match(/(?:^|\s)@([^\s]*)$/)?.[1];
-  const mentionUsers =
-    mentionQuery === undefined
-      ? []
-      : users
-          .filter((user) =>
-            user.name.toLocaleLowerCase('ru').includes(mentionQuery.toLocaleLowerCase('ru')),
-          )
-          .slice(0, 5);
+  const mentionUsers = useMemo(() => {
+    if (mentionQuery === undefined) return [];
+    const query = mentionQuery.toLocaleLowerCase('ru');
+    return users.filter((user) => user.name.toLocaleLowerCase('ru').includes(query)).slice(0, 5);
+  }, [mentionQuery, users]);
 
   useEffect(() => {
     let cancelled = false;
@@ -804,32 +886,44 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
 
   const formatDate = (dateStr: string) => (dateStr ? formatBitrixDateTime(dateStr) : '');
 
-  const priorityOptions = [
-    { value: 'low', label: t('Низкий') },
-    { value: 'medium', label: t('Обычный') },
-    { value: 'high', label: t('Высокий') },
-  ];
+  const priorityOptions = useMemo(
+    () => [
+      { value: 'low', label: t('Низкий') },
+      { value: 'medium', label: t('Обычный') },
+      { value: 'high', label: t('Высокий') },
+    ],
+    [locale],
+  );
 
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
   const subtasksPanelId = `task-subtasks-${task.id}`;
   const detailsPanelId = `task-details-${task.id}`;
   const timePanelId = `task-time-${task.id}`;
 
-  const projectOptions = [
-    { value: 'none', label: t('Без проекта') },
-    ...projects
-      // Архивный проект в список переноса не предлагаем, но текущий
-      // оставляем: иначе у задачи архивного проекта поле пустое.
-      .filter((project) => !project.isArchived || project.id === task.projectId)
-      .map((project) => ({ value: project.id, label: project.name })),
-  ];
+  const projectOptions = useMemo(
+    () => [
+      { value: 'none', label: t('Без проекта') },
+      ...projects
+        // Архивный проект в список переноса не предлагаем, но текущий
+        // оставляем: иначе у задачи архивного проекта поле пустое.
+        .filter((project) => !project.isArchived || project.id === task.projectId)
+        .map((project) => ({ value: project.id, label: project.name })),
+    ],
+    [projects, task.projectId, locale],
+  );
 
-  const assigneeOptions = [
-    { value: 'unassigned', label: t('Не назначен') },
-    ...users.map((user) => ({ value: user.id, label: userLabel(user) })),
-  ];
+  const assigneeOptions = useMemo(
+    () => [
+      { value: 'unassigned', label: t('Не назначен') },
+      ...users.map((user) => ({ value: user.id, label: userLabel(user) })),
+    ],
+    [users, userLabel, locale],
+  );
 
-  const memberUsers = users.filter((user) => projectMemberIds.includes(user.id));
+  const memberUsers = useMemo(
+    () => users.filter((user) => projectMemberIds.includes(user.id)),
+    [users, projectMemberIds],
+  );
 
   return (
     <>
@@ -851,10 +945,10 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
           </div>
         )}
         {/* На телефоне кнопки статуса и фаза не влезали в строку и растягивали
-            всю карточку вширь: переносим их, а «Закрыть» держим справа.
+            карточку вширь, поэтому переносим их. Крестик окна остаётся справа сверху.
             Отрицательный top равен паддингу окна: при top-0 шапка липла под паддингом,
             и над ней в щель просвечивал прокручиваемый текст. */}
-        <div className="sticky -top-6 z-10 sm:-top-8 -mx-6 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-6 py-2 sm:-mx-8 sm:px-8">
+        <div className="sticky -top-6 z-10 sm:-top-8 -mx-6 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-6 py-2 pr-14 sm:-mx-8 sm:px-8 sm:pr-14">
           <span className="text-whisper text-ink-faint">#{task.id}</span>
           <Badge tone={statusTone(task.status)}>{STATUS_LABELS[task.status] || task.status}</Badge>
           <div
@@ -1012,10 +1106,16 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               onDelegate={can('delegate') ? () => setEditingField('assigneeId') : undefined}
               onRemove={can('remove') ? () => void removeTask() : undefined}
             />
-            <IconButton label={t('Закрыть задачу')} variant="ghost" size="sm" onClick={onClose}>
-              <X size={16} strokeWidth={1.7} />
-            </IconButton>
           </div>
+          <IconButton
+            label={t('Закрыть задачу')}
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+            className="absolute top-2 right-2"
+          >
+            <X size={16} strokeWidth={1.7} />
+          </IconButton>
         </div>
 
         {editingField === 'title' && (
@@ -1827,7 +1927,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                     </div>
                   </div>
 
-                  <TaskRelations taskId={task.id} projectId={task.projectId} />
+                  <MemoTaskRelations taskId={task.id} projectId={task.projectId} />
                   <TaskCrmLinks taskId={task.id} state={personal} />
                 </div>
               )}
@@ -2149,50 +2249,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
             ref={commentsRef}
             className="max-h-80 space-y-3 overflow-y-auto bg-surface-2/40 p-3 sm:p-4"
           >
-            {isLoadingTask && task.comments.length === 0 ? (
-              <LoadingState compact />
-            ) : task.comments.length === 0 ? (
-              <p className="py-6 text-center text-sm text-ink-soft">{t('Комментариев пока нет')}</p>
-            ) : (
-              task.comments.map((commentItem) =>
-                commentItem.isSystem ? (
-                  <div
-                    key={commentItem.id}
-                    className="rounded-ui border border-dashed border-line bg-canvas px-3 py-2 text-sm text-ink-soft"
-                  >
-                    <div className="mb-1 flex items-center gap-1.5 text-whisper font-bold text-ink-faint">
-                      <Settings2 size={13} strokeWidth={1.7} /> {t('Система')}
-                      <span className="font-normal">
-                        {t('от')} {formatDate(commentItem.createdDate)}
-                      </span>
-                    </div>
-                    <div className="leading-relaxed text-ink-soft">
-                      <BitrixText text={commentItem.text} />
-                      <FileAttachments files={commentItem.files} />
-                    </div>
-                  </div>
-                ) : (
-                  <article
-                    key={commentItem.id}
-                    className="flex gap-3 rounded-ui border border-line bg-canvas p-3 shadow-rest"
-                  >
-                    <Avatar name={commentItem.authorName} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="text-sm font-bold text-ink">{commentItem.authorName}</span>
-                        <time className="text-whisper text-ink-faint">
-                          {formatDate(commentItem.createdDate)}
-                        </time>
-                      </div>
-                      <div className="break-words text-sm leading-relaxed text-ink">
-                        <BitrixText text={commentItem.text} />
-                        <FileAttachments files={commentItem.files} />
-                      </div>
-                    </div>
-                  </article>
-                ),
-              )
-            )}
+            <TaskCommentList comments={task.comments} isLoading={isLoadingTask} />
           </div>
           <div className="border-t border-line p-3 sm:p-4">
             <div className="flex items-end gap-2">
@@ -2251,7 +2308,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
           </div>
         </Card>
 
-        <TaskHistory key={task.id} taskId={task.id} />
+        <MemoTaskHistory key={task.id} taskId={task.id} />
 
         <Modal
           open={Boolean(focusConflict)}

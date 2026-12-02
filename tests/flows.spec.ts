@@ -29,6 +29,20 @@ test('карточка задачи открывается по названию
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Перевести справочники на GraphQL');
+  const close = dialog.getByRole('button', { name: 'Закрыть задачу' });
+  await expect(close).toBeVisible();
+  const [dialogBox, closeBox] = await Promise.all([dialog.boundingBox(), close.boundingBox()]);
+  expect(dialogBox).toBeTruthy();
+  expect(closeBox).toBeTruthy();
+  expect(closeBox!.x + closeBox!.width).toBeGreaterThan(dialogBox!.x + dialogBox!.width - 24);
+  expect(closeBox!.y).toBeLessThan(dialogBox!.y + 120);
+  await dialog.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(close).toBeInViewport();
+  await dialog.evaluate((element) => {
+    element.scrollTop = 0;
+  });
   await expect(page).toHaveScreenshot('task-modal.png', { mask: [page.locator('time')] });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
