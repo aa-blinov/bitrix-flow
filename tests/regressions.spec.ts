@@ -389,6 +389,29 @@ test(
   },
 );
 
+test('настройки ждут все разделы одним загрузчиком', async ({ page }) => {
+  for (const [url, delay] of [
+    ['**/api/admin/hours-settings', 250],
+    ['**/api/admin/digest', 500],
+    ['**/api/mcp-tokens', 750],
+  ] as const) {
+    await page.route(url, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      await route.continue();
+    });
+  }
+  await page.goto('/settings');
+  await expect(page.getByRole('status').filter({ hasText: 'Загрузка…' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Учёт часов' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Недельная сводка' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Токены MCP' })).toBeHidden();
+
+  await expect(page.getByRole('heading', { name: 'Учёт часов' })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('heading', { name: 'Недельная сводка' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Токены MCP' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Загрузка…' })).toHaveCount(0);
+});
+
 test('очистка уведомлений подтверждает всю историю, а не фильтр', async ({ page, testDb }) => {
   const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
   const docs = Array.from({ length: 55 }, (_, index) => ({

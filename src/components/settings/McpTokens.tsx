@@ -20,7 +20,7 @@ type Token = {
 
 // Личный раздел, в отличие от остальных настроек: каждый выпускает и отзывает только свои
 // токены. Коннекторы claude.ai и ChatGPT появляются здесь же после согласия, их тоже можно отозвать.
-export default function McpTokens() {
+export default function McpTokens({ onReady }: { onReady: () => void }) {
   const toasts = useTaskToasts();
   const confirm = useConfirm();
   const [tokens, setTokens] = useState<Token[] | null>(null);
@@ -39,8 +39,10 @@ export default function McpTokens() {
       setTokens((await response.json()).tokens);
     } catch {
       setLoadFailed(true);
+    } finally {
+      onReady();
     }
-  }, []);
+  }, [onReady]);
   useEffect(() => {
     setEndpoint(`${window.location.origin}/api/mcp`);
     void load();

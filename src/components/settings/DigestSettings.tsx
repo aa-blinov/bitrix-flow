@@ -33,7 +33,7 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => ({
   label: `${String(hour).padStart(2, '0')}:00`,
 }));
 
-export default function DigestSettings() {
+export default function DigestSettings({ onReady }: { onReady: () => void }) {
   const toasts = useTaskToasts();
   const users = useKanbanStore((state) => state.users);
   const [config, setConfig] = useState<Config | null>(null);
@@ -64,8 +64,10 @@ export default function DigestSettings() {
       setHour(String(saved.hour));
     } catch {
       setLoadFailed(true);
+    } finally {
+      onReady();
     }
-  }, []);
+  }, [onReady]);
   useEffect(() => {
     void load();
   }, [load]);

@@ -25,7 +25,7 @@ const validHours = (value: string) => {
   return Number.isFinite(number) && number > 0 && number <= 24;
 };
 
-export default function HoursSettings() {
+export default function HoursSettings({ onReady }: { onReady: () => void }) {
   const toasts = useTaskToasts();
   const users = useKanbanStore((state) => state.users);
   const directory = useUserDirectory();
@@ -55,8 +55,10 @@ export default function HoursSettings() {
       apply((await response.json()).settings);
     } catch {
       setLoadFailed(true);
+    } finally {
+      onReady();
     }
-  }, []);
+  }, [onReady]);
   useEffect(() => {
     void load();
   }, [load]);
