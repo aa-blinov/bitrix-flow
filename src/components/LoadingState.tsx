@@ -4,9 +4,8 @@ import { Spinner } from './monos/Spinner';
 
 /**
  * Единый лоадер. Крутилка появляется с задержкой: быстрая загрузка проходит без вспышки, а
- * не мигает кругом на долю секунды. На странице она стоит на одном расстоянии от верха
- * области, а не по центру: по центру разных по высоте областей она прыгала между экранами
- * и при появлении шапки. `compact` для узких мест: карточка, колонка чата, сайдбар.
+ * не мигает кругом на долю секунды. Занимает весь контейнер и центрируется по двум осям.
+ * `compact` уменьшает минимальную высоту для карточек, колонок чата и сайдбара.
  */
 export default function LoadingState({
   label = t('Загрузка…'),
@@ -21,8 +20,8 @@ export default function LoadingState({
     <div
       role="status"
       className={cn(
-        'flex justify-center',
-        compact ? 'min-h-24 items-center' : 'min-h-72 items-start pt-20',
+        'flex h-full min-h-24 flex-1 items-center justify-center',
+        compact ? '' : 'min-h-72',
         className,
       )}
     >

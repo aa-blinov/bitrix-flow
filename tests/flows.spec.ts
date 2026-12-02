@@ -1167,6 +1167,29 @@ test(
   },
 );
 
+test(
+  'мессенджер: загрузчик занимает центр ленты',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.route('**/api/messenger/messages?*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.continue();
+    });
+    await page.goto('/messenger?dialog=2');
+    const chat = page.getByRole('region', { name: 'Переписка' });
+    const feed = chat.locator('[aria-live="polite"]');
+    const loader = feed.getByRole('status').filter({ hasText: 'Загрузка…' });
+    await expect(loader).toBeVisible();
+    const [loaderBox, feedBox] = await Promise.all([loader.boundingBox(), feed.boundingBox()]);
+    expect(loaderBox?.y).toBeCloseTo(feedBox?.y || 0, 0);
+    expect(loaderBox?.height).toBeCloseTo(feedBox?.height || 0, 0);
+    expect(loaderBox?.x).toBeCloseTo(feedBox?.x || 0, 0);
+    expect(loaderBox?.width).toBeCloseTo(feedBox?.width || 0, 0);
+  },
+);
+
 test('мессенджер: свои сообщения правятся и удаляются, чужие нет', async ({ page }) => {
   const chat = await openDmitry(page);
   const calls: { method: string; body: unknown }[] = [];

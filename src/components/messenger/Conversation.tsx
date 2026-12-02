@@ -1757,7 +1757,9 @@ export default function Conversation({
         ref={scroller}
         // Сверху запас под панель действий: она стоит над сообщением, и у самого первого
         // иначе уходила бы под шапку диалога.
-        className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pt-10 pb-4"
+        className={`min-h-0 flex-1 space-y-2 overflow-y-auto ${
+          messages === null ? '' : 'px-4 pt-10 pb-4'
+        }`}
         aria-live="polite"
         onClick={(event) => {
           if (event.target !== event.currentTarget) return;
