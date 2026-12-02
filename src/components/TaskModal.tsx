@@ -931,8 +931,9 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
         open
         onClose={onClose}
         title={task.title}
+        closeLabel={t('Закрыть задачу')}
         size="xl"
-        showClose={false}
+        closeSticky
         closeOnBackdrop={!mutating}
         // Пока открыт диалог о чужой задаче в работе, Escape закрывает его,
         // а не всю карточку.
@@ -948,7 +949,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
             карточку вширь, поэтому переносим их. Крестик окна остаётся справа сверху.
             Отрицательный top равен паддингу окна: при top-0 шапка липла под паддингом,
             и над ней в щель просвечивал прокручиваемый текст. */}
-        <div className="sticky -top-6 z-10 sm:-top-8 -mx-6 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-6 py-2 pr-14 sm:-mx-8 sm:px-8 sm:pr-14">
+        <div className="sticky -top-6 z-10 sm:-top-8 -mx-6 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-6 py-2 sm:-mx-8 sm:px-8">
           <span className="text-whisper text-ink-faint">#{task.id}</span>
           <Badge tone={statusTone(task.status)}>{STATUS_LABELS[task.status] || task.status}</Badge>
           <div
@@ -1107,15 +1108,6 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
               onRemove={can('remove') ? () => void removeTask() : undefined}
             />
           </div>
-          <IconButton
-            label={t('Закрыть задачу')}
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            className="absolute top-2 right-2"
-          >
-            <X size={16} strokeWidth={1.7} />
-          </IconButton>
         </div>
 
         {editingField === 'title' && (

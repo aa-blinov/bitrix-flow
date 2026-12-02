@@ -34,12 +34,19 @@ test('карточка задачи открывается по названию
   const [dialogBox, closeBox] = await Promise.all([dialog.boundingBox(), close.boundingBox()]);
   expect(dialogBox).toBeTruthy();
   expect(closeBox).toBeTruthy();
-  expect(closeBox!.x + closeBox!.width).toBeGreaterThan(dialogBox!.x + dialogBox!.width - 24);
-  expect(closeBox!.y).toBeLessThan(dialogBox!.y + 120);
+  expect(closeBox!.x + closeBox!.width).toBeGreaterThan(dialogBox!.x + dialogBox!.width - 64);
+  expect(closeBox!.y).toBeLessThan(dialogBox!.y + 48);
   await dialog.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(close).toBeInViewport();
+  const scrolledCloseBox = await close.boundingBox();
+  expect(scrolledCloseBox).toBeTruthy();
+  expect(scrolledCloseBox!.x + scrolledCloseBox!.width).toBeCloseTo(
+    closeBox!.x + closeBox!.width,
+    0,
+  );
+  expect(scrolledCloseBox!.y).toBeLessThan(dialogBox!.y + 48);
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
   });

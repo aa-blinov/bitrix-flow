@@ -33,6 +33,8 @@ export type ModalProps = {
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   showClose?: boolean;
+  /** Крестик остаётся в верхнем углу при прокрутке содержимого. */
+  closeSticky?: boolean;
   role?: 'dialog' | 'alertdialog';
   /** Кнопка, на которую ставится фокус при открытии. */
   initialFocus?: React.RefObject<HTMLElement | null>;
@@ -52,6 +54,7 @@ export function Modal({
   closeOnBackdrop = true,
   closeOnEscape = true,
   showClose = true,
+  closeSticky = false,
   role = 'dialog',
   initialFocus,
   footer,
@@ -111,6 +114,26 @@ export function Modal({
 
   if (!open) return null;
 
+  const closeButton = (
+    <IconButton
+      label={closeLabel}
+      variant="ghost"
+      size="sm"
+      tooltipText=""
+      className={closeSticky ? 'absolute -top-4 -end-4' : 'absolute end-3 top-3'}
+      onClick={onClose}
+    >
+      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="m6 6 12 12M18 6 6 18"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+      </svg>
+    </IconButton>
+  );
+
   // Порталом в body: кнопка окна часто живёт в шапке страницы, а у шапки backdrop-blur.
   // Фильтр делает предка опорой для fixed, и окно центровалось по 80-пиксельной шапке,
   // уезжая верхом за экран («Новая задача»). Плюс z-index шапки запирал окно под собой.
@@ -145,23 +168,11 @@ export function Modal({
         )}
       >
         {showClose ? (
-          <IconButton
-            label={closeLabel}
-            variant="ghost"
-            size="sm"
-            tooltipText=""
-            className="absolute end-3 top-3"
-            onClick={onClose}
-          >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="m6 6 12 12M18 6 6 18"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-              />
-            </svg>
-          </IconButton>
+          closeSticky ? (
+            <div className="sticky top-0 z-20 h-0">{closeButton}</div>
+          ) : (
+            closeButton
+          )
         ) : null}
 
         {title ? (
