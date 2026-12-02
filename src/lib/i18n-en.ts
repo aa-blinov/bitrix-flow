@@ -719,6 +719,7 @@ export const EN: Record<string, string> = {
   Родительская: 'Parent',
   'Родительская задача': 'Parent task',
   Сбросить: 'Reset',
+  'Сбросить масштаб': 'Reset zoom',
   'Сбросить фильтры': 'Reset filters',
   'Свернуть подзадачи {0}': 'Collapse subtasks of {0}',
   Светлая: 'Light',
@@ -805,6 +806,7 @@ export const EN: Record<string, string> = {
   'Не удалось добавить упомянутых в наблюдатели. Попробуйте ещё раз.':
     'Could not add mentioned people as observers. Please try again.',
   Увеличить: 'Zoom in',
+  'Увеличить изображение': 'Zoom in image',
   'Удаление задачи': 'Deleting a task',
   Удаления: 'Deletions',
   Удалить: 'Delete',
@@ -820,6 +822,7 @@ export const EN: Record<string, string> = {
   'Показано задач: {0}': 'Showing tasks: {0}',
   'Уже есть задача в работе': 'A task is already in progress',
   Уменьшить: 'Zoom out',
+  'Уменьшить изображение': 'Zoom out image',
   Упомянуть: 'Mention',
   Участники: 'Members',
   'Участники проекта': 'Project members',

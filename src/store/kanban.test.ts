@@ -26,6 +26,7 @@ vi.hoisted(() => {
   } as any;
 });
 
+import { EMPTY_FILTERS } from '@/lib/task-filters';
 import { useKanbanStore } from './kanban';
 
 describe('setSelectedProject: грузит стадии и не выбирает задачи проекта', () => {
@@ -215,5 +216,63 @@ describe('setSelectedProject: грузит стадии и не выбирает
       'Фаза не относится к проекту задачи',
     );
     expect(updated).toBe(false);
+  });
+});
+
+describe('updateTaskField: отфильтрованные списки перечитываются после правки', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    const task = { id: '1', title: 'Было', projectId: '10', assigneeId: '2' } as any;
+    useKanbanStore.setState({
+      tasks: [task],
+      allTasks: [task],
+      users: [],
+      tasksVersion: 0,
+      taskFilters: { ...EMPTY_FILTERS, priority: 'high' },
+    });
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it('поднимает версию после успешного сохранения', async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ result: { task: { id: '1' } } }),
+    })) as any;
+
+    await useKanbanStore.getState().updateTaskField('1', 'priority', 'high');
+
+    expect(useKanbanStore.getState().tasks[0].priority).toBe('high');
+    expect(useKanbanStore.getState().tasksVersion).toBe(1);
+  });
+
+  it('не поднимает версию, если сохранение упало', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch = vi.fn(async () => {
+      throw new Error('network');
+    }) as any;
+
+    await expect(
+      useKanbanStore.getState().updateTaskField('1', 'priority', 'high'),
+    ).rejects.toThrow();
+
+    expect(useKanbanStore.getState().tasks[0].priority).toBeUndefined();
+    expect(useKanbanStore.getState().tasksVersion).toBe(0);
+  });
+
+  it('не перечитывает список после правки вне активного фильтра', async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ result: { task: { id: '1' } } }),
+    })) as any;
+
+    await useKanbanStore.getState().updateTaskField('1', 'title', 'Стало');
+
+    expect(useKanbanStore.getState().tasks[0].title).toBe('Стало');
+    expect(useKanbanStore.getState().tasksVersion).toBe(0);
   });
 });

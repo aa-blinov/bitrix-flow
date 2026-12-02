@@ -223,6 +223,20 @@ function mapBoth(state: { tasks: BxTask[]; allTasks: BxTask[] }, fn: (task: BxTa
   return { tasks: state.tasks.map(fn), allTasks: state.allTasks.map(fn) };
 }
 
+const FILTER_FIELD_BY_TASK_FIELD: Record<string, FilterFieldKey | undefined> = {
+  assigneeId: 'assignee',
+  creatorId: 'creator',
+  accompliceIds: 'accomplice',
+  auditorIds: 'auditor',
+  priority: 'priority',
+  deadline: 'deadline',
+  status: 'status',
+  parentId: 'kind',
+  tags: 'tag',
+  projectId: 'project',
+  estimate: 'overrun',
+};
+
 // Журнал времени в карточке живёт в форме { id, hours }, а портал отдаёт
 // { id, seconds }. После любой правки перечитываем журнал: у оптимистичной
 // записи id временный («temp-…»), и правка по нему уходила бы в пустоту.
@@ -957,6 +971,17 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       set((state) => ({
         allTasks: state.allTasks.map((task) => (task.id === id ? { ...task, ...update } : task)),
       }));
+      // Серверные списки отфильтрованы на бэкенде: после правки задача может
+      // выпасть из выборки. Перечитываем только когда меняется поле активного
+      // фильтра, иначе каждая правка тегов или описания дала бы лишний запрос.
+      const filters = get().taskFilters;
+      const filterKey = FILTER_FIELD_BY_TASK_FIELD[field];
+      if (
+        (filterKey && filters[filterKey] !== EMPTY_FILTERS[filterKey]) ||
+        (field === 'status' && filters.hideDone === 'on') ||
+        filters.changed !== 'all'
+      )
+        get().bumpTasksVersion();
     } catch (error) {
       console.error('Task field update failed:', error);
       set((state) => ({
@@ -1008,6 +1033,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     });
     try {
       await bxUpdateTaskFull(taskId, { groupId, stageId });
+      get().bumpTasksVersion();
     } catch (error) {
       set((state) => ({
         tasks:
@@ -1055,6 +1081,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     }));
     try {
       await bxUpdateTaskFull(taskId, { stageId });
+      get().bumpTasksVersion();
     } catch (error) {
       const restore = (task: BxTask) => (task.id === taskId ? previous : task);
       set((state) => ({ tasks: state.tasks.map(restore), allTasks: state.allTasks.map(restore) }));
@@ -1191,6 +1218,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       tasks: state.tasks.filter((task) => task.id !== taskId),
       allTasks: state.allTasks.filter((task) => task.id !== taskId),
     }));
+    get().bumpTasksVersion();
   },
 
   deleteTaskResult: async (taskId, resultId) => {

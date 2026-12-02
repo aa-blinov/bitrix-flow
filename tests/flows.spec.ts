@@ -368,6 +368,46 @@ test('фильтр по исполнителю сузает список и ст
   await expect(page).toHaveScreenshot('filtered-list.png', { mask: [page.locator('time')] });
 });
 
+test('задача выпадает из списка после смены исполнителя', { tag: '@mobile' }, async ({ page }) => {
+  let changed = false;
+  await page.route('**/api/tasks/all?*', async (route) => {
+    const url = new URL(route.request().url());
+    if (changed && url.searchParams.get('assigneeId') === '1') {
+      await route.fulfill({ json: { tasks: [], total: 0, nextOffset: null, page: 1 } });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/all-tasks');
+  await settle(page);
+  await page
+    .getByRole('button', { name: /Фильтры/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
+  const filterPanel = page.getByRole('dialog');
+  await filterPanel.getByRole('button', { name: 'Исполнитель', exact: true }).click();
+  await filterPanel.getByRole('checkbox', { name: 'Анна Кузнецова' }).check();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await settle(page);
+
+  const taskButton = page.getByRole('button', { name: 'Перевести справочники на GraphQL' }).first();
+  await expect(taskButton).toBeVisible();
+  await taskButton.click();
+  const dialog = page.getByRole('dialog', { name: /Перевести справочники на GraphQL/ });
+  await dialog.getByRole('button', { name: 'Изменить: Исполнитель' }).click();
+  await dialog.getByRole('combobox', { name: 'Исполнитель', exact: true }).click();
+  await page
+    .getByRole('listbox')
+    .getByRole('option', { name: 'Мария Орлова', exact: true })
+    .click();
+  changed = true;
+
+  await expect(taskButton).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+});
+
 test('пустой результат предлагает сбросить фильтры', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/all-tasks');
   await settle(page);
@@ -906,6 +946,9 @@ test(
     const viewer = page.getByRole('dialog', { name: 'Просмотр: фото.jpg' });
     await expect(viewer).toBeVisible();
     await expect(viewer).toContainText('1 из 2');
+    await viewer.getByRole('button', { name: 'Увеличить', exact: true }).click();
+    await expect(viewer.getByRole('button', { name: /Сбросить масштаб/ })).toHaveText('200%');
+    await viewer.getByRole('button', { name: /Сбросить масштаб/ }).click();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('dialog', { name: 'Просмотр: схема.png' })).toContainText('2 из 2');
     await expect(page.getByRole('link', { name: 'Скачать' })).toHaveAttribute(
@@ -922,6 +965,66 @@ test(
     await expect(pdf).toHaveAttribute('download', 'договор.pdf');
   },
 );
+
+test('мессенджер: просмотрщик увеличивает фото и сбрасывает масштаб', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'колесо и перетаскивание проверяются на десктопе');
+  const imageSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800"><rect width="1200" height="800" fill="#d9c7a3"/><circle cx="600" cy="400" r="240" fill="#8a6d3b"/></svg>`;
+  await page.route(/\/api\/messenger\/file\?.*fileId=(501|503)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: imageSvg }),
+  );
+  const chat = await openDmitry(page);
+  await chat.getByRole('img', { name: 'фото.jpg' }).click();
+  const viewer = page.getByRole('dialog', { name: 'Просмотр: фото.jpg' });
+  const image = viewer.getByRole('img', { name: 'фото.jpg' });
+  await expect(image).toBeVisible();
+  const initial = await image.boundingBox();
+  expect(initial).toBeTruthy();
+
+  await image.click();
+  await expect(viewer.getByRole('button', { name: /Сбросить масштаб/ })).toHaveText('200%');
+  await viewer.getByRole('button', { name: /Сбросить масштаб/ }).click();
+  await expect(viewer.getByRole('button', { name: /Сбросить масштаб/ })).toHaveText('100%');
+
+  await viewer.getByRole('button', { name: 'Увеличить', exact: true }).click();
+  const zoomed = await image.boundingBox();
+  expect(zoomed).toBeTruthy();
+  expect(zoomed!.width).toBeGreaterThan(initial!.width * 1.9);
+
+  await page.mouse.move(zoomed!.x + zoomed!.width / 2, zoomed!.y + zoomed!.height / 2);
+  await page.mouse.wheel(0, 100);
+  await expect
+    .poll(async () => (await image.boundingBox())?.width ?? 0)
+    .toBeLessThan(zoomed!.width);
+
+  const beforeDrag = await image.boundingBox();
+  await page.mouse.move(
+    beforeDrag!.x + beforeDrag!.width / 2,
+    beforeDrag!.y + beforeDrag!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    beforeDrag!.x + beforeDrag!.width / 2 + 120,
+    beforeDrag!.y + beforeDrag!.height / 2 + 80,
+    {
+      steps: 5,
+    },
+  );
+  await page.mouse.up();
+  const afterDrag = await image.boundingBox();
+  expect(afterDrag!.x).toBeGreaterThan(beforeDrag!.x);
+
+  await viewer.getByRole('button', { name: /Сбросить масштаб/ }).click();
+  await expect(viewer.getByRole('button', { name: /Сбросить масштаб/ })).toHaveText('100%');
+  const reset = await image.boundingBox();
+  expect(reset!.width).toBeCloseTo(initial!.width, 0);
+
+  await viewer.getByRole('button', { name: 'Увеличить', exact: true }).click();
+  await page.keyboard.press('ArrowRight');
+  const nextViewer = page.getByRole('dialog', { name: 'Просмотр: схема.png' });
+  await expect(nextViewer.getByRole('button', { name: /Сбросить масштаб/ })).toHaveText('100%');
+});
 
 test(
   'мессенджер: скрепка, поле и микрофон стоят в одну линию',
