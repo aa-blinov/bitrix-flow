@@ -179,7 +179,7 @@ export default function TemplatesPage() {
                     )}
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-1">
+                <div className="flex w-full flex-wrap gap-1 sm:w-auto sm:shrink-0">
                   <Button
                     size="sm"
                     variant="secondary"

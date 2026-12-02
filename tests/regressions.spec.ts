@@ -366,6 +366,29 @@ test(
   },
 );
 
+test(
+  'мобильные шаблоны не расползаются по ширине',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto('/templates');
+    const list = page.getByRole('list', { name: 'Шаблоны задач' });
+    const row = list.getByRole('listitem').filter({ hasText: 'Еженедельный отчёт заказчику' });
+    await expect(row).toBeVisible();
+    for (const name of ['Создать задачу', 'Изменить', 'Удалить']) {
+      const control = row.getByRole('button', { name, exact: true });
+      await expect(control).toBeVisible();
+      const box = await control.boundingBox();
+      expect((box?.x || 0) + (box?.width || 0)).toBeLessThanOrEqual(320);
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  },
+);
+
 test('очистка уведомлений подтверждает всю историю, а не фильтр', async ({ page, testDb }) => {
   const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
   const docs = Array.from({ length: 55 }, (_, index) => ({
