@@ -277,6 +277,7 @@ export default function Conversation({
   const dragDepth = useRef(0);
   const [viewingId, setViewingId] = useState<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const optimisticSeq = useRef(0);
   // Поле растёт по тексту: с rows=1 перенос через Shift+Enter прятал первую строку под
   // скролл, и казалось, что строка одна. Потолок задаёт max-h у поля, дальше скролл.
   // field-sizing: content это делает сам, но Firefox его не знает.
@@ -462,7 +463,12 @@ export default function Conversation({
         setMessages((current) => mergeMessages(current || [], data.messages, !after));
         // История снова грузится: прошлое предупреждение о сбое больше не правда.
         setError((current) => (current === t('Не удалось загрузить сообщения.') ? '' : current));
-        setPeople((known) => ({ ...known, ...data.people }));
+        setPeople((known) => {
+          const entries = Object.entries(data.people || {});
+          if (entries.every(([id, person]) => JSON.stringify(known[id]) === JSON.stringify(person)))
+            return known;
+          return { ...known, ...data.people };
+        });
         if (data.readers) setReaders(data.readers);
         if (data.pins) setPins(data.pins);
         if (data.canPost !== undefined) setCanPost(data.canPost);
@@ -678,6 +684,20 @@ export default function Conversation({
     if ((!raw && !pending.length) || sending) return;
     beginSend();
     setError('');
+    const sentMentions = mentions;
+    // Текст показываем сразу, не ждём два круга до портала и обратно. В просмотре старой
+    // истории optimistic сообщение не добавляем: там сначала нужно вернуться к последним.
+    const tempId =
+      !editing && !pending.length && !jumpedRef.current ? --optimisticSeq.current : null;
+    const restoreOptimistic = () => {
+      if (tempId === null) return;
+      setMessages((current) =>
+        current ? current.filter((message) => message.id !== tempId) : current,
+      );
+      const draftEmpty = !draftRef.current;
+      setDraft((current) => current || sent);
+      if (draftEmpty) setMentions(sentMentions);
+    };
     try {
       if (editing) {
         // Упоминание, выбранное в правке, тоже становится тегом; старые теги остаются.
@@ -708,6 +728,25 @@ export default function Conversation({
       }
       const text =
         (replyTo ? quoteBlock(nameOf(replyTo), replyTo) : '') + applyMentions(raw, mentions);
+      if (tempId !== null) {
+        setMessages((current) => [
+          ...(current || []),
+          {
+            id: tempId,
+            authorId: me,
+            text,
+            date: new Date().toISOString(),
+            edited: false,
+            likes: [],
+            files: [],
+            attach: [],
+            sending: true,
+          },
+        ]);
+        clearSent(sent);
+        setReplyTo((current) => (current?.id === replied ? null : current));
+        stickToBottom.current = true;
+      }
       if (pending.length)
         await sendPending(text, sent, () => {
           clearSent(sent);
@@ -726,8 +765,22 @@ export default function Conversation({
           throw new Error('UNSURE');
         }
         if (!response.ok) throw new Error(String(response.status));
+        const data = await response.json().catch(() => null);
+        const id = Number(data?.id);
+        if (!id) {
+          unsure = true;
+          throw new Error('UNSURE');
+        }
+        if (tempId !== null)
+          setMessages((current) =>
+            current
+              ? current.map((message) =>
+                  message.id === tempId ? { ...message, id, sending: false } : message,
+                )
+              : current,
+          );
       }
-      clearSent(sent);
+      if (tempId === null) clearSent(sent);
       // Переписку закрыли, пока шла отправка: сохранённый черновик с этим текстом тоже
       // чистим, иначе по возвращении его можно было бы отправить второй раз.
       if (closed.current) forgetSent(dialog.id, sent);
@@ -737,7 +790,9 @@ export default function Conversation({
       else load();
       onSent();
     } catch (failure) {
-      // Черновик остаётся в поле: текст не теряется, можно отправить ещё раз.
+      // Optimistic сообщение убираем, а текст возвращаем в поле: при неизвестном исходе
+      // история перечитается, и человек не отправит одно и то же вслепую второй раз.
+      restoreOptimistic();
       if ((failure as Error)?.message === 'UNSURE') unsure = true;
       if (unsure) load();
       // Правку старого сообщения полное перечитывание не покажет: спрашиваем его само.
@@ -1203,7 +1258,14 @@ export default function Conversation({
         .then((data) => {
           setSearchFailed(false);
           setResults([...data.messages].reverse());
-          setPeople((known) => ({ ...known, ...data.people }));
+          setPeople((known) => {
+            const entries = Object.entries(data.people || {});
+            if (
+              entries.every(([id, person]) => JSON.stringify(known[id]) === JSON.stringify(person))
+            )
+              return known;
+            return { ...known, ...data.people };
+          });
         })
         // Сбой поиска не выдаём за «Ничего не найдено»; смена запроса отменяет прошлый.
         .catch((error) => {

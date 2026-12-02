@@ -108,6 +108,11 @@ describe('messenger', () => {
     ).toEqual([1, 2, 3, 5]);
     // Пустая последняя страница: последнее сообщение удалили, история пуста.
     expect(mergeMessages([msg(1)], [], true)).toEqual([]);
+    // Пустой опрос и пересекающаяся страница без изменений не создают новый массив.
+    const current = [msg(1), msg(2)];
+    expect(mergeMessages(current, [])).toBe(current);
+    expect(mergeMessages(current, [msg(1), msg(2)])).toBe(current);
+    expect(mergeMessages(current, [msg(1), { ...msg(2), text: 'изменено' }])).not.toBe(current);
 
     const dialog = (id: string, date: string, unread = 0) => ({
       id,

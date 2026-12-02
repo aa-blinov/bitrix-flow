@@ -553,6 +553,31 @@ test(
   },
 );
 
+test(
+  'мессенджер: отправленный текст появляется до ответа сервера',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    const chat = await openDmitry(page);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/messenger/messages', async (route) => {
+      if (route.request().method() === 'POST') await gate;
+      await route.continue();
+    });
+    const field = chat.getByLabel('Сообщение', { exact: true });
+    await field.fill('Оптимистичное сообщение');
+    await chat.getByRole('button', { name: 'Отправить' }).click();
+    try {
+      await expect(chat.getByText('Оптимистичное сообщение', { exact: true })).toBeVisible();
+      await expect(field).toHaveValue('');
+    } finally {
+      release();
+    }
+  },
+);
+
 test('мессенджер: чужой формат DIALOG_ID не уходит в портал', async ({ page }) => {
   const response = await page.request.get('/api/messenger/messages?dialogId=user2');
   expect(response.status()).toBe(400);

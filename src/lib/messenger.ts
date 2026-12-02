@@ -175,6 +175,8 @@ export type Message = {
   keyboard?: KeyboardButton[];
   files: MessageFile[];
   attach: Attach[];
+  /** Локальное сообщение ещё ждёт ответа портала. */
+  sending?: boolean;
 };
 
 /** Кто из участников прочитал диалог и до какого сообщения. */
@@ -234,7 +236,14 @@ export function mergeMessages(
     for (const id of byId.keys()) if (id >= from) byId.delete(id);
   }
   for (const message of incoming) byId.set(message.id, message);
-  return [...byId.values()].sort((a, b) => a.id - b.id);
+  const next = [...byId.values()].sort((a, b) => a.id - b.id);
+  // Портал каждые несколько секунд отдаёт те же сообщения новыми объектами.
+  // Без сравнения опрос без изменений перерисовывал всю переписку на телефоне.
+  const same = (a: Message, b: Message) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  return next.length === current.length &&
+    next.every((message, index) => same(message, current[index]))
+    ? current
+    : next;
 }
 
 // Свои голосовые мы отправляем файлом с этим началом имени: портал не даёт

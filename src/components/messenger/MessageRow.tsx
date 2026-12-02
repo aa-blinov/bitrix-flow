@@ -264,9 +264,9 @@ export const MessageRow = memo(function MessageRow({
           }
         }}
         onClick={() => actions.onToggleActions(message.id)}
-        className={`group relative max-w-[80%] rounded-ui border px-3 py-2 ${
+        className={`group relative max-w-[80%] rounded-ui border px-3 py-2 transition-opacity ${
           highlighted ? 'border-ink' : 'border-line'
-        } ${mine ? 'bg-surface-2' : 'bg-surface'}`}
+        } ${mine ? 'bg-surface-2' : 'bg-surface'} ${message.sending ? 'opacity-60' : ''}`}
       >
         {!deleted && (
           <div
@@ -508,7 +508,7 @@ export const MessageRow = memo(function MessageRow({
               )}
           {message.edited && <span>{t('изменено')}</span>}
           <time dateTime={message.date}>{when(message.date)}</time>
-          {mine && readers && dialogKind !== 'channel' && (
+          {mine && readers && !message.sending && dialogKind !== 'channel' && (
             <ReadMark readers={seen} unread={unread} group={dialogKind !== 'user'} />
           )}
         </div>
