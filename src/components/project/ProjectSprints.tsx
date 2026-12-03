@@ -319,6 +319,9 @@ function SprintTaskCard({
                   : `${task.size} (${hours(hoursOfSize(task.size))})`}
               </Badge>
             )}
+            {priorityValue !== 'medium' && priority && (
+              <span className={`shrink-0 text-xs ${priority.color}`}>{priority.label}</span>
+            )}
           </div>
           {task.size === 'XL' && (
             <p className="text-xs text-warning-text">
@@ -332,6 +335,7 @@ function SprintTaskCard({
         <td className={cell}>
           <SelectField
             size="sm"
+            variant="underline"
             aria-label={t('Исполнитель задачи {0}', task.title)}
             value={task.responsibleId}
             disabled={busy}
@@ -344,9 +348,6 @@ function SprintTaskCard({
         </td>
         <td className={`${cell} whitespace-nowrap text-ink-soft`}>
           {task.deadline ? portalDay(task.deadline) : t('Без срока')}
-        </td>
-        <td className={`${cell} whitespace-nowrap ${priority?.color || ''}`}>
-          {priorityValue !== 'medium' && priority ? priority.label : ''}
         </td>
         <td className={cell}>
           <div className="flex items-center gap-1">
@@ -376,6 +377,7 @@ function SprintTaskCard({
         <td className={`${cell} pr-6`}>
           <SelectField
             size="sm"
+            variant="underline"
             aria-label={t('Куда перенести {0}', task.title)}
             value={place}
             disabled={busy || task.size === 'XL'}
@@ -1493,7 +1495,6 @@ export default function ProjectSprints() {
                       <col className="w-32" />
                       <col className="w-40" />
                       <col className="w-24" />
-                      <col className="w-22" />
                       <col className="w-50" />
                       <col className="w-36" />
                     </colgroup>
@@ -1530,15 +1531,6 @@ export default function ProjectSprints() {
                             className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
                           >
                             {t('Срок')}
-                          </button>
-                        </th>
-                        <th scope="col" className="p-0 text-left">
-                          <button
-                            type="button"
-                            onClick={() => chooseSort('priority')}
-                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
-                          >
-                            {t('Приоритет')}
                           </button>
                         </th>
                         <th scope="col" className="p-0 text-left">

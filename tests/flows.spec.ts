@@ -4021,3 +4021,15 @@ test('вход возвращает на страницу, с которой в�
   await expect(page).toHaveURL(/\/analytics\?from=2026-11-01&to=2026-11-30$/);
   await context.close();
 });
+
+test('все задачи: колонка «Размер» ставит размер прямо в строке', async ({ page }) => {
+  await page.goto('/all-tasks');
+  await page.getByRole('button', { name: 'Поля', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Размер', exact: true }).check();
+  await page.keyboard.press('Escape');
+  const select = page.getByRole('combobox', { name: /^Размер: Без размера/ }).first();
+  await expect(select).toBeVisible();
+  const saved = page.waitForRequest((request) => /size(:|%3A)M/i.test(request.postData() || ''));
+  await choose(page, select, 'M');
+  await saved;
+});

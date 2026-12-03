@@ -58,6 +58,15 @@ import {
 import { BxTask, PRIORITY_LABELS, STATUS_LABELS } from '@/types/bitrix';
 import { isDueThisWeek, needsDeadlineAttention } from '@/lib/task-urgency';
 import { extractTaskTags } from '@/lib/task-tags';
+import {
+  SPRINT_SIZES,
+  TASK_SIZES,
+  hoursOfSize,
+  sizeFromTags,
+  sprintIdFromTags,
+  withSizeTag,
+  type TaskSize,
+} from '@/lib/sprint-shared';
 import { orderTasksAsTree } from '@/lib/task-tree';
 import { fetchProjectStages } from '@/lib/bitrix24';
 import { downloadCsv } from '@/lib/csv';
@@ -211,6 +220,7 @@ type SortKey =
   | 'comments'
   | 'parent'
   | 'storyPoints'
+  | 'size'
   | 'tags';
 type Sort = { key: SortKey; direction: 'asc' | 'desc' };
 const DEFAULT_SORTS: Sort[] = [{ key: 'updated', direction: 'desc' }];
@@ -350,6 +360,9 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
     return t('Родительская');
   },
   storyPoints: 'Story points',
+  get size() {
+    return t('Размер');
+  },
   get tags() {
     return t('Теги');
   },
@@ -369,6 +382,7 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   comments: 110,
   parent: 130,
   storyPoints: 120,
+  size: 120,
   tags: 220,
 };
 // Название без ручной ширины резиновое: забирает свободное место и сжимается до этого
@@ -619,7 +633,7 @@ const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
   );
 });
 
-type EditableColumnKey = 'stage' | 'assignee' | 'priority' | 'deadline' | 'estimate';
+type EditableColumnKey = 'stage' | 'assignee' | 'priority' | 'deadline' | 'estimate' | 'size';
 
 const EDITABLE_COLUMNS: EditableColumnKey[] = [
   'stage',
@@ -627,6 +641,7 @@ const EDITABLE_COLUMNS: EditableColumnKey[] = [
   'priority',
   'deadline',
   'estimate',
+  'size',
 ];
 const PRIORITY_OPTIONS = Object.entries(PRIORITY_LABELS)
   .filter(([key]) => key !== 'critical')
@@ -764,11 +779,38 @@ const FieldControls = memo(function FieldControls({
       className={`w-full min-w-0 ${cellFieldClass}`}
     />
   );
+  const size = () => {
+    const current = sizeFromTags(task.tags || []);
+    // XL это пометка «разбейте»: в спринт её не пускают, поэтому у задачи спринта её нет.
+    const sizes = sprintIdFromTags(task.tags || []) ? SPRINT_SIZES : TASK_SIZES;
+    return (
+      <InlineSelect
+        label={current || t('Без размера')}
+        value={current || ''}
+        options={[
+          { value: '', label: t('Без размера') },
+          ...sizes.map((item) => ({
+            value: item,
+            label: item === 'XL' ? t('XL (разбить)') : `${item} (${hoursOfSize(item)} ${t('ч')})`,
+          })),
+        ]}
+        onChange={(value) =>
+          edit(
+            'tags',
+            withSizeTag(task.tags || [], (value || null) as TaskSize | null),
+            t('Размер'),
+          )
+        }
+        ariaLabel={t('Размер')}
+      />
+    );
+  };
   const control = (key: EditableColumnKey) => {
     if (key === 'stage') return phase();
     if (key === 'assignee') return assignee();
     if (key === 'priority') return priority();
     if (key === 'deadline') return deadline();
+    if (key === 'size') return size();
     return estimate();
   };
   const cell = (key: EditableColumnKey) => (
@@ -1192,6 +1234,7 @@ export default function TaskGrid({
       if (key === 'comments') return task.commentsCount ?? task.comments.length;
       if (key === 'parent') return task.parentId || '';
       if (key === 'storyPoints') return task.storyPoints || 0;
+      if (key === 'size') return TASK_SIZES.indexOf(sizeFromTags(task.tags || []) as TaskSize);
       if (key === 'tags')
         return (task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)).join(
           ' ',
@@ -1794,6 +1837,7 @@ export default function TaskGrid({
       if (column === 'priority') return PRIORITY_LABELS[task.priority]?.label || '';
       if (column === 'deadline') return task.dueDate || '';
       if (column === 'estimate') return String(task.estimate ?? '');
+      if (column === 'size') return sizeFromTags(task.tags || []) || '';
       if (column === 'actual') return String(task.actualTime ?? '');
       if (column === 'updated') return task.updatedDate || '';
       if (column === 'created') return task.createdDate || '';
@@ -2617,7 +2661,8 @@ export default function TaskGrid({
                               column === 'assignee' ||
                               column === 'priority' ||
                               column === 'deadline' ||
-                              column === 'estimate'
+                              column === 'estimate' ||
+                              column === 'size'
                             ) {
                               return (
                                 <Fragment key={column}>
