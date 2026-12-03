@@ -1866,6 +1866,8 @@ export const EN: Record<string, string> = {
   'Без размера': 'No size',
   Размер: 'Size',
   Выбор: 'Select',
+  'Переход к спринту': 'Jump to sprint',
+  'Отпустите, чтобы вернуть в бэклог': 'Release to return to the backlog',
   Осталось: 'Left',
   Темп: 'Pace',
   готово: 'done',
