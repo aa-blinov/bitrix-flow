@@ -286,7 +286,15 @@ export function normalizeDialogs(result: any, me = 0): Dialog[] {
     .filter((item) => item?.id && item.type !== 'notify')
     .map((item): Dialog => {
       const kind = kindOf(item);
-      const message = item.message;
+      const latest = item.message;
+      // У проектного чата Bitrix может показать последнее сообщение из вложенного
+      // чата задачи. Собственное сообщение проекта приходит отдельно в ownMessage.
+      const nested =
+        Boolean(item.nestedChat) ||
+        (item.chat_id != null &&
+          latest?.chat_id != null &&
+          Number(latest.chat_id) !== Number(item.chat_id));
+      const message = nested ? item.ownMessage : latest;
       return {
         id: String(item.id),
         kind,

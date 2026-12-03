@@ -74,6 +74,56 @@ describe('messenger', () => {
     ]);
   });
 
+  it('uses the project chat own message instead of a nested task message', () => {
+    const [dialog] = normalizeDialogs({
+      items: [
+        {
+          id: 'chat5005',
+          chat_id: 5005,
+          type: 'chat',
+          title: 'БСПБ | АТЛАНТ',
+          date_last_activity: '2026-12-03T13:55:35+03:00',
+          message: {
+            id: 328653,
+            chat_id: 9349,
+            text: 'Открыт PR из задачи',
+            author_id: 35,
+            date: '2026-12-03T13:55:35+03:00',
+          },
+          ownMessage: {
+            id: 328551,
+            text: 'Да, скину в папку',
+            author_id: 11,
+            date: '2026-12-03T13:03:29+03:00',
+          },
+          nestedChat: { id: 9349, entityType: 'TASKS_TASK' },
+          chat: { entity_type: 'SONET_GROUP', entity_id: '95' },
+        },
+      ],
+    });
+
+    expect(dialog.lastMessage).toMatchObject({ id: 328551, text: 'Да, скину в папку' });
+    expect(dialog.date).toBe('2026-12-03T13:55:35+03:00');
+  });
+
+  it('does not show a nested task message when the project chat has no own message', () => {
+    const [dialog] = normalizeDialogs({
+      items: [
+        {
+          id: 'chat5005',
+          chat_id: 5005,
+          type: 'chat',
+          title: 'БСПБ | АТЛАНТ',
+          message: { id: 328653, chat_id: 9349, text: 'Открыт PR из задачи', author_id: 35 },
+          nestedChat: { id: 9349, entityType: 'TASKS_TASK' },
+          chat: { entity_type: 'SONET_GROUP', entity_id: '95' },
+        },
+      ],
+    });
+
+    expect(dialog.lastMessage).toBeUndefined();
+  });
+
   it('orders messages oldest first and drops non-https avatars', () => {
     const { messages, people } = normalizeMessages({
       messages: [
