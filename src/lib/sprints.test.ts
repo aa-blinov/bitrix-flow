@@ -809,10 +809,58 @@ describe('sprint task mutations', () => {
     );
 
     vi.clearAllMocks();
-    await expect(setSize(call, 'member', '10', '1', 'XL' as any)).rejects.toMatchObject({
+    await expect(setSize(call, 'member', '10', '1', 'XXL' as any)).rejects.toMatchObject({
       portalCode: 'BAD_SIZE',
     });
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it('allows XL only outside a sprint and keeps XL tasks out of sprints', async () => {
+    const portal = (tags: string[]) =>
+      vi.fn(async (method: string, params: any) => {
+        if (method === 'tasks.task.get') {
+          if (params['select[0]']) return { task: { id: '1', tags } };
+          return { task: { id: '1', groupId: '10', status: '2' } };
+        }
+        if (method === 'tasks.task.update') return { task: { id: '1' } };
+        throw new Error(`Unexpected method ${method}`);
+      }) as unknown as Call;
+
+    // Бэклог: XL ставится, часов у него нет.
+    const backlog = portal(['project']);
+    await expect(setSize(backlog, 'member', '10', '1', 'XL')).resolves.toEqual({
+      taskId: '1',
+      size: 'XL',
+    });
+    expect(backlog).toHaveBeenCalledWith(
+      'tasks.task.update',
+      { taskId: 1, fields: { TAGS: ['project', 'size:XL'] } },
+      true,
+      true,
+    );
+
+    // Задача в спринте: XL нельзя, запись не уходит.
+    const inSprint = portal(['project', 'sprint:100']);
+    await expect(setSize(inSprint, 'member', '10', '1', 'XL')).rejects.toMatchObject({
+      portalCode: 'XL_IN_SPRINT',
+    });
+    expect(inSprint).not.toHaveBeenCalledWith('tasks.task.update', expect.anything(), true, true);
+
+    // Перенос XL в спринт закрыт, в бэклог можно.
+    const xl = portal(['project', 'size:XL']);
+    await expect(moveTask(xl, 'member', '10', '1', '100')).rejects.toMatchObject({
+      portalCode: 'XL_NOT_PLANNABLE',
+    });
+    expect(xl).not.toHaveBeenCalledWith('tasks.task.update', expect.anything(), true, true);
+
+    // Общий редактор тегов не обходит запрет.
+    await expect(
+      assertSafeTaskTagUpdate(portal(['project', 'sprint:100']), '1', [
+        'project',
+        'sprint:100',
+        'size:XL',
+      ]),
+    ).rejects.toMatchObject({ portalCode: 'XL_IN_SPRINT' });
   });
 
   it('does not complete a sprint when moving an unfinished task fails', async () => {

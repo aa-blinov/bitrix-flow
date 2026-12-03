@@ -4,6 +4,7 @@ import {
   SPRINT_CAPACITY_HOURS,
   isSprintService,
   isSprintServiceGroup,
+  hoursOfSize,
   isSprintSystemTag,
   nextSprintDates,
   sizeFromTags,
@@ -142,5 +143,18 @@ describe('sprintPace', () => {
   });
   it('без дат или без часов прогноза нет', () => {
     expect(sprintPace({ ...sprint(0), dateEnd: null }, midweek)).toBeNull();
+  });
+});
+
+describe('XL', () => {
+  it('XL читается из тегов, но часов у него нет', () => {
+    expect(sizeFromTags(['project', 'size:XL'])).toBe('XL');
+    expect(hoursOfSize('XL')).toBe(0);
+    expect(hoursOfSize('M')).toBe(SIZE_HOURS.M);
+    expect(hoursOfSize(null)).toBe(0);
+  });
+  it('withSizeTag заменяет размер на XL и обратно', () => {
+    expect(withSizeTag(['a', 'size:S'], 'XL')).toEqual(['a', 'size:XL']);
+    expect(withSizeTag(['a', 'size:XL'], null)).toEqual(['a']);
   });
 });

@@ -3,9 +3,15 @@ import { tagKey } from './task-tags';
 export const SPRINT_SERVICE_TAG = 'bitrixflow:sprint';
 export const SPRINT_GROUP_KEYWORD = 'bitrixflow:sprints';
 export const SPRINT_CAPACITY_HOURS = 30;
+// Плановые размеры: их часы идут в ёмкость. XL тоже можно поставить, но только пока задача
+// в бэклоге: это пометка «слишком большая, разбейте», часов у неё нет, в спринт её не пускают.
 export const SPRINT_SIZES = ['XS', 'S', 'M', 'L'] as const;
+export const TASK_SIZES = [...SPRINT_SIZES, 'XL'] as const;
 export type SprintSize = (typeof SPRINT_SIZES)[number];
+export type TaskSize = (typeof TASK_SIZES)[number];
 export const SIZE_HOURS: Record<SprintSize, number> = { XS: 3, S: 6, M: 18, L: 30 };
+export const hoursOfSize = (size: TaskSize | null | undefined) =>
+  size && size !== 'XL' ? SIZE_HOURS[size] : 0;
 
 export type SprintTask = {
   id: string;
@@ -17,7 +23,7 @@ export type SprintTask = {
   responsibleName: string;
   deadline: string | null;
   estimateHours: number;
-  size: SprintSize | null;
+  size: TaskSize | null;
   sizeHours: number;
   sprintId: string | null;
   stageId: string;
@@ -92,14 +98,18 @@ export function isSprintSize(value: unknown): value is SprintSize {
   return SPRINT_SIZES.includes(value as SprintSize);
 }
 
-export function sizeFromTags(tags: string[]): SprintSize | null {
-  const values = new Set<SprintSize>();
+export function isTaskSize(value: unknown): value is TaskSize {
+  return TASK_SIZES.includes(value as TaskSize);
+}
+
+export function sizeFromTags(tags: string[]): TaskSize | null {
+  const values = new Set<TaskSize>();
   for (const tag of tags) {
     if (tag.startsWith('#')) continue;
     const key = tagKey(tag);
     if (!key.startsWith('size:')) continue;
     const size = key.slice(5).toUpperCase();
-    if (isSprintSize(size)) values.add(size);
+    if (isTaskSize(size)) values.add(size);
   }
   return values.size === 1 ? [...values][0] : null;
 }
@@ -116,7 +126,7 @@ export function sprintIdFromTags(tags: string[]): string | null {
   return values.size === 1 ? [...values][0] : null;
 }
 
-export function withSizeTag(tags: string[], size: SprintSize | null): string[] {
+export function withSizeTag(tags: string[], size: TaskSize | null): string[] {
   const next = tags.filter((tag) => !tagKey(tag).startsWith('size:'));
   if (size) next.push(`size:${size}`);
   return next;

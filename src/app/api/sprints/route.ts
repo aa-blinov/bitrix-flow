@@ -13,7 +13,7 @@ import {
   type Call,
   type SprintMove,
 } from '@/lib/sprints';
-import { isSprintSize } from '@/lib/sprint-shared';
+import { isTaskSize } from '@/lib/sprint-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
         }
         case 'setSize': {
           const taskId = id(body.taskId);
-          if (!taskId || !(body.size === '' || isSprintSize(body.size))) return bad('BAD_SIZE');
+          if (!taskId || !(body.size === '' || isTaskSize(body.size))) return bad('BAD_SIZE');
           return NextResponse.json(await setSize(call, memberId, projectId, taskId, body.size));
         }
         default:

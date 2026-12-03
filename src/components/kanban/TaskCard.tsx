@@ -7,7 +7,7 @@ import { Chip } from '@/components/monos/Chip';
 import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { extractTaskTags } from '@/lib/task-tags';
-import { SIZE_HOURS, isSprintSystemTag, sizeFromTags } from '@/lib/sprint-shared';
+import { hoursOfSize, isSprintSystemTag, sizeFromTags } from '@/lib/sprint-shared';
 import Link from 'next/link';
 import { dateFormat, t } from '@/lib/i18n';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
@@ -150,7 +150,7 @@ export function TaskCard({
           )}
           {size && (
             <Badge tone="neutral" className="shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5">
-              {size} ({SIZE_HOURS[size]} {t('ч')})
+              {size === 'XL' ? size : `${size} (${hoursOfSize(size)} ${t('ч')})`}
             </Badge>
           )}
           {taskTags.slice(0, 3).map((tag) => (

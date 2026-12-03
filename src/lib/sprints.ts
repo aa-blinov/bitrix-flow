@@ -5,12 +5,12 @@ import { invalidateByPrefix } from './server-cache';
 import { invalidateTaskMirrorVersion, taskMirrorStages } from './task-mirror-query';
 import { bitrixTaskTags, tagKey } from './task-tags';
 import {
-  SIZE_HOURS,
+  hoursOfSize,
   SPRINT_GROUP_KEYWORD,
   SPRINT_SERVICE_TAG,
   isSprintService,
   isSprintServiceGroup,
-  isSprintSize,
+  isTaskSize,
   nextSprintDates,
   sizeFromTags,
   sprintIdFromTags,
@@ -19,7 +19,7 @@ import {
   withSprintTag,
   type Sprint,
   type SprintBoard,
-  type SprintSize,
+  type TaskSize,
   type SprintTask,
 } from './sprint-shared';
 
@@ -171,7 +171,7 @@ function toSprintTask(row: SprintMirrorRow): SprintTask {
     deadline: row.deadline ? String(row.deadline) : null,
     estimateHours: round((Number(row.estimate) || 0) / 3600),
     size,
-    sizeHours: size ? SIZE_HOURS[size] : 0,
+    sizeHours: hoursOfSize(size),
     sprintId: sprintIdFromTags(tags),
     stageId: String(row.stageId || '0'),
     priority: String(row.priorityValue || '1'),
@@ -587,6 +587,14 @@ export async function assertSafeTaskTagUpdate(
       409,
       { taskId },
     );
+  // Тот же инвариант, что у setSize: размер можно поставить и общим редактором тегов.
+  if (sizeFromTags(nextTags) === 'XL' && sprintMembership(nextTags).length)
+    throw new SprintError(
+      'XL_IN_SPRINT',
+      'XL нельзя поставить задаче из спринта: верните её в бэклог и разбейте',
+      409,
+      { taskId },
+    );
 }
 
 export async function assertSprintProjectChange(
@@ -900,6 +908,12 @@ export async function moveTask(
   const { task, tags } = await readTask(call, taskId);
   if (isSprintService(tags))
     throw new SprintError('NOT_REGULAR_TASK', 'Служебную задачу спринта нельзя переносить', 400);
+  if (target !== 'backlog' && sizeFromTags(tags) === 'XL')
+    throw new SprintError(
+      'XL_NOT_PLANNABLE',
+      'XL в спринт не попадает: разбейте задачу или поставьте размер меньше',
+      409,
+    );
   const global = !projectId;
   const targetProjectId = global
     ? await ensureGlobalSprintGroup(call, userId, memberId)
@@ -1009,13 +1023,20 @@ export async function setSize(
   memberId: string,
   projectId: string,
   taskId: string,
-  size: SprintSize | '',
+  size: TaskSize | '',
 ) {
-  if (size !== '' && !isSprintSize(size))
-    throw new SprintError('BAD_SIZE', 'Допустимы только XS, S, M и L');
+  if (size !== '' && !isTaskSize(size))
+    throw new SprintError('BAD_SIZE', 'Допустимы только XS, S, M, L и XL');
   const { task, tags } = await readTask(call, taskId);
   if (isSprintService(tags))
     throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет размера', 400);
+  // Инвариант: в спринте нет XL. Задачу сначала возвращают в бэклог или разбивают.
+  if (size === 'XL' && sprintIdFromTags(tags))
+    throw new SprintError(
+      'XL_IN_SPRINT',
+      'XL нельзя поставить задаче из спринта: верните её в бэклог и разбейте',
+      409,
+    );
   const global = !projectId;
   if (!global && taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
