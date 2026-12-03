@@ -8,6 +8,7 @@ import {
   nextSprintDates,
   sizeFromTags,
   sprintIdFromTags,
+  sprintPace,
   sprintStats,
   withSizeTag,
   withSprintTag,
@@ -121,5 +122,25 @@ describe('nextSprintDates', () => {
       dateStart: '2026-11-30T00:00:00+03:00',
       dateEnd: '2026-12-06T23:59:59+03:00',
     });
+  });
+});
+
+describe('sprintPace', () => {
+  const sprint = (doneHours: number) => ({
+    dateStart: '2026-12-07T00:00:00+03:00',
+    dateEnd: '2026-12-13T23:59:59+03:00',
+    stats: { tasks: 2, done: 0, plannedHours: 36, doneHours, unsized: 0, people: [] },
+  });
+  const midweek = new Date('2026-12-10T12:00:00+03:00');
+
+  it('отстаём, когда к середине недели готово мало', () => {
+    expect(sprintPace(sprint(0), midweek)?.state).toBe('behind');
+  });
+  it('по плану в допуске и впереди при избытке', () => {
+    expect(sprintPace(sprint(18), midweek)?.state).toBe('on');
+    expect(sprintPace(sprint(36), midweek)?.state).toBe('ahead');
+  });
+  it('без дат или без часов прогноза нет', () => {
+    expect(sprintPace({ ...sprint(0), dateEnd: null }, midweek)).toBeNull();
   });
 });

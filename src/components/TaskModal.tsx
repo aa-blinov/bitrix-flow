@@ -1746,7 +1746,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                           { value: '', label: t('Без размера') },
                           ...SPRINT_SIZES.map((size) => ({
                             value: size,
-                            label: `${size} · ${SIZE_HOURS[size]} ${t('ч')}`,
+                            label: `${size} (${SIZE_HOURS[size]} ${t('ч')})`,
                           })),
                         ]}
                       />

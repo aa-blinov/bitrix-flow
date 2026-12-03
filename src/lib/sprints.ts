@@ -245,6 +245,47 @@ export function buildSprintBoard(
   return { scope, projectId, sprints, backlog, backlogStats: sprintStats(backlog) };
 }
 
+export type SprintOverload = {
+  sprintId: string;
+  sprintName: string;
+  ownerId: string;
+  ownerName: string;
+  personId: string;
+  personName: string;
+  hours: number;
+};
+
+/**
+ * Кто сейчас перегружен в незавершённых спринтах. Считает по зеркалу целиком, без группы
+ * и пользователя: событие портала знает только портал. Часы те же, что в ёмкости на экране.
+ */
+export function sprintOverloads(rows: SprintMirrorRow[]): SprintOverload[] {
+  const isService = (row: SprintMirrorRow) =>
+    row.isSprintTask || isSprintService(row.bitrixTags || []);
+  const bySprint = new Map<string, SprintTask[]>();
+  for (const row of rows) {
+    if (isService(row)) continue;
+    const task = toSprintTask(row);
+    if (!task.sprintId) continue;
+    bySprint.set(task.sprintId, [...(bySprint.get(task.sprintId) || []), task]);
+  }
+  return rows.filter(isService).flatMap((row) => {
+    if (sprintStatus(String(row.rawStatus || '1')) === 'completed') return [];
+    const sprintId = String(row.taskId);
+    return sprintStats(bySprint.get(sprintId) || [])
+      .people.filter((person) => person.overloaded && person.id !== 'unassigned')
+      .map((person) => ({
+        sprintId,
+        sprintName: String(row.title || ''),
+        ownerId: personId(row.responsibleId),
+        ownerName: String(row.responsibleName || ''),
+        personId: person.id,
+        personName: person.name,
+        hours: person.hours,
+      }));
+  });
+}
+
 async function assertProject(call: Call, projectId: string) {
   const group = await call(
     'socialnetwork.api.workgroup.get',
@@ -379,6 +420,31 @@ async function projectRows(
           bitrixTags: 1,
           groupId: 1,
           groupName: 1,
+          isSprintTask: 1,
+          hasSprintTag: 1,
+        },
+      },
+    ])
+    .toArray() as unknown as SprintMirrorRow[];
+}
+
+/** Все служебные задачи спринтов и задачи с тегом спринта портала, без привязки к группе. */
+export async function sprintMirrorRows(memberId: string): Promise<SprintMirrorRow[]> {
+  const { db, stages } = await taskMirrorStages(memberId, { includeService: true });
+  return db
+    .collection('task_mirror')
+    .aggregate([
+      ...stages,
+      { $match: { $or: [{ isSprintTask: true }, { hasSprintTag: true }] } },
+      {
+        $project: {
+          _id: 0,
+          taskId: 1,
+          title: 1,
+          rawStatus: 1,
+          responsibleId: 1,
+          responsibleName: 1,
+          bitrixTags: 1,
           isSprintTask: 1,
           hasSprintTag: 1,
         },
