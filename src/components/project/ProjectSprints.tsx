@@ -1337,9 +1337,7 @@ export default function ProjectSprints() {
                           })
                         }
                         className={`min-h-24 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
-                          over === key
-                            ? 'border-accent bg-accent/5'
-                            : 'border-line bg-canvas'
+                          over === key ? 'border-accent bg-accent/5' : 'border-line bg-canvas'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 px-1">
