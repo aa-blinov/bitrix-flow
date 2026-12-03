@@ -1865,6 +1865,8 @@ export const EN: Record<string, string> = {
     'No assignee: {0} tasks, {1} hours. Capacity cannot be checked.',
   'Без размера': 'No size',
   Размер: 'Size',
+  Выбор: 'Select',
+  Спринт: 'Sprint',
   Критичный: 'Critical',
   'Без размера: {0}': 'No size: {0}',
   'Введите название спринта.': 'Enter a sprint name.',

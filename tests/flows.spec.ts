@@ -3399,7 +3399,7 @@ test('спринты: большой бэклог показывает зада�
   await mockSprintBoard(page, boardFixture([], backlog));
   await page.goto('/sprints');
   const region = page.getByRole('region', { name: 'Бэклог' });
-  const cards = region.locator('article[data-task-id]');
+  const cards = region.locator('[data-task-id]');
   await expect(cards).toHaveCount(50);
   await expect(region).toContainText('Задач: 56');
   await region.getByRole('button', { name: 'Показать ещё' }).click();
@@ -3528,7 +3528,7 @@ test('спринты: поиск и сортировка бэклога, пач�
   const names = () =>
     page
       .getByRole('region', { name: 'Бэклог' })
-      .locator('article')
+      .locator('tbody tr')
       .evaluateAll((items) => items.map((item) => item.querySelector('button')?.textContent));
   await choose(page, page.getByRole('combobox', { name: 'Сортировка бэклога' }), 'title');
   await expect.poll(names).toEqual(['Альфа задача', 'Бета задача', 'Гамма отчёт']);
