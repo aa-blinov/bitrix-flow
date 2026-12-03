@@ -11,6 +11,7 @@ import { DateField } from '@/components/monos/DateField';
 import { Modal } from '@/components/monos/Modal';
 import { Notice } from '@/components/monos/Notice';
 import { Progress } from '@/components/monos/Progress';
+import TaskFilterBar from '@/components/TaskFilterBar';
 import { SearchField } from '@/components/monos/SearchField';
 import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { SelectField } from '@/components/monos/SelectField';
@@ -39,6 +40,14 @@ import {
   type SprintTask,
 } from '@/lib/sprint-shared';
 import { PRIORITY_LABELS } from '@/types/bitrix';
+import {
+  EMPTY_FILTERS,
+  splitValues,
+  type FilterField,
+  type FilterFieldKey,
+  type FilterPreset,
+  type FilterValues,
+} from '@/lib/task-filters';
 import { useKanbanStore } from '@/store/kanban';
 import { useTaskModal } from './shared';
 
@@ -272,6 +281,104 @@ function SprintTaskCard({
       .filter((sprint) => sprint.status !== 'completed')
       .map((sprint) => ({ value: sprint.id, label: sprint.name })),
   ];
+  if (place === 'backlog') {
+    // Бэклог читается как реестр: одна строка на задачу, поля в тех же местах, что в «Всех задачах».
+    return (
+      <article
+        data-task-id={task.id}
+        draggable={!busy}
+        onDragStart={(event) => onDragStart(event, task.id)}
+        onDragEnd={onDragEnd}
+        className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ui border border-line bg-surface px-3 py-2 ${
+          dragging ? 'opacity-40' : ''
+        }`}
+      >
+        {onSelect && (
+          <Checkbox
+            ariaLabel={t('Выбрать задачу {0}', task.title)}
+            checked={!!selected}
+            disabled={busy}
+            onChange={(event) => onSelect(event.target.checked)}
+          />
+        )}
+        <div className="min-w-48 flex-[3_1_16rem]">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpen}
+              className="min-w-0 truncate text-left text-sm font-medium text-ink hover:underline"
+            >
+              {task.title}
+            </button>
+            {task.size && (
+              <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
+                {task.size === 'XL'
+                  ? t('XL: разбейте')
+                  : `${task.size} (${hours(hoursOfSize(task.size))})`}
+              </Badge>
+            )}
+          </div>
+          <p className="truncate text-xs text-ink-soft" title={task.projectName}>
+            {task.projectName || t('Без проекта')}
+            {priorityValue !== 'medium' && priority ? ` · ${priority.label}` : ''}
+            {` · ${task.deadline ? portalDay(task.deadline) : t('Без срока')}`}
+          </p>
+        </div>
+        <SelectField
+          size="sm"
+          className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
+          aria-label={t('Исполнитель задачи {0}', task.title)}
+          value={task.responsibleId}
+          disabled={busy}
+          options={[
+            { value: '', label: t('Не назначен') },
+            ...users.map((user) => ({ value: user.id, label: user.name })),
+          ]}
+          onChange={(event) => onAssignee(event.target.value)}
+        />
+        <div className="flex shrink-0 items-center gap-1">
+          <SegmentedControl
+            size="sm"
+            label={t('Размер задачи {0}', task.title)}
+            value={task.size || ''}
+            disabled={busy}
+            // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
+            options={TASK_SIZES.map((size) => ({ value: size, label: size }))}
+            onChange={(value) => onSize(value as TaskSize)}
+          />
+          {task.size && (
+            <button
+              type="button"
+              aria-label={t('Убрать размер у задачи {0}', task.title)}
+              title={t('Убрать размер')}
+              disabled={busy}
+              onClick={() => onSize('')}
+              className="inline-flex size-6 items-center justify-center rounded-ui text-ink-faint hover:text-ink touch:size-11"
+            >
+              <X size={12} strokeWidth={1.7} aria-hidden />
+            </button>
+          )}
+        </div>
+        <SelectField
+          size="sm"
+          className="min-w-0 flex-[1_1_9rem] sm:w-40 sm:flex-none"
+          aria-label={t('Куда перенести {0}', task.title)}
+          value={place}
+          disabled={busy || task.size === 'XL'}
+          title={
+            task.size === 'XL' ? t('XL в спринт не попадает: сначала разбейте задачу') : undefined
+          }
+          options={targets}
+          onChange={(event) => onMove(event.target.value)}
+        />
+        {task.size === 'XL' && (
+          <p className="basis-full text-xs text-warning-text">
+            {t('Слишком большая: разбейте задачу, в спринт она не попадёт.')}
+          </p>
+        )}
+      </article>
+    );
+  }
   return (
     <article
       data-task-id={task.id}
@@ -425,10 +532,8 @@ export default function ProjectSprints() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Sprint | null>(null);
   const [createError, setCreateError] = useState('');
-  const [projectFilter, setProjectFilter] = useState('all');
+  const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
   const [backlogLimit, setBacklogLimit] = useState(50);
-  const [onlyMine, setOnlyMine] = useState(false);
-  const [personFilter, setPersonFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<BacklogSort>(savedSort);
   const [selectedRaw, setSelected] = useState<Set<string>>(new Set());
@@ -512,10 +617,92 @@ export default function ProjectSprints() {
   ]
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => a.label.localeCompare(b.label, 'ru'));
-  const matchesProject = (task: SprintTask) =>
-    (projectFilter === 'all' || task.projectId === projectFilter) &&
-    (!onlyMine || task.responsibleId === currentUser.id) &&
-    (!personFilter || task.responsibleId === personFilter);
+  const setFilter = (key: FilterFieldKey, value: string) => {
+    setFilters((current) => ({ ...current, [key]: value }));
+    setBacklogLimit(50);
+  };
+  const chosen = (key: FilterFieldKey) => splitValues(filters[key], 'all');
+  // Плашка человека в ёмкости и фильтр «Исполнитель» это одно условие.
+  const assigneeChoice = chosen('assignee');
+  const personFilter =
+    assigneeChoice.length === 1 && assigneeChoice[0] !== 'none' ? assigneeChoice[0] : null;
+  const setPersonFilter = (id: string | null) => setFilter('assignee', id || 'all');
+  const filterFields: FilterField[] = [
+    {
+      key: 'assignee',
+      label: t('Исполнитель'),
+      empty: 'all',
+      multi: true,
+      options: [
+        { value: 'none', label: t('Не назначен') },
+        ...users.map((user) => ({ value: user.id, label: user.name })),
+      ],
+    },
+    {
+      key: 'project',
+      label: t('Проект'),
+      empty: 'all',
+      multi: true,
+      options: projectOptions,
+    },
+    {
+      key: 'size',
+      label: t('Размер'),
+      empty: 'all',
+      multi: true,
+      options: [
+        { value: 'none', label: t('Без размера') },
+        ...TASK_SIZES.map((size) => ({ value: size, label: size })),
+      ],
+    },
+    {
+      key: 'priority',
+      label: t('Приоритет'),
+      empty: 'all',
+      multi: true,
+      options: [
+        { value: 'critical', label: t('Критичный') },
+        { value: 'high', label: t('Высокий') },
+        { value: 'medium', label: t('Обычный') },
+        { value: 'low', label: t('Низкий') },
+      ],
+    },
+    {
+      key: 'deadline',
+      label: t('Срок'),
+      empty: 'all',
+      options: [
+        { value: 'has', label: t('Есть срок') },
+        { value: 'none', label: t('Без срока') },
+      ],
+    },
+  ];
+  const filterPresets: FilterPreset[] = [
+    { id: 'mine', label: t('Мои'), values: { assignee: currentUser.id || 'all' } },
+    { id: 'unassigned', label: t('Без исполнителя'), values: { assignee: 'none' } },
+    { id: 'unsized', label: t('Без размера'), values: { size: 'none' } },
+  ];
+  const activePreset = filterPresets.find((preset) => {
+    const changed = (Object.keys(filters) as FilterFieldKey[]).filter(
+      (key) => filters[key] !== EMPTY_FILTERS[key],
+    );
+    return (
+      changed.length === Object.keys(preset.values).length &&
+      changed.every((key) => preset.values[key] === filters[key])
+    );
+  })?.id;
+  const matchesProject = (task: SprintTask) => {
+    const pick = (key: FilterFieldKey, value: string) =>
+      chosen(key).length === 0 || chosen(key).includes(value);
+    const deadline = filters.deadline;
+    return (
+      pick('project', task.projectId) &&
+      pick('assignee', task.responsibleId || 'none') &&
+      pick('size', task.size || 'none') &&
+      pick('priority', mapBxPriority(task.priority)) &&
+      (deadline === 'all' || (deadline === 'has') === Boolean(task.deadline))
+    );
+  };
   const backlogTasks = (board?.backlog || []).filter(matchesProject);
   const query = search.trim().toLowerCase();
   const listedBacklog = backlogTasks
@@ -939,24 +1126,18 @@ export default function ProjectSprints() {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
-        <SelectField
-          className="w-56"
-          aria-label={t('Проект')}
-          value={projectFilter}
-          disabled={!board}
-          options={[{ value: 'all', label: t('Все проекты') }, ...projectOptions]}
-          onChange={(event) => {
-            setProjectFilter(event.target.value);
+        <TaskFilterBar
+          fields={filterFields}
+          values={filters}
+          presets={filterPresets}
+          activePreset={activePreset}
+          onChange={setFilter}
+          onApplyPreset={(preset) => {
+            setFilters({ ...EMPTY_FILTERS, ...preset.values });
             setBacklogLimit(50);
           }}
+          onReset={() => setFilters(EMPTY_FILTERS)}
         />
-        <Checkbox
-          checked={onlyMine}
-          disabled={!board || !currentUser.id}
-          onChange={(event) => setOnlyMine(event.target.checked)}
-        >
-          {t('Только мои')}
-        </Checkbox>
         <Button size="sm" className="ml-auto" disabled={busy || !board} onClick={openCreate}>
           {t('Новый спринт')}
         </Button>
@@ -965,14 +1146,6 @@ export default function ProjectSprints() {
         {allTasks.some((task) => task.size === 'XL') && (
           <p className="text-xs text-ink-soft">
             {t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.')}
-          </p>
-        )}
-        {personFilter && (
-          <p role="status" className="flex items-center gap-2 text-xs text-ink-soft">
-            {t('Показаны задачи: {0}', users.find((user) => user.id === personFilter)?.name || '')}
-            <Button size="sm" variant="text" onClick={() => setPersonFilter(null)}>
-              {t('Показать всех')}
-            </Button>
           </p>
         )}
         {failed ? (
@@ -1302,7 +1475,7 @@ export default function ProjectSprints() {
                 />
               </div>
               {visibleBacklogTasks.length ? (
-                <div className="grid gap-2 lg:grid-cols-2">
+                <div className="space-y-2">
                   {visibleBacklogTasks.map((task) => taskCard(task, 'backlog'))}
                 </div>
               ) : (

@@ -18,6 +18,7 @@ export type FilterFieldKey =
   | 'changed'
   | 'overrun'
   | 'kind'
+  | 'size'
   | 'hideDone';
 
 export type FilterOption = { value: string; label: string; hint?: string };
@@ -59,6 +60,7 @@ export const EMPTY_FILTERS: FilterValues = {
   changed: 'all',
   overrun: 'off',
   kind: 'all',
+  size: 'all',
   hideDone: 'on',
 };
 
@@ -68,7 +70,7 @@ export function splitValues(value: string, empty: string): string[] {
 }
 
 /** Имена параметров /api/tasks/all для каждого поля фильтра. */
-const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun'>, string> = {
+const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun' | 'size'>, string> = {
   status: 'status',
   deadline: 'deadline',
   assignee: 'assigneeId',

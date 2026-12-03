@@ -20,6 +20,14 @@ async function settle(page: Page) {
 }
 
 // Выпадашка рисует список сама (не нативный select): открыть и нажать пункт по значению.
+// Фильтр реестра: поле -> галка значения, панель закрываем Escape.
+async function pickFilter(page: Page, field: string, option: string) {
+  await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
+  await page.getByRole('button', { name: field, exact: true }).click();
+  await page.getByRole('checkbox', { name: option, exact: true }).check();
+  await page.keyboard.press('Escape');
+}
+
 async function choose(page: Page, field: Locator, value: string) {
   await field.click();
   await page.getByRole('listbox').locator(`[role="option"][data-value="${value}"]`).click();
@@ -3369,7 +3377,7 @@ test('спринты: общая доска по статусам и бэкло�
   await expect(backlogRegion.getByText('Разработка API v2')).toBeVisible();
   await expect(backlogRegion.getByText('Маркетинг Q4')).toBeVisible();
 
-  await choose(page, page.getByRole('combobox', { name: 'Проект', exact: true }), '20');
+  await pickFilter(page, 'Проект', 'Маркетинг Q4');
   await expect(backlogRegion.getByText('Задача из API')).toHaveCount(0);
   await expect(backlogRegion.getByText('Задача из маркетинга')).toBeVisible();
   await expect(board.getByText('Новая задача API')).toHaveCount(0);
@@ -3397,10 +3405,9 @@ test('спринты: большой бэклог показывает зада�
   await region.getByRole('button', { name: 'Показать ещё' }).click();
   await expect(cards).toHaveCount(56);
 
-  const project = page.getByRole('combobox', { name: 'Проект', exact: true });
-  await choose(page, project, '20');
+  await pickFilter(page, 'Проект', 'Маркетинг Q4');
   await expect(cards).toHaveCount(1);
-  await choose(page, project, 'all');
+  await page.getByRole('button', { name: /^Сбросить \d/ }).click();
   await expect(cards).toHaveCount(50);
 });
 
@@ -3490,9 +3497,9 @@ test('спринты: размер ставится пачкой, «только
   await expect(page.getByText('Отстаём от графика')).toBeVisible();
   await expect(page.getByText(/У меня: задач 1, 18 из 30 ч/)).toBeVisible();
 
-  await page.getByRole('checkbox', { name: 'Только мои' }).check();
+  await page.getByRole('button', { name: 'Мои', exact: true }).click();
   await expect(page.getByText('Чужая')).toHaveCount(0);
-  await page.getByRole('checkbox', { name: 'Только мои' }).uncheck();
+  await page.getByRole('button', { name: /^Сбросить \d/ }).click();
   await expect(page.getByText('Чужая')).toBeVisible();
 
   await page.getByRole('checkbox', { name: 'Выбрать задачу Первая без размера' }).check();
@@ -3661,8 +3668,8 @@ test('спринты: плашка человека в ёмкости показ
   await chip.click();
   await expect(page.getByText('Задача Дмитрия')).toHaveCount(0);
   await expect(page.getByText('Задача Анны А')).toBeVisible();
-  await expect(page.getByText('Показаны задачи: Анна Кузнецова')).toBeVisible();
-  await page.getByRole('button', { name: 'Показать всех' }).click();
+  await expect(page.getByText('Исполнитель: Анна Кузнецова')).toBeVisible();
+  await page.getByRole('button', { name: /^Сбросить \d/ }).click();
   await expect(page.getByText('Задача Дмитрия')).toBeVisible();
 });
 

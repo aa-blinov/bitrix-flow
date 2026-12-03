@@ -1864,6 +1864,8 @@ export const EN: Record<string, string> = {
   'Без исполнителя: задач {0}, часов {1}. Ёмкость проверить нельзя.':
     'No assignee: {0} tasks, {1} hours. Capacity cannot be checked.',
   'Без размера': 'No size',
+  Размер: 'Size',
+  Критичный: 'Critical',
   'Без размера: {0}': 'No size: {0}',
   'Введите название спринта.': 'Enter a sprint name.',
   'Все в бэклог': 'All to backlog',

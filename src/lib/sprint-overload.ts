@@ -38,6 +38,8 @@ async function notify(db: Db, memberId: string, item: SprintOverload, now: Date)
     created_at: now,
   });
   invalidateByPrefix(`${memberId}:`);
+  // В моке портала нет: bx24OAuth пошёл бы по настоящему адресу из токена и получил 403.
+  if (process.env.MOCK_B24 === '1') return;
   // Сообщение в чат служебной задачи дойдёт до ответственного за спринт средствами портала.
   // Сбой портала не отменяет запись в историю выше и не должен ронять обработчик события.
   try {
