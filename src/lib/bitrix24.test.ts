@@ -27,11 +27,51 @@ vi.hoisted(() => {
 
 import {
   attachFileToTask,
+  createProject,
   createTask,
   fetchSubtasks,
+  fetchProjectList,
   fetchTaskActions,
   fetchTaskComments,
+  updateProject,
 } from './bitrix24';
+
+describe('список проектов', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('скрывает служебную группу спринтов', async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        result: [
+          { ID: '10', NAME: 'Проект', KEYWORDS: 'hours:8' },
+          { ID: '99', NAME: 'BitrixFlow: Спринты', KEYWORDS: 'bitrixflow:sprints' },
+        ],
+      }),
+    })) as any;
+
+    await expect(fetchProjectList()).resolves.toEqual([
+      expect.objectContaining({ id: '10', name: 'Проект' }),
+    ]);
+  });
+
+  it('не даёт создать или переименовать обычный проект в служебную группу', async () => {
+    const fetch = vi.fn();
+    global.fetch = fetch as any;
+
+    await expect(
+      createProject({ name: 'BitrixFlow: Спринты', keywords: 'bitrixflow:sprints' }),
+    ).rejects.toThrow('Служебную группу спринтов нельзя создать как обычный проект');
+    await expect(updateProject('10', { name: 'BitrixFlow: Спринты' })).rejects.toThrow(
+      'Служебную группу спринтов нельзя переименовать как обычный проект',
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe('кэш списка подзадач', () => {
   const originalFetch = global.fetch;

@@ -250,6 +250,21 @@ describe('updateTaskField: отфильтрованные списки пере�
     expect(useKanbanStore.getState().tasksVersion).toBe(1);
   });
 
+  it('выбирает действие по переданному текущему статусу, а не по устаревшему кэшу', async () => {
+    const stale = { id: '1', title: 'Задача', projectId: '10', status: 'new' } as any;
+    useKanbanStore.setState({ tasks: [stale], allTasks: [stale] });
+    const calls: string[] = [];
+    global.fetch = vi.fn(async (url: any) => {
+      calls.push(String(url));
+      return { ok: true, json: async () => ({ result: true }) } as Response;
+    }) as any;
+
+    await useKanbanStore.getState().updateTaskField('1', 'status', 'done', 'testing');
+
+    expect(calls).toContain('/api/bitrix/tasks.task.approve');
+    expect(calls).not.toContain('/api/bitrix/tasks.task.complete');
+  });
+
   it('не поднимает версию, если сохранение упало', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     global.fetch = vi.fn(async () => {

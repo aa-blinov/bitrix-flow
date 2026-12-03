@@ -1,10 +1,10 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
-This version has breaking changes: APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
-This block is written and re-added by `next dev`; verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
 
@@ -144,11 +144,13 @@ docker compose --env-file .env.local up -d --build
   это ответы о состоянии работы, сырой Битрикс уже есть в bx24 MCP. Записи только в реестр
   проектов (`update_project_status`, `delete_project_status`) и план спринта
   (`move_task_to_sprint`, `set_task_size`); новые записи только по решению.
-- **Спринты живут в обычных задачах и тегах Битрикса.** Спринт это задача с `bitrixflow:sprint`,
-  размер задачи это `size:XS|S|M|L`, участие это `sprint:<id>`. Не переводи проекты в нативный
-  скрам и не используй `tasks.api.scrum.*` в новом коде. Служебные задачи скрываются из обычных
-  списков и отчётов, reserved-теги не редактируются generic-редактором. Старый скрам оставлен
-  только как архивный код и старые данные Bitrix.
+- **Спринты живут в обычных задачах и тегах Битрикса.** Общий спринт команды это задача с
+  `bitrixflow:sprint` в скрытой группе `BitrixFlow: Спринты` (`bitrixflow:sprints` в ключевых словах),
+  размер задачи это `size:XS|S|M|L`,
+  участие это `sprint:<id>`. Бэклог собирается из всех проектов, колонки доски по статусам задач.
+  Не переводи проекты в нативный скрам и не используй `tasks.api.scrum.*` в новом коде.
+  Служебные группа и задачи скрываются из обычных списков и отчётов, reserved-теги не
+  редактируются generic-редактором. Старый скрам оставлен только как архивный код и старые данные Bitrix.
 - **OAuth MCP живёт рядом с CSP.** Боевой Caddy ставит `form-action 'self'`, поэтому согласие на
   `/oauth/authorize` не редиректит формой, а получает адрес JSON-ом и уходит по нему сам. Адрес
   возврата сверяется с зарегистрированным до любого перехода, схемы вроде `javascript:` отклоняет

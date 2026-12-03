@@ -961,24 +961,28 @@ export const TOOLS: Tool[] = [
   {
     name: 'sprint_board',
     description:
-      'Недельные спринты проекта BitrixFlow: активный и запланированные спринты, даты, задачи, ' +
-      'прогресс, ёмкость по людям в часах и бэклог. Размеры XS=3 ч, S=6 ч, M=18 ч, L=30 ч. ' +
-      'XL требует декомпозиции. Работает для обычных проектов без нативного скрама Битрикса.',
+      'Общие недельные спринты команды BitrixFlow из задач всех проектов: активный и запланированные ' +
+      'спринты, даты, задачи, прогресс, ёмкость по людям в часах и общий бэклог. Размеры XS=3 ч, ' +
+      'S=6 ч, M=18 ч, L=30 ч. XL требует декомпозиции. project_id необязателен и оставляет проектный режим.',
     inputSchema: {
       type: 'object',
-      properties: { project_id: { type: 'string', description: 'ID проекта' } },
-      required: ['project_id'],
+      properties: { project_id: { type: 'string', description: 'Необязательный ID проекта' } },
       additionalProperties: false,
     },
     async run(args, cookie) {
-      const projectId = id(args.project_id);
-      if (!projectId) throw new ToolError('project_id должен быть числом');
-      const board = (await callRoute(sprintsGet, '/api/sprints', cookie, {
-        projectId,
-      })) as SprintBoard;
+      const projectId = args.project_id === undefined ? '' : id(args.project_id);
+      if (args.project_id !== undefined && !projectId)
+        throw new ToolError('project_id должен быть числом');
+      const board = (await callRoute(
+        sprintsGet,
+        '/api/sprints',
+        cookie,
+        projectId ? { projectId } : {},
+      )) as SprintBoard;
       const task = (item: SprintBoard['backlog'][number]) => ({
         id: item.id,
         title: decodeEntities(item.title),
+        project: item.projectName || null,
         size: item.size,
         sizeHours: item.sizeHours,
         done: item.done,
@@ -987,6 +991,7 @@ export const TOOLS: Tool[] = [
         url: taskLink(item.id),
       });
       return {
+        scope: board.scope,
         sprints: board.sprints.map((sprint) => ({
           id: sprint.id,
           name: sprint.name,
@@ -1003,23 +1008,24 @@ export const TOOLS: Tool[] = [
   {
     name: 'move_task_to_sprint',
     description:
-      'Перенести задачу проекта в недельный спринт (sprint_id из sprint_board) или обратно в бэклог ' +
-      '(to: "backlog"). Перенос пишет отметку в историю задачи Битрикса.',
+      'Перенести задачу любого проекта в общий недельный спринт (sprint_id из sprint_board) или обратно ' +
+      'в бэклог (to: "backlog"). Перенос пишет отметку в историю задачи Битрикса.',
     inputSchema: {
       type: 'object',
       properties: {
-        project_id: { type: 'string' },
+        project_id: { type: 'string', description: 'Необязательный ID проекта' },
         task_id: { type: 'string' },
         to: { type: 'string', description: 'ID спринта или backlog' },
       },
-      required: ['project_id', 'task_id', 'to'],
+      required: ['task_id', 'to'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async run(args, cookie) {
       const to = args.to === 'backlog' ? 'backlog' : id(args.to);
-      if (!id(args.project_id) || !id(args.task_id) || !to)
-        throw new ToolError('project_id и task_id числа, to это ID спринта или backlog');
+      const projectId = args.project_id === undefined ? '' : id(args.project_id);
+      if ((args.project_id !== undefined && !projectId) || !id(args.task_id) || !to)
+        throw new ToolError('task_id и to обязательны, project_id должен быть числом');
       await callRoute(
         sprintsPost,
         '/api/sprints',
@@ -1029,7 +1035,7 @@ export const TOOLS: Tool[] = [
           method: 'POST',
           body: {
             action: 'moveTask',
-            projectId: id(args.project_id),
+            ...(projectId ? { projectId } : {}),
             taskId: id(args.task_id),
             to,
           },
@@ -1045,18 +1051,19 @@ export const TOOLS: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        project_id: { type: 'string' },
+        project_id: { type: 'string', description: 'Необязательный ID проекта' },
         task_id: { type: 'string' },
         size: { type: 'string', enum: [...SPRINT_SIZES, ''] },
       },
-      required: ['project_id', 'task_id', 'size'],
+      required: ['task_id', 'size'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     async run(args, cookie) {
       const size = String(args.size ?? '');
-      if (!id(args.project_id) || !id(args.task_id))
-        throw new ToolError('project_id и task_id числа');
+      const projectId = args.project_id === undefined ? '' : id(args.project_id);
+      if ((args.project_id !== undefined && !projectId) || !id(args.task_id))
+        throw new ToolError('task_id должен быть числом, project_id необязателен');
       if (size && !(SPRINT_SIZES as readonly string[]).includes(size))
         throw new ToolError(`size: одно из ${SPRINT_SIZES.join(', ')} или пустая строка`);
       await callRoute(
@@ -1068,7 +1075,7 @@ export const TOOLS: Tool[] = [
           method: 'POST',
           body: {
             action: 'setSize',
-            projectId: id(args.project_id),
+            ...(projectId ? { projectId } : {}),
             taskId: id(args.task_id),
             size,
           },

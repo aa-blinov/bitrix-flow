@@ -432,6 +432,20 @@ export function currentVersion(db: Db, memberId: string) {
   return job;
 }
 
+// Прямые записи в зеркало происходят до ответа API. Без сброса короткого кэша
+// версии следующий запрос может пересобрать доску по старому отпечатку и вернуть
+// устаревшие задачи ещё 250 мс.
+export function invalidateTaskMirrorVersion(memberId: string) {
+  versionCache.delete(memberId);
+  built.delete(memberId);
+  const job = counting.get(memberId);
+  if (job)
+    void job.then(
+      () => versionCache.delete(memberId),
+      () => versionCache.delete(memberId),
+    );
+}
+
 async function ensureMerged(db: Db, memberId: string) {
   // Сборки сериализованы: если версия сменилась во время $out, новая ждёт
   // завершения старой и только потом заменяет коллекцию. Иначе поздний старый

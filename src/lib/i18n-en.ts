@@ -1675,6 +1675,8 @@ export const EN: Record<string, string> = {
   'Ещё не использовался': 'Not used yet',
   'Токенов пока нет.': 'No tokens yet.',
   Спринты: 'Sprints',
+  'Общий план команды на неделю': 'The team’s weekly plan',
+  'Статус задачи {0}': 'Status of task {0}',
   Идёт: 'In progress',
   Запланирован: 'Planned',
   Завершён: 'Completed',
@@ -1849,6 +1851,13 @@ export const EN: Record<string, string> = {
   'Показаны не все задачи плана.': 'Not all plan tasks are shown.',
   'Фаза не относится к проекту задачи': "Stage does not belong to the task's project",
 
+  'Изменить спринт': 'Edit sprint',
+  'Спринт обновлён': 'Sprint updated',
+  'Исполнитель задачи {0}': 'Assignee of task {0}',
+  'Исполнитель задачи «{0}»: {1}': 'Assignee of task "{0}": {1}',
+  'После назначения у человека будет {0} ч при лимите {1} ч. Всё равно назначить?':
+    'After assignment the person will have {0} hours with a {1}-hour limit. Assign anyway?',
+  'Всё равно назначить': 'Assign anyway',
   'XL не предлагается: разбейте задачу на несколько меньших.':
     'XL is not offered: split the task into several smaller ones.',
   'Ёмкость спринта': 'Sprint capacity',
@@ -1878,6 +1887,10 @@ export const EN: Record<string, string> = {
   'Обычно это понедельник и воскресенье одной недели.':
     'Usually this is Monday and Sunday of the same week.',
   'Перегрузка: {0}': 'Overload: {0}',
+  'Перегрузка при завершении спринта': 'Overload when completing the sprint',
+  'После завершения спринта будет перегрузка. Всё равно завершить?':
+    'Completing the sprint will overload capacity. Complete anyway?',
+  'Всё равно завершить': 'Complete anyway',
   'Перегрузка: {0} ч при лимите {1} ч': 'Overload: {0} hours with a {1}-hour limit',
   'После изменения размера у человека будет {0} ч при лимите {1} ч. Всё равно сохранить?':
     'After the size change the person will have {0} hours with a {1}-hour limit. Save anyway?',
@@ -1885,8 +1898,8 @@ export const EN: Record<string, string> = {
     'After the move the person will have {0} hours with a {1}-hour limit. Move the task anyway?',
   'Размер задачи': 'Task size',
   'Размер задачи «{0}»: {1}, {2}': 'Size of task “{0}”: {1}, {2}',
-  'Служебные теги спринтов редактируются на вкладке «Спринты».':
-    'Sprint system tags are edited on the Sprints tab.',
+  'Служебные теги спринтов редактируются в разделе «Спринты».':
+    'Sprint system tags are edited in the Sprints section.',
   'Спринт живёт в Битрикс24 обычной задачей с служебным тегом.':
     'A sprint is a regular Bitrix24 task with a system tag.',
   'У задачи «{0}» убран размер': 'Size removed from task “{0}”',
@@ -1896,12 +1909,12 @@ export const EN: Record<string, string> = {
   'готово {0} ч': '{0} hours done',
   'Служебную задачу спринта нельзя переносить между проектами.':
     'A sprint service task cannot be moved between projects.',
-  'Служебную задачу спринта редактируют на вкладке «Спринты».':
-    'Sprint service tasks are edited on the Sprints tab.',
-  'Это служебная задача спринта. Её теги и удаление управляются на вкладке «Спринты».':
-    'This is a sprint service task. Its tags and deletion are managed on the Sprints tab.',
+  'Служебную задачу спринта редактируют в разделе «Спринты».':
+    'Sprint service tasks are edited in the Sprints section.',
+  'Это служебная задача спринта. Её теги и удаление управляются в разделе «Спринты».':
+    'This is a sprint service task. Its tags and deletion are managed in the Sprints section.',
   'Ответственный: {0}': 'Owner: {0}',
   'Оценка Битрикс: {0} ч': 'Bitrix estimate: {0} h',
-  'Сначала перенесите задачу в бэклог на вкладке «Спринты».':
-    'Move the task to the backlog on the Sprints tab first.',
+  'Сначала перенесите задачу в бэклог в разделе «Спринты».':
+    'Move the task to the backlog in the Sprints section first.',
 };

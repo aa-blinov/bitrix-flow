@@ -7,7 +7,7 @@ import { getAuthorizedMemberId } from '@/lib/authorized-member';
 import { sessionCookie } from '@/lib/session';
 import { rollupPlan } from '@/lib/planned-hours';
 import { bitrixTaskTags } from '@/lib/task-tags';
-import { isSprintService } from '@/lib/sprint-shared';
+import { isSprintService, isSprintServiceGroup } from '@/lib/sprint-shared';
 
 type RawTask = {
   id?: string;
@@ -122,6 +122,7 @@ function summarize(projects: any[], tasks: RawTask[]) {
 
   const now = Date.now();
   return projects
+    .filter((project) => !isSprintServiceGroup(project))
     .map((project) => {
       const projectTasks = byProject.get(String(project.ID)) || [];
       const parentIds = new Set(
@@ -240,7 +241,12 @@ export async function GET(req: NextRequest) {
           : callBitrix(token, 'sonet_group.get', {}),
         fetchAllTasks(token, memberId),
       ]);
-      return { rawProjects: rawProjects || [], tasks };
+      return {
+        rawProjects: (rawProjects || []).filter(
+          (group: Record<string, unknown>) => !isSprintServiceGroup(group),
+        ),
+        tasks,
+      };
     };
     const rebuild = async (bypassCache = false) => {
       const source = bypassCache
@@ -331,7 +337,12 @@ export async function GET(req: NextRequest) {
                   );
                 }),
               )
-            : snapshot.projects || [],
+            : (snapshot.projects || []).filter((project: { id: string }) =>
+                (snapshot.source?.rawProjects || []).some(
+                  (group: { ID?: string }) =>
+                    String(group.ID) === project.id && !isSprintServiceGroup(group),
+                ),
+              ),
         calculatedAt: snapshot.calculated_at?.toISOString?.() || new Date().toISOString(),
         refreshing: Boolean(snapshot.stale),
         refreshError: snapshot.stale ? '' : String(snapshot.refresh_error || ''),

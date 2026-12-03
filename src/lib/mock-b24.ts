@@ -936,6 +936,26 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
     case 'sonet_group.get.json':
     case 'sonet_group.get':
       return PROJECTS;
+    case 'sonet_group.create': {
+      const group = {
+        ID: String(Math.max(...PROJECTS.map((item) => Number(item.ID))) + 1),
+        NAME: String(params.NAME || 'Группа'),
+        PROJECT: params.PROJECT || 'N',
+        OPENED: params.OPENED || 'N',
+        VISIBLE: params.VISIBLE || 'N',
+        KEYWORDS: String(params.KEYWORDS || ''),
+        NUMBER_OF_MEMBERS: '1',
+      };
+      PROJECTS.push(group);
+      MEMBERS[group.ID] = [{ USER_ID: '1', ROLE: 'A' }];
+      return group;
+    }
+    case 'sonet_group.user.add': {
+      const members = (MEMBERS[params.GROUP_ID] ||= []);
+      if (!members.some((member) => member.USER_ID === params.USER_ID))
+        members.push({ USER_ID: params.USER_ID, ROLE: params.ROLE || 'USER' });
+      return true;
+    }
 
     // Правка живёт до перезапуска сервера: тестам хватает, чтобы перечитанный список её показал.
     case 'sonet_group.update': {
@@ -1015,8 +1035,14 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
         const tasks = all.filter((task) => ids.includes(String(task.id)));
         return { tasks, next: undefined, total: tasks.length };
       }
-      const groupId = params['filter[GROUP_ID]'] || params.groupId;
-      const tasks = groupId ? all.filter((task) => String(task.groupId) === String(groupId)) : [];
+      const groupId =
+        params['filter[GROUP_ID]'] || params.groupId || (params.filter as any)?.GROUP_ID;
+      const status = params['filter[STATUS]'] || (params.filter as any)?.STATUS;
+      const tasks = all.filter(
+        (task) =>
+          (!groupId || String(task.groupId) === String(groupId)) &&
+          (!status || String(task.status) === String(status)),
+      );
       return { tasks, next: undefined, total: tasks.length };
     }
 

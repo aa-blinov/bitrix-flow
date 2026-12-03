@@ -103,6 +103,14 @@ export const NAV_ITEMS = [
     },
   },
   {
+    href: '/sprints',
+    icon: CalendarSync,
+    section: 'tasks',
+    get label() {
+      return t('Спринты');
+    },
+  },
+  {
     href: '/my-plan',
     icon: SquareKanban,
     section: 'tasks',

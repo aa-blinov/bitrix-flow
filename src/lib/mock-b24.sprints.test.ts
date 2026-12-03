@@ -1,5 +1,35 @@
 import { expect, it, vi } from 'vitest';
 
+it('mock creates the global sprint group and persists membership', async () => {
+  vi.stubEnv('MOCK_B24', '1');
+  vi.resetModules();
+  try {
+    const { mockHandle } = await import('./mock-b24');
+    const created = mockHandle('sonet_group.create', {
+      NAME: 'BitrixFlow: Спринты',
+      PROJECT: 'Y',
+      KEYWORDS: 'bitrixflow:sprints',
+    } as any) as { ID: string; KEYWORDS: string };
+    expect(created.KEYWORDS).toBe('bitrixflow:sprints');
+    expect(mockHandle('sonet_group.get', {})).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ID: created.ID, KEYWORDS: created.KEYWORDS }),
+      ]),
+    );
+    mockHandle('sonet_group.user.add', {
+      GROUP_ID: created.ID,
+      USER_ID: '2',
+      ROLE: 'USER',
+    } as any);
+    expect(mockHandle('sonet_group.user.get', { ID: created.ID })).toEqual(
+      expect.arrayContaining([expect.objectContaining({ USER_ID: '2', ROLE: 'USER' })]),
+    );
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
 it('mock persists numeric sprint tasks, tags, plan dates and status overrides', async () => {
   vi.stubEnv('MOCK_B24', '1');
   vi.resetModules();

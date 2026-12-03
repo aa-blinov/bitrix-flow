@@ -3,8 +3,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const root = path.resolve('.next/static/chunks');
-// После введения недельных спринтов клиент вырос до 753 КБ gzip.
-const limitKiB = 760;
+// Общий раздел спринтов добавил доску по статусам и вырос до 762 КБ gzip.
+const limitKiB = 770;
 
 if (!fs.existsSync(root)) {
   console.error('Сначала собери приложение: npm run build');

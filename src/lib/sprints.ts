@@ -2,12 +2,14 @@
 // нативного скрама нет: сервисная задача хранит спринт, теги задач хранят состав.
 import { getDb } from './mongo';
 import { invalidateByPrefix } from './server-cache';
-import { taskMirrorStages } from './task-mirror-query';
+import { invalidateTaskMirrorVersion, taskMirrorStages } from './task-mirror-query';
 import { bitrixTaskTags, tagKey } from './task-tags';
 import {
   SIZE_HOURS,
+  SPRINT_GROUP_KEYWORD,
   SPRINT_SERVICE_TAG,
   isSprintService,
+  isSprintServiceGroup,
   isSprintSize,
   nextSprintDates,
   sizeFromTags,
@@ -41,6 +43,8 @@ export type CreateSprintInput = {
   dateEnd?: string;
 };
 
+export type UpdateSprintInput = CreateSprintInput;
+
 export type SprintMirrorRow = {
   taskId: string;
   title: string;
@@ -55,6 +59,8 @@ export type SprintMirrorRow = {
   planStart: unknown;
   planEnd: unknown;
   bitrixTags: string[];
+  groupId: string;
+  groupName: string;
   isSprintTask?: boolean;
   hasSprintTag?: boolean;
 };
@@ -72,23 +78,9 @@ export class SprintError extends Error {
   }
 }
 
-const SPRINT_MIRROR_FIELDS = [
-  'ID',
-  'TITLE',
-  'DESCRIPTION',
-  'STATUS',
-  'RESPONSIBLE_ID',
-  'RESPONSIBLE_NAME',
-  'DEADLINE',
-  'TIME_ESTIMATE',
-  'STAGE_ID',
-  'PRIORITY',
-  'START_DATE_PLAN',
-  'END_DATE_PLAN',
-  'TAGS',
-  'GROUP_ID',
-  'PARENT_ID',
-];
+// Полный снимок нужен остальным спискам: урезанное холодное зеркало ломало
+// сортировку по датам и фильтры до следующего фонового синка.
+const SPRINT_MIRROR_SELECT = { select: ['*', 'TAGS'] };
 
 const validId = (value: unknown) => /^[1-9]\d{0,11}$/.test(String(value ?? ''));
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -115,6 +107,49 @@ const taskStatus = (task: Record<string, any>) => field(task, 'status', 'STATUS'
 const taskTitle = (task: Record<string, any>) => field(task, 'title', 'TITLE');
 const tagObject = (tags: string[]) => Object.fromEntries(tags.map((title, i) => [i, { title }]));
 
+async function responsibleMirrorFields(
+  call: Call,
+  task: Record<string, any>,
+  responsibleId: string,
+) {
+  const current = task?.responsible;
+  const currentPerson = current && !Array.isArray(current) ? current : null;
+  const currentId = personId(
+    field(currentPerson || {}, 'id', 'ID') || field(task, 'responsibleId', 'RESPONSIBLE_ID'),
+  );
+  const same = Boolean(responsibleId) && currentId === responsibleId;
+  let responsibleName = same
+    ? field(currentPerson || {}, 'name', 'NAME') ||
+      field(task, 'responsibleName', 'RESPONSIBLE_NAME')
+    : '';
+  if (responsibleId && !same) {
+    try {
+      const result = await call('user.get', { 'filter[ID]': responsibleId }, false);
+      const users = Array.isArray(result) ? result : [];
+      const user =
+        users.find((item: Record<string, any>) => field(item, 'ID', 'id') === responsibleId) ||
+        (users.length === 1 ? users[0] : null);
+      responsibleName = [
+        field(user || {}, 'NAME', 'name'),
+        field(user || {}, 'LAST_NAME', 'lastName'),
+      ]
+        .filter(Boolean)
+        .join(' ');
+    } catch (error) {
+      // Задача уже обновлена: сбой справочника не должен провоцировать повтор мутации.
+      console.warn('[sprints] responsible lookup failed', responsibleId, error);
+    }
+  }
+  return {
+    responsibleId,
+    responsibleName,
+    responsible:
+      same && currentPerson
+        ? { ...currentPerson, id: responsibleId, name: responsibleName }
+        : { id: responsibleId, name: responsibleName },
+  };
+}
+
 function sprintStatus(status: string): Sprint['status'] {
   if (status === '5') return 'completed';
   if (status === '3') return 'active';
@@ -124,14 +159,15 @@ function sprintStatus(status: string): Sprint['status'] {
 function toSprintTask(row: SprintMirrorRow): SprintTask {
   const tags = Array.isArray(row.bitrixTags) ? row.bitrixTags : [];
   const size = sizeFromTags(tags);
+  const responsibleId = personId(row.responsibleId);
   return {
     id: String(row.taskId),
     title: String(row.title || ''),
     description: String(row.description || ''),
     status: String(row.rawStatus || '1'),
     done: row.rawStatus === '5',
-    responsibleId: personId(row.responsibleId),
-    responsibleName: String(row.responsibleName || ''),
+    responsibleId,
+    responsibleName: responsibleId ? String(row.responsibleName || '') : '',
     deadline: row.deadline ? String(row.deadline) : null,
     estimateHours: round((Number(row.estimate) || 0) / 3600),
     size,
@@ -139,15 +175,25 @@ function toSprintTask(row: SprintMirrorRow): SprintTask {
     sprintId: sprintIdFromTags(tags),
     stageId: String(row.stageId || '0'),
     priority: String(row.priorityValue || '1'),
+    projectId: String(row.groupId || '0'),
+    projectName: String(row.groupName || ''),
   };
 }
 
-export function buildSprintBoard(projectId: string, rows: SprintMirrorRow[]): SprintBoard {
+export function buildSprintBoard(
+  projectId: string,
+  rows: SprintMirrorRow[],
+  scope: SprintBoard['scope'] = 'project',
+): SprintBoard {
   const serviceRows = rows.filter(
-    (row) => row.isSprintTask || isSprintService(row.bitrixTags || []),
+    (row) =>
+      (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+      (scope === 'global' ? String(row.groupId) === projectId : true),
   );
   const regularRows = rows.filter(
-    (row) => !(row.isSprintTask || isSprintService(row.bitrixTags || [])),
+    (row) =>
+      !(row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+      (scope === 'project' || String(row.groupId) !== projectId),
   );
   const visibleRegular = regularRows.filter(
     (row) =>
@@ -196,7 +242,7 @@ export function buildSprintBoard(projectId: string, rows: SprintMirrorRow[]): Sp
   const backlog = tasks.filter(
     (task) => !task.done && (!task.sprintId || !knownSprints.has(task.sprintId)),
   );
-  return { projectId, sprints, backlog, backlogStats: sprintStats(backlog) };
+  return { scope, projectId, sprints, backlog, backlogStats: sprintStats(backlog) };
 }
 
 async function assertProject(call: Call, projectId: string) {
@@ -209,17 +255,111 @@ async function assertProject(call: Call, projectId: string) {
   if (!group) throw new SprintError('PROJECT_NOT_FOUND', 'Проект не найден', 404);
 }
 
-async function projectRows(memberId: string, projectId: string): Promise<SprintMirrorRow[]> {
+const globalGroups = new Map<string, { id: string; expires: number; users: Set<string> }>();
+const resolvingGroups = new Map<string, Promise<string>>();
+
+async function resolveGlobalSprintGroup(call: Call) {
+  const groups = await call('sonet_group.get', {}, false);
+  const existing = (Array.isArray(groups) ? groups : []).find(isSprintServiceGroup);
+  let id = existing ? field(existing, 'ID', 'id') : '';
+  if (!id) {
+    const created = await call(
+      'sonet_group.create',
+      {
+        NAME: 'BitrixFlow: Спринты',
+        PROJECT: 'Y',
+        OPENED: 'Y',
+        VISIBLE: 'Y',
+        KEYWORDS: SPRINT_GROUP_KEYWORD,
+      },
+      true,
+      true,
+    );
+    id = /^[1-9]\d{0,11}$/.test(String(created ?? ''))
+      ? String(created)
+      : field(created || {}, 'ID', 'id');
+    if (!validId(id))
+      throw new SprintError('SPRINT_GROUP_NOT_CREATED', 'Не удалось создать группу спринтов', 502);
+  }
+  return id;
+}
+
+export async function ensureGlobalSprintGroup(
+  call: Call,
+  userId: string,
+  memberId = userId,
+): Promise<string> {
+  if (!validId(userId)) throw new SprintError('BAD_USER', 'Некорректный пользователь');
+  const cached = globalGroups.get(memberId);
+  if (cached && cached.expires > Date.now() && cached.users.has(userId)) return cached.id;
+  let id: string;
+  if (cached && cached.expires > Date.now()) id = cached.id;
+  else {
+    // Группа общая для установки: два человека не должны создать две группы параллельно.
+    let resolving = resolvingGroups.get(memberId);
+    if (!resolving) {
+      resolving = resolveGlobalSprintGroup(call).finally(() => resolvingGroups.delete(memberId));
+      resolvingGroups.set(memberId, resolving);
+    }
+    id = await resolving;
+  }
+  let isMember = false;
+  try {
+    const members = await call('sonet_group.user.get', { ID: id }, false);
+    isMember = (Array.isArray(members) ? members : []).some(
+      (member) => field(member, 'USER_ID', 'userId') === userId,
+    );
+  } catch (error) {
+    // Публичную группу видно до вступления, а состав могут не отдавать неучастнику.
+    console.warn('[sprints] group membership lookup failed', id, error);
+  }
+  if (!isMember) {
+    const added = await call(
+      'sonet_group.user.add',
+      { GROUP_ID: id, USER_ID: userId, ROLE: 'USER' },
+      true,
+      true,
+    );
+    isMember = added !== false;
+  }
+  const current = globalGroups.get(memberId);
+  globalGroups.set(memberId, {
+    id,
+    expires: Date.now() + 5 * 60_000,
+    users: new Set([...(current?.id === id ? current.users : []), ...(isMember ? [userId] : [])]),
+  });
+  return id;
+}
+
+async function projectRows(
+  memberId: string,
+  projectId: string,
+  globalGroupId?: string,
+): Promise<SprintMirrorRow[]> {
   const { db, stages } = await taskMirrorStages(memberId, { includeService: true });
   return db
     .collection('task_mirror')
     .aggregate([
       ...stages,
       {
-        $match: {
-          groupId: projectId,
-          $or: [{ rawStatus: { $ne: '5' } }, { hasSprintTag: true }, { isSprintTask: true }],
-        },
+        $match: globalGroupId
+          ? {
+              $and: [
+                {
+                  $or: [
+                    { rawStatus: { $ne: '5' } },
+                    { hasSprintTag: true },
+                    { isSprintTask: true },
+                  ],
+                },
+                // В служебной групте только задачи спринтов, обычные задачи туда не входят.
+                { $or: [{ groupId: { $ne: globalGroupId } }, { isSprintTask: true }] },
+              ],
+            }
+          : {
+              groupId: projectId,
+              $or: [{ rawStatus: { $ne: '5' } }, { hasSprintTag: true }, { isSprintTask: true }],
+            },
       },
       {
         $project: {
@@ -237,6 +377,8 @@ async function projectRows(memberId: string, projectId: string): Promise<SprintM
           planStart: 1,
           planEnd: 1,
           bitrixTags: 1,
+          groupId: 1,
+          groupName: 1,
           isSprintTask: 1,
           hasSprintTag: 1,
         },
@@ -245,23 +387,29 @@ async function projectRows(memberId: string, projectId: string): Promise<SprintM
     .toArray() as unknown as SprintMirrorRow[];
 }
 
-async function fetchProjectMirror(call: Call, memberId: string, projectId: string) {
+async function fetchProjectMirror(call: Call, memberId: string, projectId?: string) {
   const tasks: Record<string, any>[] = [];
-  for (let start = 0; ; start += 50) {
+  const visited = new Set<number>();
+  for (let start = 0; !visited.has(start);) {
+    visited.add(start);
     const result = await call(
       'tasks.task.list',
       {
-        'filter[GROUP_ID]': projectId,
-        ...Object.fromEntries(
-          SPRINT_MIRROR_FIELDS.map((field, index) => [`select[${index}]`, field]),
-        ),
+        ...(projectId ? { filter: { GROUP_ID: projectId } } : {}),
+        ...SPRINT_MIRROR_SELECT,
         start,
       },
       false,
+      true,
     );
     const page = (Array.isArray(result) ? result : result?.tasks || []) as Record<string, any>[];
     tasks.push(...page.filter(Boolean));
-    if (page.length < 50) break;
+    if (result?.next !== undefined && result?.next !== null) {
+      const next = Number(result.next);
+      if (!Number.isInteger(next) || next <= start) break;
+      start = next;
+    } else if (page.length < 50) break;
+    else start += 50;
   }
   if (!tasks.length) return;
   const db = await getDb();
@@ -286,22 +434,27 @@ async function fetchProjectMirror(call: Call, memberId: string, projectId: strin
       };
     }),
   );
+  invalidateTaskMirrorVersion(memberId);
 }
 
 export async function loadSprintBoard(
   call: Call,
   memberId: string,
   projectId: string,
+  userId = memberId,
 ): Promise<SprintBoard> {
-  await assertProject(call, projectId);
-  let rows = await projectRows(memberId, projectId);
-  // Прямой заход на вкладку спринтов не открывает /api/tasks/all, поэтому пустое
+  const global = !projectId;
+  const globalGroupId = global ? await ensureGlobalSprintGroup(call, userId, memberId) : '';
+  if (!global) await assertProject(call, projectId);
+  const boardProjectId = globalGroupId || projectId;
+  let rows = await projectRows(memberId, boardProjectId, globalGroupId || undefined);
+  // Прямой заход в раздел спринтов не открывает /api/tasks/all, поэтому пустое
   // зеркало подгружаем сами тем же пользовательским токеном до ответа.
   if (!rows.length) {
-    await fetchProjectMirror(call, memberId, projectId);
-    rows = await projectRows(memberId, projectId);
+    await fetchProjectMirror(call, memberId, global ? undefined : projectId);
+    rows = await projectRows(memberId, boardProjectId, globalGroupId || undefined);
   }
-  return buildSprintBoard(projectId, rows);
+  return buildSprintBoard(boardProjectId, rows, global ? 'global' : 'project');
 }
 
 async function readTask(call: SprintReadCall, taskId: string) {
@@ -397,13 +550,15 @@ export async function assertSprintProjectChange(
     );
 }
 
-async function listProjectTasks(call: Call, projectId: string, status?: string) {
+async function listProjectTasks(call: Call, projectId?: string, status?: string) {
   const tasks: Record<string, any>[] = [];
-  for (let start = 0; ; start += 50) {
+  const visited = new Set<number>();
+  for (let start = 0; !visited.has(start);) {
+    visited.add(start);
     const result = await call(
       'tasks.task.list',
       {
-        'filter[GROUP_ID]': projectId,
+        ...(projectId ? { 'filter[GROUP_ID]': projectId } : {}),
         ...(status ? { 'filter[STATUS]': status } : {}),
         'select[0]': 'ID',
         'select[1]': 'STATUS',
@@ -414,7 +569,12 @@ async function listProjectTasks(call: Call, projectId: string, status?: string) 
     );
     const page = (Array.isArray(result) ? result : result?.tasks || []) as Record<string, any>[];
     tasks.push(...page.filter(Boolean));
-    if (page.length < 50) break;
+    if (result?.next !== undefined && result?.next !== null) {
+      const next = Number(result.next);
+      if (!Number.isInteger(next) || next <= start) break;
+      start = next;
+    } else if (page.length < 50) break;
+    else start += 50;
   }
   return tasks;
 }
@@ -441,6 +601,7 @@ async function mirrorTask(
     },
     { upsert: true },
   );
+  invalidateTaskMirrorVersion(memberId);
 }
 
 async function saveMirror(
@@ -471,11 +632,18 @@ async function markProjectSummaryStale(memberId: string) {
   }
 }
 
+async function sprintProject(call: Call, memberId: string, userId: string, projectId: string) {
+  return projectId
+    ? { projectId, global: false }
+    : { projectId: await ensureGlobalSprintGroup(call, userId, memberId), global: true };
+}
+
 export async function createSprint(
   call: Call,
   memberId: string,
   projectId: string,
   input: CreateSprintInput,
+  userId = memberId,
 ) {
   if (!validId(input.responsibleId))
     throw new SprintError('BAD_RESPONSIBLE', 'Некорректный исполнитель');
@@ -492,7 +660,8 @@ export async function createSprint(
   const name = (input.name || '').trim();
   if (name.length > 255) throw new SprintError('BAD_NAME', 'Название длиннее 255 символов');
   const goal = (input.goal || '').trim();
-  const board = await loadSprintBoard(call, memberId, projectId);
+  const target = await sprintProject(call, memberId, userId, projectId);
+  const board = await loadSprintBoard(call, memberId, projectId, userId);
   const dates =
     hasStart && hasEnd
       ? { dateStart: input.dateStart!, dateEnd: input.dateEnd! }
@@ -504,7 +673,7 @@ export async function createSprint(
       fields: {
         TITLE: title,
         DESCRIPTION: goal,
-        GROUP_ID: Number(projectId),
+        GROUP_ID: Number(target.projectId),
         RESPONSIBLE_ID: Number(input.responsibleId),
         TAGS: [SPRINT_SERVICE_TAG],
         START_DATE_PLAN: dates.dateStart,
@@ -526,7 +695,8 @@ export async function createSprint(
       id: sprintId,
       title,
       description: goal,
-      groupId: projectId,
+      groupId: target.projectId,
+      ...(target.global ? { group: { id: target.projectId, name: 'BitrixFlow: Спринты' } } : {}),
       responsibleId: input.responsibleId,
       status: field(created || {}, 'status', 'STATUS') || '1',
       priority: field(created || {}, 'priority', 'PRIORITY') || '1',
@@ -546,25 +716,104 @@ export async function createSprint(
   };
 }
 
+export async function updateSprint(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  sprintId: string,
+  input: UpdateSprintInput,
+  userId = memberId,
+) {
+  if (!validId(input.responsibleId))
+    throw new SprintError('BAD_RESPONSIBLE', 'Некорректный исполнитель');
+  const hasStart = Boolean(input.dateStart);
+  const hasEnd = Boolean(input.dateEnd);
+  if (
+    hasStart !== hasEnd ||
+    (hasStart &&
+      (!Number.isFinite(Date.parse(input.dateStart!)) ||
+        !Number.isFinite(Date.parse(input.dateEnd!)) ||
+        Date.parse(input.dateEnd!) <= Date.parse(input.dateStart!)))
+  )
+    throw new SprintError('BAD_DATES', 'Некорректный период спринта');
+  const name = (input.name || '').trim();
+  if (!name) throw new SprintError('BAD_NAME', 'Введите название спринта');
+  if (name.length > 255) throw new SprintError('BAD_NAME', 'Название длиннее 255 символов');
+  const goal = (input.goal || '').trim();
+  const target = await sprintProject(call, memberId, userId, projectId);
+  const { task, tags } = await readTask(call, sprintId);
+  if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
+  if (taskProjectId(task) !== target.projectId)
+    throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
+  const status = taskStatus(task);
+  if (status === '5') throw new SprintError('SPRINT_COMPLETED', 'Спринт уже завершён', 409);
+  const dateStart = hasStart ? input.dateStart! : field(task, 'startDatePlan', 'START_DATE_PLAN');
+  const dateEnd = hasStart ? input.dateEnd! : field(task, 'endDatePlan', 'END_DATE_PLAN');
+  const result = await call(
+    'tasks.task.update',
+    {
+      taskId: Number(sprintId),
+      fields: {
+        TITLE: name,
+        DESCRIPTION: goal,
+        RESPONSIBLE_ID: Number(input.responsibleId),
+        START_DATE_PLAN: dateStart,
+        END_DATE_PLAN: dateEnd,
+      },
+    },
+    true,
+    true,
+  );
+  if (result === false)
+    throw new SprintError('SPRINT_UPDATE_FAILED', 'Не удалось обновить спринт', 502);
+  const responsible = await responsibleMirrorFields(call, task, input.responsibleId);
+  await saveMirror(
+    memberId,
+    sprintId,
+    {
+      ...task,
+      ...responsible,
+      id: sprintId,
+      title: name,
+      description: goal,
+      status,
+      startDatePlan: dateStart,
+      endDatePlan: dateEnd,
+    },
+    tags,
+  );
+  return {
+    sprintId,
+    name,
+    goal,
+    status: sprintStatus(status),
+    responsibleId: input.responsibleId,
+    dateStart: dateStart || null,
+    dateEnd: dateEnd || null,
+  };
+}
+
 export async function startSprint(
   call: Call,
   memberId: string,
   projectId: string,
   sprintId: string,
+  userId = memberId,
 ) {
+  const target = await sprintProject(call, memberId, userId, projectId);
   const { task, tags } = await readTask(call, sprintId);
   if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
-  if (taskProjectId(task) !== projectId)
+  if (taskProjectId(task) !== target.projectId)
     throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
   const status = taskStatus(task);
   if (status === '5') throw new SprintError('SPRINT_COMPLETED', 'Спринт уже завершён', 409);
   if (status === '3') return { sprintId, status: 'active' as const, alreadyActive: true };
-  const active = (await listProjectTasks(call, projectId, '3')).find(
+  const active = (await listProjectTasks(call, target.projectId, '3')).find(
     (item) =>
       taskIdOf(item) !== sprintId && isSprintService(bitrixTaskTags(item.tags ?? item.TAGS)),
   );
   if (active)
-    throw new SprintError('SPRINT_ALREADY_ACTIVE', 'В проекте уже есть активный спринт', 409, {
+    throw new SprintError('SPRINT_ALREADY_ACTIVE', 'Уже есть активный спринт', 409, {
       activeSprintId: taskIdOf(active),
     });
   const result = await call('tasks.task.start', { taskId: Number(sprintId) }, true);
@@ -580,11 +829,16 @@ export async function moveTask(
   projectId: string,
   taskId: string,
   target: string,
+  userId = memberId,
 ) {
   const { task, tags } = await readTask(call, taskId);
   if (isSprintService(tags))
     throw new SprintError('NOT_REGULAR_TASK', 'Служебную задачу спринта нельзя переносить', 400);
-  if (taskProjectId(task) !== projectId)
+  const global = !projectId;
+  const targetProjectId = global
+    ? await ensureGlobalSprintGroup(call, userId, memberId)
+    : projectId;
+  if (global ? taskProjectId(task) === targetProjectId : taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
   const currentSprintId = sprintIdFromTags(tags);
   if (target !== 'backlog' && !validId(target))
@@ -594,7 +848,7 @@ export async function moveTask(
     const targetRead = await readTask(call, target);
     if (!isSprintService(targetRead.tags))
       throw new SprintError('NOT_SPRINT', 'Задача назначения не является спринтом', 400);
-    if (taskProjectId(targetRead.task) !== projectId)
+    if (taskProjectId(targetRead.task) !== targetProjectId)
       throw new SprintError('WRONG_PROJECT', 'Спринт назначения относится к другому проекту', 409);
     if (taskStatus(targetRead.task) === '5')
       throw new SprintError(
@@ -644,6 +898,46 @@ export async function moveTask(
   return { taskId, sprintId: target === 'backlog' ? null : target, historySaved, moved: true };
 }
 
+export async function setAssignee(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  taskId: string,
+  responsibleId: string,
+) {
+  if (responsibleId !== '' && !validId(responsibleId))
+    throw new SprintError('BAD_RESPONSIBLE', 'Некорректный исполнитель');
+  const { task, tags } = await readTask(call, taskId);
+  if (isSprintService(tags))
+    throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет исполнителя', 400);
+  const global = !projectId;
+  if (!global && taskProjectId(task) !== projectId)
+    throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
+  const result = await call(
+    'tasks.task.update',
+    {
+      taskId: Number(taskId),
+      fields: { RESPONSIBLE_ID: responsibleId ? Number(responsibleId) : 0 },
+    },
+    true,
+    true,
+  );
+  if (result === false)
+    throw new SprintError(
+      'ASSIGNEE_UPDATE_FAILED',
+      `Не удалось обновить исполнителя задачи ${taskId}`,
+      502,
+    );
+  const responsible = await responsibleMirrorFields(call, task, responsibleId);
+  await saveMirror(
+    memberId,
+    taskId,
+    { ...task, ...responsible, id: taskId, status: taskStatus(task) },
+    tags,
+  );
+  return { taskId, responsibleId };
+}
+
 export async function setSize(
   call: Call,
   memberId: string,
@@ -656,7 +950,8 @@ export async function setSize(
   const { task, tags } = await readTask(call, taskId);
   if (isSprintService(tags))
     throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет размера', 400);
-  if (taskProjectId(task) !== projectId)
+  const global = !projectId;
+  if (!global && taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
   const nextTags = withSizeTag(tags, size || null);
   const result = await call(
@@ -677,22 +972,26 @@ export async function completeSprint(
   projectId: string,
   sprintId: string,
   moves: SprintMove[],
+  userId = memberId,
 ) {
+  const target = await sprintProject(call, memberId, userId, projectId);
   const { task, tags } = await readTask(call, sprintId);
   if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
-  if (taskProjectId(task) !== projectId)
+  if (taskProjectId(task) !== target.projectId)
     throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
   if (taskStatus(task) !== '3')
     throw new SprintError('SPRINT_NOT_ACTIVE', 'Завершить можно только активный спринт', 409);
 
-  const projectTasks = await listProjectTasks(call, projectId);
+  const global = !projectId;
+  const projectTasks = await listProjectTasks(call, global ? undefined : projectId);
   const unfinished = projectTasks.filter((item) => {
     const itemTags = bitrixTaskTags(item.tags ?? item.TAGS);
     return (
       taskIdOf(item) !== sprintId &&
       !isSprintService(itemTags) &&
       taskStatus(item) !== '5' &&
-      sprintIdFromTags(itemTags) === sprintId
+      sprintIdFromTags(itemTags) === sprintId &&
+      (!global || taskProjectId(item) !== target.projectId)
     );
   });
   const byTask = new Map<string, SprintMove>();
@@ -722,7 +1021,7 @@ export async function completeSprint(
   for (const taskId of unfinishedIds) {
     const move = byTask.get(taskId)!;
     try {
-      const result = await moveTask(call, memberId, projectId, taskId, move.to);
+      const result = await moveTask(call, memberId, projectId, taskId, move.to, userId);
       moved += 1;
       historySaved = historySaved && result.historySaved;
     } catch (error) {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Db } from 'mongodb';
 import {
   currentVersion,
+  invalidateTaskMirrorVersion,
   normalizedSprintFields,
   normalizedTaskFields,
   taskMergeStages,
@@ -95,6 +96,24 @@ describe('currentVersion', () => {
 
       vi.advanceTimersByTime(300);
       await currentVersion(db, 'version-cache-member');
+      expect(aggregate).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('сбрасывает кэш версии после прямой записи в зеркало', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+    try {
+      const aggregate = vi.fn(() => ({
+        next: async () => ({ n: 1, updated_at: new Date(), synced_at: new Date() }),
+      }));
+      const db = { collection: vi.fn(() => ({ aggregate })) } as unknown as Db;
+
+      await currentVersion(db, 'version-invalidate-member');
+      invalidateTaskMirrorVersion('version-invalidate-member');
+      await currentVersion(db, 'version-invalidate-member');
       expect(aggregate).toHaveBeenCalledTimes(4);
     } finally {
       vi.useRealTimers();

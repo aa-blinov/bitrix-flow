@@ -3,6 +3,7 @@ import {
   SIZE_HOURS,
   SPRINT_CAPACITY_HOURS,
   isSprintService,
+  isSprintServiceGroup,
   isSprintSystemTag,
   nextSprintDates,
   sizeFromTags,
@@ -28,6 +29,8 @@ const task = (overrides: Partial<SprintTask> = {}): SprintTask => ({
   sprintId: null,
   stageId: '100',
   priority: '2',
+  projectId: '10',
+  projectName: 'Разработка API v2',
   ...overrides,
 });
 
@@ -61,6 +64,17 @@ describe('sprint tags', () => {
     expect(isSprintSystemTag('project')).toBe(false);
     expect(isSprintService(['BitrixFlow:Sprint'])).toBe(true);
     expect(isSprintService(['#bitrixflow:sprint'])).toBe(false);
+  });
+});
+
+describe('sprint service group', () => {
+  it('recognizes the reserved keyword without hiding ordinary projects', () => {
+    expect(isSprintServiceGroup({ KEYWORDS: 'hours:8, bitrixflow:sprints' })).toBe(true);
+    expect(isSprintServiceGroup({ keywords: 'BitrixFlow:Sprints' })).toBe(true);
+    expect(isSprintServiceGroup({ NAME: '  BitrixFlow: Спринты  ' })).toBe(true);
+    expect(isSprintServiceGroup({ NAME: 'BitrixFlow: Спринты команды' })).toBe(false);
+    expect(isSprintServiceGroup({ KEYWORDS: 'bitrixflow:sprint' })).toBe(false);
+    expect(isSprintServiceGroup(null)).toBe(false);
   });
 });
 

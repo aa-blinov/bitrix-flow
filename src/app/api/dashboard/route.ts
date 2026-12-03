@@ -8,6 +8,7 @@ import { bx24OAuth, refreshToken as refreshPortalToken } from '@/lib/oauth-clien
 import { sessionCookie } from '@/lib/session';
 import { isMockEnabled, mockHandle } from '@/lib/mock-b24';
 import { hoursSettings } from '@/lib/hours-settings';
+import { isSprintServiceGroup } from '@/lib/sprint-shared';
 
 // Batch endpoint - загружает все данные для дашборда одним запросом
 export async function GET(req: NextRequest) {
@@ -16,17 +17,19 @@ export async function GET(req: NextRequest) {
     const rawUsers = mockHandle('user.get', {}) as any[];
     const rawCurrentUser = mockHandle('user.current', {}) as any;
     return NextResponse.json({
-      projects: (rawProjects || []).map((g: any) => ({
-        id: g.ID,
-        name: g.NAME || 'Project',
-        description: g.DESCRIPTION || '',
-        membersCount: parseInt(g.NUMBER_OF_MEMBERS) || 0,
-        image: g.IMAGE || undefined,
-        isArchived: g.CLOSED === 'Y',
-        keywords: g.KEYWORDS || '',
-        startDate: portalDay(g.PROJECT_DATE_START),
-        finishDate: portalDay(g.PROJECT_DATE_FINISH),
-      })),
+      projects: (rawProjects || [])
+        .filter((group) => !isSprintServiceGroup(group))
+        .map((g: any) => ({
+          id: g.ID,
+          name: g.NAME || 'Project',
+          description: g.DESCRIPTION || '',
+          membersCount: parseInt(g.NUMBER_OF_MEMBERS) || 0,
+          image: g.IMAGE || undefined,
+          isArchived: g.CLOSED === 'Y',
+          keywords: g.KEYWORDS || '',
+          startDate: portalDay(g.PROJECT_DATE_START),
+          finishDate: portalDay(g.PROJECT_DATE_FINISH),
+        })),
       projectDates: true,
       ...splitUsers(rawUsers),
       currentUser: rawCurrentUser
@@ -107,17 +110,19 @@ export async function GET(req: NextRequest) {
     ]);
 
     // Маппим в формат нашего store (id, name, etc.)
-    const projects = (rawProjects || []).map((g: any) => ({
-      id: g.ID,
-      name: g.NAME || 'Project',
-      description: g.DESCRIPTION || '',
-      membersCount: parseInt(g.NUMBER_OF_MEMBERS) || 0,
-      image: g.IMAGE || undefined,
-      isArchived: g.CLOSED === 'Y',
-      keywords: g.KEYWORDS || '',
-      startDate: projectDates?.[String(g.ID)]?.start || '',
-      finishDate: projectDates?.[String(g.ID)]?.finish || '',
-    }));
+    const projects = (rawProjects || [])
+      .filter((group) => !isSprintServiceGroup(group))
+      .map((g: any) => ({
+        id: g.ID,
+        name: g.NAME || 'Project',
+        description: g.DESCRIPTION || '',
+        membersCount: parseInt(g.NUMBER_OF_MEMBERS) || 0,
+        image: g.IMAGE || undefined,
+        isArchived: g.CLOSED === 'Y',
+        keywords: g.KEYWORDS || '',
+        startDate: projectDates?.[String(g.ID)]?.start || '',
+        finishDate: projectDates?.[String(g.ID)]?.finish || '',
+      }));
 
     const { users, hiddenUsers } = splitUsers(rawUsers);
 

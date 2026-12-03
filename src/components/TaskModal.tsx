@@ -508,7 +508,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     setTagDraft('');
     if (!tag) return;
     if (isSprintSystemTag(tag)) {
-      setFieldError(t('Служебные теги спринтов редактируются на вкладке «Спринты».'));
+      setFieldError(t('Служебные теги спринтов редактируются в разделе «Спринты».'));
       return;
     }
     if ((task.tags || []).some((item) => tagKey(item) === tagKey(tag))) return;
@@ -606,7 +606,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
 
   const handleUpdateField = async (field: string, value: any) => {
     if ((field === 'tags' || field === 'status') && isSprintService) {
-      setFieldError(t('Служебную задачу спринта редактируют на вкладке «Спринты».'));
+      setFieldError(t('Служебную задачу спринта редактируют в разделе «Спринты».'));
       return;
     }
     // Пока статус меняется, кнопки статуса прячем: права ещё старые.
@@ -693,7 +693,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
       // Перенос проекта не должен менять состав спринта за спиной: историю
       // membership делает экран спринтов, а общий прокси такие правки запрещает.
       if (sprintIdFromTags(task.tags || [])) {
-        setFieldError(t('Сначала перенесите задачу в бэклог на вкладке «Спринты».'));
+        setFieldError(t('Сначала перенесите задачу в бэклог в разделе «Спринты».'));
         return;
       }
       await moveTaskToProject(task.id, projectId);
@@ -1252,7 +1252,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
             {isSprintService ? (
               <Notice>
                 {t(
-                  'Это служебная задача спринта. Её теги и удаление управляются на вкладке «Спринты».',
+                  'Это служебная задача спринта. Её теги и удаление управляются в разделе «Спринты».',
                 )}
               </Notice>
             ) : (

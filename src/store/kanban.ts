@@ -170,7 +170,12 @@ interface KanbanStore {
   enterFilterScope: (scope: string, values: FilterValues) => void;
   search: (query: string) => Promise<void>;
   toggleSearch: () => void;
-  updateTaskField: (id: string, field: string, value: any) => Promise<void>;
+  updateTaskField: (
+    id: string,
+    field: string,
+    value: any,
+    currentStatus?: TaskStatus,
+  ) => Promise<void>;
   moveTask: (taskId: string, newStatus: TaskStatus) => void;
   moveTaskToStage: (taskId: string, stageId: string) => Promise<void>;
   moveTaskToProject: (taskId: string, projectId: string) => Promise<void>;
@@ -878,7 +883,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   toggleSearch: () => set((state) => ({ showSearch: !state.showSearch })),
 
-  updateTaskField: async (id, field, value) => {
+  updateTaskField: async (id, field, value, currentStatus) => {
     const { tasks, allTasks, users } = get();
     const previous =
       tasks.find((task) => task.id === id) || allTasks.find((task) => task.id === id);
@@ -948,19 +953,20 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       // Bitrix keeps its status transitions behind dedicated methods. Do not emulate
       // them by writing STATUS/SUB_STATUS directly: that bypasses its permissions and history.
       if (field === 'status') {
+        const fromStatus = currentStatus ?? previous.status;
         if (value === 'in_progress') await bxRunTaskStatusAction(id, 'start');
         else if (value === 'deferred') await bxRunTaskStatusAction(id, 'defer');
         else if (value === 'done')
           // Задачу «Ждёт контроля» постановщик принимает, а не завершает.
-          await bxRunTaskStatusAction(id, previous.status === 'testing' ? 'approve' : 'complete');
+          await bxRunTaskStatusAction(id, fromStatus === 'testing' ? 'approve' : 'complete');
         else if (value === 'new')
           // Из «Готово» и «Отложена» в «Новая» Битрикс возвращает через renew,
           // pause — только из «В работе».
           await bxRunTaskStatusAction(
             id,
-            previous.status === 'testing'
+            fromStatus === 'testing'
               ? 'disapprove'
-              : previous.status === 'done' || previous.status === 'deferred'
+              : fromStatus === 'done' || fromStatus === 'deferred'
                 ? 'renew'
                 : 'pause',
           );

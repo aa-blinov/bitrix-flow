@@ -113,7 +113,8 @@ for (const mode of MODES) {
     await page.route('**/api/sprints**', (route) =>
       route.fulfill({
         json: {
-          projectId: '10',
+          scope: 'global',
+          projectId: '',
           sprints: [],
           backlog: [],
           backlogStats: {
@@ -128,12 +129,10 @@ for (const mode of MODES) {
       }),
     );
     const problems = trackConsole(page);
-    await page.goto('/projects/10?view=sprints');
+    await page.goto('/sprints');
     await settle(page);
-    await expect(page.getByRole('tab', { name: 'Спринты' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(page.getByRole('heading', { name: 'Спринты', level: 1 })).toBeVisible();
+    await expect(page.getByText('Общий план команды на неделю')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
     expect(await audit(page)).toEqual([]);
     await page.getByRole('button', { name: 'Новый спринт' }).click();

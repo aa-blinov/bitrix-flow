@@ -1,6 +1,6 @@
 // Используем in-memory fallback для клиента, MongoDB для сервера
 import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from './task-tags';
-import { isSprintService } from './sprint-shared';
+import { isSprintService, isSprintServiceGroup } from './sprint-shared';
 import { portalDay } from './utils';
 
 const isClient = typeof window !== 'undefined';
@@ -297,13 +297,17 @@ async function bx24(method: string, params: Record<string, string> = {}): Promis
 // Все проекты - кеш 5 минут в MongoDB
 export async function fetchProjectList(): Promise<Bx24Project[]> {
   const cached = await cacheGet<Bx24Project[]>('projects:list:v3');
-  if (cached) return cached;
+  if (cached)
+    return cached.filter(
+      (project) => !isSprintServiceGroup(project as unknown as Record<string, unknown>),
+    );
 
   const groupsMap = new Map<string, Bx24Project>();
 
   try {
     const result = await bx24('sonet_group.get', {});
     for (const g of result || []) {
+      if (isSprintServiceGroup(g)) continue;
       groupsMap.set(g.ID, {
         id: g.ID,
         name: g.NAME || 'Project',
@@ -311,6 +315,7 @@ export async function fetchProjectList(): Promise<Bx24Project[]> {
         membersCount: parseInt(g.NUMBER_OF_MEMBERS) || 0,
         image: g.IMAGE || undefined,
         isArchived: g.CLOSED === 'Y',
+        keywords: g.KEYWORDS || '',
         startDate: portalDay(g.PROJECT_DATE_START),
         finishDate: portalDay(g.PROJECT_DATE_FINISH),
       });
@@ -1157,6 +1162,8 @@ export type ProjectFields = {
 };
 
 export async function updateProject(id: string, fields: ProjectFields): Promise<void> {
+  if (fields.name !== undefined && isSprintServiceGroup({ NAME: fields.name }))
+    throw new Error('Служебную группу спринтов нельзя переименовать как обычный проект');
   const params: Record<string, string> = { GROUP_ID: id };
   // Пустая строка стирает срок в портале. Время портал отбрасывает и хранит день полночью,
   // поэтому и конец срока шлём полночью: 23:59:59 при разборе уезжал на следующий день.
@@ -1191,6 +1198,8 @@ export async function createProject({
   startDate,
   finishDate,
 }: CreateProjectInput): Promise<string> {
+  if (isSprintServiceGroup({ NAME: name, KEYWORDS: keywords }))
+    throw new Error('Служебную группу спринтов нельзя создать как обычный проект');
   const params: Record<string, string> = {
     NAME: name,
     DESCRIPTION: description,

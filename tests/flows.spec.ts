@@ -58,6 +58,8 @@ test('карточка задачи открывается по названию
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
   });
+  // Подзадачи догружаются отдельно: ждём их, иначе снимок зависит от скорости сети.
+  await expect(dialog.getByText('Спроектировать схему GraphQL')).toBeVisible();
   await expect(page).toHaveScreenshot('task-modal.png', { mask: [page.locator('time')] });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -3119,7 +3121,7 @@ function sprintTask(id: string, title: string, overrides: Partial<SprintTask> = 
     id,
     title,
     description: '',
-    status: 'new',
+    status: '1',
     done: false,
     responsibleId: '1',
     responsibleName: 'Анна Кузнецова',
@@ -3130,6 +3132,8 @@ function sprintTask(id: string, title: string, overrides: Partial<SprintTask> = 
     sprintId: null,
     stageId: '100',
     priority: '1',
+    projectId: '10',
+    projectName: 'Разработка API v2',
     ...overrides,
   };
   task.sizeHours = task.size ? SIZE_HOURS[task.size] : 0;
@@ -3157,7 +3161,7 @@ function sprintFixture(
 }
 
 function boardFixture(sprints: Sprint[], backlog: SprintTask[]): SprintBoard {
-  return { projectId: '10', sprints, backlog, backlogStats: sprintStats(backlog) };
+  return { scope: 'global', projectId: '', sprints, backlog, backlogStats: sprintStats(backlog) };
 }
 
 type SprintPost = {
@@ -3198,10 +3202,12 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
   await page.route('**/api/sprints**', async (route) => {
     const request = route.request();
     if (request.method() === 'GET') {
+      expect(new URL(request.url()).searchParams.has('projectId')).toBe(false);
       await route.fulfill({ json: board });
       return;
     }
     const body = request.postDataJSON() as SprintPost;
+    expect(body).not.toHaveProperty('projectId');
     posts.push(body);
     if (body.action === 'createSprint') {
       board.sprints.push(sprintFixture(`2${board.sprints.length + 1}`, body.name || '', 'planned'));
@@ -3212,6 +3218,24 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
     } else if (body.action === 'startSprint') {
       const sprint = board.sprints.find((item) => item.id === body.sprintId);
       if (sprint) sprint.status = 'active';
+    } else if (body.action === 'updateSprint') {
+      const sprint = board.sprints.find((item) => item.id === body.sprintId);
+      if (sprint) {
+        sprint.name = body.name || sprint.name;
+        sprint.goal = body.goal || '';
+        sprint.ownerId = body.responsibleId || sprint.ownerId;
+        sprint.dateStart = body.dateStart || sprint.dateStart;
+        sprint.dateEnd = body.dateEnd || sprint.dateEnd;
+      }
+    } else if (body.action === 'setAssignee') {
+      const task = findTask(body.taskId || '');
+      if (task) {
+        task.responsibleId = body.responsibleId || '';
+        task.responsibleName =
+          { '1': 'Анна Кузнецова', '2': 'Дмитрий Соколов', '3': 'Мария Орлова' }[
+            task.responsibleId
+          ] || '';
+      }
     } else if (body.action === 'moveTask') {
       const task = findTask(body.taskId || '');
       if (task) {
@@ -3245,16 +3269,18 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
   });
   return {
     posts,
+    findTask,
     get scrumRequests() {
       return scrumRequests;
     },
   };
 }
 
-test('спринты: обычный проект, создание недели без скрама', async ({ page }) => {
+test('спринты: общий экран, создание недели без скрама', async ({ page }) => {
   const api = await mockSprintBoard(page, boardFixture([], []));
-  await page.goto('/projects/10?view=sprints');
-  await expect(page.getByRole('tab', { name: 'Спринты' })).toHaveAttribute('aria-selected', 'true');
+  await page.goto('/sprints');
+  await expect(page.getByRole('heading', { name: 'Спринты', level: 1 })).toBeVisible();
+  await expect(page.getByText('Общий план команды на неделю')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
   expect(api.scrumRequests).toBe(0);
 
@@ -3274,7 +3300,6 @@ test('спринты: обычный проект, создание недели
   await expect(dialog).toBeHidden();
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({
-    projectId: '10',
     action: 'createSprint',
     name: 'Неделя API',
     goal: 'Закрыть интеграцию',
@@ -3285,6 +3310,121 @@ test('спринты: обычный проект, создание недели
   await expect(page.getByRole('heading', { name: 'Неделя API' })).toBeVisible();
   await expect(page.getByText('Ответственный: Анна Кузнецова')).toBeVisible();
   await expect(page.getByText('Спринт создан')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Изменить спринт' }).click();
+  const edit = page.getByRole('dialog', { name: 'Изменить спринт' });
+  await edit.getByLabel('Название').fill('Неделя API 2');
+  await edit.getByLabel('Цель спринта').fill('Обновлённая цель');
+  await edit.getByRole('button', { name: 'Сохранить' }).click();
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts[1]).toMatchObject({
+    action: 'updateSprint',
+    sprintId: expect.any(String),
+    name: 'Неделя API 2',
+    goal: 'Обновлённая цель',
+  });
+  await expect(page.getByRole('heading', { name: 'Неделя API 2' })).toBeVisible();
+});
+
+test('спринты: общая доска по статусам и бэклог всех проектов', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Новая задача API', { status: '1', sprintId: '201' }),
+    sprintTask('302', 'Задача в работе', {
+      status: '3',
+      sprintId: '201',
+      projectId: '20',
+      projectName: 'Маркетинг Q4',
+    }),
+    sprintTask('303', 'Задача на контроле', { status: '4', sprintId: '201' }),
+    sprintTask('304', 'Готовая задача', {
+      status: '5',
+      done: true,
+      sprintId: '201',
+      projectId: '20',
+      projectName: 'Маркетинг Q4',
+    }),
+    sprintTask('305', 'Отложенная задача', { status: '6', sprintId: '201' }),
+  ]);
+  const backlog = [
+    sprintTask('306', 'Задача из API'),
+    sprintTask('307', 'Задача из маркетинга', {
+      projectId: '20',
+      projectName: 'Маркетинг Q4',
+    }),
+  ];
+  await mockSprintBoard(page, boardFixture([active], backlog));
+  await page.goto('/sprints');
+
+  const board = page.getByRole('region', { name: 'Текущая неделя' });
+  for (const status of ['Новая', 'В работе', 'Ждёт контроля', 'Отложена', 'Готово']) {
+    await expect(board.getByRole('heading', { name: status, level: 3 })).toBeVisible();
+  }
+  await expect(board.getByText('Разработка API v2').first()).toBeVisible();
+  await expect(board.getByText('Маркетинг Q4').first()).toBeVisible();
+  const backlogRegion = page.getByRole('region', { name: 'Бэклог' });
+  await expect(backlogRegion.getByText('Задача из API')).toBeVisible();
+  await expect(backlogRegion.getByText('Задача из маркетинга')).toBeVisible();
+  await expect(backlogRegion.getByText('Разработка API v2')).toBeVisible();
+  await expect(backlogRegion.getByText('Маркетинг Q4')).toBeVisible();
+
+  await choose(page, page.getByRole('combobox', { name: 'Проект', exact: true }), '20');
+  await expect(backlogRegion.getByText('Задача из API')).toHaveCount(0);
+  await expect(backlogRegion.getByText('Задача из маркетинга')).toBeVisible();
+  await expect(board.getByText('Новая задача API')).toHaveCount(0);
+  await expect(board.getByText('Задача в работе')).toBeVisible();
+});
+
+test('спринты: большой бэклог показывает задачи порциями и сбрасывает счётчик по проекту', async ({
+  page,
+}) => {
+  const backlog = [
+    ...Array.from({ length: 55 }, (_, index) =>
+      sprintTask(`${400 + index}`, `Задача ${index + 1}`),
+    ),
+    sprintTask('500', 'Задача маркетинга', {
+      projectId: '20',
+      projectName: 'Маркетинг Q4',
+    }),
+  ];
+  await mockSprintBoard(page, boardFixture([], backlog));
+  await page.goto('/sprints');
+  const region = page.getByRole('region', { name: 'Бэклог' });
+  const cards = region.locator('article[data-task-id]');
+  await expect(cards).toHaveCount(50);
+  await expect(region).toContainText('Задач: 56');
+  await region.getByRole('button', { name: 'Показать ещё' }).click();
+  await expect(cards).toHaveCount(56);
+
+  const project = page.getByRole('combobox', { name: 'Проект', exact: true });
+  await choose(page, project, '20');
+  await expect(cards).toHaveCount(1);
+  await choose(page, project, 'all');
+  await expect(cards).toHaveCount(50);
+});
+
+test('спринты: статус задачи меняется через действие Битрикса', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Задача для запуска', { status: '1', sprintId: '201' }),
+  ]);
+  const api = await mockSprintBoard(page, boardFixture([active], []));
+  let starts = 0;
+  await page.route('**/api/bitrix/tasks.task.start', async (route) => {
+    starts += 1;
+    api.findTask('301')!.status = '3';
+    await route.fulfill({ json: { result: true } });
+  });
+  await page.goto('/sprints');
+
+  await choose(
+    page,
+    page.getByRole('combobox', { name: 'Статус задачи Задача для запуска' }),
+    'in_progress',
+  );
+  await expect.poll(() => starts).toBe(1);
+  await expect(page.getByText('Задача «Задача для запуска» перенесена в «В работе»')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'В работе', exact: true }).getByText('Задача для запуска'),
+  ).toBeVisible();
 });
 
 test(
@@ -3294,7 +3434,7 @@ test(
     const planned = sprintFixture('201', 'Неделя API', 'planned');
     const task = sprintTask('301', 'Собрать контракт', { priority: '2', estimateHours: 2.5 });
     const api = await mockSprintBoard(page, boardFixture([planned], [task]));
-    await page.goto('/projects/10?view=sprints');
+    await page.goto('/sprints');
     await page.getByRole('button', { name: 'Запустить' }).click();
     await expect.poll(() => api.posts.length).toBe(1);
     expect(api.posts[0]).toMatchObject({ action: 'startSprint', sprintId: '201' });
@@ -3346,7 +3486,7 @@ test('спринты: перегрузка подтверждается, отм�
     page,
     boardFixture([active], [sprintTask('303', 'Ещё задача', { size: 'M' })]),
   );
-  await page.goto('/projects/10?view=sprints');
+  await page.goto('/sprints');
   await expect(page.getByText(/Без исполнителя: задач 1, часов 3/)).toBeVisible();
 
   const move = page.getByRole('combobox', { name: 'Куда перенести Ещё задача' });
@@ -3373,6 +3513,45 @@ test('спринты: перегрузка подтверждается, отм�
   expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '303', size: 'L' });
 });
 
+test('спринты: исполнитель меняется в карточке с проверкой ёмкости', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Большая задача', {
+      size: 'L',
+      responsibleId: '1',
+      responsibleName: 'Анна Кузнецова',
+    }),
+    sprintTask('302', 'Переназначаемая задача', {
+      size: 'S',
+      responsibleId: '2',
+      responsibleName: 'Дмитрий Соколов',
+      sprintId: '201',
+    }),
+  ]);
+  const api = await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+
+  const assignee = page.getByRole('combobox', {
+    name: 'Исполнитель задачи Переназначаемая задача',
+  });
+  await choose(page, assignee, '1');
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('36 ч');
+  await ask.getByRole('button', { name: 'Отмена' }).click();
+  expect(api.posts).toEqual([]);
+
+  await choose(page, assignee, '1');
+  await ask.getByRole('button', { name: 'Всё равно назначить' }).click();
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({
+    action: 'setAssignee',
+    taskId: '302',
+    responsibleId: '1',
+  });
+  await expect(page.getByRole('region', { name: 'Текущая неделя' })).toContainText(
+    'Анна Кузнецова',
+  );
+});
+
 test('спринты: перенос между спринтами и в бэклог с историей', async ({ page }) => {
   const task = sprintTask('301', 'Переносимая задача', { size: 'XS', sprintId: '201' });
   const active = sprintFixture('201', 'Текущая неделя', 'active', [task]);
@@ -3386,7 +3565,7 @@ test('спринты: перенос между спринтами и в бэк�
     }),
   ]);
   const api = await mockSprintBoard(page, boardFixture([active, planned, done], []));
-  await page.goto('/projects/10?view=sprints');
+  await page.goto('/sprints');
   await expect(page.locator('summary').filter({ hasText: 'Прошлая неделя' })).toBeVisible();
 
   await choose(
@@ -3418,7 +3597,7 @@ test('спринты: завершение с выбором судьбы нез
   ]);
   const planned = sprintFixture('202', 'Следующая неделя', 'planned');
   const api = await mockSprintBoard(page, boardFixture([active, planned], []));
-  await page.goto('/projects/10?view=sprints');
+  await page.goto('/sprints');
   await page.getByRole('button', { name: 'Завершить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Завершить «Текущая неделя»?' });
   await expect(dialog.getByText('Первая незавершённая')).toBeVisible();
@@ -3439,6 +3618,40 @@ test('спринты: завершение с выбором судьбы нез
       { taskId: '301', to: '202' },
       { taskId: '302', to: 'backlog' },
     ],
+  });
+});
+
+test('спринты: перегрузка при завершении подтверждается, отмена ничего не отправляет', async ({
+  page,
+}) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Переносимая задача', { size: 'M', sprintId: '201' }),
+  ]);
+  const planned = sprintFixture('202', 'Следующая неделя', 'planned', [
+    sprintTask('302', 'Задача следующей недели', { size: 'M', sprintId: '202' }),
+  ]);
+  const api = await mockSprintBoard(page, boardFixture([active, planned], []));
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: 'Завершить', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Завершить «Текущая неделя»?' });
+  await choose(
+    page,
+    dialog.getByRole('combobox', { name: 'Куда перенести Переносимая задача после завершения' }),
+    '202',
+  );
+  await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('36 ч');
+  await ask.getByRole('button', { name: 'Отмена' }).click();
+  expect(api.posts).toEqual([]);
+
+  await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+  await ask.getByRole('button', { name: 'Всё равно завершить' }).click();
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({
+    action: 'completeSprint',
+    sprintId: '201',
+    moves: [{ taskId: '301', to: '202' }],
   });
 });
 
@@ -3539,7 +3752,7 @@ test('карточка: смена проекта задачи из спринт
     .getByRole('option', { name: 'Маркетинг Q4', exact: true })
     .click();
   await expect(
-    dialog.getByText('Сначала перенесите задачу в бэклог на вкладке «Спринты».'),
+    dialog.getByText('Сначала перенесите задачу в бэклог в разделе «Спринты».'),
   ).toBeVisible();
   expect(updates).toEqual([]);
   await expect(dialog.getByRole('combobox', { name: 'Проект', exact: true })).toContainText(

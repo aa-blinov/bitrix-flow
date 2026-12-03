@@ -46,9 +46,6 @@ const ProjectFeed = dynamic(() => import('@/components/project/ProjectFeed'), {
 const ProjectGantt = dynamic(() => import('@/components/project/ProjectGantt'), {
   loading: () => <LoadingState />,
 });
-const ProjectSprints = dynamic(() => import('@/components/project/ProjectSprints'), {
-  loading: () => <LoadingState />,
-});
 
 const PROJECT_DAY = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -105,12 +102,6 @@ const VIEW_TABS = [
       return t('Лента');
     },
   },
-  {
-    id: 'sprints',
-    get label() {
-      return t('Спринты');
-    },
-  },
 ];
 const VIEW_IDS = VIEW_TABS.map((tab) => tab.id);
 
@@ -157,8 +148,6 @@ export default function ProjectPage() {
     isLoading,
     projectsError,
     projectDatesAvailable,
-    stages,
-    stagesLoadedFor,
   } = useKanbanStore(
     useShallow((s) => ({
       projects: s.projects,
@@ -173,8 +162,6 @@ export default function ProjectPage() {
       isLoading: s.isLoading,
       projectsError: s.error,
       projectDatesAvailable: s.projectDatesAvailable,
-      stages: s.stages,
-      stagesLoadedFor: s.stagesLoadedFor,
     })),
   );
 
@@ -821,17 +808,6 @@ export default function ProjectPage() {
           <ProjectGantt projectId={projectId} toolbar={viewTabs} />
         ) : effectiveView === 'feed' ? (
           <ProjectFeed projectId={projectId} toolbar={viewTabs} />
-        ) : effectiveView === 'sprints' ? (
-          selectedProjectId === projectId && stagesLoadedFor === projectId ? (
-            <ProjectSprints
-              key={projectId}
-              projectId={projectId}
-              toolbar={viewTabs}
-              stages={stages}
-            />
-          ) : (
-            <LoadingState />
-          )
         ) : effectiveView === 'kanban' ? (
           // Пока стор не переключился на проект из адреса, доска успевала запросить
           // теги и колонки прошлого проекта.

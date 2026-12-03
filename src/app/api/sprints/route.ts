@@ -6,8 +6,10 @@ import {
   createSprint,
   loadSprintBoard,
   moveTask,
+  setAssignee,
   setSize,
   startSprint,
+  updateSprint,
   type Call,
   type SprintMove,
 } from '@/lib/sprints';
@@ -16,6 +18,11 @@ import { isSprintSize } from '@/lib/sprint-shared';
 export const dynamic = 'force-dynamic';
 
 const id = (value: unknown) => (/^[1-9]\d{0,11}$/.test(String(value ?? '')) ? String(value) : '');
+const scopeProject = (value: unknown) => {
+  if (value === undefined || value === null || value === '') return { projectId: '' };
+  const projectId = id(value);
+  return projectId ? { projectId } : { projectId: '', error: 'BAD_PROJECT' };
+};
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 const optionalText = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const optionalDate = (value: unknown) => {
@@ -24,10 +31,10 @@ const optionalDate = (value: unknown) => {
 };
 
 export function GET(req: NextRequest) {
-  const projectId = id(req.nextUrl.searchParams.get('projectId'));
-  if (!projectId) return Promise.resolve(bad('BAD_PROJECT'));
-  return withMessenger(req, async (rawCall, memberId) =>
-    NextResponse.json(await loadSprintBoard(rawCall as Call, memberId, projectId)),
+  const scope = scopeProject(req.nextUrl.searchParams.get('projectId'));
+  if (scope.error) return Promise.resolve(bad(scope.error));
+  return withMessenger(req, async (rawCall, memberId, userId) =>
+    NextResponse.json(await loadSprintBoard(rawCall as Call, memberId, scope.projectId, userId)),
   );
 }
 
@@ -35,8 +42,9 @@ export function GET(req: NextRequest) {
 // второй спринт или второй комментарий, а не безопасный retry.
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
-  const projectId = id(body?.projectId);
-  if (!projectId) return bad('BAD_PROJECT');
+  const scope = scopeProject(body?.projectId);
+  if (scope.error) return bad(scope.error);
+  const projectId = scope.projectId;
   if (typeof body?.action !== 'string') return bad('UNKNOWN_ACTION');
 
   const name = optionalText(body.name);
@@ -49,25 +57,52 @@ export async function POST(req: NextRequest) {
   if (Boolean(dateStart) !== Boolean(dateEnd)) return bad('BAD_DATES');
   if (dateStart && dateEnd && Date.parse(dateEnd) <= Date.parse(dateStart)) return bad('BAD_DATES');
 
-  return withMessenger(req, async (rawCall, memberId) => {
+  return withMessenger(req, async (rawCall, memberId, userId) => {
     const call = rawCall as Call;
     try {
       switch (body.action) {
         case 'createSprint':
           if (!responsibleId) return bad('BAD_RESPONSIBLE');
           return NextResponse.json(
-            await createSprint(call, memberId, projectId, {
-              name,
-              goal,
-              responsibleId,
-              dateStart: dateStart || undefined,
-              dateEnd: dateEnd || undefined,
-            }),
+            await createSprint(
+              call,
+              memberId,
+              projectId,
+              {
+                name,
+                goal,
+                responsibleId,
+                dateStart: dateStart || undefined,
+                dateEnd: dateEnd || undefined,
+              },
+              userId,
+            ),
           );
+        case 'updateSprint': {
+          const sprintId = id(body.sprintId);
+          if (!sprintId) return bad('BAD_SPRINT');
+          if (!responsibleId) return bad('BAD_RESPONSIBLE');
+          return NextResponse.json(
+            await updateSprint(
+              call,
+              memberId,
+              projectId,
+              sprintId,
+              {
+                name,
+                goal,
+                responsibleId,
+                dateStart: dateStart || undefined,
+                dateEnd: dateEnd || undefined,
+              },
+              userId,
+            ),
+          );
+        }
         case 'startSprint': {
           const sprintId = id(body.sprintId);
           if (!sprintId) return bad('BAD_SPRINT');
-          return NextResponse.json(await startSprint(call, memberId, projectId, sprintId));
+          return NextResponse.json(await startSprint(call, memberId, projectId, sprintId, userId));
         }
         case 'completeSprint': {
           const sprintId = id(body.sprintId);
@@ -83,14 +118,23 @@ export async function POST(req: NextRequest) {
             moves.push({ taskId, to });
           }
           return NextResponse.json(
-            await completeSprint(call, memberId, projectId, sprintId, moves),
+            await completeSprint(call, memberId, projectId, sprintId, moves, userId),
           );
         }
         case 'moveTask': {
           const taskId = id(body.taskId);
           const to = body.to === 'backlog' ? 'backlog' : id(body.to);
           if (!taskId || !to) return bad('BAD_MOVE');
-          return NextResponse.json(await moveTask(call, memberId, projectId, taskId, to));
+          return NextResponse.json(await moveTask(call, memberId, projectId, taskId, to, userId));
+        }
+        case 'setAssignee': {
+          const taskId = id(body.taskId);
+          const nextResponsibleId = body.responsibleId === '' ? '' : responsibleId;
+          if (!taskId || (!nextResponsibleId && body.responsibleId !== ''))
+            return bad('BAD_RESPONSIBLE');
+          return NextResponse.json(
+            await setAssignee(call, memberId, projectId, taskId, nextResponsibleId),
+          );
         }
         case 'setSize': {
           const taskId = id(body.taskId);

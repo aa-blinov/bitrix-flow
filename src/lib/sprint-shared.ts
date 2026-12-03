@@ -1,6 +1,7 @@
 import { tagKey } from './task-tags';
 
 export const SPRINT_SERVICE_TAG = 'bitrixflow:sprint';
+export const SPRINT_GROUP_KEYWORD = 'bitrixflow:sprints';
 export const SPRINT_CAPACITY_HOURS = 30;
 export const SPRINT_SIZES = ['XS', 'S', 'M', 'L'] as const;
 export type SprintSize = (typeof SPRINT_SIZES)[number];
@@ -21,6 +22,8 @@ export type SprintTask = {
   sprintId: string | null;
   stageId: string;
   priority: string;
+  projectId: string;
+  projectName: string;
 };
 
 export type SprintPerson = {
@@ -55,6 +58,7 @@ export type Sprint = {
 };
 
 export type SprintBoard = {
+  scope: 'global' | 'project';
   projectId: string;
   sprints: Sprint[];
   backlog: SprintTask[];
@@ -70,6 +74,18 @@ export function isSprintSystemTag(tag: string) {
 
 export function isSprintService(tags: string[]) {
   return tags.some((tag) => !tag.startsWith('#') && tagKey(tag) === SPRINT_SERVICE_TAG);
+}
+
+export function isSprintServiceGroup(group: Record<string, unknown> | null | undefined) {
+  const name = String(group?.NAME ?? group?.name ?? '')
+    .trim()
+    .toLowerCase();
+  if (name === 'bitrixflow: спринты') return true;
+  const keywords = String(group?.KEYWORDS ?? group?.keywords ?? '');
+  return keywords
+    .split(',')
+    .map((keyword) => tagKey(keyword.trim()))
+    .includes(SPRINT_GROUP_KEYWORD);
 }
 
 export function isSprintSize(value: unknown): value is SprintSize {
