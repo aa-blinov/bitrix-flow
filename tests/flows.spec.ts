@@ -3,7 +3,7 @@ import { MongoClient } from 'mongodb';
 import type { Locator } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
 import {
-  SIZE_HOURS,
+  hoursOfSize,
   sprintStats,
   type Sprint,
   type SprintBoard,
@@ -3136,7 +3136,7 @@ function sprintTask(id: string, title: string, overrides: Partial<SprintTask> = 
     projectName: 'Разработка API v2',
     ...overrides,
   };
-  task.sizeHours = task.size ? SIZE_HOURS[task.size] : 0;
+  task.sizeHours = hoursOfSize(task.size);
   return task;
 }
 
@@ -3250,7 +3250,7 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
       const task = findTask(body.taskId || '');
       if (task) {
         task.size = (body.size || null) as SprintSize | null;
-        task.sizeHours = task.size ? SIZE_HOURS[task.size] : 0;
+        task.sizeHours = hoursOfSize(task.size);
       }
     } else if (body.action === 'completeSprint') {
       const sprint = board.sprints.find((item) => item.id === body.sprintId);
@@ -3441,16 +3441,13 @@ test(
     await expect.poll(() => api.posts.length).toBe(1);
     expect(api.posts[0]).toMatchObject({ action: 'startSprint', sprintId: '201' });
 
-    await expect(page.getByText('XL не предлагается')).toBeVisible();
     const size = page.getByRole('group', { name: 'Размер задачи Собрать контракт' });
-    await expect(size.getByRole('button')).toHaveText(['XS', 'S', 'M', 'L']);
+    await expect(size.getByRole('button')).toHaveText(['XS', 'S', 'M', 'L', 'XL']);
     await size.getByRole('button', { name: 'M', exact: true }).click();
     await expect.poll(() => api.posts.length).toBe(2);
     expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '301', size: 'M' });
     await expect(page.getByText('M (18 ч)').first()).toBeVisible();
     await expect(page.getByText('Оценка Битрикс')).toHaveCount(0);
-    // Подсказка нужна, пока есть что оценивать, а размер у единственной задачи уже есть.
-    await expect(page.getByText('XL не предлагается')).toHaveCount(0);
 
     await choose(
       page,
@@ -3596,6 +3593,53 @@ test('спринты: пачка останавливается на сбое и
   await expect(page.getByRole('checkbox', { name: 'Выбрать задачу Вторая' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Выбрать задачу Третья' })).toBeChecked();
   await expect(page.getByText('Выбрано: 2')).toBeVisible();
+});
+
+test('спринты: XL ставится в бэклоге, но в спринт не попадает', async ({ page }) => {
+  const active = sprintFixture('201', 'Неделя API', 'active');
+  const inSprint = sprintTask('701', 'Уже в спринте', { size: 'M', sprintId: '201' });
+  active.tasks.push(inSprint);
+  const big = sprintTask('702', 'Огромная задача');
+  const api = await mockSprintBoard(page, boardFixture([active], [big]));
+  await page.goto('/sprints');
+
+  // В спринте XL выбрать нельзя: у карточки там только плановые размеры.
+  await expect(
+    page.getByRole('group', { name: 'Размер задачи Уже в спринте' }).getByRole('button'),
+  ).toHaveText(['XS', 'S', 'M', 'L']);
+
+  await page
+    .getByRole('group', { name: 'Размер задачи Огромная задача' })
+    .getByRole('button', { name: 'XL', exact: true })
+    .click();
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({ action: 'setSize', taskId: '702', size: 'XL' });
+  await expect(
+    page.getByText('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.'),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Слишком большая: разбейте задачу, в спринт она не попадёт.'),
+  ).toBeVisible();
+  // Перенос в спринт закрыт для XL.
+  await expect(
+    page.getByRole('combobox', { name: 'Куда перенести Огромная задача' }),
+  ).toBeDisabled();
+
+  // Пачкой тоже не пройдёт, и ни одной записи не уйдёт.
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Огромная задача' }).check();
+  await choose(page, page.getByRole('combobox', { name: 'Перенести выбранные' }), '201');
+  await expect(page.getByText(/XL в спринт не попадает, снимите выбор/)).toBeVisible();
+  expect(api.posts).toHaveLength(1);
+
+  // Размер меньше снимает запрет.
+  await page
+    .getByRole('group', { name: 'Размер задачи Огромная задача' })
+    .getByRole('button', { name: 'S', exact: true })
+    .click();
+  await expect.poll(() => api.posts.length).toBe(2);
+  await expect(
+    page.getByRole('combobox', { name: 'Куда перенести Огромная задача' }),
+  ).toBeEnabled();
 });
 
 test('спринты: плашка человека в ёмкости показывает только его задачи', async ({ page }) => {

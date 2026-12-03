@@ -24,6 +24,8 @@ import { mapBitrixTaskStatus } from '@/lib/task-status';
 import type { BxTask } from '@/types/bitrix';
 import {
   SIZE_HOURS,
+  TASK_SIZES,
+  hoursOfSize,
   sprintPace,
   SPRINT_CAPACITY_HOURS,
   SPRINT_SIZES,
@@ -32,6 +34,7 @@ import {
   type Sprint,
   type SprintBoard,
   type SprintSize,
+  type TaskSize,
   type SprintStats,
   type SprintTask,
 } from '@/lib/sprint-shared';
@@ -252,7 +255,7 @@ function SprintTaskCard({
   busy: boolean;
   dragging: boolean;
   onOpen: () => void;
-  onSize: (size: SprintSize | '') => void;
+  onSize: (size: TaskSize | '') => void;
   onAssignee: (userId: string) => void;
   onMove: (to: string) => void;
   onStatus: (status: string) => void;
@@ -304,8 +307,10 @@ function SprintTaskCard({
           {task.title}
         </button>
         {task.size && (
-          <Badge tone="neutral" className="shrink-0">
-            {task.size} ({hours(SIZE_HOURS[task.size])})
+          <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
+            {task.size === 'XL'
+              ? t('XL: разбейте')
+              : `${task.size} (${hours(hoursOfSize(task.size))})`}
           </Badge>
         )}
       </div>
@@ -340,8 +345,12 @@ function SprintTaskCard({
             label={t('Размер задачи {0}', task.title)}
             value={task.size || ''}
             disabled={busy}
-            options={SPRINT_SIZES.map((size) => ({ value: size, label: size }))}
-            onChange={(value) => onSize(value as SprintSize)}
+            // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
+            options={(place === 'backlog' ? TASK_SIZES : SPRINT_SIZES).map((size) => ({
+              value: size,
+              label: size,
+            }))}
+            onChange={(value) => onSize(value as TaskSize)}
           />
           {task.size && (
             <button
@@ -384,11 +393,19 @@ function SprintTaskCard({
           className="min-w-0 flex-[1_1_30%]"
           aria-label={t('Куда перенести {0}', task.title)}
           value={place}
-          disabled={busy}
+          disabled={busy || task.size === 'XL'}
+          title={
+            task.size === 'XL' ? t('XL в спринт не попадает: сначала разбейте задачу') : undefined
+          }
           options={targets}
           onChange={(event) => onMove(event.target.value)}
         />
       </div>
+      {task.size === 'XL' && (
+        <p className="text-xs text-warning-text">
+          {t('Слишком большая: разбейте задачу, в спринт она не попадёт.')}
+        </p>
+      )}
     </article>
   );
 }
@@ -515,6 +532,10 @@ export default function ProjectSprints() {
   async function moveTask(task: SprintTask, to: string) {
     if (!board || to === (task.sprintId || 'backlog')) return;
     const target = board.sprints.find((sprint) => sprint.id === to);
+    if (target && task.size === 'XL') {
+      toasts.failed(t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.'));
+      return;
+    }
     if (target && task.responsibleId) {
       const person = target.stats.people.find((item) => item.id === task.responsibleId);
       const projected = (person?.hours || 0) + task.sizeHours;
@@ -550,12 +571,16 @@ export default function ProjectSprints() {
     }
   }
 
-  async function setSize(task: SprintTask, size: SprintSize | '') {
+  async function setSize(task: SprintTask, size: TaskSize | '') {
     if (!board || (task.size || '') === size) return;
+    if (size === 'XL' && task.sprintId) {
+      toasts.failed(t('XL нельзя поставить задаче из спринта: верните её в бэклог и разбейте.'));
+      return;
+    }
     const sprint = board.sprints.find((item) => item.id === task.sprintId);
     if (sprint && size && task.responsibleId) {
       const person = sprint.stats.people.find((item) => item.id === task.responsibleId);
-      const projected = (person?.hours || 0) - task.sizeHours + SIZE_HOURS[size];
+      const projected = (person?.hours || 0) - task.sizeHours + hoursOfSize(size);
       if (projected > SPRINT_CAPACITY_HOURS) {
         const agreed = await confirm({
           title: t('Перегрузка: {0}', task.responsibleName || t('Не назначен')),
@@ -572,7 +597,9 @@ export default function ProjectSprints() {
     if (await act({ action: 'setSize', taskId: task.id, size })) {
       toasts.saved(
         size
-          ? t('Размер задачи «{0}»: {1}, {2}', task.title, size, hours(SIZE_HOURS[size]))
+          ? size === 'XL'
+            ? t('Задача «{0}» помечена XL: в спринт не попадёт, пока её не разобьют', task.title)
+            : t('Размер задачи «{0}»: {1}, {2}', task.title, size, hours(SIZE_HOURS[size]))
           : t('У задачи «{0}» убран размер', task.title),
       );
     }
@@ -609,7 +636,7 @@ export default function ProjectSprints() {
       );
   }
 
-  async function setSizeBulk(size: SprintSize | '') {
+  async function setSizeBulk(size: TaskSize | '') {
     await runBulk(
       [...selected],
       (taskId) => ({ action: 'setSize', taskId, size }),
@@ -621,6 +648,16 @@ export default function ProjectSprints() {
     const target = board?.sprints.find((sprint) => sprint.id === to);
     const picked = [...selected].map(findTask).filter((task): task is SprintTask => Boolean(task));
     if (!target || !picked.length) return;
+    const oversized = picked.filter((task) => task.size === 'XL');
+    if (oversized.length) {
+      toasts.failed(
+        t(
+          'XL в спринт не попадает, снимите выбор: {0}',
+          oversized.map((task) => `«${task.title}»`).join(', '),
+        ),
+      );
+      return;
+    }
     // Один вопрос на всю пачку, а не по диалогу на задачу: десять подтверждений подряд
     // никто не читает. Проверка та же, что у одиночного переноса.
     const hoursBy = new Map(target.stats.people.map((person) => [person.id, person.hours]));
@@ -925,9 +962,9 @@ export default function ProjectSprints() {
         </Button>
       </div>
       <div className="mx-auto max-w-7xl space-y-4 px-4 pb-8 lg:px-6">
-        {allTasks.some((task) => !task.size) && (
+        {allTasks.some((task) => task.size === 'XL') && (
           <p className="text-xs text-ink-soft">
-            {t('XL не предлагается: разбейте задачу на несколько меньших.')}
+            {t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.')}
           </p>
         )}
         {personFilter && (
@@ -1201,11 +1238,14 @@ export default function ProjectSprints() {
                     value=""
                     placeholder={t('Поставить размер')}
                     disabled={busy}
-                    options={SPRINT_SIZES.map((size) => ({
+                    options={TASK_SIZES.map((size) => ({
                       value: size,
-                      label: `${size} (${SIZE_HOURS[size]} ${t('ч')})`,
+                      label:
+                        size === 'XL'
+                          ? t('XL (разбить)')
+                          : `${size} (${SIZE_HOURS[size]} ${t('ч')})`,
                     }))}
-                    onChange={(event) => void setSizeBulk(event.target.value as SprintSize)}
+                    onChange={(event) => void setSizeBulk(event.target.value as TaskSize)}
                   />
                   <SelectField
                     size="sm"
@@ -1297,7 +1337,9 @@ export default function ProjectSprints() {
                           >
                             {task.title}
                           </button>
-                          {task.size ? ` · ${task.size} (${hours(SIZE_HOURS[task.size])})` : ''}
+                          {task.size
+                            ? ` · ${task.size === 'XL' ? 'XL' : `${task.size} (${hours(hoursOfSize(task.size))})`}`
+                            : ''}
                         </li>
                       ))}
                     </ul>

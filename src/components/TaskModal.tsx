@@ -60,14 +60,16 @@ import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
 import {
-  SIZE_HOURS,
   SPRINT_SERVICE_TAG,
   SPRINT_SIZES,
+  TASK_SIZES,
+  hoursOfSize,
   isSprintSystemTag,
   sizeFromTags,
   sprintIdFromTags,
   withSizeTag,
   type SprintSize,
+  type TaskSize,
 } from '@/lib/sprint-shared';
 import {
   fetchProjectMembers,
@@ -471,6 +473,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   // Битрикс вернёт его при следующем сохранении описания.
   const reservedTags = useMemo(() => (task.tags || []).filter(isSprintSystemTag), [task.tags]);
   const isSprintService = reservedTags.some((tag) => tagKey(tag) === SPRINT_SERVICE_TAG);
+  const inSprint = reservedTags.some((tag) => tagKey(tag).startsWith('sprint:'));
   const ownTags = useMemo(
     () => (task.tags || []).filter((tag) => !tag.startsWith('#') && !isSprintSystemTag(tag)),
     [task.tags],
@@ -1738,20 +1741,24 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                             'tags',
                             withSizeTag(
                               task.tags || [],
-                              (event.target.value || null) as SprintSize | null,
+                              (event.target.value || null) as TaskSize | null,
                             ),
                           )
                         }
                         options={[
                           { value: '', label: t('Без размера') },
-                          ...SPRINT_SIZES.map((size) => ({
+                          // XL только у задачи вне спринта: в спринт её не пускают.
+                          ...(inSprint ? SPRINT_SIZES : TASK_SIZES).map((size) => ({
                             value: size,
-                            label: `${size} (${SIZE_HOURS[size]} ${t('ч')})`,
+                            label:
+                              size === 'XL'
+                                ? t('XL (разбить)')
+                                : `${size} (${hoursOfSize(size)} ${t('ч')})`,
                           })),
                         ]}
                       />
                       <p className="mt-1 text-xs text-ink-soft">
-                        {t('XL не предлагается: разбейте задачу на несколько меньших.')}
+                        {t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.')}
                       </p>
                     </div>
                   )}

@@ -24,7 +24,7 @@ import { REPORT_KINDS, type ReportKind } from '@/lib/pm-reports-data';
 import type { ReportRow } from '@/lib/pm-reports';
 import { isDay } from '@/lib/report-period';
 import { GET as sprintsGet, POST as sprintsPost } from '@/app/api/sprints/route';
-import { SPRINT_SIZES, type SprintBoard } from '@/lib/sprint-shared';
+import { TASK_SIZES, type SprintBoard } from '@/lib/sprint-shared';
 import { getDb } from '@/lib/mongo';
 import { getSessionPerson } from '@/lib/people';
 import { STATUS_OPTIONS, type ProjectStatus } from '@/lib/project-status';
@@ -1047,13 +1047,13 @@ export const TOOLS: Tool[] = [
   {
     name: 'set_task_size',
     description:
-      'Оценить задачу недельного спринта: XS=3 ч, S=6 ч, M=18 ч, L=30 ч. Пустая строка снимает оценку. XL нужно разбить.',
+      'Оценить задачу недельного спринта: XS=3 ч, S=6 ч, M=18 ч, L=30 ч. Пустая строка снимает оценку. XL это пометка «слишком большая, разбейте»: её можно поставить только задаче в бэклоге, в спринт такая задача не попадает.',
     inputSchema: {
       type: 'object',
       properties: {
         project_id: { type: 'string', description: 'Необязательный ID проекта' },
         task_id: { type: 'string' },
-        size: { type: 'string', enum: [...SPRINT_SIZES, ''] },
+        size: { type: 'string', enum: [...TASK_SIZES, ''] },
       },
       required: ['task_id', 'size'],
       additionalProperties: false,
@@ -1064,8 +1064,8 @@ export const TOOLS: Tool[] = [
       const projectId = args.project_id === undefined ? '' : id(args.project_id);
       if ((args.project_id !== undefined && !projectId) || !id(args.task_id))
         throw new ToolError('task_id должен быть числом, project_id необязателен');
-      if (size && !(SPRINT_SIZES as readonly string[]).includes(size))
-        throw new ToolError(`size: одно из ${SPRINT_SIZES.join(', ')} или пустая строка`);
+      if (size && !(TASK_SIZES as readonly string[]).includes(size))
+        throw new ToolError(`size: одно из ${TASK_SIZES.join(', ')} или пустая строка`);
       await callRoute(
         sprintsPost,
         '/api/sprints',

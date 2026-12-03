@@ -1858,8 +1858,6 @@ export const EN: Record<string, string> = {
   'После назначения у человека будет {0} ч при лимите {1} ч. Всё равно назначить?':
     'After assignment the person will have {0} hours with a {1}-hour limit. Assign anyway?',
   'Всё равно назначить': 'Assign anyway',
-  'XL не предлагается: разбейте задачу на несколько меньших.':
-    'XL is not offered: split the task into several smaller ones.',
   'Ёмкость спринта': 'Sprint capacity',
   'Активного спринта нет. Создайте и запустите спринт, чтобы собрать план недели.':
     'No active sprint. Create and start a sprint to plan the week.',
@@ -1942,6 +1940,20 @@ export const EN: Record<string, string> = {
   'Показать всех': 'Show everyone',
   'Убрать размер у задачи {0}': 'Remove size from task {0}',
   'Убрать размер': 'Remove size',
+  'XL: разбейте': 'XL: split it',
+  'XL (разбить)': 'XL (split)',
+  'XL нельзя поставить задаче из спринта: верните её в бэклог и разбейте.':
+    'XL cannot be set on a sprint task: return it to the backlog and split it.',
+  'Задача «{0}» помечена XL: в спринт не попадёт, пока её не разобьют':
+    'Task “{0}” is marked XL: it will not enter a sprint until it is split',
+  'XL в спринт не попадает: разбейте задачу или поставьте размер меньше.':
+    'XL does not enter a sprint: split the task or set a smaller size.',
+  'XL в спринт не попадает, снимите выбор: {0}':
+    'XL does not enter a sprint, clear the selection: {0}',
+  'XL в спринт не попадает: сначала разбейте задачу':
+    'XL does not enter a sprint: split the task first',
+  'Слишком большая: разбейте задачу, в спринт она не попадёт.':
+    'Too big: split the task, it will not enter a sprint.',
   'Размер задачи': 'Task size',
   'Размер задачи «{0}»: {1}, {2}': 'Size of task “{0}”: {1}, {2}',
   'Служебные теги спринтов редактируются в разделе «Спринты».':
