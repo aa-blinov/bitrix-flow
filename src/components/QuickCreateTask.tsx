@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useKanbanStore } from '@/store/kanban';
 import { Button } from '@/components/monos/Button';
+import { Checkbox } from '@/components/monos/Checkbox';
 import { DateField } from '@/components/monos/DateField';
 import { Modal } from '@/components/monos/Modal';
 import { SelectField } from '@/components/monos/SelectField';
@@ -14,6 +15,8 @@ import { TextField } from '@/components/monos/TextField';
 import { toolbarControl } from '@/components/monos/toolbar';
 import { useTaskToasts } from '@/components/monos/toast';
 import { t } from '@/lib/i18n';
+import { TASK_SIZES, hoursOfSize, withSizeTag, type TaskSize } from '@/lib/sprint-shared';
+import { PRIORITY_LABELS } from '@/types/bitrix';
 
 type Props = {
   defaultProjectId?: string;
@@ -43,6 +46,10 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
   const [projectId, setProjectId] = useState(defaultProjectId || '');
   const [assigneeId, setAssigneeId] = useState(currentUser.id || '');
   const [deadline, setDeadline] = useState('');
+  const [priority, setPriority] = useState('medium');
+  const [size, setSize] = useState('');
+  const [tagsText, setTagsText] = useState('');
+  const [another, setAnother] = useState(false);
   // currentUser приезжает позже первого рендера, поэтому поле исполнителя
   // оставалось пустым и Битрикс отвечал «Не указан исполнитель».
   useEffect(() => {
@@ -61,13 +68,25 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
         description: description.trim() || undefined,
         responsibleId: assigneeId,
         deadline: deadline || undefined,
+        priority,
+        tags: withSizeTag(
+          tagsText
+            .split(',')
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+          (size || null) as TaskSize | null,
+        ),
         projectId,
       });
       toasts.saved(t('Задача создана'));
       setTitle('');
       setDescription('');
       setDeadline('');
-      close();
+      setPriority('medium');
+      setSize('');
+      setTagsText('');
+      // Пачка задач подряд: проект и исполнитель остаются, окно не закрывается.
+      if (!another || external) close();
       bumpTasksVersion();
     } catch (error) {
       toasts.failed(t('Задачу не создали'), error);
@@ -109,30 +128,30 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
           </>
         }
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           <TextField
             variant="boxed"
+            label={t('Название')}
             autoFocus
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder={t('Что нужно сделать')}
-            aria-label={t('Название задачи')}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && title.trim() && projectId && assigneeId) void submit();
             }}
           />
           <TextArea
             variant="boxed"
+            label={t('Описание')}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder={t('Описание (необязательно)')}
-            aria-label={t('Описание задачи')}
-            rows={3}
+            placeholder={t('Контекст, ссылки, критерий готовности')}
+            rows={5}
           />
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
               variant="boxed"
-              aria-label={t('Проект')}
+              label={t('Проект')}
               // Без проекта по умолчанию поле было пустым, и кнопка «Создать» молча не работала.
               placeholder={t('Выберите проект')}
               value={projectId}
@@ -141,18 +160,55 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
             />
             <SelectField
               variant="boxed"
-              aria-label={t('Исполнитель')}
+              label={t('Исполнитель')}
               value={assigneeId}
               onChange={(event) => setAssigneeId(event.target.value)}
               options={users.map((user) => ({ value: user.id, label: user.name }))}
             />
+            <SelectField
+              variant="boxed"
+              label={t('Приоритет')}
+              value={priority}
+              onChange={(event) => setPriority(event.target.value)}
+              options={['low', 'medium', 'high'].map((value) => ({
+                value,
+                label: PRIORITY_LABELS[value as keyof typeof PRIORITY_LABELS]?.label || value,
+              }))}
+            />
+            <SelectField
+              variant="boxed"
+              label={t('Размер задачи')}
+              placeholder={t('Без размера')}
+              value={size}
+              onChange={(event) => setSize(event.target.value)}
+              options={[
+                { value: '', label: t('Без размера') },
+                ...TASK_SIZES.map((item) => ({
+                  value: item,
+                  label:
+                    item === 'XL' ? t('XL (разбить)') : `${item} (${hoursOfSize(item)} ${t('ч')})`,
+                })),
+              ]}
+            />
+            <DateField
+              variant="boxed"
+              label={t('Дедлайн')}
+              value={deadline}
+              onChange={setDeadline}
+            />
+            <TextField
+              variant="boxed"
+              label={t('Теги')}
+              value={tagsText}
+              onChange={(event) => setTagsText(event.target.value)}
+              placeholder={t('Через запятую')}
+            />
           </div>
-          <DateField
-            variant="boxed"
-            value={deadline}
-            onChange={setDeadline}
-            aria-label={t('Дедлайн')}
-          />
+          {!external && (
+            <Checkbox checked={another} onChange={(event) => setAnother(event.target.checked)}>
+              {t('Создать ещё одну после этой')}
+            </Checkbox>
+          )}
         </div>
       </Modal>
     </>
