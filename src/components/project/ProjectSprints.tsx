@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GripVertical, X } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
@@ -255,6 +255,7 @@ function SprintTaskCard({
   onDragEnd,
   selected,
   onSelect,
+  asRow = false,
 }: {
   task: SprintTask;
   place: string;
@@ -272,6 +273,8 @@ function SprintTaskCard({
   onDragEnd: () => void;
   selected?: boolean;
   onSelect?: (checked: boolean) => void;
+  /** Строка таблицы бэклога; на телефоне таблица не помещается, там карточка. */
+  asRow?: boolean;
 }) {
   const priorityValue = mapBxPriority(task.priority);
   const priority = PRIORITY_LABELS[priorityValue];
@@ -281,7 +284,7 @@ function SprintTaskCard({
       .filter((sprint) => sprint.status !== 'completed')
       .map((sprint) => ({ value: sprint.id, label: sprint.name })),
   ];
-  if (place === 'backlog') {
+  if (place === 'backlog' && asRow) {
     // Бэклог это таблица, как «Все задачи»: те же ячейки, границы и шапка.
     const cell = 'border-b border-line px-2 py-1 align-middle text-xs';
     return (
@@ -529,9 +532,23 @@ function SprintTaskCard({
   );
 }
 
+// Таблица бэклога с сайдбаром не помещается уже на планшете, поэтому порог выше телефонного.
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1023px)');
+    const apply = () => setNarrow(query.matches);
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, []);
+  return narrow;
+}
+
 /** Недельные спринты на тегах Битрикса: активная доска, план, история и бэклог. */
 export default function ProjectSprints() {
   const toasts = useTaskToasts();
+  const isMobile = useNarrowScreen();
   const confirm = useConfirm();
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
   const users = useKanbanStore((state) => state.users);
@@ -547,6 +564,7 @@ export default function ProjectSprints() {
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
   const [backlogLimit, setBacklogLimit] = useState(50);
   const [search, setSearch] = useState('');
+  const [groupBy, setGroupBy] = useState<'none' | 'project' | 'assignee'>('none');
   const [sort, setSort] = useState<BacklogSort>(savedSort);
   const [selectedRaw, setSelected] = useState<Set<string>>(new Set());
   // Задача могла уйти из бэклога, пока её держали выбранной: пачка не должна трогать чужое.
@@ -726,6 +744,23 @@ export default function ProjectSprints() {
     )
     .sort(backlogComparator(sort));
   const visibleBacklogTasks = listedBacklog.slice(0, backlogLimit);
+  // Группы идут по имени, а порядок внутри группы остаётся сортировкой бэклога.
+  const backlogGroups: Array<{ key: string; label: string; tasks: SprintTask[] }> =
+    groupBy === 'none'
+      ? [{ key: '', label: '', tasks: visibleBacklogTasks }]
+      : [
+          ...visibleBacklogTasks
+            .reduce((map, task) => {
+              const key = groupBy === 'project' ? task.projectId : task.responsibleId;
+              const label =
+                (groupBy === 'project' ? task.projectName : task.responsibleName) ||
+                (groupBy === 'project' ? t('Без проекта') : t('Не назначен'));
+              const group = map.get(key) || { key, label, tasks: [] };
+              group.tasks.push(task);
+              return map.set(key, group);
+            }, new Map<string, { key: string; label: string; tasks: SprintTask[] }>())
+            .values(),
+        ].sort((a, b) => a.label.localeCompare(b.label, 'ru'));
   const backlogStats = sprintStats(backlogTasks);
 
   async function moveTask(task: SprintTask, to: string) {
@@ -1109,6 +1144,7 @@ export default function ProjectSprints() {
         setDragId(null);
         setOver(null);
       }}
+      asRow={place === 'backlog' && !isMobile}
       selected={selected.has(task.id)}
       onSelect={
         place === 'backlog'
@@ -1485,74 +1521,117 @@ export default function ProjectSprints() {
                   ]}
                   onChange={(event) => chooseSort(event.target.value as BacklogSort)}
                 />
+                <SelectField
+                  size="sm"
+                  className="w-48"
+                  aria-label={t('Группировка бэклога')}
+                  value={groupBy}
+                  options={[
+                    { value: 'none', label: t('Без группировки') },
+                    { value: 'project', label: t('По проекту') },
+                    { value: 'assignee', label: t('По исполнителю') },
+                  ]}
+                  onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
+                />
               </div>
               {visibleBacklogTasks.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[71rem] table-fixed border-collapse text-left text-sm text-ink">
-                    <colgroup>
-                      <col className="w-12" />
-                      <col />
-                      <col className="w-32" />
-                      <col className="w-40" />
-                      <col className="w-24" />
-                      <col className="w-50" />
-                      <col className="w-36" />
-                    </colgroup>
-                    <thead>
-                      <tr className="border-b border-line">
-                        <th scope="col" className="w-12">
-                          <span className="sr-only">{t('Выбор')}</span>
-                        </th>
-                        <th scope="col" className="p-0 text-left">
-                          <button
-                            type="button"
-                            onClick={() => chooseSort('title')}
-                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                isMobile ? (
+                  <div className="space-y-2">
+                    {backlogGroups.map((group) => (
+                      <Fragment key={group.key || 'all'}>
+                        {groupBy !== 'none' && (
+                          <h3 className="pt-2 text-sm font-medium text-ink">
+                            {group.label} · {group.tasks.length}
+                          </h3>
+                        )}
+                        {group.tasks.map((task) => taskCard(task, 'backlog'))}
+                      </Fragment>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[71rem] table-fixed border-collapse text-left text-sm text-ink">
+                      <colgroup>
+                        <col className="w-12" />
+                        <col />
+                        <col className="w-32" />
+                        <col className="w-40" />
+                        <col className="w-24" />
+                        <col className="w-50" />
+                        <col className="w-36" />
+                      </colgroup>
+                      <thead>
+                        <tr className="border-b border-line">
+                          <th scope="col" className="w-12">
+                            <span className="sr-only">{t('Выбор')}</span>
+                          </th>
+                          <th scope="col" className="p-0 text-left">
+                            <button
+                              type="button"
+                              onClick={() => chooseSort('title')}
+                              className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                            >
+                              {t('Задача')}
+                            </button>
+                          </th>
+                          <th
+                            scope="col"
+                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
                           >
-                            {t('Задача')}
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                        >
-                          {t('Проект')}
-                        </th>
-                        <th
-                          scope="col"
-                          className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                        >
-                          {t('Исполнитель')}
-                        </th>
-                        <th scope="col" className="p-0 text-left">
-                          <button
-                            type="button"
-                            onClick={() => chooseSort('deadline')}
-                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                            {t('Проект')}
+                          </th>
+                          <th
+                            scope="col"
+                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
                           >
-                            {t('Срок')}
-                          </button>
-                        </th>
-                        <th scope="col" className="p-0 text-left">
-                          <button
-                            type="button"
-                            onClick={() => chooseSort('size')}
-                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                            {t('Исполнитель')}
+                          </th>
+                          <th scope="col" className="p-0 text-left">
+                            <button
+                              type="button"
+                              onClick={() => chooseSort('deadline')}
+                              className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                            >
+                              {t('Срок')}
+                            </button>
+                          </th>
+                          <th scope="col" className="p-0 text-left">
+                            <button
+                              type="button"
+                              onClick={() => chooseSort('size')}
+                              className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                            >
+                              {t('Размер')}
+                            </button>
+                          </th>
+                          <th
+                            scope="col"
+                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
                           >
-                            {t('Размер')}
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                        >
-                          {t('Спринт')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>{visibleBacklogTasks.map((task) => taskCard(task, 'backlog'))}</tbody>
-                  </table>
-                </div>
+                            {t('Спринт')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {backlogGroups.map((group) => (
+                          <Fragment key={group.key || 'all'}>
+                            {groupBy !== 'none' && (
+                              <tr className="bg-surface-2">
+                                <td
+                                  colSpan={7}
+                                  className="border-b border-line py-1 pl-6 pr-2 text-sm font-medium text-ink"
+                                >
+                                  {group.label} · {group.tasks.length}
+                                </td>
+                              </tr>
+                            )}
+                            {group.tasks.map((task) => taskCard(task, 'backlog'))}
+                          </Fragment>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
               ) : (
                 <p className="text-sm text-ink-soft">
                   {query ? t('Ничего не найдено.') : t('Бэклог пуст.')}
