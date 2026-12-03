@@ -282,31 +282,33 @@ function SprintTaskCard({
       .map((sprint) => ({ value: sprint.id, label: sprint.name })),
   ];
   if (place === 'backlog') {
-    // Бэклог читается как реестр: одна строка на задачу, поля в тех же местах, что в «Всех задачах».
+    // Бэклог это таблица, как «Все задачи»: те же ячейки, границы и шапка.
+    const cell = 'border-b border-line px-2 py-1 align-middle text-xs';
     return (
-      <article
+      <tr
         data-task-id={task.id}
         draggable={!busy}
-        onDragStart={(event) => onDragStart(event, task.id)}
+        onDragStart={(event) => onDragStart(event as unknown as React.DragEvent, task.id)}
         onDragEnd={onDragEnd}
-        className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ui border border-line bg-surface px-3 py-2 ${
-          dragging ? 'opacity-40' : ''
-        }`}
+        className={`hover:bg-surface ${dragging ? 'opacity-40' : ''}`}
       >
-        {onSelect && (
-          <Checkbox
-            ariaLabel={t('Выбрать задачу {0}', task.title)}
-            checked={!!selected}
-            disabled={busy}
-            onChange={(event) => onSelect(event.target.checked)}
-          />
-        )}
-        <div className="min-w-48 flex-[3_1_16rem]">
+        <td className={`${cell} pl-6`}>
+          {onSelect && (
+            <Checkbox
+              ariaLabel={t('Выбрать задачу {0}', task.title)}
+              checked={!!selected}
+              disabled={busy}
+              onChange={(event) => onSelect(event.target.checked)}
+            />
+          )}
+        </td>
+        <td className={cell}>
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={onOpen}
-              className="min-w-0 truncate text-left text-sm font-medium text-ink hover:underline"
+              className="min-w-0 truncate text-left text-sm text-ink hover:underline"
+              title={task.title}
             >
               {task.title}
             </button>
@@ -318,65 +320,73 @@ function SprintTaskCard({
               </Badge>
             )}
           </div>
-          <p className="truncate text-xs text-ink-soft" title={task.projectName}>
-            {task.projectName || t('Без проекта')}
-            {priorityValue !== 'medium' && priority ? ` · ${priority.label}` : ''}
-            {` · ${task.deadline ? portalDay(task.deadline) : t('Без срока')}`}
-          </p>
-        </div>
-        <SelectField
-          size="sm"
-          className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
-          aria-label={t('Исполнитель задачи {0}', task.title)}
-          value={task.responsibleId}
-          disabled={busy}
-          options={[
-            { value: '', label: t('Не назначен') },
-            ...users.map((user) => ({ value: user.id, label: user.name })),
-          ]}
-          onChange={(event) => onAssignee(event.target.value)}
-        />
-        <div className="flex shrink-0 items-center gap-1">
-          <SegmentedControl
-            size="sm"
-            label={t('Размер задачи {0}', task.title)}
-            value={task.size || ''}
-            disabled={busy}
-            // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
-            options={TASK_SIZES.map((size) => ({ value: size, label: size }))}
-            onChange={(value) => onSize(value as TaskSize)}
-          />
-          {task.size && (
-            <button
-              type="button"
-              aria-label={t('Убрать размер у задачи {0}', task.title)}
-              title={t('Убрать размер')}
-              disabled={busy}
-              onClick={() => onSize('')}
-              className="inline-flex size-6 items-center justify-center rounded-ui text-ink-faint hover:text-ink touch:size-11"
-            >
-              <X size={12} strokeWidth={1.7} aria-hidden />
-            </button>
+          {task.size === 'XL' && (
+            <p className="text-xs text-warning-text">
+              {t('Слишком большая: разбейте задачу, в спринт она не попадёт.')}
+            </p>
           )}
-        </div>
-        <SelectField
-          size="sm"
-          className="min-w-0 flex-[1_1_9rem] sm:w-40 sm:flex-none"
-          aria-label={t('Куда перенести {0}', task.title)}
-          value={place}
-          disabled={busy || task.size === 'XL'}
-          title={
-            task.size === 'XL' ? t('XL в спринт не попадает: сначала разбейте задачу') : undefined
-          }
-          options={targets}
-          onChange={(event) => onMove(event.target.value)}
-        />
-        {task.size === 'XL' && (
-          <p className="basis-full text-xs text-warning-text">
-            {t('Слишком большая: разбейте задачу, в спринт она не попадёт.')}
-          </p>
-        )}
-      </article>
+        </td>
+        <td className={`${cell} truncate text-ink-soft`} title={task.projectName}>
+          {task.projectName || t('Без проекта')}
+        </td>
+        <td className={cell}>
+          <SelectField
+            size="sm"
+            aria-label={t('Исполнитель задачи {0}', task.title)}
+            value={task.responsibleId}
+            disabled={busy}
+            options={[
+              { value: '', label: t('Не назначен') },
+              ...users.map((user) => ({ value: user.id, label: user.name })),
+            ]}
+            onChange={(event) => onAssignee(event.target.value)}
+          />
+        </td>
+        <td className={`${cell} whitespace-nowrap text-ink-soft`}>
+          {task.deadline ? portalDay(task.deadline) : t('Без срока')}
+        </td>
+        <td className={`${cell} whitespace-nowrap ${priority?.color || ''}`}>
+          {priorityValue !== 'medium' && priority ? priority.label : ''}
+        </td>
+        <td className={cell}>
+          <div className="flex items-center gap-1">
+            <SegmentedControl
+              size="sm"
+              label={t('Размер задачи {0}', task.title)}
+              value={task.size || ''}
+              disabled={busy}
+              // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
+              options={TASK_SIZES.map((size) => ({ value: size, label: size }))}
+              onChange={(value) => onSize(value as TaskSize)}
+            />
+            {task.size && (
+              <button
+                type="button"
+                aria-label={t('Убрать размер у задачи {0}', task.title)}
+                title={t('Убрать размер')}
+                disabled={busy}
+                onClick={() => onSize('')}
+                className="inline-flex size-6 items-center justify-center rounded-ui text-ink-faint hover:text-ink touch:size-11"
+              >
+                <X size={12} strokeWidth={1.7} aria-hidden />
+              </button>
+            )}
+          </div>
+        </td>
+        <td className={`${cell} pr-6`}>
+          <SelectField
+            size="sm"
+            aria-label={t('Куда перенести {0}', task.title)}
+            value={place}
+            disabled={busy || task.size === 'XL'}
+            title={
+              task.size === 'XL' ? t('XL в спринт не попадает: сначала разбейте задачу') : undefined
+            }
+            options={targets}
+            onChange={(event) => onMove(event.target.value)}
+          />
+        </td>
+      </tr>
     );
   }
   return (
@@ -1125,7 +1135,7 @@ export default function ProjectSprints() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 lg:px-6">
         <TaskFilterBar
           fields={filterFields}
           values={filters}
@@ -1142,7 +1152,7 @@ export default function ProjectSprints() {
           {t('Новый спринт')}
         </Button>
       </div>
-      <div className="mx-auto max-w-7xl space-y-4 px-4 pb-8 lg:px-6">
+      <div className="space-y-4 px-4 pb-8 lg:px-6">
         {allTasks.some((task) => task.size === 'XL') && (
           <p className="text-xs text-ink-soft">
             {t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.')}
@@ -1373,8 +1383,8 @@ export default function ProjectSprints() {
                   if (task?.sprintId) void moveTask(task, 'backlog');
                 })
               }
-              className={`space-y-3 rounded-ui border bg-surface p-3 ${
-                over === 'backlog' ? 'border-accent bg-accent/5' : 'border-line'
+              className={`space-y-3 rounded-ui border ${
+                over === 'backlog' ? 'border-accent bg-accent/5' : 'border-transparent'
               }`}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -1475,8 +1485,81 @@ export default function ProjectSprints() {
                 />
               </div>
               {visibleBacklogTasks.length ? (
-                <div className="space-y-2">
-                  {visibleBacklogTasks.map((task) => taskCard(task, 'backlog'))}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[71rem] table-fixed border-collapse text-left text-sm text-ink">
+                    <colgroup>
+                      <col className="w-12" />
+                      <col />
+                      <col className="w-32" />
+                      <col className="w-40" />
+                      <col className="w-24" />
+                      <col className="w-22" />
+                      <col className="w-50" />
+                      <col className="w-36" />
+                    </colgroup>
+                    <thead>
+                      <tr className="border-b border-line">
+                        <th scope="col" className="w-12">
+                          <span className="sr-only">{t('Выбор')}</span>
+                        </th>
+                        <th scope="col" className="p-0 text-left">
+                          <button
+                            type="button"
+                            onClick={() => chooseSort('title')}
+                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                          >
+                            {t('Задача')}
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                        >
+                          {t('Проект')}
+                        </th>
+                        <th
+                          scope="col"
+                          className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                        >
+                          {t('Исполнитель')}
+                        </th>
+                        <th scope="col" className="p-0 text-left">
+                          <button
+                            type="button"
+                            onClick={() => chooseSort('deadline')}
+                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                          >
+                            {t('Срок')}
+                          </button>
+                        </th>
+                        <th scope="col" className="p-0 text-left">
+                          <button
+                            type="button"
+                            onClick={() => chooseSort('priority')}
+                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                          >
+                            {t('Приоритет')}
+                          </button>
+                        </th>
+                        <th scope="col" className="p-0 text-left">
+                          <button
+                            type="button"
+                            onClick={() => chooseSort('size')}
+                            className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                          >
+                            {t('Размер')}
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                        >
+                          {t('Спринт')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>{visibleBacklogTasks.map((task) => taskCard(task, 'backlog'))}</tbody>
+                  </table>
                 </div>
               ) : (
                 <p className="text-sm text-ink-soft">
