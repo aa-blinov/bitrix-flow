@@ -708,7 +708,7 @@ export async function updateTaskStatus(
   await taskInvalidate(taskId);
 }
 
-export async function updateTaskFull(taskId: string, fields: any): Promise<void> {
+export async function updateTaskFull(taskId: string, fields: any): Promise<any> {
   const updateFields: Record<string, any> = {};
 
   if (fields.title !== undefined) updateFields.TITLE = fields.title;
@@ -727,12 +727,13 @@ export async function updateTaskFull(taskId: string, fields: any): Promise<void>
   // Поле заменяется целиком: пустой список снимает все связи.
   if (fields.dependsOn !== undefined) updateFields.DEPENDS_ON = fields.dependsOn;
 
-  await bx24('tasks.task.update', {
+  const result = await bx24('tasks.task.update', {
     taskId,
     fields: JSON.stringify(updateFields),
   });
   await cacheInvalidateByPrefix('tasks:');
   await taskInvalidate(taskId);
+  return result;
 }
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']);
