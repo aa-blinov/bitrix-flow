@@ -1866,6 +1866,7 @@ export const EN: Record<string, string> = {
   'Без размера': 'No size',
   Размер: 'Size',
   Выбор: 'Select',
+  'Группировка бэклога': 'Backlog grouping',
   'Название, цель и даты можно менять до завершения спринта.':
     'Name, goal and dates can be changed until the sprint is completed.',
   'Спринт появится в плане. Запустить его можно, когда задачи собраны.':

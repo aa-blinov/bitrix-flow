@@ -3407,6 +3407,9 @@ test('спринты: большой бэклог показывает зада�
   await region.getByRole('button', { name: 'Показать ещё' }).click();
   await expect(cards).toHaveCount(56);
 
+  await choose(page, page.getByRole('combobox', { name: 'Группировка бэклога' }), 'project');
+  await expect(region.getByText('Разработка API v2 · 55')).toBeVisible();
+  await choose(page, page.getByRole('combobox', { name: 'Группировка бэклога' }), 'none');
   await pickFilter(page, 'Проект', 'Маркетинг Q4');
   await expect(cards).toHaveCount(1);
   await page.getByRole('button', { name: /^Сбросить \d/ }).click();
