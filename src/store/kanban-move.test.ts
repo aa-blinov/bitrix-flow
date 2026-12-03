@@ -65,7 +65,7 @@ describe('перенос задачи в другой проект', () => {
     expect(calls.some((call) => call.includes('task.stages.get'))).toBe(false);
     const update = calls.find((call) => call.includes('tasks.task.update')) || '';
     expect(update).toContain('GROUP_ID');
-    expect(update).toContain('STAGE_ID');
+    expect(update).not.toContain('STAGE_ID');
     // Задача ушла из текущего проекта — живёт в allTasks.
     expect(useKanbanStore.getState().allTasks[0]?.projectId).toBe('0');
     expect(useKanbanStore.getState().allTasks[0]?.stageId).toBe('0');
@@ -75,6 +75,12 @@ describe('перенос задачи в другой проект', () => {
     await useKanbanStore.getState().moveTaskToProject('10', '7');
 
     expect(calls.some((call) => call.includes('task.stages.get'))).toBe(true);
+    // Группа и стадия двумя запросами: вместе портал группу не менял.
+    const updates = calls.filter((call) => call.includes('tasks.task.update'));
+    expect(updates).toHaveLength(2);
+    expect(updates[0]).toContain('GROUP_ID');
+    expect(updates[0]).not.toContain('STAGE_ID');
+    expect(updates[1]).toContain('STAGE_ID');
     expect(useKanbanStore.getState().allTasks[0]?.projectId).toBe('7');
     expect(useKanbanStore.getState().allTasks[0]?.stageId).toBe('5');
   });

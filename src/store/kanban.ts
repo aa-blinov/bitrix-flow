@@ -1038,7 +1038,15 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       };
     });
     try {
-      await bxUpdateTaskFull(taskId, { groupId, stageId });
+      // Группа и стадия одним запросом: портал отвечал успехом, но группу не менял (стадия
+      // проверяется по прежней группе), и после обновления проект снова был пустым. Сначала
+      // группа, потом стадия, а результат сверяем с порталом, чтобы отказ не был тихим.
+      const updated = await bxUpdateTaskFull(taskId, { groupId });
+      const savedGroup = updated?.task?.groupId ?? updated?.task?.GROUP_ID;
+      if (savedGroup !== undefined && String(savedGroup || '0') !== String(groupId))
+        throw new Error(t('Портал не принял перенос в другой проект'));
+      // Стадию новой группы портал и сам ставит первой: сбой здесь перенос не отменяет.
+      if (!withoutProject) await bxUpdateTaskFull(taskId, { stageId }).catch(() => undefined);
       get().bumpTasksVersion();
     } catch (error) {
       set((state) => ({

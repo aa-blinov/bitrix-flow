@@ -1866,6 +1866,8 @@ export const EN: Record<string, string> = {
   'Без размера': 'No size',
   Размер: 'Size',
   Выбор: 'Select',
+  'Портал не принял перенос в другой проект':
+    'The portal did not accept the move to another project',
   'Переход к спринту': 'Jump to sprint',
   'Отпустите, чтобы вернуть в бэклог': 'Release to return to the backlog',
   Осталось: 'Left',
