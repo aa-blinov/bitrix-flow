@@ -1266,8 +1266,44 @@ export default function ProjectSprints() {
           <LoadingState />
         ) : (
           <>
+            {targets.length > 1 && (
+              <nav
+                aria-label={t('Переход к спринту')}
+                className="flex flex-wrap items-center gap-2"
+              >
+                {[...targets]
+                  .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'))
+                  .map((sprint) => (
+                    <Button
+                      key={sprint.id}
+                      size="sm"
+                      variant={sprint.status === 'active' ? 'primary' : 'secondary'}
+                      onClick={() =>
+                        document
+                          .getElementById(`sprint-${sprint.id}`)
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      }
+                    >
+                      {sprint.name}
+                      {range(sprint) ? ` · ${range(sprint)}` : ''}
+                    </Button>
+                  ))}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    document
+                      .getElementById('sprint-backlog')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                >
+                  {t('Бэклог')}
+                </Button>
+              </nav>
+            )}
             {active ? (
               <section
+                id={`sprint-${active.id}`}
                 aria-label={active.name}
                 {...dropProps(`sprint:${active.id}`, true)}
                 onDrop={(event) =>
@@ -1370,6 +1406,7 @@ export default function ProjectSprints() {
                 {planned.map((sprint) => (
                   <section
                     key={sprint.id}
+                    id={`sprint-${sprint.id}`}
                     aria-label={sprint.name}
                     {...dropProps(`sprint:${sprint.id}`, true)}
                     onDrop={(event) =>
@@ -1447,6 +1484,7 @@ export default function ProjectSprints() {
             )}
 
             <section
+              id="sprint-backlog"
               aria-label={t('Бэклог')}
               {...dropProps('backlog', true)}
               onDrop={(event) =>
@@ -1461,6 +1499,11 @@ export default function ProjectSprints() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-ink">{t('Бэклог')}</h2>
+                {over === 'backlog' && (
+                  <span role="status" className="text-xs text-accent-text">
+                    {t('Отпустите, чтобы вернуть в бэклог')}
+                  </span>
+                )}
                 {backlogTasks.length > 0 && (
                   <Button
                     size="sm"

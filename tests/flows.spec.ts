@@ -4038,3 +4038,14 @@ test('все задачи: колонка «Размер» ставит разм
   await choose(page, select, 'M');
   await saved;
 });
+
+test('спринты: переход между неделями и бэклогом по кнопкам', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', []);
+  const planned = sprintFixture('202', 'Следующая неделя', 'planned', []);
+  await mockSprintBoard(page, boardFixture([active, planned], []));
+  await page.goto('/sprints');
+  const nav = page.getByRole('navigation', { name: 'Переход к спринту' });
+  await expect(nav.getByRole('button')).toHaveCount(3);
+  await nav.getByRole('button', { name: /Следующая неделя/ }).click();
+  await expect(page.getByRole('region', { name: 'Следующая неделя' })).toBeInViewport();
+});
