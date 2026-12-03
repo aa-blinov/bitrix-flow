@@ -60,6 +60,7 @@ export default function TaskFilterBar({
   onApplyPreset,
   onReset,
   stacked = false,
+  presetVariant = 'quiet',
 }: {
   fields: FilterField[];
   values: FilterValues;
@@ -70,6 +71,8 @@ export default function TaskFilterBar({
   onReset: () => void;
   /** На телефоне контролы идут колонкой во всю ширину. */
   stacked?: boolean;
+  /** Пресеты по умолчанию тихие; на экранах, где это главный вход, они видны кнопками. */
+  presetVariant?: 'quiet' | 'secondary';
 }) {
   // Вложенное подменю уезжало за правый край экрана на телефоне, поэтому
   // значения выбранного поля показываются в той же панели: список полей
@@ -117,7 +120,13 @@ export default function TaskFilterBar({
           {presets.map((preset) => (
             <Button
               key={preset.id}
-              variant={activePreset === preset.id ? 'secondary' : 'quiet'}
+              variant={
+                activePreset === preset.id
+                  ? presetVariant === 'quiet'
+                    ? 'secondary'
+                    : 'primary'
+                  : presetVariant
+              }
               size="sm"
               className={toolbarControl}
               onClick={() => onApplyPreset?.(preset)}
