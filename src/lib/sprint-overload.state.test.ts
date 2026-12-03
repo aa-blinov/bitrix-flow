@@ -83,6 +83,18 @@ describe('checkSprintOverload', () => {
     expect(await checkSprintOverload('m')).toHaveLength(1);
     expect(store.notifications).toHaveLength(1);
     expect(bx24OAuth).toHaveBeenCalledTimes(1);
+    // Сообщение уходит в чат служебной задачи спринта и упоминает ответственного.
+    expect(bx24OAuth).toHaveBeenCalledWith(
+      'm',
+      'tasks.task.chat.message.send',
+      {
+        fields: {
+          taskId: 50,
+          text: '[USER=9]РП[/USER], перегруз: Анна: 36 ч при лимите 30 ч в «Спринт 50». Проверьте план спринта.',
+        },
+      },
+      { json: true, v3: true },
+    );
     expect(await checkSprintOverload('m')).toEqual([]); // та же правка не шлёт повторно
     expect(store.notifications).toHaveLength(1);
     rows = [service, task('1', 'L')];
