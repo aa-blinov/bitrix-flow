@@ -8,6 +8,7 @@ import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
 import QuickCreateTask from '@/components/QuickCreateTask';
 import { fetchTaskGridPage } from '@/lib/task-grid-page';
+import MySprint from '@/components/MySprint';
 import TaskGrid from '@/components/TaskGrid';
 import { t } from '@/lib/i18n';
 
@@ -43,6 +44,8 @@ function MyTasksInner() {
         description={t('Задачи, где вы указаны исполнителем')}
         actions={<QuickCreateTask />}
       />
+
+      {currentUser.id && <MySprint userId={currentUser.id} onOpen={setSelectedTask} />}
 
       <div className="mt-4">
         {!currentUser.id ? (

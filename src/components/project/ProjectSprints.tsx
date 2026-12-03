@@ -1,15 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { GripVertical } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GripVertical, X } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
+import { Checkbox } from '@/components/monos/Checkbox';
 import { DateField } from '@/components/monos/DateField';
 import { Modal } from '@/components/monos/Modal';
 import { Notice } from '@/components/monos/Notice';
 import { Progress } from '@/components/monos/Progress';
+import { SearchField } from '@/components/monos/SearchField';
+import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
@@ -21,6 +24,7 @@ import { mapBitrixTaskStatus } from '@/lib/task-status';
 import type { BxTask } from '@/types/bitrix';
 import {
   SIZE_HOURS,
+  sprintPace,
   SPRINT_CAPACITY_HOURS,
   SPRINT_SIZES,
   nextSprintDates,
@@ -76,8 +80,85 @@ const boardStatusColumns = (tasks: SprintTask[]) => {
   return columns;
 };
 const hours = (value: number) => t('{0} ч', value);
+const round = (value: number) => Math.round(value * 100) / 100;
 
-function Capacity({ stats }: { stats: SprintStats }) {
+type BacklogSort = 'priority' | 'deadline' | 'unsized' | 'size' | 'title';
+const SORT_KEY = 'sprint-backlog-sort';
+const SORTS: BacklogSort[] = ['priority', 'deadline', 'unsized', 'size', 'title'];
+const byTitle = (a: SprintTask, b: SprintTask) => a.title.localeCompare(b.title, 'ru');
+// Без срока задача уходит в конец: «9» старше любой даты ISO.
+const byDeadline = (a: SprintTask, b: SprintTask) =>
+  (a.deadline || '9').localeCompare(b.deadline || '9');
+
+// Читаем при создании состояния: поле сортировки рисуется только после загрузки доски,
+// то есть уже на клиенте, и расхождения с серверной разметкой нет.
+function savedSort(): BacklogSort {
+  try {
+    const saved = localStorage.getItem(SORT_KEY) as BacklogSort | null;
+    return saved && SORTS.includes(saved) ? saved : 'priority';
+  } catch {
+    return 'priority';
+  }
+}
+
+function backlogComparator(sort: BacklogSort) {
+  switch (sort) {
+    case 'deadline':
+      return (a: SprintTask, b: SprintTask) => byDeadline(a, b) || byTitle(a, b);
+    case 'unsized':
+      return (a: SprintTask, b: SprintTask) =>
+        Number(Boolean(a.size)) - Number(Boolean(b.size)) || byDeadline(a, b) || byTitle(a, b);
+    case 'size':
+      return (a: SprintTask, b: SprintTask) =>
+        b.sizeHours - a.sizeHours || byDeadline(a, b) || byTitle(a, b);
+    case 'title':
+      return byTitle;
+    default:
+      return (a: SprintTask, b: SprintTask) =>
+        Number(b.priority) - Number(a.priority) || byDeadline(a, b) || byTitle(a, b);
+  }
+}
+
+function PaceLine({ sprint, userId }: { sprint: Sprint; userId: string }) {
+  const pace = sprintPace(sprint);
+  const mine = sprint.stats.people.find((person) => person.id === userId);
+  if (!pace && !mine) return null;
+  const text = {
+    ahead: t('Идём впереди графика'),
+    on: t('Идём по графику'),
+    behind: t('Отстаём от графика'),
+  };
+  return (
+    <p
+      role="status"
+      className={`text-xs ${pace?.state === 'behind' ? 'font-medium text-warning-text' : 'text-ink-soft'}`}
+    >
+      {pace &&
+        `${text[pace.state]}: ${t('готово {0} ч, по графику {1} ч', sprint.stats.doneHours, Math.round(pace.expectedHours))}`}
+      {pace && mine && ' · '}
+      {mine &&
+        t(
+          'У меня: задач {0}, {1} из {2} ч, готово {3} ч',
+          mine.tasks,
+          mine.hours,
+          SPRINT_CAPACITY_HOURS,
+          mine.doneHours,
+        )}
+    </p>
+  );
+}
+
+function Capacity({
+  stats,
+  started = true,
+  selectedId,
+  onSelect,
+}: {
+  stats: SprintStats;
+  started?: boolean;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+}) {
   const unassigned = stats.people.find((person) => person.id === 'unassigned');
   return (
     <section
@@ -94,21 +175,36 @@ function Capacity({ stats }: { stats: SprintStats }) {
         <ul aria-label={t('Ёмкость по людям')} className="flex flex-wrap gap-2">
           {stats.people.map((person) =>
             person.id === 'unassigned' ? null : (
-              <li
-                key={person.id}
-                className={`rounded-ui border px-2 py-1 text-xs ${
-                  person.overloaded
-                    ? 'border-danger/40 bg-danger/10 text-danger-text'
-                    : 'border-line text-ink'
-                }`}
-              >
-                <span className="font-medium">{person.name}</span>: {hours(person.hours)} /{' '}
-                {hours(SPRINT_CAPACITY_HOURS)}, {t('готово {0} ч', person.doneHours)}
-                {person.overloaded && (
-                  <span className="ml-1 font-bold">
-                    {t('Перегрузка: {0} ч при лимите {1} ч', person.hours, SPRINT_CAPACITY_HOURS)}
+              <li key={person.id}>
+                <button
+                  type="button"
+                  aria-pressed={selectedId === person.id}
+                  title={t('Показать только задачи человека')}
+                  onClick={() => onSelect(selectedId === person.id ? null : person.id)}
+                  className={`rounded-ui border px-2 py-1 text-left text-xs ${
+                    person.overloaded
+                      ? 'border-danger/40 bg-danger/10 text-danger-text'
+                      : 'border-line text-ink'
+                  } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
+                >
+                  <span className="font-medium">{person.name}</span>:{' '}
+                  <span className="whitespace-nowrap">
+                    {hours(person.hours)} / {hours(SPRINT_CAPACITY_HOURS)}
                   </span>
-                )}
+                  {started && (
+                    <>
+                      ,{' '}
+                      <span className="whitespace-nowrap">
+                        {t('готово {0} ч', person.doneHours)}
+                      </span>
+                    </>
+                  )}
+                  {person.overloaded && (
+                    <span className="ml-1 block font-bold sm:inline">
+                      {t('Перегрузка: +{0} ч', round(person.hours - SPRINT_CAPACITY_HOURS))}
+                    </span>
+                  )}
+                </button>
               </li>
             ),
           )}
@@ -145,6 +241,8 @@ function SprintTaskCard({
   onStatus,
   onDragStart,
   onDragEnd,
+  selected,
+  onSelect,
 }: {
   task: SprintTask;
   place: string;
@@ -160,6 +258,8 @@ function SprintTaskCard({
   onStatus: (status: string) => void;
   onDragStart: (event: React.DragEvent, taskId: string) => void;
   onDragEnd: () => void;
+  selected?: boolean;
+  onSelect?: (checked: boolean) => void;
 }) {
   const priorityValue = mapBxPriority(task.priority);
   const priority = PRIORITY_LABELS[priorityValue];
@@ -180,6 +280,14 @@ function SprintTaskCard({
       }`}
     >
       <div className="flex items-start gap-2">
+        {onSelect && (
+          <Checkbox
+            ariaLabel={t('Выбрать задачу {0}', task.title)}
+            checked={!!selected}
+            disabled={busy}
+            onChange={(event) => onSelect(event.target.checked)}
+          />
+        )}
         <GripVertical
           size={14}
           strokeWidth={1.7}
@@ -197,7 +305,7 @@ function SprintTaskCard({
         </button>
         {task.size && (
           <Badge tone="neutral" className="shrink-0">
-            {task.size} · {hours(SIZE_HOURS[task.size])}
+            {task.size} ({hours(SIZE_HOURS[task.size])})
           </Badge>
         )}
       </div>
@@ -224,27 +332,33 @@ function SprintTaskCard({
           <span className={priority.color}>{priority.label}</span>
         )}
         <span>{task.deadline ? portalDay(task.deadline) : t('Без срока')}</span>
-        {task.estimateHours > 0 && <span>{t('Оценка Битрикс: {0} ч', task.estimateHours)}</span>}
       </div>
       <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 items-center gap-1">
+          <SegmentedControl
+            size="sm"
+            label={t('Размер задачи {0}', task.title)}
+            value={task.size || ''}
+            disabled={busy}
+            options={SPRINT_SIZES.map((size) => ({ value: size, label: size }))}
+            onChange={(value) => onSize(value as SprintSize)}
+          />
+          {task.size && (
+            <button
+              type="button"
+              aria-label={t('Убрать размер у задачи {0}', task.title)}
+              title={t('Убрать размер')}
+              disabled={busy}
+              onClick={() => onSize('')}
+              className="inline-flex size-6 items-center justify-center rounded-ui text-ink-faint hover:text-ink touch:size-11"
+            >
+              <X size={12} strokeWidth={1.7} aria-hidden />
+            </button>
+          )}
+        </div>
         <SelectField
           size="sm"
-          className="w-24"
-          aria-label={t('Размер задачи {0}', task.title)}
-          value={task.size || ''}
-          disabled={busy}
-          options={[
-            { value: '', label: t('Без размера') },
-            ...SPRINT_SIZES.map((size) => ({
-              value: size,
-              label: `${size} · ${SIZE_HOURS[size]} ${t('ч')}`,
-            })),
-          ]}
-          onChange={(event) => onSize(event.target.value as SprintSize | '')}
-        />
-        <SelectField
-          size="sm"
-          className="min-w-40 flex-1"
+          className="min-w-0 flex-[2_1_40%]"
           aria-label={t('Исполнитель задачи {0}', task.title)}
           value={task.responsibleId}
           disabled={busy}
@@ -257,7 +371,7 @@ function SprintTaskCard({
         {activeSprintId === place && (
           <SelectField
             size="sm"
-            className="min-w-36 flex-1"
+            className="min-w-0 flex-[1_1_45%]"
             aria-label={t('Статус задачи {0}', task.title)}
             value={taskStatus(task.status)}
             disabled={busy}
@@ -267,7 +381,7 @@ function SprintTaskCard({
         )}
         <SelectField
           size="sm"
-          className="min-w-36 flex-1"
+          className="min-w-0 flex-[1_1_30%]"
           aria-label={t('Куда перенести {0}', task.title)}
           value={place}
           disabled={busy}
@@ -296,6 +410,19 @@ export default function ProjectSprints() {
   const [createError, setCreateError] = useState('');
   const [projectFilter, setProjectFilter] = useState('all');
   const [backlogLimit, setBacklogLimit] = useState(50);
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [personFilter, setPersonFilter] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<BacklogSort>(savedSort);
+  const [selectedRaw, setSelected] = useState<Set<string>>(new Set());
+  // Задача могла уйти из бэклога, пока её держали выбранной: пачка не должна трогать чужое.
+  const selected = useMemo(() => {
+    if (!board) return selectedRaw;
+    const ids = new Set(board.backlog.map((task) => task.id));
+    return [...selectedRaw].every((id) => ids.has(id))
+      ? selectedRaw
+      : new Set([...selectedRaw].filter((id) => ids.has(id)));
+  }, [board, selectedRaw]);
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
   const [responsibleId, setResponsibleId] = useState('');
@@ -328,7 +455,7 @@ export default function ProjectSprints() {
     return () => request.current?.abort();
   }, [load, tasksVersion]);
 
-  async function act(body: Record<string, unknown>) {
+  async function act(body: Record<string, unknown>, refresh = true) {
     setBusy(true);
     try {
       const response = await fetch('/api/sprints', {
@@ -338,7 +465,7 @@ export default function ProjectSprints() {
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.message || data?.error || `HTTP_${response.status}`);
-      useKanbanStore.getState().bumpTasksVersion();
+      if (refresh) useKanbanStore.getState().bumpTasksVersion();
       return true;
     } catch (error) {
       toasts.failed(t('Не удалось выполнить действие.'), error);
@@ -369,9 +496,20 @@ export default function ProjectSprints() {
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => a.label.localeCompare(b.label, 'ru'));
   const matchesProject = (task: SprintTask) =>
-    projectFilter === 'all' || task.projectId === projectFilter;
+    (projectFilter === 'all' || task.projectId === projectFilter) &&
+    (!onlyMine || task.responsibleId === currentUser.id) &&
+    (!personFilter || task.responsibleId === personFilter);
   const backlogTasks = (board?.backlog || []).filter(matchesProject);
-  const visibleBacklogTasks = backlogTasks.slice(0, backlogLimit);
+  const query = search.trim().toLowerCase();
+  const listedBacklog = backlogTasks
+    .filter(
+      (task) =>
+        !query ||
+        task.title.toLowerCase().includes(query) ||
+        task.projectName.toLowerCase().includes(query),
+    )
+    .sort(backlogComparator(sort));
+  const visibleBacklogTasks = listedBacklog.slice(0, backlogLimit);
   const backlogStats = sprintStats(backlogTasks);
 
   async function moveTask(task: SprintTask, to: string) {
@@ -392,6 +530,19 @@ export default function ProjectSprints() {
         });
         if (!agreed) return;
       }
+    }
+    // Без размера задача весит 0 ч: ёмкость человека её не видит, и перегруз
+    // проскочит молча. Не запрещаем, но говорим об этом до переноса.
+    if (target && !task.size) {
+      const agreed = await confirm({
+        title: t('У задачи нет размера'),
+        description: t(
+          'Ёмкость человека не учтёт «{0}», пока не выбран размер. Всё равно перенести?',
+          task.title,
+        ),
+        confirmLabel: t('Всё равно перенести'),
+      });
+      if (!agreed) return;
     }
     const destination = to === 'backlog' ? t('Бэклог') : target?.name || to;
     if (await act({ action: 'moveTask', taskId: task.id, to })) {
@@ -425,6 +576,93 @@ export default function ProjectSprints() {
           : t('У задачи «{0}» убран размер', task.title),
       );
     }
+  }
+
+  // Пачка идёт по одной записи и по порядку: каждая перечитывает теги своей задачи.
+  // Доску перечитываем один раз в конце, а не после каждой записи: иначе карточки
+  // прыгали бы под рукой. При сбое остаются выбранными только не дошедшие задачи.
+  function chooseSort(value: BacklogSort) {
+    setSort(value);
+    try {
+      localStorage.setItem(SORT_KEY, value);
+    } catch {
+      // Без хранилища сортировка просто не запоминается.
+    }
+  }
+
+  async function runBulk(
+    ids: string[],
+    body: (taskId: string) => Record<string, unknown>,
+    done: (count: number) => string,
+  ) {
+    const finished: string[] = [];
+    for (const taskId of ids) {
+      if (!(await act(body(taskId), false))) break;
+      finished.push(taskId);
+    }
+    useKanbanStore.getState().bumpTasksVersion();
+    setSelected((current) => new Set([...current].filter((id) => !finished.includes(id))));
+    if (finished.length === ids.length) toasts.saved(done(finished.length));
+    else
+      toasts.failed(
+        t('Готово {0} из {1}, остальные остались выбранными.', finished.length, ids.length),
+      );
+  }
+
+  async function setSizeBulk(size: SprintSize | '') {
+    await runBulk(
+      [...selected],
+      (taskId) => ({ action: 'setSize', taskId, size }),
+      (count) => t('Размер задач ({0}): {1}', count, size || t('убран')),
+    );
+  }
+
+  async function moveBulk(to: string) {
+    const target = board?.sprints.find((sprint) => sprint.id === to);
+    const picked = [...selected].map(findTask).filter((task): task is SprintTask => Boolean(task));
+    if (!target || !picked.length) return;
+    // Один вопрос на всю пачку, а не по диалогу на задачу: десять подтверждений подряд
+    // никто не читает. Проверка та же, что у одиночного переноса.
+    const hoursBy = new Map(target.stats.people.map((person) => [person.id, person.hours]));
+    for (const task of picked)
+      if (task.responsibleId)
+        hoursBy.set(task.responsibleId, (hoursBy.get(task.responsibleId) || 0) + task.sizeHours);
+    const overloaded = [...hoursBy.entries()].filter(([, value]) => value > SPRINT_CAPACITY_HOURS);
+    const unsized = picked.filter((task) => !task.size).length;
+    if (overloaded.length || unsized) {
+      const names = overloaded
+        .map(
+          ([id, value]) =>
+            `${users.find((user) => user.id === id)?.name || id} (${value} ${t('ч')})`,
+        )
+        .join(', ');
+      const agreed = await confirm({
+        title: t('Перенести {0} в «{1}»?', picked.length, target.name),
+        description: [
+          overloaded.length
+            ? t('Перегрузка: {0}. Лимит {1} ч на человека.', names, SPRINT_CAPACITY_HOURS)
+            : '',
+          unsized ? t('Без размера: {0}, ёмкость их не учтёт.', unsized) : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        confirmLabel: t('Всё равно перенести'),
+      });
+      if (!agreed) return;
+    }
+    await runBulk(
+      picked.map((task) => task.id),
+      (taskId) => ({ action: 'moveTask', taskId, to }),
+      (count) => t('Перенесено задач: {0}, в «{1}»', count, target.name),
+    );
+  }
+
+  async function assignBulk(responsibleId: string) {
+    await runBulk(
+      [...selected],
+      (taskId) => ({ action: 'setAssignee', taskId, responsibleId }),
+      (count) => t('Исполнитель назначен задачам: {0}', count),
+    );
   }
 
   async function changeAssignee(task: SprintTask, responsibleId: string) {
@@ -491,7 +729,10 @@ export default function ProjectSprints() {
   function openCreate() {
     const dates = nextSprintDates(board?.sprints || []);
     setEditing(null);
-    setName('');
+    // Название обязательно, и пустое поле каждый раз заставляло печатать то, что уже
+    // есть в датах: подставляем неделю, правится одним кликом.
+    const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+    setName(t('Неделя {0}–{1}', day(dates.dateStart), day(dates.dateEnd)));
     setGoal('');
     setResponsibleId(currentUser.id || '');
     setDateStart(dates.dateStart.slice(0, 16));
@@ -632,6 +873,18 @@ export default function ProjectSprints() {
         setDragId(null);
         setOver(null);
       }}
+      selected={selected.has(task.id)}
+      onSelect={
+        place === 'backlog'
+          ? (checked) =>
+              setSelected((current) => {
+                const next = new Set(current);
+                if (checked) next.add(task.id);
+                else next.delete(task.id);
+                return next;
+              })
+          : undefined
+      }
     />
   );
 
@@ -660,14 +913,31 @@ export default function ProjectSprints() {
             setBacklogLimit(50);
           }}
         />
+        <Checkbox
+          checked={onlyMine}
+          disabled={!board || !currentUser.id}
+          onChange={(event) => setOnlyMine(event.target.checked)}
+        >
+          {t('Только мои')}
+        </Checkbox>
         <Button size="sm" className="ml-auto" disabled={busy || !board} onClick={openCreate}>
           {t('Новый спринт')}
         </Button>
       </div>
       <div className="mx-auto max-w-7xl space-y-4 px-4 pb-8 lg:px-6">
-        <p className="text-xs text-ink-soft">
-          {t('XL не предлагается: разбейте задачу на несколько меньших.')}
-        </p>
+        {allTasks.some((task) => !task.size) && (
+          <p className="text-xs text-ink-soft">
+            {t('XL не предлагается: разбейте задачу на несколько меньших.')}
+          </p>
+        )}
+        {personFilter && (
+          <p role="status" className="flex items-center gap-2 text-xs text-ink-soft">
+            {t('Показаны задачи: {0}', users.find((user) => user.id === personFilter)?.name || '')}
+            <Button size="sm" variant="text" onClick={() => setPersonFilter(null)}>
+              {t('Показать всех')}
+            </Button>
+          </p>
+        )}
         {failed ? (
           <Notice tone="danger">
             {t('Не удалось загрузить спринты.')}{' '}
@@ -749,8 +1019,13 @@ export default function ProjectSprints() {
                     active.stats.plannedHours,
                   )}
                 </p>
-                <Capacity stats={active.stats} />
-                <div className="flex gap-3 overflow-x-auto pb-2">
+                <PaceLine sprint={active} userId={currentUser.id} />
+                <Capacity
+                  stats={active.stats}
+                  selectedId={personFilter}
+                  onSelect={setPersonFilter}
+                />
+                <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
                   {boardStatusColumns(active.tasks).map((column) => {
                     const key = `status:${column.value}`;
                     const tasks = active.tasks.filter(
@@ -769,7 +1044,7 @@ export default function ProjectSprints() {
                               void moveStatus(task, column.value);
                           })
                         }
-                        className={`min-h-40 w-72 shrink-0 space-y-2 rounded-ui border p-2 ${
+                        className={`min-h-40 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
                           over === key ? 'border-accent bg-accent/5' : 'border-line bg-canvas'
                         }`}
                       >
@@ -833,6 +1108,11 @@ export default function ProjectSprints() {
                         >
                           {t('Изменить спринт')}
                         </Button>
+                        {active && (
+                          <span className="self-center text-xs text-ink-faint">
+                            {t('Сначала завершите текущий спринт')}
+                          </span>
+                        )}
                         <Button
                           size="sm"
                           variant="secondary"
@@ -852,7 +1132,12 @@ export default function ProjectSprints() {
                     <p className="text-xs text-ink-soft">
                       {t('Задач: {0}, часов: {1}', sprint.stats.tasks, sprint.stats.plannedHours)}
                     </p>
-                    <Capacity stats={sprint.stats} />
+                    <Capacity
+                      stats={sprint.stats}
+                      started={false}
+                      selectedId={personFilter}
+                      onSelect={setPersonFilter}
+                    />
                     {sprint.tasks.some(matchesProject) ? (
                       <div className="grid gap-2 lg:grid-cols-2">
                         {sprint.tasks
@@ -884,19 +1169,108 @@ export default function ProjectSprints() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-ink">{t('Бэклог')}</h2>
+                {backlogTasks.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="text"
+                    onClick={() =>
+                      setSelected(
+                        selected.size === visibleBacklogTasks.length
+                          ? new Set()
+                          : new Set(visibleBacklogTasks.map((task) => task.id)),
+                      )
+                    }
+                  >
+                    {selected.size === visibleBacklogTasks.length
+                      ? t('Снять выбор')
+                      : t('Выбрать все')}
+                  </Button>
+                )}
                 <span className="text-xs text-ink-soft">
                   {t('Задач: {0}, часов: {1}', backlogStats.tasks, backlogStats.plannedHours)}
                   {backlogStats.unsized ? ` · ${t('Без размера: {0}', backlogStats.unsized)}` : ''}
                 </span>
+              </div>
+              {selected.size > 0 && (
+                <div className="sticky top-24 z-10 flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 shadow-lift">
+                  <span className="text-sm text-ink">{t('Выбрано: {0}', selected.size)}</span>
+                  <SelectField
+                    size="sm"
+                    className="min-w-0 flex-[1_1_9rem] sm:w-40 sm:flex-none"
+                    aria-label={t('Размер выбранных')}
+                    value=""
+                    placeholder={t('Поставить размер')}
+                    disabled={busy}
+                    options={SPRINT_SIZES.map((size) => ({
+                      value: size,
+                      label: `${size} (${SIZE_HOURS[size]} ${t('ч')})`,
+                    }))}
+                    onChange={(event) => void setSizeBulk(event.target.value as SprintSize)}
+                  />
+                  <SelectField
+                    size="sm"
+                    className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
+                    aria-label={t('Исполнитель выбранных')}
+                    value=""
+                    placeholder={t('Назначить')}
+                    disabled={busy}
+                    options={users.map((user) => ({ value: user.id, label: user.name }))}
+                    onChange={(event) => void assignBulk(event.target.value)}
+                  />
+                  {targets.length > 0 && (
+                    <SelectField
+                      size="sm"
+                      className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
+                      aria-label={t('Перенести выбранные')}
+                      value=""
+                      placeholder={t('Перенести в спринт')}
+                      disabled={busy}
+                      options={targets.map((sprint) => ({ value: sprint.id, label: sprint.name }))}
+                      onChange={(event) => void moveBulk(event.target.value)}
+                    />
+                  )}
+                  <Button size="sm" variant="text" onClick={() => setSelected(new Set())}>
+                    {t('Сбросить выбор')}
+                  </Button>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchField
+                  size="sm"
+                  className="min-w-48 flex-1"
+                  label={t('Поиск в бэклоге')}
+                  placeholder={t('Поиск в бэклоге')}
+                  value={search}
+                  onChange={(value) => {
+                    setSearch(value);
+                    setBacklogLimit(50);
+                  }}
+                />
+                <SelectField
+                  size="sm"
+                  className="w-48"
+                  aria-label={t('Сортировка бэклога')}
+                  value={sort}
+                  options={[
+                    { value: 'priority', label: t('По приоритету') },
+                    { value: 'deadline', label: t('По сроку') },
+                    { value: 'unsized', label: t('Без размера сначала') },
+                    { value: 'size', label: t('Сначала крупные') },
+                    { value: 'title', label: t('По названию') },
+                  ]}
+                  onChange={(event) => chooseSort(event.target.value as BacklogSort)}
+                />
               </div>
               {visibleBacklogTasks.length ? (
                 <div className="grid gap-2 lg:grid-cols-2">
                   {visibleBacklogTasks.map((task) => taskCard(task, 'backlog'))}
                 </div>
               ) : (
-                <p className="text-sm text-ink-soft">{t('Бэклог пуст.')}</p>
+                <p className="text-sm text-ink-soft">
+                  {query ? t('Ничего не найдено.') : t('Бэклог пуст.')}
+                </p>
               )}
-              {backlogTasks.length > visibleBacklogTasks.length && (
+              {listedBacklog.length > visibleBacklogTasks.length && (
                 <Button variant="secondary" onClick={() => setBacklogLimit((limit) => limit + 50)}>
                   {t('Показать ещё')}
                 </Button>
@@ -923,7 +1297,7 @@ export default function ProjectSprints() {
                           >
                             {task.title}
                           </button>
-                          {task.size ? ` · ${task.size} · ${hours(SIZE_HOURS[task.size])}` : ''}
+                          {task.size ? ` · ${task.size} (${hours(SIZE_HOURS[task.size])})` : ''}
                         </li>
                       ))}
                     </ul>

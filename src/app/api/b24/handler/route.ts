@@ -4,6 +4,7 @@ import { saveDeadlineChanges } from '@/lib/deadline-changes';
 import { getDb } from '@/lib/mongo';
 import { invalidateByPrefix } from '@/lib/server-cache';
 import { bx24OAuth } from '@/lib/oauth-client';
+import { checkSprintOverload } from '@/lib/sprint-overload';
 import { enqueueTaskMirrorSync, processTaskMirrorJobs } from '@/lib/task-mirror';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -245,9 +246,12 @@ export async function POST(req: NextRequest) {
         recordEvent(db, memberId, event, raw, now).catch((recordError) =>
           console.error('Event history record failed', recordError),
         ),
-        processTaskMirrorJobs(memberId).catch((syncError) =>
-          console.error('Incremental task mirror sync failed', syncError),
-        ),
+        processTaskMirrorJobs(memberId)
+          .catch((syncError) => console.error('Incremental task mirror sync failed', syncError))
+          // Перегруз считается по зеркалу, поэтому только после синка. Комментарий
+          // нагрузку не меняет.
+          .then(() => (raw.type === 'comment_added' ? null : checkSprintOverload(memberId, db)))
+          .catch((overloadError) => console.error('Sprint overload check failed', overloadError)),
       ]);
     });
     return NextResponse.json({ status: 'ok' });

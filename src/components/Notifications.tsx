@@ -212,11 +212,14 @@ export default function Notifications({
               // Проект в событии есть не всегда (883 записи из 3870 без него),
               // а задача есть почти везде: без проекта открываем её в общем
               // списке, иначе уведомление просто не кликалось.
-              const href = item.taskId
-                ? item.projectId && item.projectId !== '0'
-                  ? `/projects/${item.projectId}?task=${encodeURIComponent(item.taskId)}`
-                  : `/all-tasks?task=${encodeURIComponent(item.taskId)}`
-                : null;
+              const href =
+                item.type === 'sprint_overload'
+                  ? '/sprints'
+                  : item.taskId
+                    ? item.projectId && item.projectId !== '0'
+                      ? `/projects/${item.projectId}?task=${encodeURIComponent(item.taskId)}`
+                      : `/all-tasks?task=${encodeURIComponent(item.taskId)}`
+                    : null;
               const createdAt = item.created_at || item.createdAt;
               const timestamp = new Date(createdAt || 0).getTime();
               const unread = Number.isFinite(timestamp) && timestamp > seenAt;

@@ -3161,6 +3161,8 @@ function sprintFixture(
 }
 
 function boardFixture(sprints: Sprint[], backlog: SprintTask[]): SprintBoard {
+  // Сервер отдаёт статистику спринтов сразу, а не после первой записи.
+  for (const sprint of sprints) sprint.stats = sprintStats(sprint.tasks);
   return { scope: 'global', projectId: '', sprints, backlog, backlogStats: sprintStats(backlog) };
 }
 
@@ -3439,18 +3441,16 @@ test(
     await expect.poll(() => api.posts.length).toBe(1);
     expect(api.posts[0]).toMatchObject({ action: 'startSprint', sprintId: '201' });
 
-    const size = page.getByRole('combobox', { name: 'Размер задачи Собрать контракт' });
-    await size.click();
-    await expect(page.getByRole('option', { name: /XL/ })).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await choose(page, size, 'M');
+    await expect(page.getByText('XL не предлагается')).toBeVisible();
+    const size = page.getByRole('group', { name: 'Размер задачи Собрать контракт' });
+    await expect(size.getByRole('button')).toHaveText(['XS', 'S', 'M', 'L']);
+    await size.getByRole('button', { name: 'M', exact: true }).click();
     await expect.poll(() => api.posts.length).toBe(2);
     expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '301', size: 'M' });
-    await expect(page.getByText('M · 18 ч').first()).toBeVisible();
-    await expect(page.getByText('Оценка Битрикс: 2.5 ч').first()).toBeVisible();
-    await expect(
-      page.getByText('XL не предлагается: разбейте задачу на несколько меньших.'),
-    ).toBeVisible();
+    await expect(page.getByText('M (18 ч)').first()).toBeVisible();
+    await expect(page.getByText('Оценка Битрикс')).toHaveCount(0);
+    // Подсказка нужна, пока есть что оценивать, а размер у единственной задачи уже есть.
+    await expect(page.getByText('XL не предлагается')).toHaveCount(0);
 
     await choose(
       page,
@@ -3469,11 +3469,179 @@ test(
     );
     await expect(active.getByText('Высокий', { exact: true })).toBeVisible();
 
-    await choose(page, page.getByRole('combobox', { name: 'Размер задачи Собрать контракт' }), '');
+    await page.getByRole('button', { name: 'Убрать размер у задачи Собрать контракт' }).click();
     await expect.poll(() => api.posts.length).toBe(4);
     expect(api.posts[3]).toMatchObject({ action: 'setSize', taskId: '301', size: '' });
   },
 );
+
+test('спринты: размер ставится пачкой, «только мои» и темп активного спринта', async ({ page }) => {
+  const active = sprintFixture('201', 'Неделя API', 'active');
+  active.dateStart = '2020-01-01T00:00:00+03:00';
+  active.dateEnd = '2020-01-07T23:59:59+03:00';
+  const mine = sprintTask('301', 'Моя задача', { size: 'M', sprintId: '201' });
+  active.tasks.push(mine);
+  const backlog = [
+    sprintTask('302', 'Первая без размера'),
+    sprintTask('303', 'Вторая без размера'),
+    sprintTask('304', 'Чужая', { responsibleId: '2', responsibleName: 'Дмитрий Соколов' }),
+  ];
+  const api = await mockSprintBoard(page, boardFixture([active], backlog));
+  await page.goto('/sprints');
+
+  // Спринт давно закончился, а ничего не готово: график должен ругаться.
+  await expect(page.getByText('Отстаём от графика')).toBeVisible();
+  await expect(page.getByText(/У меня: задач 1, 18 из 30 ч/)).toBeVisible();
+
+  await page.getByRole('checkbox', { name: 'Только мои' }).check();
+  await expect(page.getByText('Чужая')).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Только мои' }).uncheck();
+  await expect(page.getByText('Чужая')).toBeVisible();
+
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Первая без размера' }).check();
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Вторая без размера' }).check();
+  await choose(page, page.getByRole('combobox', { name: 'Размер выбранных' }), 'S');
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts).toMatchObject([
+    { action: 'setSize', taskId: '302', size: 'S' },
+    { action: 'setSize', taskId: '303', size: 'S' },
+  ]);
+  await expect(page.getByText(/Выбрано:/)).toHaveCount(0);
+});
+
+test('спринты: поиск и сортировка бэклога, пачкой в спринт и пачкой исполнитель', async ({
+  page,
+}) => {
+  const planned = sprintFixture('201', 'Неделя API', 'planned');
+  const backlog = [
+    sprintTask('401', 'Бета задача', { deadline: '2026-12-20T12:00:00+03:00', size: 'S' }),
+    sprintTask('402', 'Альфа задача', { size: 'L' }),
+    sprintTask('403', 'Гамма отчёт', { deadline: '2026-12-10T12:00:00+03:00' }),
+  ];
+  const api = await mockSprintBoard(page, boardFixture([planned], backlog));
+  await page.goto('/sprints');
+
+  const names = () =>
+    page
+      .getByRole('region', { name: 'Бэклог' })
+      .locator('article')
+      .evaluateAll((items) => items.map((item) => item.querySelector('button')?.textContent));
+  await choose(page, page.getByRole('combobox', { name: 'Сортировка бэклога' }), 'title');
+  await expect.poll(names).toEqual(['Альфа задача', 'Бета задача', 'Гамма отчёт']);
+  await choose(page, page.getByRole('combobox', { name: 'Сортировка бэклога' }), 'deadline');
+  await expect.poll(names).toEqual(['Гамма отчёт', 'Бета задача', 'Альфа задача']);
+  await choose(page, page.getByRole('combobox', { name: 'Сортировка бэклога' }), 'size');
+  await expect.poll(names).toEqual(['Альфа задача', 'Бета задача', 'Гамма отчёт']);
+  await choose(page, page.getByRole('combobox', { name: 'Сортировка бэклога' }), 'unsized');
+  await expect.poll(names).toEqual(['Гамма отчёт', 'Бета задача', 'Альфа задача']);
+  // Выбор сортировки переживает перезагрузку.
+  await page.reload();
+  await expect.poll(names).toEqual(['Гамма отчёт', 'Бета задача', 'Альфа задача']);
+  await choose(page, page.getByRole('combobox', { name: 'Сортировка бэклога' }), 'title');
+
+  await page.getByRole('searchbox', { name: 'Поиск в бэклоге' }).fill('отчёт');
+  await expect.poll(names).toEqual(['Гамма отчёт']);
+  await page.getByRole('searchbox', { name: 'Поиск в бэклоге' }).fill('нет такой');
+  await expect(page.getByText('Ничего не найдено.')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Поиск в бэклоге' }).fill('');
+
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Бета задача' }).check();
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Альфа задача' }).check();
+  await choose(page, page.getByRole('combobox', { name: 'Исполнитель выбранных' }), '2');
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts).toMatchObject([
+    { action: 'setAssignee', taskId: '401', responsibleId: '2' },
+    { action: 'setAssignee', taskId: '402', responsibleId: '2' },
+  ]);
+
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Бета задача' }).check();
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Альфа задача' }).check();
+  await choose(page, page.getByRole('combobox', { name: 'Перенести выбранные' }), '201');
+  // 30 + 6 часов у одного человека: одно общее подтверждение на пачку.
+  await page.getByRole('button', { name: 'Всё равно перенести' }).click();
+  await expect.poll(() => api.posts.length).toBe(4);
+  expect(api.posts.slice(2)).toMatchObject([
+    { action: 'moveTask', taskId: '401', to: '201' },
+    { action: 'moveTask', taskId: '402', to: '201' },
+  ]);
+});
+
+test('спринты: пачка останавливается на сбое и оставляет выбранными недошедшие', async ({
+  page,
+}) => {
+  const backlog = [
+    sprintTask('601', 'Первая'),
+    sprintTask('602', 'Вторая'),
+    sprintTask('603', 'Третья'),
+  ];
+  const board = boardFixture([], backlog);
+  const posts: string[] = [];
+  await page.route('**/api/scrum**', (route) => route.fulfill({ json: { scrum: false } }));
+  await page.route('**/api/sprints**', (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: board });
+    posts.push((request.postDataJSON() as { taskId: string }).taskId);
+    // Вторая запись падает: портал оборвал связь посреди пачки.
+    return posts.length === 2
+      ? route.fulfill({ status: 500, json: { message: 'портал недоступен' } })
+      : route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/sprints');
+  for (const title of ['Первая', 'Вторая', 'Третья'])
+    await page.getByRole('checkbox', { name: `Выбрать задачу ${title}` }).check();
+  await choose(page, page.getByRole('combobox', { name: 'Размер выбранных' }), 'S');
+  await expect(page.getByText('Готово 1 из 3, остальные остались выбранными.')).toBeVisible();
+  expect(posts).toEqual(['601', '602']);
+  await expect(page.getByRole('checkbox', { name: 'Выбрать задачу Первая' })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Выбрать задачу Вторая' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Выбрать задачу Третья' })).toBeChecked();
+  await expect(page.getByText('Выбрано: 2')).toBeVisible();
+});
+
+test('спринты: плашка человека в ёмкости показывает только его задачи', async ({ page }) => {
+  const planned = sprintFixture('201', 'Неделя API', 'planned');
+  planned.tasks.push(
+    sprintTask('501', 'Задача Анны А', { size: 'L', sprintId: '201' }),
+    sprintTask('502', 'Задача Анны Б', { size: 'M', sprintId: '201' }),
+    sprintTask('503', 'Задача Дмитрия', {
+      size: 'S',
+      sprintId: '201',
+      responsibleId: '2',
+      responsibleName: 'Дмитрий Соколов',
+    }),
+  );
+  await mockSprintBoard(page, boardFixture([planned], []));
+  await page.goto('/sprints');
+  const chip = page.getByRole('button', { name: /Анна Кузнецова: 48 ч \/ 30 ч/ });
+  await expect(chip).toContainText('Перегрузка: +18 ч');
+  await chip.click();
+  await expect(page.getByText('Задача Дмитрия')).toHaveCount(0);
+  await expect(page.getByText('Задача Анны А')).toBeVisible();
+  await expect(page.getByText('Показаны задачи: Анна Кузнецова')).toBeVisible();
+  await page.getByRole('button', { name: 'Показать всех' }).click();
+  await expect(page.getByText('Задача Дмитрия')).toBeVisible();
+});
+
+test('мои задачи: блок «Мой спринт» показывает только мои задачи активного спринта', async ({
+  page,
+}) => {
+  const active = sprintFixture('201', 'Неделя API', 'active');
+  active.tasks.push(
+    sprintTask('301', 'Моя в спринте', { size: 'S', sprintId: '201' }),
+    sprintTask('302', 'Чужая в спринте', {
+      size: 'S',
+      sprintId: '201',
+      responsibleId: '2',
+      responsibleName: 'Дмитрий Соколов',
+    }),
+  );
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/my-tasks');
+  const block = page.getByRole('region', { name: 'Мой спринт' });
+  await expect(block.getByText('Моя в спринте')).toBeVisible();
+  await expect(block.getByText('Чужая в спринте')).toHaveCount(0);
+  await expect(block).toContainText('нагрузка 6 из 30 ч');
+});
 
 test('спринты: перегрузка подтверждается, отмена ничего не меняет, без исполнителя отдельно', async ({
   page,
@@ -3502,12 +3670,14 @@ test('спринты: перегрузка подтверждается, отм�
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'moveTask', taskId: '303', to: '201' });
 
-  const size = page.getByRole('combobox', { name: 'Размер задачи Ещё задача' });
-  await choose(page, size, 'L');
+  const size = page
+    .getByRole('group', { name: 'Размер задачи Ещё задача' })
+    .getByRole('button', { name: 'L', exact: true });
+  await size.click();
   await expect(ask).toContainText('48 ч');
   await ask.getByRole('button', { name: 'Отмена' }).click();
   expect(api.posts).toHaveLength(1);
-  await choose(page, size, 'L');
+  await size.click();
   await ask.getByRole('button', { name: 'Всё равно сохранить' }).click();
   await expect.poll(() => api.posts.length).toBe(2);
   expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '303', size: 'L' });
@@ -3777,7 +3947,7 @@ test('канбан: размер виден, служебные теги не п
   });
   await page.goto('/projects/10');
   await settle(page);
-  await expect(page.getByText('M · 18 ч').first()).toBeVisible();
+  await expect(page.getByText('M (18 ч)').first()).toBeVisible();
   await expect(page.getByText('регрессия').first()).toBeVisible();
   await expect(page.getByText('sprint:55')).toHaveCount(0);
   await expect(page.getByText('size:M')).toHaveCount(0);

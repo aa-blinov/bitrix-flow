@@ -42,6 +42,7 @@ function noticeLabel(type: string) {
   if (type === 'comment_added') return t('Комментарий');
   if (type === 'task_added') return t('Новая задача');
   if (type === 'task_deleted') return t('Удаление задачи');
+  if (type === 'sprint_overload') return t('Перегрузка спринта');
   return t('Изменение задачи');
 }
 
@@ -272,11 +273,14 @@ export default function NotificationsPage() {
                   // Проект в событии есть не всегда (883 записи из 3870 без него),
                   // а задача есть почти везде: без проекта открываем её в общем
                   // списке, иначе уведомление просто не кликалось.
-                  const href = item.taskId
-                    ? item.projectId && item.projectId !== '0'
-                      ? `/projects/${item.projectId}?task=${encodeURIComponent(item.taskId)}`
-                      : `/all-tasks?task=${encodeURIComponent(item.taskId)}`
-                    : null;
+                  const href =
+                    item.type === 'sprint_overload'
+                      ? '/sprints'
+                      : item.taskId
+                        ? item.projectId && item.projectId !== '0'
+                          ? `/projects/${item.projectId}?task=${encodeURIComponent(item.taskId)}`
+                          : `/all-tasks?task=${encodeURIComponent(item.taskId)}`
+                        : null;
                   const createdAt = item.created_at || item.createdAt;
                   const typeLabel = noticeLabel(item.type);
                   // Запись без заголовка роняла всю страницу: событие портала его не обещает.

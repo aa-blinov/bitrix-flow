@@ -150,7 +150,7 @@ export function TaskCard({
           )}
           {size && (
             <Badge tone="neutral" className="shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5">
-              {size} · {SIZE_HOURS[size]} {t('ч')}
+              {size} ({SIZE_HOURS[size]} {t('ч')})
             </Badge>
           )}
           {taskTags.slice(0, 3).map((tag) => (

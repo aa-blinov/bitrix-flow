@@ -179,3 +179,22 @@ export function nextSprintDates(sprints: { dateEnd: string | null }[], today = n
   const end = base.toISOString().slice(0, 10);
   return { dateStart: `${start}T00:00:00+03:00`, dateEnd: `${end}T23:59:59+03:00` };
 }
+
+export type SprintPace = { state: 'ahead' | 'on' | 'behind'; expectedHours: number };
+
+// Линейный график: к середине недели должна быть готова половина часов. Допуск 10%
+// от плана, иначе «отстаём» зажигалось бы от одной незакрытой XS в понедельник.
+export function sprintPace(
+  sprint: Pick<Sprint, 'dateStart' | 'dateEnd' | 'stats'>,
+  now = new Date(),
+): SprintPace | null {
+  if (!sprint.dateStart || !sprint.dateEnd || !sprint.stats.plannedHours) return null;
+  const start = new Date(sprint.dateStart).getTime();
+  const end = new Date(sprint.dateEnd).getTime();
+  if (!(end > start)) return null;
+  const share = Math.min(1, Math.max(0, (now.getTime() - start) / (end - start)));
+  const expectedHours = round(sprint.stats.plannedHours * share);
+  const gap = sprint.stats.doneHours - expectedHours;
+  const margin = sprint.stats.plannedHours * 0.1;
+  return { state: gap < -margin ? 'behind' : gap > margin ? 'ahead' : 'on', expectedHours };
+}
