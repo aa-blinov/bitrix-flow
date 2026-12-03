@@ -3304,9 +3304,11 @@ test('спринты: общий экран, создание недели бе�
   };
   expect(weekday(start)).toBe(1);
   expect(weekday(end)).toBe(0);
-  await dialog.getByLabel('Название').fill('Неделя API');
+  // Имя подставлено по датам и сразу в фокусе: печатаешь поверх, Enter создаёт.
+  await expect(dialog.getByLabel('Название')).toBeFocused();
+  await page.keyboard.type('Неделя API');
   await dialog.getByLabel('Цель спринта').fill('Закрыть интеграцию');
-  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await dialog.getByLabel('Название').press('Enter');
   await expect(dialog).toBeHidden();
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({

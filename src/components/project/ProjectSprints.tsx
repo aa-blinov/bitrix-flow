@@ -1603,7 +1603,11 @@ export default function ProjectSprints() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title={editing ? t('Изменить спринт') : t('Новый спринт')}
-        description={t('Спринт живёт в Битрикс24 обычной задачей с служебным тегом.')}
+        description={
+          editing
+            ? t('Название, цель и даты можно менять до завершения спринта.')
+            : t('Спринт появится в плане. Запустить его можно, когда задачи собраны.')
+        }
         footer={
           <>
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
@@ -1621,6 +1625,12 @@ export default function ProjectSprints() {
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder={t('Например, спринт 12')}
+            // Имя подставлено по датам: сразу выделено, чтобы переписать одним набором.
+            autoFocus
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !busy) void saveSprint();
+            }}
           />
           <TextArea
             label={t('Цель спринта')}
