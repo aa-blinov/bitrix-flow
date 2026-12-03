@@ -3304,9 +3304,11 @@ test('спринты: общий экран, создание недели бе�
   };
   expect(weekday(start)).toBe(1);
   expect(weekday(end)).toBe(0);
-  await dialog.getByLabel('Название').fill('Неделя API');
+  // Имя подставлено по датам и сразу в фокусе: печатаешь поверх, Enter создаёт.
+  await expect(dialog.getByLabel('Название')).toBeFocused();
+  await page.keyboard.type('Неделя API');
   await dialog.getByLabel('Цель спринта').fill('Закрыть интеграцию');
-  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await dialog.getByLabel('Название').press('Enter');
   await expect(dialog).toBeHidden();
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({
@@ -4020,4 +4022,16 @@ test('вход возвращает на страницу, с которой в�
   await page.getByRole('button', { name: 'Войти' }).click();
   await expect(page).toHaveURL(/\/analytics\?from=2026-11-01&to=2026-11-30$/);
   await context.close();
+});
+
+test('все задачи: колонка «Размер» ставит размер прямо в строке', async ({ page }) => {
+  await page.goto('/all-tasks');
+  await page.getByRole('button', { name: 'Поля', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Размер', exact: true }).check();
+  await page.keyboard.press('Escape');
+  const select = page.getByRole('combobox', { name: /^Размер: Без размера/ }).first();
+  await expect(select).toBeVisible();
+  const saved = page.waitForRequest((request) => /size(:|%3A)M/i.test(request.postData() || ''));
+  await choose(page, select, 'M');
+  await saved;
 });

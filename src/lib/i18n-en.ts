@@ -1866,6 +1866,10 @@ export const EN: Record<string, string> = {
   'Без размера': 'No size',
   Размер: 'Size',
   Выбор: 'Select',
+  'Название, цель и даты можно менять до завершения спринта.':
+    'Name, goal and dates can be changed until the sprint is completed.',
+  'Спринт появится в плане. Запустить его можно, когда задачи собраны.':
+    'The sprint will appear in the plan. Start it once the tasks are collected.',
   Спринт: 'Sprint',
   Критичный: 'Critical',
   'Без размера: {0}': 'No size: {0}',
