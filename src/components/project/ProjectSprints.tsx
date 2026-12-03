@@ -131,32 +131,90 @@ function backlogComparator(sort: BacklogSort) {
   }
 }
 
-function PaceLine({ sprint, userId }: { sprint: Sprint; userId: string }) {
+function Stat({
+  label,
+  value,
+  hint,
+  tone = 'neutral',
+  children,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: 'neutral' | 'warning' | 'success';
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="min-w-0 space-y-1 rounded-ui border border-line bg-surface p-3">
+      <p className="text-whisper font-bold uppercase tracking-widest text-ink-faint">{label}</p>
+      <p
+        className={`text-lg font-bold leading-tight ${
+          tone === 'warning'
+            ? 'text-warning-text'
+            : tone === 'success'
+              ? 'text-success-text'
+              : 'text-ink'
+        }`}
+      >
+        {value}
+      </p>
+      {children}
+      {hint && <p className="text-xs text-ink-soft">{hint}</p>}
+    </div>
+  );
+}
+
+// Четыре числа, которые ПМ ищет первым делом: сколько сделано, сколько осталось и успеваем ли.
+function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
   const pace = sprintPace(sprint);
   const mine = sprint.stats.people.find((person) => person.id === userId);
-  if (!pace && !mine) return null;
+  const { done, tasks, doneHours, plannedHours } = sprint.stats;
   const text = {
     ahead: t('Идём впереди графика'),
     on: t('Идём по графику'),
     behind: t('Отстаём от графика'),
   };
   return (
-    <p
-      role="status"
-      className={`text-xs ${pace?.state === 'behind' ? 'font-medium text-warning-text' : 'text-ink-soft'}`}
-    >
-      {pace &&
-        `${text[pace.state]}: ${t('готово {0} ч, по графику {1} ч', sprint.stats.doneHours, Math.round(pace.expectedHours))}`}
-      {pace && mine && ' · '}
-      {mine &&
-        t(
-          'У меня: задач {0}, {1} из {2} ч, готово {3} ч',
-          mine.tasks,
-          mine.hours,
-          SPRINT_CAPACITY_HOURS,
-          mine.doneHours,
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <Stat label={t('Задачи')} value={t('{0} из {1}', done, tasks)} hint={t('готово')} />
+        <Stat label={t('Часы')} value={t('{0} из {1} ч', doneHours, plannedHours)}>
+          <Progress
+            value={plannedHours ? (doneHours / plannedHours) * 100 : 0}
+            label={t('Прогресс {0}', sprint.name)}
+            size="sm"
+          />
+        </Stat>
+        <Stat
+          label={t('Осталось')}
+          value={`${round(Math.max(0, plannedHours - doneHours))} ${t('ч')}`}
+          hint={t('по размерам задач')}
+        />
+        {pace ? (
+          <Stat
+            label={t('Темп')}
+            value={text[pace.state]}
+            tone={
+              pace.state === 'behind' ? 'warning' : pace.state === 'ahead' ? 'success' : 'neutral'
+            }
+            hint={t('готово {0} ч, по графику {1} ч', doneHours, Math.round(pace.expectedHours))}
+          />
+        ) : (
+          <Stat label={t('Темп')} value="—" hint={t('Появится, когда будут размеры и даты')} />
         )}
-    </p>
+      </div>
+      {mine && (
+        <p className="text-xs text-ink-soft">
+          {t(
+            'У меня: задач {0}, {1} из {2} ч, готово {3} ч',
+            mine.tasks,
+            mine.hours,
+            SPRINT_CAPACITY_HOURS,
+            mine.doneHours,
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -193,12 +251,17 @@ function Capacity({
                   aria-pressed={selectedId === person.id}
                   title={t('Показать только задачи человека')}
                   onClick={() => onSelect(selectedId === person.id ? null : person.id)}
-                  className={`rounded-ui border px-2 py-1 text-left text-xs ${
+                  className={`rounded-ui border bg-surface px-2.5 py-1.5 text-left text-xs ${
                     person.overloaded
                       ? 'border-danger/40 bg-danger/10 text-danger-text'
                       : 'border-line text-ink'
                   } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
                 >
+                  <Avatar
+                    name={person.name}
+                    size="xs"
+                    className="mr-1.5 inline-flex align-middle"
+                  />
                   <span className="font-medium">{person.name}</span>:{' '}
                   <span className="whitespace-nowrap">
                     {hours(person.hours)} / {hours(SPRINT_CAPACITY_HOURS)}
@@ -336,18 +399,21 @@ function SprintTaskCard({
           {task.projectName || t('Без проекта')}
         </td>
         <td className={cell}>
-          <SelectField
-            size="sm"
-            variant="underline"
-            aria-label={t('Исполнитель задачи {0}', task.title)}
-            value={task.responsibleId}
-            disabled={busy}
-            options={[
-              { value: '', label: t('Не назначен') },
-              ...users.map((user) => ({ value: user.id, label: user.name })),
-            ]}
-            onChange={(event) => onAssignee(event.target.value)}
-          />
+          <div className="flex items-center gap-2">
+            {task.responsibleName && <Avatar name={task.responsibleName} size="xs" />}
+            <SelectField
+              size="sm"
+              variant="underline"
+              aria-label={t('Исполнитель задачи {0}', task.title)}
+              value={task.responsibleId}
+              disabled={busy}
+              options={[
+                { value: '', label: t('Не назначен') },
+                ...users.map((user) => ({ value: user.id, label: user.name })),
+              ]}
+              onChange={(event) => onAssignee(event.target.value)}
+            />
+          </div>
         </td>
         <td className={`${cell} whitespace-nowrap text-ink-soft`}>
           {task.deadline ? portalDay(task.deadline) : t('Без срока')}
@@ -436,25 +502,10 @@ function SprintTaskCard({
           </Badge>
         )}
       </div>
-      {task.description && (
-        <p className="line-clamp-1 text-xs text-ink-soft" title={task.description}>
-          {task.description}
-        </p>
-      )}
       <p className="truncate text-xs font-medium text-ink-soft" title={task.projectName}>
         {task.projectName || t('Без проекта')}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-        <span className="inline-flex min-w-0 items-center gap-1">
-          {task.responsibleName ? (
-            <>
-              <Avatar name={task.responsibleName} size="xs" />
-              <span className="max-w-40 truncate">{task.responsibleName}</span>
-            </>
-          ) : (
-            <span className="text-warning-text">{t('Не назначен')}</span>
-          )}
-        </span>
         {priorityValue !== 'medium' && priority && (
           <span className={priority.color}>{priority.label}</span>
         )}
@@ -1178,6 +1229,7 @@ export default function ProjectSprints() {
           fields={filterFields}
           values={filters}
           presets={filterPresets}
+          presetVariant="secondary"
           activePreset={activePreset}
           onChange={setFilter}
           onApplyPreset={(preset) => {
@@ -1227,7 +1279,7 @@ export default function ProjectSprints() {
                 className={`space-y-3 rounded-ui border p-3 ${
                   over === `sprint:${active.id}`
                     ? 'border-accent bg-accent/5'
-                    : 'border-line bg-surface'
+                    : 'border-line bg-canvas'
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-2">
@@ -1259,25 +1311,7 @@ export default function ProjectSprints() {
                   </div>
                 </div>
                 {active.goal && <p className="text-sm text-ink-soft">{active.goal}</p>}
-                <Progress
-                  value={
-                    active.stats.plannedHours
-                      ? (active.stats.doneHours / active.stats.plannedHours) * 100
-                      : 0
-                  }
-                  label={t('Прогресс {0}', active.name)}
-                  size="sm"
-                />
-                <p className="text-xs text-ink-soft">
-                  {t(
-                    'Готово задач {0} из {1}, часов {2} из {3}',
-                    active.stats.done,
-                    active.stats.tasks,
-                    active.stats.doneHours,
-                    active.stats.plannedHours,
-                  )}
-                </p>
-                <PaceLine sprint={active} userId={currentUser.id} />
+                <SprintSummary sprint={active} userId={currentUser.id} />
                 <Capacity
                   stats={active.stats}
                   selectedId={personFilter}
@@ -1302,8 +1336,10 @@ export default function ProjectSprints() {
                               void moveStatus(task, column.value);
                           })
                         }
-                        className={`min-h-40 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
-                          over === key ? 'border-accent bg-accent/5' : 'border-line bg-canvas'
+                        className={`min-h-24 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
+                          over === key
+                            ? 'border-accent bg-accent/5'
+                            : 'border-line bg-canvas'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 px-1">

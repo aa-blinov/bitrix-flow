@@ -1866,6 +1866,13 @@ export const EN: Record<string, string> = {
   'Без размера': 'No size',
   Размер: 'Size',
   Выбор: 'Select',
+  Осталось: 'Left',
+  Темп: 'Pace',
+  готово: 'done',
+  'по размерам задач': 'by task sizes',
+  '{0} из {1}': '{0} of {1}',
+  '{0} из {1} ч': '{0} of {1} h',
+  'Появится, когда будут размеры и даты': 'Appears once sizes and dates are set',
   'Группировка бэклога': 'Backlog grouping',
   'Название, цель и даты можно менять до завершения спринта.':
     'Name, goal and dates can be changed until the sprint is completed.',
