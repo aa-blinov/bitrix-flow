@@ -207,6 +207,7 @@ interface KanbanStore {
     parentId?: string;
     stageId?: string;
     projectId?: string;
+    tags?: string[];
   }) => Promise<string | null>;
 
   // Восстановление из localStorage (вызывать в useEffect чтобы избежать hydration mismatch)

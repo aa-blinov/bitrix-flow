@@ -1866,6 +1866,9 @@ export const EN: Record<string, string> = {
   'Без размера': 'No size',
   Размер: 'Size',
   Выбор: 'Select',
+  'Контекст, ссылки, критерий готовности': 'Context, links, definition of done',
+  'Через запятую': 'Comma separated',
+  'Создать ещё одну после этой': 'Create another after this one',
   'Портал не принял перенос в другой проект':
     'The portal did not accept the move to another project',
   'Переход к спринту': 'Jump to sprint',

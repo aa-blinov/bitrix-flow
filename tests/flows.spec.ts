@@ -442,7 +442,7 @@ test('диалог создания задачи заполнен и готов 
   await page.getByRole('button', { name: 'Новая задача' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Название задачи').fill('Черновик из теста');
+  await dialog.getByLabel('Название', { exact: true }).fill('Черновик из теста');
   await expect(page).toHaveScreenshot('create-dialog.png');
   await page.keyboard.press('Escape');
 });
@@ -2307,8 +2307,8 @@ test('мессенджер: задача создаётся из реплики 
     .getByRole('button', { name: 'Создать задачу' })
     .click();
   const dialog = page.getByRole('dialog', { name: 'Новая задача' });
-  await expect(dialog.getByLabel('Название задачи')).toHaveValue('Сообщение 54');
-  await expect(dialog.getByLabel('Описание задачи')).toHaveValue(
+  await expect(dialog.getByLabel('Название', { exact: true })).toHaveValue('Сообщение 54');
+  await expect(dialog.getByLabel('Описание', { exact: true })).toHaveValue(
     /Дмитрий Соколов, .*:\nСообщение 54/,
   );
   await dialog.getByRole('button', { name: 'Отмена' }).click();
@@ -4048,4 +4048,50 @@ test('спринты: переход между неделями и бэклог
   await expect(nav.getByRole('button')).toHaveCount(3);
   await nav.getByRole('button', { name: /Следующая неделя/ }).click();
   await expect(page.getByRole('region', { name: 'Следующая неделя' })).toBeInViewport();
+});
+
+test('мои задачи: страницы списка листаются вперёд, а не возвращаются на первую', async ({
+  page,
+}) => {
+  const total = 120;
+  await page.route('**/api/tasks/all**', (route) => {
+    const url = new URL(route.request().url());
+    const number = Number(url.searchParams.get('page')) || 1;
+    const limit = Number(url.searchParams.get('limit')) || 50;
+    const tasks = Array.from({ length: Math.min(limit, total - (number - 1) * limit) }, (_, i) => {
+      const id = (number - 1) * limit + i + 1;
+      return { id: String(id), title: `Задача страницы ${id}`, status: '2', stageId: '0' };
+    });
+    return route.fulfill({ json: { tasks, total, page: number, nextOffset: null } });
+  });
+  await page.goto('/my-tasks');
+  const pagination = page.getByLabel('Пагинация');
+  await expect(page.getByText('Задача страницы 1', { exact: true })).toBeVisible();
+  await pagination.getByRole('button', { name: 'Вперёд' }).click();
+  await expect(page.getByText('Задача страницы 51', { exact: true })).toBeVisible();
+  await expect(page.getByText(/страница 2 из 3/)).toBeVisible();
+  await pagination.getByRole('button', { name: 'Вперёд' }).click();
+  await expect(page.getByText('Задача страницы 101', { exact: true })).toBeVisible();
+});
+
+test('проект: пагинация списка всегда в видимой части окна и листает страницы', async ({
+  page,
+}) => {
+  const total = 120;
+  await page.route('**/api/tasks/all**', (route) => {
+    const url = new URL(route.request().url());
+    const number = Number(url.searchParams.get('page')) || 1;
+    const limit = Number(url.searchParams.get('limit')) || 50;
+    const tasks = Array.from({ length: Math.min(limit, total - (number - 1) * limit) }, (_, i) => {
+      const id = (number - 1) * limit + i + 1;
+      return { id: String(id), title: `Задача проекта ${id}`, status: '2', stageId: '0' };
+    });
+    return route.fulfill({ json: { tasks, total, page: number, nextOffset: null } });
+  });
+  await page.goto('/projects/0?filters=all&group=none');
+  const next = page.getByLabel('Пагинация').getByRole('button', { name: 'Вперёд' });
+  await expect(next).toBeInViewport();
+  await next.click();
+  await expect(page.getByText('Задача проекта 51', { exact: true })).toBeVisible();
+  await expect(next).toBeInViewport();
 });

@@ -1707,7 +1707,9 @@ export default function TaskGrid({
   }, [pageRequest, requestKey, resultKey, setPagedTasks]);
   useEffect(() => {
     if (!loadPage || serverPageMatches) return;
-    setServerPage({ tasks: [], total: 0 });
+    // Итог остаётся прежним: с нулём число страниц схлопывалось до одной, и эффект выше
+    // возвращал номер страницы на первую, как только пользователь жал «дальше».
+    setServerPage((current) => ({ tasks: [], total: current.total }));
     setSelectedIds(new Set());
   }, [loadPage, serverPageMatches]);
 
@@ -2796,7 +2798,10 @@ export default function TaskGrid({
           )}
         </div>
         {(pageCount > 1 || hasMore) && serverPageMatches && !serverPageError && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-6">
+          <div
+            // Прилипает к низу окна: в проекте шапка выше, и пагинация уезжала под край экрана.
+            className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-canvas px-4 py-3 sm:px-6"
+          >
             <p className="text-sm text-ink-soft">
               {/* Считаем только совпадения: в иерархии к ним добавляются
                   родители-контекст, и «1–52 из 2045» вводило в заблуждение. */}

@@ -1229,6 +1229,7 @@ export async function createTask(fields: any): Promise<string> {
       TIME_ESTIMATE: fields.estimate ? fields.estimate * 3600 : 0,
       PARENT_ID: fields.parentId || 0,
       STAGE_ID: fields.stageId || undefined,
+      TAGS: fields.tags?.length ? fields.tags : undefined,
     }),
   });
   await cacheInvalidateByPrefix('tasks:');
