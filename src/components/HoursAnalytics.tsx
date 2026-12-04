@@ -1019,6 +1019,7 @@ function HoursAnalyticsView() {
                   data={pivot}
                   initialSorting={[{ id: 'total', desc: true }]}
                   numeric={[...ALL_CLASSES, 'total', 'plan', 'variance']}
+                  align="center"
                   dense
                   pageSize={100}
                   emptyLabel={t('Списаний за период нет')}
@@ -1072,6 +1073,7 @@ function HoursAnalyticsView() {
                   grouping={detailLevels}
                   initialSorting={[{ id: 'hours', desc: true }]}
                   numeric={['hours']}
+                  align="center"
                   pageSize={100}
                   emptyLabel={t('Списаний за период нет')}
                 />

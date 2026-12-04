@@ -52,6 +52,11 @@ type Props<T extends RowData> = {
   caption: string;
   /** Колонки, которые прижимаются вправо: числа читаются столбиком. */
   numeric?: string[];
+  /**
+   * Выравнивание значений и заголовков. По умолчанию числа справа, текст слева;
+   * `center` центрирует всё, как на сводных дашбордах.
+   */
+  align?: 'left' | 'center';
   /** Открыть все группы сразу: при выбранном проекте детализация и есть ответ. */
   expandAll?: boolean;
   /**
@@ -75,6 +80,7 @@ export function DataTable<T extends RowData>({
   emptyLabel,
   caption,
   numeric = [],
+  align: tableAlign = 'left',
   expandAll = false,
   pageSize = Infinity,
   dense = false,
@@ -96,8 +102,16 @@ export function DataTable<T extends RowData>({
     autoResetExpanded: false,
   });
 
-  const align = (id: string) =>
-    numeric.includes(id) ? 'whitespace-nowrap text-right tabular-nums' : 'text-left';
+  const align = (id: string) => {
+    if (tableAlign === 'center') return 'whitespace-nowrap text-center tabular-nums';
+    return numeric.includes(id) ? 'whitespace-nowrap text-right tabular-nums' : 'text-left';
+  };
+  const headerJustify = (id: string) =>
+    tableAlign === 'center'
+      ? 'justify-center text-center'
+      : numeric.includes(id)
+        ? 'justify-end text-right'
+        : 'justify-start text-left';
   const allRows = table.getRowModel().rows;
   const rows = allRows.slice(0, limit);
   const hasFooter = columns.some((column) => column.footer);
@@ -136,9 +150,7 @@ export function DataTable<T extends RowData>({
                         onClick={header.column.getToggleSortingHandler()}
                         className={cn(
                           'inline-flex w-full items-center gap-1 font-bold uppercase tracking-widest transition-colors duration-fast hover:text-ink max-sm:min-h-11',
-                          numeric.includes(header.column.id)
-                            ? 'justify-end text-right'
-                            : 'justify-start text-left',
+                          headerJustify(header.column.id),
                         )}
                       >
                         <table.FlexRender header={header} />
