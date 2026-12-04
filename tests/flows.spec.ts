@@ -3997,8 +3997,9 @@ test('карточка: служебные теги скрыты и сохран
   await choose(page, dialog.getByRole('combobox', { name: 'Размер задачи' }), 'L');
   await expect.poll(() => updates.length).toBe(2);
   // Размер теперь обычный тег: старая запись `size:M` при записи заменяется на `L`.
-  expect(updates[1].TAGS).toEqual(expect.arrayContaining(['регрессия', 'новая', 'sprint:55', 'L']));
-  expect(updates[1].TAGS.some((tag) => String(tag).startsWith('size:'))).toBe(false);
+  const tags = updates[1].TAGS as string[];
+  expect(tags).toEqual(expect.arrayContaining(['регрессия', 'новая', 'sprint:55', 'L']));
+  expect(tags.some((tag) => tag.startsWith('size:'))).toBe(false);
 });
 
 test('карточка: служебную задачу спринта нельзя удалить или править тегами', async ({ page }) => {
