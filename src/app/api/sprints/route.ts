@@ -8,6 +8,7 @@ import {
   moveTask,
   setAssignee,
   setDeadline,
+  setMeta,
   setSize,
   startSprint,
   updateSprint,
@@ -142,6 +143,14 @@ export async function POST(req: NextRequest) {
           const day = typeof body.deadline === 'string' ? body.deadline.slice(0, 10) : '';
           if (!taskId) return bad('BAD_DEADLINE');
           return NextResponse.json(await setDeadline(call, memberId, projectId, taskId, day));
+        }
+        case 'setMeta': {
+          const taskId = id(body.taskId);
+          const kind = body.kind === 'prio' || body.kind === 'type' ? body.kind : null;
+          if (!taskId || !kind || typeof body.value !== 'string') return bad('BAD_META');
+          return NextResponse.json(
+            await setMeta(call, memberId, projectId, taskId, kind, body.value),
+          );
         }
         case 'setSize': {
           const taskId = id(body.taskId);

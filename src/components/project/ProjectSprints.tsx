@@ -26,6 +26,9 @@ import type { BxTask } from '@/types/bitrix';
 import {
   SIZE_HOURS,
   TASK_SIZES,
+  TASK_PRIOS,
+  TASK_KINDS,
+  KIND_LABELS,
   hoursOfSize,
   sprintPace,
   SPRINT_CAPACITY_HOURS,
@@ -49,9 +52,19 @@ import {
   type FilterValues,
 } from '@/lib/task-filters';
 import { useKanbanStore } from '@/store/kanban';
+import { NO_PROJECT_ID } from '@/lib/no-project';
 import { useTaskModal } from './shared';
 
 const DAY = dateFormat({ day: 'numeric', month: 'short' });
+const prioOptions = () => [
+  { value: '', label: '—' },
+  ...TASK_PRIOS.map((value) => ({ value, label: value })),
+];
+const kindOptions = () => [
+  { value: '', label: '—' },
+  ...TASK_KINDS.map((value) => ({ value, label: t(KIND_LABELS[value]) })),
+];
+
 const portalDay = (value: string) => DAY.format(new Date(`${value.slice(0, 10)}T12:00:00`));
 const range = (sprint: Sprint) =>
   sprint.dateStart && sprint.dateEnd
@@ -313,6 +326,9 @@ function SprintTaskCard({
   onSize,
   onAssignee,
   onDeadline,
+  onMeta,
+  onProject,
+  projects,
   onMove,
   onStatus,
   onDragStart,
@@ -332,6 +348,9 @@ function SprintTaskCard({
   onSize: (size: TaskSize | '') => void;
   onAssignee: (userId: string) => void;
   onDeadline: (day: string) => void;
+  onMeta: (kind: 'prio' | 'type', value: string) => void;
+  onProject: (projectId: string) => void;
+  projects: { id: string; name: string }[];
   onMove: (to: string) => void;
   onStatus: (status: string) => void;
   onDragStart: (event: React.DragEvent, taskId: string) => void;
@@ -397,8 +416,48 @@ function SprintTaskCard({
             </p>
           )}
         </td>
-        <td className={`${cell} truncate text-ink-soft`} title={task.projectName}>
-          {task.projectName || t('Без проекта')}
+        <td className={cell}>
+          <SelectField
+            size="sm"
+            variant="underline"
+            aria-label={t('Проект задачи {0}', task.title)}
+            value={task.projectId && task.projectId !== '0' ? task.projectId : ''}
+            disabled={busy}
+            options={[
+              { value: '', label: t('Без проекта') },
+              ...projects.map((p) => ({ value: p.id, label: p.name })),
+              // Проект задачи может не попасть в список стора (архивный, чужой): без пункта
+              // поле показывало бы пустое место вместо его названия.
+              ...(task.projectId &&
+              task.projectId !== '0' &&
+              !projects.some((p) => p.id === task.projectId)
+                ? [{ value: task.projectId, label: task.projectName }]
+                : []),
+            ]}
+            onChange={(event) => onProject(event.target.value)}
+          />
+        </td>
+        <td className={cell}>
+          <SelectField
+            size="sm"
+            variant="underline"
+            aria-label={t('Приоритет задачи {0}', task.title)}
+            value={task.prio || ''}
+            disabled={busy}
+            options={prioOptions()}
+            onChange={(event) => onMeta('prio', event.target.value)}
+          />
+        </td>
+        <td className={cell}>
+          <SelectField
+            size="sm"
+            variant="underline"
+            aria-label={t('Тип задачи {0}', task.title)}
+            value={task.kind || ''}
+            disabled={busy}
+            options={kindOptions()}
+            onChange={(event) => onMeta('type', event.target.value)}
+          />
         </td>
         <td className={cell}>
           <div className="flex min-w-0 items-center gap-2">
@@ -578,6 +637,24 @@ function SprintTaskCard({
         )}
         <SelectField
           size="sm"
+          className="min-w-0 flex-[1_1_20%]"
+          aria-label={t('Приоритет задачи {0}', task.title)}
+          value={task.prio || ''}
+          disabled={busy}
+          options={prioOptions()}
+          onChange={(event) => onMeta('prio', event.target.value)}
+        />
+        <SelectField
+          size="sm"
+          className="min-w-0 flex-[1_1_30%]"
+          aria-label={t('Тип задачи {0}', task.title)}
+          value={task.kind || ''}
+          disabled={busy}
+          options={kindOptions()}
+          onChange={(event) => onMeta('type', event.target.value)}
+        />
+        <SelectField
+          size="sm"
           className="min-w-0 flex-[1_1_30%]"
           aria-label={t('Куда перенести {0}', task.title)}
           value={place}
@@ -618,6 +695,14 @@ export default function ProjectSprints() {
   const confirm = useConfirm();
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
   const users = useKanbanStore((state) => state.users);
+  const storeProjects = useKanbanStore((state) => state.projects);
+  const projectChoices = useMemo(
+    () =>
+      storeProjects
+        .filter((project) => !project.isArchived)
+        .map((project) => ({ id: String(project.id), name: project.name })),
+    [storeProjects],
+  );
   const currentUser = useKanbanStore((state) => state.currentUser);
   const [board, setBoard] = useState<SprintBoard | null>(null);
   const [failed, setFailed] = useState(false);
@@ -1037,6 +1122,46 @@ export default function ProjectSprints() {
     }
   }
 
+  async function changeMeta(task: SprintTask, kind: 'prio' | 'type', value: string) {
+    if ((kind === 'prio' ? task.prio : task.kind) === (value || null)) return;
+    await act({ action: 'setMeta', taskId: task.id, kind, value });
+  }
+
+  async function changeProject(task: SprintTask, projectId: string) {
+    if ((task.projectId === '0' ? '' : task.projectId) === projectId) return;
+    const remembered: BxTask = {
+      id: task.id,
+      projectId: task.projectId,
+      title: task.title,
+      description: task.description,
+      status: taskStatus(task.status),
+      priority: mapBxPriority(task.priority),
+      assigneeId: task.responsibleId,
+      assigneeName: task.responsibleName,
+      createdDate: '',
+      updatedDate: '',
+      dueDate: task.deadline || undefined,
+      estimate: task.estimateHours,
+      actualTime: 0,
+      comments: [],
+      timeEntries: [],
+      subtasks: [],
+      stageId: task.stageId,
+    };
+    setBusy(true);
+    try {
+      // Перенос идёт через стор: он знает порядок запросов Битрикса (группа и стадия отдельно).
+      useKanbanStore.getState().rememberTask(remembered);
+      await useKanbanStore.getState().moveTaskToProject(task.id, projectId || NO_PROJECT_ID);
+      useKanbanStore.getState().bumpTasksVersion();
+      toasts.saved(t('Проект задачи «{0}» изменён', task.title));
+    } catch (error) {
+      toasts.failed(t('Не удалось выполнить действие.'), error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function moveStatus(task: SprintTask, status: string) {
     const currentStatus = taskStatus(task.status);
     if (!active || task.sprintId !== active.id || currentStatus === status) return;
@@ -1214,6 +1339,9 @@ export default function ProjectSprints() {
       onSize={(size) => void setSize(task, size)}
       onAssignee={(responsibleId) => void changeAssignee(task, responsibleId)}
       onDeadline={(day) => void changeDeadline(task, day)}
+      onMeta={(kind, value) => void changeMeta(task, kind, value)}
+      onProject={(projectId) => void changeProject(task, projectId)}
+      projects={projectChoices}
       onMove={(to) => void moveTask(task, to)}
       onStatus={(status) => void moveStatus(task, status)}
       onDragStart={dragStart}
@@ -1653,10 +1781,12 @@ export default function ProjectSprints() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[77rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
+                    <table className="w-full min-w-[100rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
                       <colgroup>
                         <col className="w-12" />
                         <col />
+                        <col className="w-48" />
+                        <col className="w-24" />
                         <col className="w-32" />
                         <col className="w-40" />
                         <col className="w-40" />
@@ -1682,6 +1812,18 @@ export default function ProjectSprints() {
                             className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
                           >
                             {t('Проект')}
+                          </th>
+                          <th
+                            scope="col"
+                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                          >
+                            {t('Приоритет')}
+                          </th>
+                          <th
+                            scope="col"
+                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                          >
+                            {t('Тип')}
                           </th>
                           <th
                             scope="col"

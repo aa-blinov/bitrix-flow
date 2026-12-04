@@ -2004,4 +2004,12 @@ export const EN: Record<string, string> = {
   'Срок задачи {0}': 'Due date of task {0}',
   'Срок задачи «{0}»: {1}': 'Due date of task "{0}": {1}',
   'Срок задачи «{0}» снят': 'Due date of task "{0}" cleared',
+  'Проект задачи {0}': 'Project of task {0}',
+  'Приоритет задачи {0}': 'Priority of task {0}',
+  'Тип задачи {0}': 'Type of task {0}',
+  'Проект задачи «{0}» изменён': 'Project of task "{0}" changed',
+  Тип: 'Type',
+  Фича: 'Feature',
+  Баг: 'Bug',
+  Техдолг: 'Tech debt',
 };

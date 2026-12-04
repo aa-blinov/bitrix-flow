@@ -8,6 +8,9 @@ import {
   isSprintSystemTag,
   nextSprintDates,
   sizeFromTags,
+  prioFromTags,
+  kindFromTags,
+  withMetaTag,
   sprintIdFromTags,
   sprintPace,
   sprintStats,
@@ -28,6 +31,8 @@ const task = (overrides: Partial<SprintTask> = {}): SprintTask => ({
   estimateHours: 0,
   size: null,
   sizeHours: 0,
+  prio: null,
+  kind: null,
   sprintId: null,
   stageId: '100',
   priority: '2',
@@ -156,5 +161,21 @@ describe('XL', () => {
   it('withSizeTag заменяет размер на XL и обратно', () => {
     expect(withSizeTag(['a', 'size:S'], 'XL')).toEqual(['a', 'size:XL']);
     expect(withSizeTag(['a', 'size:XL'], null)).toEqual(['a']);
+  });
+});
+
+describe('priority and type tags', () => {
+  it('reads one value and ignores user hashtags and unknown values', () => {
+    expect(prioFromTags(['prio:P2'])).toBe('P2');
+    expect(prioFromTags(['prio:p1'])).toBe('P1');
+    expect(prioFromTags(['prio:P1', 'prio:P2'])).toBeNull();
+    expect(prioFromTags(['#prio:P1', 'prio:P9'])).toBeNull();
+    expect(kindFromTags(['type:Bug'])).toBe('bug');
+    expect(kindFromTags(['type:other'])).toBeNull();
+  });
+
+  it('replaces the old value, clears it and keeps other tags', () => {
+    expect(withMetaTag(['a', 'prio:P3'], 'prio', 'P1')).toEqual(['a', 'prio:P1']);
+    expect(withMetaTag(['a', 'type:bug'], 'type', null)).toEqual(['a']);
   });
 });

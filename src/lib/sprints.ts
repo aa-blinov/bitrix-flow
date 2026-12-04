@@ -13,6 +13,11 @@ import {
   isTaskSize,
   nextSprintDates,
   sizeFromTags,
+  prioFromTags,
+  kindFromTags,
+  isTaskPrio,
+  isTaskKind,
+  withMetaTag,
   sprintIdFromTags,
   sprintStats,
   withSizeTag,
@@ -172,6 +177,8 @@ function toSprintTask(row: SprintMirrorRow): SprintTask {
     estimateHours: round((Number(row.estimate) || 0) / 3600),
     size,
     sizeHours: hoursOfSize(size),
+    prio: prioFromTags(tags),
+    kind: kindFromTags(tags),
     sprintId: sprintIdFromTags(tags),
     stageId: String(row.stageId || '0'),
     priority: String(row.priorityValue || '1'),
@@ -1056,6 +1063,34 @@ export async function setDeadline(
     tags,
   );
   return { taskId, deadline: deadline || null };
+}
+
+export async function setMeta(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  taskId: string,
+  kind: 'prio' | 'type',
+  value: string,
+) {
+  const valid = kind === 'prio' ? isTaskPrio(value) : isTaskKind(value);
+  if (value !== '' && !valid) throw new SprintError('BAD_META', 'Недопустимое значение');
+  const { task, tags } = await readTask(call, taskId);
+  if (isSprintService(tags))
+    throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет такого поля', 400);
+  if (projectId && taskProjectId(task) !== projectId)
+    throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
+  const nextTags = withMetaTag(tags, kind, value || null);
+  const result = await call(
+    'tasks.task.update',
+    { taskId: Number(taskId), fields: { TAGS: nextTags } },
+    true,
+    true,
+  );
+  if (result === false)
+    throw new SprintError('TAG_UPDATE_FAILED', `Не удалось обновить теги задачи ${taskId}`, 502);
+  await saveMirror(memberId, taskId, { ...task, status: taskStatus(task) }, nextTags);
+  return { taskId, kind, value: value || null };
 }
 
 export async function setSize(

@@ -13,6 +13,19 @@ export const SIZE_HOURS: Record<SprintSize, number> = { XS: 3, S: 6, M: 18, L: 3
 export const hoursOfSize = (size: TaskSize | null | undefined) =>
   size && size !== 'XL' ? SIZE_HOURS[size] : 0;
 
+// Приоритет P1..P3 и тип задачи живут тегами `prio:P1` и `type:bug`, как размер: своих полей в
+// Битриксе для них нет, а теги видны и в самом портале. Значения закрытые, чтобы фильтры и
+// отчёты не разъезжались из-за опечаток в свободных тегах.
+export const TASK_PRIOS = ['P1', 'P2', 'P3'] as const;
+export const TASK_KINDS = ['feature', 'bug', 'debt'] as const;
+export type TaskPrio = (typeof TASK_PRIOS)[number];
+export type TaskKind = (typeof TASK_KINDS)[number];
+export const KIND_LABELS: Record<TaskKind, string> = {
+  feature: 'Фича',
+  bug: 'Баг',
+  debt: 'Техдолг',
+};
+
 export type SprintTask = {
   id: string;
   title: string;
@@ -25,6 +38,8 @@ export type SprintTask = {
   estimateHours: number;
   size: TaskSize | null;
   sizeHours: number;
+  prio: TaskPrio | null;
+  kind: TaskKind | null;
   sprintId: string | null;
   stageId: string;
   priority: string;
@@ -75,7 +90,13 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 export function isSprintSystemTag(tag: string) {
   const key = tagKey(tag);
-  return key === SPRINT_SERVICE_TAG || key.startsWith('size:') || key.startsWith('sprint:');
+  return (
+    key === SPRINT_SERVICE_TAG ||
+    key.startsWith('size:') ||
+    key.startsWith('sprint:') ||
+    key.startsWith('prio:') ||
+    key.startsWith('type:')
+  );
 }
 
 export function isSprintService(tags: string[]) {
@@ -112,6 +133,38 @@ export function sizeFromTags(tags: string[]): TaskSize | null {
     if (isTaskSize(size)) values.add(size);
   }
   return values.size === 1 ? [...values][0] : null;
+}
+
+function metaFromTags<T extends string>(
+  tags: string[],
+  prefix: string,
+  allowed: readonly T[],
+  normalize: (value: string) => string,
+): T | null {
+  const values = new Set<T>();
+  for (const tag of tags) {
+    if (tag.startsWith('#')) continue;
+    const key = tagKey(tag);
+    if (!key.startsWith(prefix)) continue;
+    const value = normalize(key.slice(prefix.length));
+    if (allowed.includes(value as T)) values.add(value as T);
+  }
+  return values.size === 1 ? [...values][0] : null;
+}
+
+export const prioFromTags = (tags: string[]) =>
+  metaFromTags(tags, 'prio:', TASK_PRIOS, (value) => value.toUpperCase());
+export const kindFromTags = (tags: string[]) =>
+  metaFromTags(tags, 'type:', TASK_KINDS, (value) => value.toLowerCase());
+export const isTaskPrio = (value: unknown): value is TaskPrio =>
+  TASK_PRIOS.includes(value as TaskPrio);
+export const isTaskKind = (value: unknown): value is TaskKind =>
+  TASK_KINDS.includes(value as TaskKind);
+
+export function withMetaTag(tags: string[], prefix: 'prio' | 'type', value: string | null) {
+  const next = tags.filter((tag) => !tagKey(tag).startsWith(`${prefix}:`));
+  if (value) next.push(`${prefix}:${value}`);
+  return next;
 }
 
 export function sprintIdFromTags(tags: string[]): string | null {

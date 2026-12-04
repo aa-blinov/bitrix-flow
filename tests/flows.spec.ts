@@ -3137,6 +3137,8 @@ function sprintTask(id: string, title: string, overrides: Partial<SprintTask> = 
     estimateHours: 0,
     size: null,
     sizeHours: 0,
+    prio: null,
+    kind: null,
     sprintId: null,
     stageId: '100',
     priority: '1',
@@ -3180,6 +3182,9 @@ type SprintPost = {
   taskId?: string;
   to?: string;
   size?: string;
+  kind?: string;
+  value?: string;
+  deadline?: string;
   name?: string;
   goal?: string;
   responsibleId?: string;
@@ -3259,6 +3264,12 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
       if (task) {
         task.size = (body.size || null) as SprintSize | null;
         task.sizeHours = hoursOfSize(task.size);
+      }
+    } else if (body.action === 'setMeta') {
+      const task = findTask(body.taskId || '');
+      if (task) {
+        if (body.kind === 'prio') task.prio = (body.value || null) as SprintTask['prio'];
+        else task.kind = (body.value || null) as SprintTask['kind'];
       }
     } else if (body.action === 'completeSprint') {
       const sprint = board.sprints.find((item) => item.id === body.sprintId);
@@ -3439,6 +3450,23 @@ test('спринты: статус задачи меняется через де
   await expect(
     page.getByRole('region', { name: 'В работе', exact: true }).getByText('Задача для запуска'),
   ).toBeVisible();
+});
+
+test('спринты: приоритет и тип ставятся из таблицы бэклога', async ({ page }) => {
+  const task = sprintTask('311', 'Починить вход');
+  const api = await mockSprintBoard(page, boardFixture([], [task]));
+  await page.goto('/sprints');
+  await choose(page, page.getByRole('combobox', { name: 'Приоритет задачи Починить вход' }), 'P1');
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({
+    action: 'setMeta',
+    taskId: '311',
+    kind: 'prio',
+    value: 'P1',
+  });
+  await choose(page, page.getByRole('combobox', { name: 'Тип задачи Починить вход' }), 'bug');
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts[1]).toMatchObject({ action: 'setMeta', kind: 'type', value: 'bug' });
 });
 
 test(
