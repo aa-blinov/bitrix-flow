@@ -54,8 +54,33 @@ import {
 import { useKanbanStore } from '@/store/kanban';
 import { NO_PROJECT_ID } from '@/lib/no-project';
 import { useTaskModal } from './shared';
+import { prefetchTaskModal } from '@/components/LazyTaskModal';
 
 const DAY = dateFormat({ day: 'numeric', month: 'short' });
+// Задача спринта в формате общего стора: карточка открывается сразу, без ожидания портала, а
+// недостающее (теги, комментарии, часы) она догружает сама.
+function toBxTask(task: SprintTask): BxTask {
+  return {
+    id: task.id,
+    projectId: task.projectId,
+    title: task.title,
+    description: task.description,
+    status: taskStatus(task.status),
+    priority: mapBxPriority(task.priority),
+    assigneeId: task.responsibleId,
+    assigneeName: task.responsibleName,
+    createdDate: '',
+    updatedDate: '',
+    dueDate: task.deadline || undefined,
+    estimate: task.estimateHours,
+    actualTime: 0,
+    comments: [],
+    timeEntries: [],
+    subtasks: [],
+    stageId: task.stageId,
+  };
+}
+
 const prioOptions = () => [
   { value: '', label: '—' },
   ...TASK_PRIOS.map((value) => ({ value, label: value })),
@@ -394,6 +419,8 @@ function SprintTaskCard({
             <button
               type="button"
               onClick={onOpen}
+              onPointerEnter={prefetchTaskModal}
+              onFocus={prefetchTaskModal}
               className="min-w-0 truncate text-left text-sm text-ink hover:underline"
               title={task.title}
             >
@@ -562,6 +589,8 @@ function SprintTaskCard({
         <button
           type="button"
           onClick={onOpen}
+          onPointerEnter={prefetchTaskModal}
+          onFocus={prefetchTaskModal}
           className={`min-w-0 flex-1 text-left text-sm font-medium leading-snug text-ink hover:underline ${
             task.done ? 'line-through' : ''
           }`}
@@ -733,7 +762,16 @@ export default function ProjectSprints() {
   const [dateEnd, setDateEnd] = useState('');
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [destinations, setDestinations] = useState<Record<string, string>>({});
-  const { open, modal } = useTaskModal();
+  // Без списка известных задач карточка при первом открытии ждала задачу из портала: отсюда
+  // подвисание на первом клике и мгновенное открытие всех следующих (они уже в сторе).
+  const knownTasks = useMemo(
+    () =>
+      board
+        ? [...board.backlog, ...board.sprints.flatMap((sprint) => sprint.tasks)].map(toBxTask)
+        : [],
+    [board],
+  );
+  const { open, modal } = useTaskModal(knownTasks);
   const request = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -1129,25 +1167,7 @@ export default function ProjectSprints() {
 
   async function changeProject(task: SprintTask, projectId: string) {
     if ((task.projectId === '0' ? '' : task.projectId) === projectId) return;
-    const remembered: BxTask = {
-      id: task.id,
-      projectId: task.projectId,
-      title: task.title,
-      description: task.description,
-      status: taskStatus(task.status),
-      priority: mapBxPriority(task.priority),
-      assigneeId: task.responsibleId,
-      assigneeName: task.responsibleName,
-      createdDate: '',
-      updatedDate: '',
-      dueDate: task.deadline || undefined,
-      estimate: task.estimateHours,
-      actualTime: 0,
-      comments: [],
-      timeEntries: [],
-      subtasks: [],
-      stageId: task.stageId,
-    };
+    const remembered = toBxTask(task);
     setBusy(true);
     try {
       // Перенос идёт через стор: он знает порядок запросов Битрикса (группа и стадия отдельно).
@@ -1165,25 +1185,7 @@ export default function ProjectSprints() {
   async function moveStatus(task: SprintTask, status: string) {
     const currentStatus = taskStatus(task.status);
     if (!active || task.sprintId !== active.id || currentStatus === status) return;
-    const remembered: BxTask = {
-      id: task.id,
-      projectId: task.projectId,
-      title: task.title,
-      description: task.description,
-      status: currentStatus,
-      priority: mapBxPriority(task.priority),
-      assigneeId: task.responsibleId,
-      assigneeName: task.responsibleName,
-      createdDate: '',
-      updatedDate: '',
-      dueDate: task.deadline || undefined,
-      estimate: task.estimateHours,
-      actualTime: 0,
-      comments: [],
-      timeEntries: [],
-      subtasks: [],
-      stageId: task.stageId,
-    };
+    const remembered = toBxTask(task);
     setBusy(true);
     try {
       // updateTaskField ищет задачу в сторе и сам выбирает разрешённое действие Битрикса.

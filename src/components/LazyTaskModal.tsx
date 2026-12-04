@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import type { BxTask } from '@/types/bitrix';
 
 const loadTaskModal = () => import('@/components/TaskModal');
@@ -29,5 +29,13 @@ export default function LazyTaskModal({
     return () => window.clearTimeout(timer);
   }, []);
   if (!task) return null;
-  return <TaskModal task={task} onClose={onClose} />;
+  // Своя граница Suspense: пока чанк карточки грузится, компонент приостанавливается, и без неё
+  // ближайшей оказывалась loading.tsx раздела. Она подменяла всю страницу лоадером: страница
+  // мигала, а прокрутка при возврате сбрасывалась. Дальше чанк уже загружен, поэтому только
+  // первый раз.
+  return (
+    <Suspense fallback={null}>
+      <TaskModal task={task} onClose={onClose} />
+    </Suspense>
+  );
 }
