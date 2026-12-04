@@ -12,6 +12,8 @@ import {
   moveTask,
   setAssignee,
   setDeadline,
+  stopSprint,
+  reopenSprint,
   setSize,
   updateSprint,
   type Call,
@@ -603,6 +605,40 @@ describe('sprint task mutations', () => {
       }),
     ).rejects.toMatchObject({ portalCode: 'BAD_DATES' });
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it('stops an active sprint and reopens a completed one, refusing the wrong state', async () => {
+    const make = (status: string) =>
+      vi.fn(async (method: string, params: any) => {
+        if (method === 'tasks.task.get') {
+          if (params['select[0]']) return { task: { id: '5', tags: ['bitrixflow:sprint'] } };
+          return { task: { id: '5', groupId: '10', status } };
+        }
+        if (method === 'tasks.task.pause' || method === 'tasks.task.renew') return true;
+        throw new Error(`Unexpected method ${method}`);
+      });
+
+    const active = make('3');
+    await expect(stopSprint(active as unknown as Call, 'm', '10', '5')).resolves.toEqual({
+      sprintId: '5',
+      status: 'planned',
+    });
+    expect(active).toHaveBeenCalledWith('tasks.task.pause', { taskId: 5 }, true);
+    expect(updateOne.mock.calls.at(-1)?.[1].$set.data.status).toBe('2');
+
+    await expect(stopSprint(make('5') as unknown as Call, 'm', '10', '5')).rejects.toMatchObject({
+      portalCode: 'SPRINT_COMPLETED',
+    });
+
+    const done = make('5');
+    await expect(reopenSprint(done as unknown as Call, 'm', '10', '5')).resolves.toEqual({
+      sprintId: '5',
+      status: 'planned',
+    });
+    expect(done).toHaveBeenCalledWith('tasks.task.renew', { taskId: 5 }, true);
+    await expect(reopenSprint(make('3') as unknown as Call, 'm', '10', '5')).rejects.toMatchObject({
+      portalCode: 'SPRINT_NOT_COMPLETED',
+    });
   });
 
   it('sets a due date keeping the old time and clears it', async () => {

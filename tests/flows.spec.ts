@@ -3233,6 +3233,9 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
     } else if (body.action === 'startSprint') {
       const sprint = board.sprints.find((item) => item.id === body.sprintId);
       if (sprint) sprint.status = 'active';
+    } else if (body.action === 'stopSprint' || body.action === 'reopenSprint') {
+      const sprint = board.sprints.find((item) => item.id === body.sprintId);
+      if (sprint) sprint.status = 'planned';
     } else if (body.action === 'updateSprint') {
       const sprint = board.sprints.find((item) => item.id === body.sprintId);
       if (sprint) {
@@ -4090,6 +4093,27 @@ test('все задачи: приоритет P и тип показаны в к
   await page.keyboard.press('Escape');
   await expect(page.getByText('Перевести справочники на GraphQL')).toBeVisible();
   await expect(page.getByText('Свести бюджет кампании')).toHaveCount(0);
+});
+
+test('спринты: активный спринт можно остановить, завершённый вернуть', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', []);
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', []);
+  const api = await mockSprintBoard(page, boardFixture([active, done], []));
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Остановить', exact: true })
+    .click();
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({ action: 'stopSprint', sprintId: '201' });
+  await expect(page.getByText('Спринт остановлен')).toBeVisible();
+
+  await page.getByText('Прошлая неделя').first().click();
+  await page.getByRole('button', { name: 'Вернуть из завершённых' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Вернуть', exact: true }).click();
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts[1]).toMatchObject({ action: 'reopenSprint', sprintId: '199' });
 });
 
 test('спринты: переход между неделями и бэклогом по кнопкам', async ({ page }) => {

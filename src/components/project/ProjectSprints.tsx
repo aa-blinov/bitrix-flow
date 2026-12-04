@@ -1182,6 +1182,32 @@ export default function ProjectSprints() {
     }
   }
 
+  async function stopActive(sprint: Sprint) {
+    const agreed = await confirm({
+      title: t('Остановить «{0}»?', sprint.name),
+      description: t(
+        'Спринт вернётся в запланированные, задачи останутся в нём. Потом его можно запустить снова.',
+      ),
+      confirmLabel: t('Остановить'),
+    });
+    if (!agreed) return;
+    if (await act({ action: 'stopSprint', sprintId: sprint.id }))
+      toasts.saved(t('Спринт остановлен'));
+  }
+
+  async function reopenCompleted(sprint: Sprint) {
+    const agreed = await confirm({
+      title: t('Вернуть «{0}» из завершённых?', sprint.name),
+      description: t(
+        'Спринт станет запланированным. Задачи, которые при завершении перенесли в бэклог или другой спринт, обратно не вернутся.',
+      ),
+      confirmLabel: t('Вернуть'),
+    });
+    if (!agreed) return;
+    if (await act({ action: 'reopenSprint', sprintId: sprint.id }))
+      toasts.saved(t('Спринт возвращён'));
+  }
+
   async function moveStatus(task: SprintTask, status: string) {
     const currentStatus = taskStatus(task.status);
     if (!active || task.sprintId !== active.id || currentStatus === status) return;
@@ -1491,6 +1517,14 @@ export default function ProjectSprints() {
                       onClick={() => openEdit(active)}
                     >
                       {t('Изменить спринт')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      disabled={busy}
+                      onClick={() => void stopActive(active)}
+                    >
+                      {t('Остановить')}
                     </Button>
                     <Button
                       size="sm"
@@ -1901,6 +1935,16 @@ export default function ProjectSprints() {
                       {t('Задач: {0}, часов: {1}', sprint.stats.tasks, sprint.stats.plannedHours)}
                     </summary>
                     {sprint.goal && <p className="mt-2 text-sm text-ink-soft">{sprint.goal}</p>}
+                    <div className="mt-2">
+                      <Button
+                        size="sm"
+                        variant="quiet"
+                        disabled={busy}
+                        onClick={() => void reopenCompleted(sprint)}
+                      >
+                        {t('Вернуть из завершённых')}
+                      </Button>
+                    </div>
                     <ul className="mt-2 space-y-1 text-sm text-ink-soft">
                       {sprint.tasks.filter(matchesProject).map((task) => (
                         <li key={task.id}>

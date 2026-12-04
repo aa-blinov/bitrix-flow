@@ -11,6 +11,8 @@ import {
   setMeta,
   setSize,
   startSprint,
+  stopSprint,
+  reopenSprint,
   updateSprint,
   type Call,
   type SprintMove,
@@ -105,6 +107,13 @@ export async function POST(req: NextRequest) {
           const sprintId = id(body.sprintId);
           if (!sprintId) return bad('BAD_SPRINT');
           return NextResponse.json(await startSprint(call, memberId, projectId, sprintId, userId));
+        }
+        case 'stopSprint':
+        case 'reopenSprint': {
+          const sprintId = id(body.sprintId);
+          if (!sprintId) return bad('BAD_SPRINT');
+          const run = body.action === 'stopSprint' ? stopSprint : reopenSprint;
+          return NextResponse.json(await run(call, memberId, projectId, sprintId, userId));
         }
         case 'completeSprint': {
           const sprintId = id(body.sprintId);

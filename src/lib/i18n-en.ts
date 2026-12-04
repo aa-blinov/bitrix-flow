@@ -2016,4 +2016,14 @@ export const EN: Record<string, string> = {
   'Без приоритета': 'No priority',
   'Без типа': 'No type',
   'Уровень задачи': 'Task level',
+  Остановить: 'Stop',
+  'Остановить «{0}»?': 'Stop "{0}"?',
+  'Спринт вернётся в запланированные, задачи останутся в нём. Потом его можно запустить снова.':
+    'The sprint goes back to planned, its tasks stay in it. You can start it again later.',
+  'Спринт остановлен': 'Sprint stopped',
+  'Вернуть из завершённых': 'Reopen',
+  'Вернуть «{0}» из завершённых?': 'Reopen "{0}"?',
+  'Спринт станет запланированным. Задачи, которые при завершении перенесли в бэклог или другой спринт, обратно не вернутся.':
+    'The sprint becomes planned. Tasks moved to the backlog or another sprint when it was completed will not come back.',
+  'Спринт возвращён': 'Sprint reopened',
 };

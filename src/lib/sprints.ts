@@ -907,6 +907,52 @@ export async function startSprint(
   return { sprintId, status: 'active' as const };
 }
 
+export async function stopSprint(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  sprintId: string,
+  userId = memberId,
+) {
+  const target = await sprintProject(call, memberId, userId, projectId);
+  const { task, tags } = await readTask(call, sprintId);
+  if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
+  if (taskProjectId(task) !== target.projectId)
+    throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
+  const status = taskStatus(task);
+  if (status === '5') throw new SprintError('SPRINT_COMPLETED', 'Спринт уже завершён', 409);
+  if (status !== '3') return { sprintId, status: 'planned' as const, alreadyStopped: true };
+  // Остановка это откат запуска: задачи остаются в спринте, он снова ждёт запуска.
+  const result = await call('tasks.task.pause', { taskId: Number(sprintId) }, true);
+  if (result === false)
+    throw new SprintError('SPRINT_STOP_FAILED', 'Не удалось остановить спринт', 502);
+  await saveMirror(memberId, sprintId, { ...task, status: '2' }, tags);
+  return { sprintId, status: 'planned' as const };
+}
+
+export async function reopenSprint(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  sprintId: string,
+  userId = memberId,
+) {
+  const target = await sprintProject(call, memberId, userId, projectId);
+  const { task, tags } = await readTask(call, sprintId);
+  if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
+  if (taskProjectId(task) !== target.projectId)
+    throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
+  if (taskStatus(task) !== '5')
+    throw new SprintError('SPRINT_NOT_COMPLETED', 'Спринт не завершён', 409);
+  // Откат завершения: спринт возвращается в запланированные. Задачи, которые при завершении
+  // перенесли в бэклог или другой спринт, обратно не едут: у них уже другой тег sprint:.
+  const result = await call('tasks.task.renew', { taskId: Number(sprintId) }, true);
+  if (result === false)
+    throw new SprintError('SPRINT_REOPEN_FAILED', 'Не удалось вернуть спринт', 502);
+  await saveMirror(memberId, sprintId, { ...task, status: '2' }, tags);
+  return { sprintId, status: 'planned' as const };
+}
+
 export async function moveTask(
   call: Call,
   memberId: string,
