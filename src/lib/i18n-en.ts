@@ -1997,4 +1997,8 @@ export const EN: Record<string, string> = {
   'Ответственный: {0}': 'Owner: {0}',
   'Сначала перенесите задачу в бэклог в разделе «Спринты».':
     'Move the task to the backlog in the Sprints section first.',
+  'Основная навигация': 'Main navigation',
+  'Нет сети': 'No connection',
+  'Задачи и сообщения откроются, когда появится интернет.':
+    'Tasks and messages will open when the internet is back.',
 };

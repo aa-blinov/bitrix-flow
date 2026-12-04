@@ -6,6 +6,7 @@ import { ToastProvider } from '@/components/monos/toast';
 import { ConfirmProvider } from '@/components/monos/confirm-dialog';
 import { ThemeProvider } from '@/components/monos/theme';
 import LocaleProvider from '@/components/LocaleProvider';
+import PwaRegister from '@/components/PwaRegister';
 
 // JetBrains Mono — единственная гарнитура в наборе @monos/ui. Подгружается
 // с кириллицей, потому что весь интерфейс приложения русский.
@@ -23,11 +24,19 @@ export const metadata: Metadata = {
   // Данные портала за логином: поисковикам тут делать нечего.
   robots: { index: false, follow: false },
   formatDetection: { telephone: false },
+  appleWebApp: { capable: true, title: 'BitrixFlow', statusBarStyle: 'default' },
+  icons: { apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // Под вырез и жестовую панель: отступы берутся из env(safe-area-inset-*).
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#fbf1c7' },
+    { media: '(prefers-color-scheme: dark)', color: '#282828' },
+  ],
   // Зум не блокируем: maximum-scale=1 ломает увеличение текста на телефоне
   // (WCAG 1.4.4) и ничего не давало взамен.
 };
@@ -75,6 +84,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             } catch {} })()`,
           }}
         />
+        <PwaRegister />
         <LocaleProvider>
           <ThemeProvider>
             <ToastProvider>
