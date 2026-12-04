@@ -12,7 +12,7 @@ import { lockScroll } from './scroll-lock';
 export type DrawerProps = {
   open: boolean;
   onClose: () => void;
-  side?: 'left' | 'right';
+  side?: 'left' | 'right' | 'bottom';
   title?: string;
   description?: string;
   closeLabel?: string;
@@ -29,7 +29,7 @@ const DRAWER_CSS = `
 @keyframes ui-drawer-in {
   from {
     opacity: 0.6;
-    transform: translateX(var(--ui-drawer-from));
+    transform: var(--ui-drawer-from);
   }
   to {
     opacity: 1;
@@ -119,14 +119,25 @@ export function Drawer({
           aria-describedby={description ? descriptionId : undefined}
           tabIndex={-1}
           className={cn(
-            'ui-drawer absolute inset-y-0',
-            side === 'left' ? 'start-0 border-e' : 'end-0 border-s',
+            'ui-drawer absolute',
+            // Нижняя шторка: на телефоне меню тянется к большому пальцу, а не к краю экрана.
+            side === 'bottom'
+              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-ui border-t'
+              : cn('inset-y-0 max-w-md', side === 'left' ? 'start-0 border-e' : 'end-0 border-s'),
             'w-full overflow-y-auto border-line bg-canvas text-ink shadow-overlay outline-none',
             PAD.dialog,
-            'max-w-md',
             className,
           )}
-          style={{ '--ui-drawer-from': side === 'left' ? '-100%' : '100%' } as React.CSSProperties}
+          style={
+            {
+              '--ui-drawer-from':
+                side === 'bottom'
+                  ? 'translateY(100%)'
+                  : side === 'left'
+                    ? 'translateX(-100%)'
+                    : 'translateX(100%)',
+            } as React.CSSProperties
+          }
         >
           <IconButton
             label={closeLabel}

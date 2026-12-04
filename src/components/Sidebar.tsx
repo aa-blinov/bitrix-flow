@@ -470,9 +470,10 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
       <Drawer
         open={mobileOpen}
         onClose={() => setMobileOpen(false)}
-        side="left"
+        side="bottom"
         title={t('Меню')}
-        className="w-[86vw] max-w-sm p-0 lg:hidden"
+        // Шторка снизу, выше нижней навигации: пальцу не надо тянуться к левому краю.
+        className="h-[85dvh] p-0 pb-[var(--bottom-nav)] lg:hidden [&>h2]:sr-only"
       >
         <div id={mobileMenuId} className="h-full">
           {SidebarContent()}
@@ -501,10 +502,9 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
             <Link
               key={href}
               href={href}
-              prefetch={false}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] leading-none transition-colors duration-fast',
+                'relative flex min-h-14 min-w-0 flex-1 touch-manipulation select-none flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] leading-none outline-none [-webkit-tap-highlight-color:transparent] focus-visible:bg-surface active:bg-surface',
                 active ? 'font-bold text-ink' : 'text-ink-soft',
               )}
             >
@@ -534,7 +534,7 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
           aria-expanded={mobileOpen}
           aria-controls={mobileOpen ? mobileMenuId : undefined}
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] leading-none text-ink-soft"
+          className="flex min-h-14 min-w-0 flex-1 touch-manipulation select-none flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] leading-none text-ink-soft outline-none [-webkit-tap-highlight-color:transparent] focus-visible:bg-surface"
         >
           <span
             className={cn(

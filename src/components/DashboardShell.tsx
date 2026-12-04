@@ -132,7 +132,7 @@ export default function DashboardShell({
   });
 
   return (
-    <div className="min-h-screen bg-canvas" suppressHydrationWarning>
+    <div className="min-h-dvh bg-canvas" suppressHydrationWarning>
       <a
         href="#main-content"
         className="sr-only z-modal rounded-ui bg-ink px-4 py-2 text-sm font-bold text-canvas focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -149,7 +149,7 @@ export default function DashboardShell({
         id="main-content"
         tabIndex={-1}
         aria-busy={connectionWaiting || undefined}
-        className="min-h-screen pb-[var(--bottom-nav)] focus:outline-none lg:pb-0 lg:pl-64"
+        className="min-h-dvh pb-[var(--bottom-nav)] focus:outline-none lg:pb-0 lg:pl-64"
       >
         {connectionState === 'error' && !isConnectionPage && (
           <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-8">
