@@ -20,7 +20,7 @@ export type SegmentedControlProps = {
 };
 
 const SIZES: Record<'sm' | 'md', string> = {
-  sm: 'min-h-7 px-2.5 text-whisper touch:min-h-11',
+  sm: 'min-h-7 px-2 text-whisper touch:min-h-11',
   md: 'min-h-8 px-3 text-xs touch:min-h-11',
 };
 
@@ -52,7 +52,8 @@ export function SegmentedControl({
       role="group"
       aria-label={label || undefined}
       className={cn(
-        'inline-flex max-w-full overflow-x-auto rounded-ui border border-line-control bg-surface p-0.5 touch:h-11',
+        // Ни прокрутки, ни обрезки: в узкой ячейке таблицы ряд сжимается, а не уезжает.
+        'inline-flex min-w-0 max-w-full rounded-ui border border-line-control bg-surface p-0.5 touch:h-11',
         className,
       )}
     >
@@ -64,7 +65,7 @@ export function SegmentedControl({
           disabled={disabled || option.disabled}
           onClick={() => pick(option)}
           className={cn(
-            'relative inline-flex h-full min-w-0 shrink-0 items-center justify-center rounded-ui whitespace-nowrap uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30',
+            'relative inline-flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden rounded-ui whitespace-nowrap uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30',
             SIZES[size] || SIZES.md,
             current === option.value
               ? 'text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
