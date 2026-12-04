@@ -3996,10 +3996,9 @@ test('карточка: служебные теги скрыты и сохран
 
   await choose(page, dialog.getByRole('combobox', { name: 'Размер задачи' }), 'L');
   await expect.poll(() => updates.length).toBe(2);
-  expect(updates[1].TAGS).toEqual(
-    expect.arrayContaining(['регрессия', 'новая', 'sprint:55', 'size:L']),
-  );
-  expect(updates[1].TAGS).not.toContain('size:M');
+  // Размер теперь обычный тег: старая запись `size:M` при записи заменяется на `L`.
+  expect(updates[1].TAGS).toEqual(expect.arrayContaining(['регрессия', 'новая', 'sprint:55', 'L']));
+  expect(updates[1].TAGS.some((tag) => String(tag).startsWith('size:'))).toBe(false);
 });
 
 test('карточка: служебную задачу спринта нельзя удалить или править тегами', async ({ page }) => {
@@ -4130,14 +4129,9 @@ test('все задачи: колонка «Размер» ставит разм
   await saved;
 });
 
-test('все задачи: приоритет P и тип показаны в колонках и работают как фильтры', async ({
-  page,
-}) => {
+test('все задачи: приоритет P и тип видны сразу и работают как фильтры', async ({ page }) => {
   await page.goto('/all-tasks');
-  await page.getByRole('button', { name: 'Поля', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Приоритет P', exact: true }).check();
-  await page.getByRole('checkbox', { name: 'Тип', exact: true }).check();
-  await page.keyboard.press('Escape');
+  // Колонки включены по умолчанию: приоритет P и тип стоят в таблице без «Полей».
   const row = page.getByRole('row').filter({ hasText: 'Перевести справочники на GraphQL' });
   await expect(row.getByRole('combobox', { name: /^Приоритет P: P1/ })).toBeVisible();
   await expect(row.getByRole('combobox', { name: /^Тип: Баг/ })).toBeVisible();

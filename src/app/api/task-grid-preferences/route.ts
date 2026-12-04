@@ -18,6 +18,9 @@ const COLUMN_KEYS = new Set([
   'comments',
   'parent',
   'storyPoints',
+  'size',
+  'prio',
+  'taskType',
   'tags',
 ]);
 

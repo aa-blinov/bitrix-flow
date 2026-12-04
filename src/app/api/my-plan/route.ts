@@ -6,7 +6,14 @@ import { isSprintService } from '@/lib/sprint-shared';
 
 export const dynamic = 'force-dynamic';
 
-export type PlanTask = { id: string; title: string; deadline: string; groupId: string };
+export type PlanTask = {
+  id: string;
+  title: string;
+  deadline: string;
+  groupId: string;
+  /** Теги портала: приоритет P и тип читаются из них. */
+  tags: string[];
+};
 export type PlanStage = { id: string; title: string; color: string; tasks: PlanTask[] };
 
 const PLAN_PAGE_SIZE = 50;
@@ -139,6 +146,7 @@ export function GET(req: NextRequest) {
               title: String(task.title ?? task.TITLE ?? ''),
               deadline: String(task.deadline ?? task.DEADLINE ?? ''),
               groupId: String(task.groupId ?? task.GROUP_ID ?? '0'),
+              tags: bitrixTaskTags(task.tags ?? task.TAGS),
             })),
           },
           total,

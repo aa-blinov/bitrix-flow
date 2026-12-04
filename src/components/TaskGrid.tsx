@@ -66,6 +66,7 @@ import {
   TASK_SIZES,
   hoursOfSize,
   sizeFromTags,
+  isTaskMetaTag,
   prioFromTags,
   kindFromTags,
   withPrioTag,
@@ -89,6 +90,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { usePathname, useSearchParams } from 'next/navigation';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import { Badge } from '@/components/monos/Badge';
+import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { DateField } from '@/components/monos/DateField';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
@@ -347,12 +349,16 @@ type SavedView = {
 };
 // Дедлайн сразу за исполнителем: последним он уезжал за правый край на
 // обычном ноутбуке, и главный сигнал списка было не видно без прокрутки.
+// Приоритет P и тип задачи стоят рядом с дедлайном: это ответ на «что брать»,
+// а не служебные поля, которые ищут в «Полях». Bitrix-приоритет остаётся следом.
 const DEFAULT_COLUMNS: ColumnKey[] = [
   'title',
   'project',
   'stage',
   'assignee',
   'deadline',
+  'prio',
+  'taskType',
   'priority',
   'estimate',
   'actual',
@@ -365,6 +371,21 @@ function normalizeVisibleColumns(columns: unknown): ColumnKey[] {
   );
   const unique = [...new Set(valid)];
   return unique.includes('title') ? unique : ['title', ...unique];
+}
+
+// Версия раскладки: сохранённые до неё таблицы один раз получают новые колонки
+// (приоритет P и тип) и запоминают это. Кто потом уберёт их сам, больше не увидит.
+const LAYOUT_VERSION = 2;
+const ADDED_IN_V2: ColumnKey[] = ['prio', 'taskType'];
+
+function upgradeColumns(columns: ColumnKey[]): ColumnKey[] {
+  const next = [...columns];
+  for (const column of ADDED_IN_V2) {
+    if (next.includes(column)) continue;
+    const anchor = column === 'prio' ? next.indexOf('deadline') : next.indexOf('prio');
+    next.splice(anchor >= 0 ? anchor + 1 : next.length, 0, column);
+  }
+  return next;
 }
 
 const COLUMN_LABELS: Record<ColumnKey, string> = {
@@ -437,8 +458,8 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   parent: 130,
   storyPoints: 120,
   size: 120,
-  prio: 110,
-  taskType: 130,
+  prio: 130,
+  taskType: 120,
   tags: 220,
 };
 // Название без ручной ширины резиновое: забирает свободное место и сжимается до этого
@@ -675,7 +696,9 @@ function InlineSelect({
 }
 
 const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
-  const tags = task.tags?.length ? task.tags : extractTaskTags(task.title, task.description);
+  const tags = (
+    task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
+  ).filter((tag) => !isTaskMetaTag(tag));
   if (tags.length === 0) return <span className="text-ink-faint">—</span>;
 
   return (
@@ -868,10 +891,12 @@ const FieldControls = memo(function FieldControls({
     const current = prioFromTags(task.tags || []);
     return (
       <InlineSelect
-        label={current || t('Без приоритета')}
+        label={current || '—'}
         value={current || ''}
+        // Пустое значение как в таблице бэклога: «Без приоритета» в колонке 130px
+        // обрезалось до «Без при…», и значение не прочитать.
         options={[
-          { value: '', label: t('Без приоритета') },
+          { value: '', label: '—' },
           ...TASK_PRIOS.map((item) => ({ value: item, label: item })),
         ]}
         onChange={(value) =>
@@ -889,10 +914,10 @@ const FieldControls = memo(function FieldControls({
     const current = kindFromTags(task.tags || []);
     return (
       <InlineSelect
-        label={current ? t(KIND_LABELS[current]) : t('Без типа')}
+        label={current ? t(KIND_LABELS[current]) : '—'}
         value={current || ''}
         options={[
-          { value: '', label: t('Без типа') },
+          { value: '', label: '—' },
           ...TASK_KINDS.map((item) => ({ value: item, label: t(KIND_LABELS[item]) })),
         ]}
         onChange={(value) =>
@@ -1688,7 +1713,10 @@ export default function TaskGrid({
       .then((response) => response.json())
       .then((data) => {
         if (cancelled || !data.preference || layoutDirtyRef.current) return;
-        setVisibleColumns(normalizeVisibleColumns(data.preference.visibleColumns));
+        const version = Number(data.preference.layoutVersion) || 0;
+        const saved = normalizeVisibleColumns(data.preference.visibleColumns);
+        setVisibleColumns(version < LAYOUT_VERSION ? upgradeColumns(saved) : saved);
+        if (version < LAYOUT_VERSION) setLayoutDirty(true);
         if (data.preference.columnWidths && typeof data.preference.columnWidths === 'object') {
           setColumnWidths({ ...COLUMN_WIDTHS, ...data.preference.columnWidths });
         }
@@ -1711,7 +1739,12 @@ export default function TaskGrid({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           scope: layoutScope,
-          config: { visibleColumns, columnWidths: customColumnWidths(columnWidths), sorts },
+          config: {
+            layoutVersion: LAYOUT_VERSION,
+            visibleColumns,
+            columnWidths: customColumnWidths(columnWidths),
+            sorts,
+          },
         }),
       });
     }, 400);
@@ -2574,6 +2607,7 @@ export default function TaskGrid({
                             <Badge tone="neutral">
                               {STATUS_LABELS[task.status] || task.status}
                             </Badge>
+                            <TaskTypePriority tags={task.tags} />
                             {task.priority !== 'medium' && <Badge tone="warning">{priority}</Badge>}
                             {/* Пока список проектов не пришёл, лучше промолчать,
                               чем показывать «Проект 95» вместо названия. */}

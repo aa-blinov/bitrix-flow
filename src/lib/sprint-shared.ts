@@ -188,6 +188,16 @@ export function withKindTag(tags: string[], value: TaskKind | null) {
   return next;
 }
 
+/**
+ * Тег занят приоритетом P или типом задачи: в списках его показывают бейджи,
+ * а не свободные теги. Иначе на карточке висели бы и «P1», и чип «P1».
+ */
+export function isTaskMetaTag(tag: string) {
+  const key = tagKey(tag);
+  if (isTaskPrio(key.toUpperCase())) return true;
+  return TASK_KINDS.some((kind) => KIND_SYNONYMS[kind].includes(key));
+}
+
 export function sprintIdFromTags(tags: string[]): string | null {
   const values = new Set<string>();
   for (const tag of tags) {

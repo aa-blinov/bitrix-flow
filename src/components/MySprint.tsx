@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Progress } from '@/components/monos/Progress';
+import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { dateFormat, t } from '@/lib/i18n';
 import {
   SPRINT_CAPACITY_HOURS,
@@ -92,6 +93,7 @@ export default function MySprint({
             >
               {task.title}
             </button>
+            <TaskTypePriority prio={task.prio} kind={task.kind} />
             {task.size ? <span className="text-xs text-ink-soft">{task.size}</span> : null}
             <span className="text-xs text-ink-soft">{statusText(task.status)}</span>
           </li>

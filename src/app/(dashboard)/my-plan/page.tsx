@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import LoadingState from '@/components/LoadingState';
+import { TaskTypePriority } from '@/components/TaskTypePriority';
+import { useKanbanStore } from '@/store/kanban';
 import PageHeader from '@/components/PageHeader';
 import { SelectField } from '@/components/monos/SelectField';
 import { useTaskModal } from '@/components/project/shared';
@@ -29,9 +31,14 @@ export default function MyPlanPage() {
   const [movingId, setMovingId] = useState<string | null>(null);
   const movingRef = useRef(false);
   const isMobile = useIsMobile();
+  // План личный и собирает задачи из разных проектов: без названия проекта
+  // одинаковые «Поправить отчёт» не различить.
+  const projects = useKanbanStore((state) => state.projects);
   const { open, modal } = useTaskModal();
   // Граница просрочки на момент открытия: Date.now() в рендере нечист.
   const [now] = useState(() => Date.now());
+  const projectName = (groupId: string) =>
+    projects.find((project) => String(project.id) === groupId)?.name || '';
 
   const load = useCallback(async () => {
     try {
@@ -149,6 +156,12 @@ export default function MyPlanPage() {
                       className="w-full rounded-ui text-left hover:underline"
                     >
                       <span className="line-clamp-2">{task.title}</span>
+                      <TaskTypePriority tags={task.tags} className="mt-1" />
+                      {projectName(task.groupId) && (
+                        <span className="mt-1 block truncate text-xs text-ink-soft">
+                          {projectName(task.groupId)}
+                        </span>
+                      )}
                       {task.deadline && (
                         <span
                           className={`mt-1 block text-xs ${

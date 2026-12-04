@@ -7,6 +7,7 @@ import { useConfirm } from '@/components/monos/confirm-dialog';
 import { ganttSpan, type GanttLink } from '@/lib/gantt';
 import { dateFormat, t } from '@/lib/i18n';
 import { useProjectTasks, useTaskModal } from './shared';
+import { taskMetaText } from '@/components/TaskTypePriority';
 
 const DAY = 86_400_000;
 const DAY_WIDTH = 28;
@@ -247,6 +248,8 @@ export default function ProjectGantt({
                             ? t('Начать после выбранной: {0}', task.title)
                             : t('Открыть задачу {0}', task.title)
                         }
+                        // Полоска узкая: приоритет и тип живут в подсказке, а не в бейджах.
+                        title={taskMetaText(task.tags) || task.title}
                         className={`size-full truncate rounded-ui px-2 text-left text-xs ${
                           overdue
                             ? 'bg-danger/20 text-danger-text'

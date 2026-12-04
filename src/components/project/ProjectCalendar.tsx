@@ -9,6 +9,7 @@ import { IconButton } from '@/components/monos/IconButton';
 import { Modal } from '@/components/monos/Modal';
 import { TextField } from '@/components/monos/TextField';
 import { dateFormat, t } from '@/lib/i18n';
+import { taskMetaText } from '@/components/TaskTypePriority';
 import type { CalendarEvent } from '@/lib/project-life';
 import { toLocalInputValue } from '@/lib/utils';
 import { useProjectTasks, useTaskModal } from './shared';
@@ -33,7 +34,15 @@ function monthGrid(month: Date) {
 }
 
 type Item =
-  | { kind: 'task'; id: string; title: string; time: string; overdue: boolean }
+  | {
+      kind: 'task';
+      id: string;
+      title: string;
+      time: string;
+      overdue: boolean;
+      /** Приоритет и тип: в ячейке дня под них нет места, подсказка по наведению. */
+      meta: string;
+    }
   | { kind: 'event'; id: string; title: string; time: string };
 
 /** Вид «Календарь»: сроки задач и встречи из календаря группы портала. */
@@ -95,6 +104,7 @@ export default function ProjectCalendar({
         title: task.title,
         time: toLocalInputValue(task.dueDate, 'datetime').slice(11, 16),
         overdue: due.getTime() < now,
+        meta: taskMetaText(task.tags),
       });
     }
     for (const event of events)
@@ -117,6 +127,7 @@ export default function ProjectCalendar({
       <button
         key={`t${item.id}`}
         type="button"
+        title={item.meta || item.title}
         onClick={() => void open(item.id)}
         className={`block w-full truncate rounded-ui px-1 text-left text-xs hover:bg-surface-2 ${
           item.overdue ? 'text-danger-text' : 'text-ink'

@@ -12,6 +12,7 @@ import {
 import { dateFormat, t } from '@/lib/i18n';
 import type { BxTask } from '@/types/bitrix';
 import { useProjectTasks, useTaskModal } from './shared';
+import { TaskTypePriority } from '@/components/TaskTypePriority';
 
 const DUE = dateFormat({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -124,6 +125,7 @@ export default function DeadlineBoard({
                       className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-left text-sm text-ink hover:border-line-strong"
                     >
                       <span className="line-clamp-2">{task.title}</span>
+                      <TaskTypePriority tags={task.tags} className="mt-1" />
                       <span className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-soft">
                         <span className="truncate">{task.assigneeName || t('Не назначен')}</span>
                         {task.dueDate && (

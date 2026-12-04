@@ -7,7 +7,15 @@ import { Chip } from '@/components/monos/Chip';
 import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { extractTaskTags } from '@/lib/task-tags';
-import { hoursOfSize, isSprintSystemTag, sizeFromTags } from '@/lib/sprint-shared';
+import {
+  hoursOfSize,
+  isSprintSystemTag,
+  isTaskMetaTag,
+  kindFromTags,
+  prioFromTags,
+  sizeFromTags,
+} from '@/lib/sprint-shared';
+import { TaskTypePriority } from '@/components/TaskTypePriority';
 import Link from 'next/link';
 import { dateFormat, t } from '@/lib/i18n';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
@@ -66,7 +74,7 @@ export function TaskCard({
   const priorityTone = PRIORITY_TONES[task.priority] || PRIORITY_TONES.medium;
   const taskTags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
-  ).filter((tag) => !isSprintSystemTag(tag));
+  ).filter((tag) => !isSprintSystemTag(tag) && !isTaskMetaTag(tag));
   const size = sizeFromTags(task.tags || []);
   const isCompleted = task.status === 'done';
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
@@ -76,7 +84,15 @@ export function TaskCard({
   // «Обычный» стоит почти на всех задачах: чип на каждой карточке — шум, а не
   // сигнал. Показываем только отличие от нормы.
   const showPriority = task.priority !== 'medium';
-  const hasChips = showPriority || Boolean(size) || taskTags.length > 0 || Boolean(task.parentId);
+  // Приоритет P и тип задачи это теги портала: их видно на карточке рядом с размером,
+  // чтобы доска отвечала «что важнее» без открытия задачи.
+  const hasTypePriority = Boolean(prioFromTags(task.tags || []) || kindFromTags(task.tags || []));
+  const hasChips =
+    showPriority ||
+    hasTypePriority ||
+    Boolean(size) ||
+    taskTags.length > 0 ||
+    Boolean(task.parentId);
 
   return (
     <Card
@@ -148,6 +164,7 @@ export function TaskCard({
               {priority.label}
             </Badge>
           )}
+          <TaskTypePriority tags={task.tags} />
           {size && (
             <Badge tone="neutral" className="shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5">
               {size === 'XL' ? size : `${size} (${hoursOfSize(size)} ${t('ч')})`}

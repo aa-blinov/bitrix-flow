@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/monos/Skeleton';
 import PageHeader from '@/components/PageHeader';
 import { dateFormat, numberFormat, t } from '@/lib/i18n';
 import { searchTokens } from '@/lib/task-search';
+import { TaskTypePriority } from '@/components/TaskTypePriority';
 
 const DUE_DATE = dateFormat();
 
@@ -166,6 +167,7 @@ function SearchPageContent() {
                       <span className="tabular-nums">#{task.id}</span>
                       {/* Цвет точки — не единственный носитель статуса: подписываем. */}
                       <span>{STATUS_LABELS[task.status] || task.status}</span>
+                      <TaskTypePriority tags={task.tags} />
                       {task.priority !== 'medium' && (
                         <Badge
                           tone={
