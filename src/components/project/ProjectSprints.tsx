@@ -399,20 +399,23 @@ function SprintTaskCard({
           {task.projectName || t('Без проекта')}
         </td>
         <td className={cell}>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             {task.responsibleName && <Avatar name={task.responsibleName} size="xs" />}
-            <SelectField
-              size="sm"
-              variant="underline"
-              aria-label={t('Исполнитель задачи {0}', task.title)}
-              value={task.responsibleId}
-              disabled={busy}
-              options={[
-                { value: '', label: t('Не назначен') },
-                ...users.map((user) => ({ value: user.id, label: user.name })),
-              ]}
-              onChange={(event) => onAssignee(event.target.value)}
-            />
+            {/* min-w-0: длинное имя иначе растягивало селект поверх колонки «Срок». */}
+            <div className="min-w-0 flex-1">
+              <SelectField
+                size="sm"
+                variant="underline"
+                aria-label={t('Исполнитель задачи {0}', task.title)}
+                value={task.responsibleId}
+                disabled={busy}
+                options={[
+                  { value: '', label: t('Не назначен') },
+                  ...users.map((user) => ({ value: user.id, label: user.name })),
+                ]}
+                onChange={(event) => onAssignee(event.target.value)}
+              />
+            </div>
           </div>
         </td>
         <td className={`${cell} whitespace-nowrap text-ink-soft`}>

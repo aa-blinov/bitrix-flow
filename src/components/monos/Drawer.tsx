@@ -65,6 +65,25 @@ export function Drawer({
   React.useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+  // Свайп вниз по ручке закрывает нижнюю шторку: панель едет за пальцем, дальше 96px закрывается.
+  const drag = React.useRef<{ y: number; dy: number } | null>(null);
+  const onHandleDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    drag.current = { y: event.clientY, dy: 0 };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (panel.current) panel.current.style.animation = 'none';
+  };
+  const onHandleMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || !panel.current) return;
+    drag.current.dy = Math.max(0, event.clientY - drag.current.y);
+    panel.current.style.transform = `translateY(${drag.current.dy}px)`;
+  };
+  const onHandleUp = () => {
+    const state = drag.current;
+    drag.current = null;
+    if (!state || !panel.current) return;
+    if (state.dy > 96 || state.dy === 0) onCloseRef.current();
+    else panel.current.style.transform = '';
+  };
   const uid = React.useId();
   const titleId = `ui-drawer-title-${uid}`;
   const descriptionId = `ui-drawer-description-${uid}`;
@@ -122,7 +141,7 @@ export function Drawer({
             'ui-drawer absolute',
             // Нижняя шторка: на телефоне меню тянется к большому пальцу, а не к краю экрана.
             side === 'bottom'
-              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-ui border-t'
+              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border border-b-0'
               : cn('inset-y-0 max-w-md', side === 'left' ? 'start-0 border-e' : 'end-0 border-s'),
             'w-full overflow-y-auto border-line bg-canvas text-ink shadow-overlay outline-none',
             PAD.dialog,
@@ -139,6 +158,19 @@ export function Drawer({
             } as React.CSSProperties
           }
         >
+          {side === 'bottom' ? (
+            // Ручка по Material 3: тап или свайп вниз закрывает шторку. Зона 48px, полоска 4px.
+            <div
+              aria-hidden
+              className="sticky top-0 z-10 flex h-8 shrink-0 cursor-grab touch-none justify-center bg-canvas pt-3 active:cursor-grabbing"
+              onPointerDown={onHandleDown}
+              onPointerMove={onHandleMove}
+              onPointerUp={onHandleUp}
+              onPointerCancel={onHandleUp}
+            >
+              <span className="h-1 w-10 rounded-full bg-line-strong" />
+            </div>
+          ) : null}
           <IconButton
             label={closeLabel}
             variant="ghost"
@@ -168,7 +200,7 @@ export function Drawer({
             </p>
           ) : null}
 
-          <div className="mt-4">{children}</div>
+          <div className={side === 'bottom' ? 'h-[calc(100%-2rem)]' : 'mt-4'}>{children}</div>
         </section>
       </div>
     </>
