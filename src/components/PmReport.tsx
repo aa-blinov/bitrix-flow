@@ -269,6 +269,7 @@ function ReportTableView({
           numeric={meta.columns
             .filter((column) => ['hours', 'count', 'days', 'percent'].includes(column.kind))
             .map((column) => column.id)}
+          align="center"
           emptyLabel={meta.empty()}
           // 300 строк по восемь ячеек давали почти 5 тысяч узлов и долгую задачу на переходе;
           // остальное догружает «Показать ещё».

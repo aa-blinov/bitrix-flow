@@ -106,6 +106,10 @@ export function DataTable<T extends RowData>({
     if (tableAlign === 'center') return 'whitespace-nowrap text-center tabular-nums';
     return numeric.includes(id) ? 'whitespace-nowrap text-right tabular-nums' : 'text-left';
   };
+  // Заголовок не прижимается к одной строке: «ПЛАН, ч» и «Из них подзадачи, ч» длиннее
+  // колонки и без переноса обрезались по краю. Ширину колонки задаёт заголовок.
+  const alignHead = (id: string) =>
+    tableAlign === 'center' ? 'text-center' : numeric.includes(id) ? 'text-right' : 'text-left';
   const headerJustify = (id: string) =>
     tableAlign === 'center'
       ? 'justify-center text-center'
@@ -140,8 +144,7 @@ export function DataTable<T extends RowData>({
                     className={cn(
                       px,
                       'py-2 align-bottom text-whisper font-bold uppercase tracking-widest text-ink-faint',
-                      align(header.column.id),
-                      'whitespace-normal',
+                      alignHead(header.column.id),
                     )}
                   >
                     {header.isPlaceholder ? null : header.column.getCanSort() ? (
