@@ -3733,6 +3733,27 @@ test('меню на компьютере сворачивается до ико�
   await expect(page.getByRole('complementary').getByText('Проекты (')).toBeVisible();
 });
 
+test('спринты: при переносе между столбцами подсвечен столбец, а не обводка спринта', async ({
+  page,
+}) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Перетаскиваемая', { size: 'S', sprintId: '201' }),
+  ]);
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+
+  const board = page.getByRole('region', { name: 'Текущая неделя' });
+  const card = board.locator('[data-task-id="301"]');
+  const column = board.getByRole('region', { name: 'В работе', exact: true });
+  const transfer = await page.evaluateHandle(() => new DataTransfer());
+  await card.dispatchEvent('dragstart', { dataTransfer: transfer });
+  await column.dispatchEvent('dragover', { dataTransfer: transfer });
+
+  await expect(column).toHaveClass(/border-accent/);
+  // Раньше всплытие dragover красило ещё и панель спринта.
+  await expect(board).not.toHaveClass(/border-accent/);
+});
+
 test('мои задачи: блок «Мой спринт» показывает только мои задачи активного спринта', async ({
   page,
 }) => {

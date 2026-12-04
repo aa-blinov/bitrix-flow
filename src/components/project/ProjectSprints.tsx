@@ -1422,6 +1422,16 @@ export default function ProjectSprints() {
     if ((task.projectId === '0' ? '' : task.projectId) === projectId) return;
     const remembered = toBxTask(task);
     const project = projectChoices.find((item) => item.id === projectId);
+    // Переезд в другой проект это два запроса портала (группа и стадия): поле переключаем
+    // сразу, иначе строка висела со старым проектом пару секунд.
+    const snapshot = boardRef.current;
+    if (snapshot)
+      commit(
+        patchBoardTask(snapshot, task.id, {
+          projectId: projectId || '0',
+          projectName: project?.name || '',
+        }),
+      );
     await withPending(task.id, async () => {
       // Перенос идёт через стор: он знает порядок запросов Битрикса (группа и стадия отдельно).
       useKanbanStore.getState().rememberTask(remembered);
@@ -1429,17 +1439,9 @@ export default function ProjectSprints() {
       const before = armSkipReload();
       try {
         await useKanbanStore.getState().moveTaskToProject(task.id, projectId || NO_PROJECT_ID);
-        // Имя проекта и группа живут в зеркале: здесь хватает правки названия, а порядок
-        // запросов и стадии остаются за стором.
-        if (boardRef.current)
-          commit(
-            patchBoardTask(boardRef.current, task.id, {
-              projectId: projectId || '0',
-              projectName: project?.name || '',
-            }),
-          );
         toasts.saved(t('Проект задачи «{0}» изменён', task.title));
       } catch (error) {
+        if (snapshot) commit(snapshot);
         toasts.failed(t('Не удалось выполнить действие.'), error);
       } finally {
         disarmSkipReload(before);
@@ -1505,21 +1507,25 @@ export default function ProjectSprints() {
       const active = boardRef.current?.sprints.find((sprint) => sprint.status === 'active');
       if (!active || task.sprintId !== active.id || currentStatus === status) return;
       const remembered = toBxTask(task);
+      // Карточка переезжает в колонку сразу: портал выбирает метод по текущему статусу
+      // (start / complete / pause), и ответ идёт дольше, чем человек готов ждать после броска.
+      const snapshot = boardRef.current;
+      if (snapshot)
+        commit(
+          patchBoardTask(snapshot, task.id, {
+            status: RAW_TASK_STATUS[status] || status,
+            done: status === 'done',
+          }),
+        );
       await withPending(task.id, async () => {
         const before = armSkipReload();
         try {
           // updateTaskField ищет задачу в сторе и сам выбирает разрешённое действие Битрикса.
           useKanbanStore.getState().rememberTask(remembered);
           await useKanbanStore.getState().updateTaskField(task.id, 'status', status, currentStatus);
-          if (boardRef.current)
-            commit(
-              patchBoardTask(boardRef.current, task.id, {
-                status: RAW_TASK_STATUS[status] || status,
-                done: status === 'done',
-              }),
-            );
           toasts.saved(t('Задача «{0}» перенесена в «{1}»', task.title, taskStatusLabel(status)));
         } catch (error) {
+          if (snapshot) commit(snapshot);
           toasts.failed(t('Не удалось выполнить действие.'), error);
         } finally {
           disarmSkipReload(before);
@@ -1750,18 +1756,47 @@ export default function ProjectSprints() {
   // знает только он, и перерисовываются лишь обёртки, а карточки остаются мемоизированными.
   const dropProps = (key: string, enabled: boolean) => ({
     onDragOver: (event: React.DragEvent) => {
+      // Столбец внутри спринта не должен подсвечивать ещё и обводку спринта: гасим всплытие,
+      // иначе over успевает стать сначала колонкой, а потом панелью.
+      event.stopPropagation();
       if (!enabled || !dragId) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
       if (over !== key) setOver(key);
     },
-    onDragLeave: () => setOver((current) => (current === key ? null : current)),
+    // Сброс по dragleave не держим: в Chrome у него нет relatedTarget, и при переходе между
+    // карточками подсветка мигала. Живую цель обновляет dragover, а конец переноса гасит over.
     onDrop: (event: React.DragEvent) => event.preventDefault(),
   });
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 lg:px-6">
+      {/* Одна полоса на весь экран: сначала что смотрим (неделя), потом чем сужаем (фильтры),
+          потом действие. Фильтры действуют и на доску спринта, и на бэклог, поэтому стоят
+          над обоими, а не внутри бэклога. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 lg:px-6">
+        {liveSprints.length > 1 && (
+          <div
+            role="tablist"
+            aria-label={t('Переключение спринтов')}
+            className="flex min-w-0 max-w-full gap-2 overflow-x-auto"
+          >
+            {liveSprints.map((sprint) => (
+              <Button
+                key={sprint.id}
+                size="sm"
+                role="tab"
+                aria-selected={shown?.id === sprint.id}
+                variant={shown?.id === sprint.id ? 'primary' : 'secondary'}
+                className="shrink-0"
+                onClick={() => setShownId(sprint.id)}
+              >
+                {sprint.name}
+                {sprint.status === 'active' ? ` · ${t('Идёт')}` : ''}
+              </Button>
+            ))}
+          </div>
+        )}
         <TaskFilterBar
           fields={filterFields}
           values={filters}
@@ -1803,28 +1838,6 @@ export default function ProjectSprints() {
           <LoadingState />
         ) : (
           <>
-            {liveSprints.length > 1 && (
-              <div
-                role="tablist"
-                aria-label={t('Переключение спринтов')}
-                className="flex gap-2 overflow-x-auto pb-1"
-              >
-                {liveSprints.map((sprint) => (
-                  <Button
-                    key={sprint.id}
-                    size="sm"
-                    role="tab"
-                    aria-selected={shown?.id === sprint.id}
-                    variant={shown?.id === sprint.id ? 'primary' : 'secondary'}
-                    className="shrink-0"
-                    onClick={() => setShownId(sprint.id)}
-                  >
-                    {sprint.name}
-                    {sprint.status === 'active' ? ` · ${t('Идёт')}` : ''}
-                  </Button>
-                ))}
-              </div>
-            )}
             {shown ? (
               <section
                 id={`sprint-${shown.id}`}
