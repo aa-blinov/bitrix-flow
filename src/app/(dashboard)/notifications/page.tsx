@@ -213,7 +213,7 @@ export default function NotificationsPage() {
       <div className="mx-auto max-w-4xl p-4 lg:p-6">
         {/* Колокольчик Битрикса (встречи, напоминания, почта) живёт отдельно от событий
             задач: у него свои кнопки и своя прочитанность в портале. */}
-        <div className="mb-3 flex flex-wrap items-center gap-2 pb-1">
+        <div className="mb-3 flex items-center gap-2 overflow-x-auto pb-1">
           <SegmentedControl
             label={t('Источник уведомлений')}
             size="sm"
@@ -229,11 +229,11 @@ export default function NotificationsPage() {
             onChange={(value) => setSource(value as 'events' | 'portal')}
           />
           {source === 'events' && (
-            <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} w-full sm:w-56 [&_button]:h-full`}
+                className={`${toolbarSelect} w-56 [&_button]:h-full`}
                 aria-label={t('Проект')}
                 value={projectFilter}
                 onChange={(event) => changeFilter(() => setProjectFilter(event.target.value))}
@@ -247,7 +247,7 @@ export default function NotificationsPage() {
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} w-full sm:w-44 [&_button]:h-full`}
+                className={`${toolbarSelect} w-44 [&_button]:h-full`}
                 aria-label={t('Тип события')}
                 value={typeFilter}
                 onChange={(event) => changeFilter(() => setTypeFilter(event.target.value))}
