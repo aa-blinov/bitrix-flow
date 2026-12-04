@@ -37,12 +37,16 @@ const ROUTES = [
   '/reports/stale',
   '/reports/shifts',
   '/reports/untracked',
+  '/reports/client',
   '/settings',
+  '/admin',
+  '/accounts',
   '/projects/10',
   '/projects/10?view=grid',
   '/projects/10?view=deadlines',
   '/projects/10?view=calendar',
   '/projects/10?view=gantt',
+  '/projects/10?view=feed',
 ];
 
 const INIT = () => {

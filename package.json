@@ -20,6 +20,7 @@
     "test:ui": "node scripts/seed-test-db.mjs && playwright test",
     "test:ui:update": "node scripts/seed-test-db.mjs && playwright test --update-snapshots",
     "test:ui:db": "docker compose -f docker-compose.test.yml up -d",
+    "perf:audit": "node scripts/perf-audit.mjs",
     "screenshots": "./scripts/screenshots-docker.sh"
   },
   "dependencies": {

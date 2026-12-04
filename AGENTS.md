@@ -41,6 +41,9 @@ UI-тесты идут против отдельной базы и мока Би
 npm run test:ui:db              # MongoDB 7 на 127.0.0.1:27018
 npm run test:ui                 # seed + Playwright, системный Chrome
 ./scripts/ui-tests-docker.sh    # то же в образе Playwright, как в CI
+
+npm run perf:audit -- http://127.0.0.1:3122   # DCL/LCP/длинные задачи по всем экранам
+PERF_CPU=4 PERF_MOBILE=1 npm run perf:audit -- http://127.0.0.1:3122   # профиль телефона
 ```
 
 Продакшен:
