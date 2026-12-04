@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { FONT, PAD } from '@/components/monos/scale';
+import { FONT } from '@/components/monos/scale';
 
 type PageHeaderProps = {
   title: string;
@@ -14,14 +14,18 @@ export default function PageHeader({ title, description, actions, className }: P
     <header
       className={cn(
         'sticky top-0 z-menu border-b border-line bg-canvas/95 backdrop-blur',
-        PAD.page,
+        // Компактная шапка: она липнет к верху, и каждая лишняя строка съедает экран.
+        'px-4 py-2.5 lg:px-6 lg:py-3',
         className,
       )}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className={FONT.pageTitle}>{title}</h1>
-          <p className={cn('mt-1', FONT.body)}>{description}</p>
+          <h1 className={cn(FONT.pageTitle, 'truncate max-sm:text-base')}>{title}</h1>
+          {/* На телефоне описание прячем: заголовка хватает, а две строки пояснения вдвое увеличивали шапку. */}
+          <p className={cn('mt-0.5 truncate max-sm:hidden', FONT.body)} title={description}>
+            {description}
+          </p>
         </div>
         {actions && <div className="shrink-0">{actions}</div>}
       </div>
