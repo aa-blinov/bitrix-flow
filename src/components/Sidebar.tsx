@@ -3,7 +3,11 @@ import { useKanbanStore } from '@/store/kanban';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import {
   Activity,
+  Bell,
+  House,
+  ListChecks,
   Menu,
+  MessageSquare,
   LogOut,
   ChevronRight,
   ChevronUp,
@@ -36,6 +40,14 @@ import { useChatAlerts } from '@/components/messenger/useChatAlerts';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { fetchTaskCounters } from '@/lib/bitrix24';
+
+// Подписи идут через t() при показе: язык известен только после монтирования.
+const BOTTOM_NAV = [
+  { href: '/', label: 'Главная', Icon: House },
+  { href: '/my-tasks', label: 'Мои задачи', Icon: ListChecks },
+  { href: '/messenger', label: 'Сообщения', Icon: MessageSquare },
+  { href: '/notifications', label: 'Уведомления', Icon: Bell },
+] as const;
 
 export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
   // Селекторы, а не весь стор: иначе Sidebar ре-рендерится на любой set()
@@ -455,19 +467,6 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
           competes with a close button or project actions. */}
       {/* Обёртка fixed, а не сама кнопка: подсказка кнопки это строчный span, и в потоке
           страницы он занимал пустую строку в 24 px над всем содержимым. */}
-      <div className="fixed right-4 bottom-4 z-menu lg:hidden">
-        <IconButton
-          label={t('Открыть меню')}
-          variant="outline"
-          size="lg"
-          aria-expanded={mobileOpen}
-          aria-controls={mobileOpen ? mobileMenuId : undefined}
-          onClick={() => setMobileOpen(!mobileOpen)}
-        >
-          <Menu size={22} strokeWidth={1.7} />
-        </IconButton>
-      </div>
-
       <Drawer
         open={mobileOpen}
         onClose={() => setMobileOpen(false)}
@@ -486,6 +485,68 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
       <aside className="fixed inset-y-0 left-0 z-[45] hidden h-screen w-64 border-r border-line bg-canvas lg:flex">
         {SidebarContent()}
       </aside>
+
+      {/* Нижняя навигация по Material: пять целей, подпись у каждой, 56px высоты и отступ под
+          жестовую панель. Раньше меню было одной плавающей кнопкой, и до сообщений или
+          задач надо было открывать панель. */}
+      <nav
+        aria-label={t('Основная навигация')}
+        className="fixed inset-x-0 bottom-0 z-menu flex border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        {BOTTOM_NAV.map(({ href, label, Icon }) => {
+          const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
+          const badge =
+            (href === '/messenger' ? chatUnread : href === '/my-tasks' ? overdue : 0) || 0;
+          return (
+            <Link
+              key={href}
+              href={href}
+              prefetch={false}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] leading-none transition-colors duration-fast',
+                active ? 'font-bold text-ink' : 'text-ink-soft',
+              )}
+            >
+              <span
+                className={cn(
+                  'relative flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-fast',
+                  active ? 'bg-surface-2' : '',
+                )}
+              >
+                <Icon size={20} strokeWidth={1.7} aria-hidden />
+                {badge > 0 && (
+                  <span
+                    aria-hidden
+                    className="absolute right-2.5 top-0 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-bold leading-4 text-canvas"
+                  >
+                    {badge > 99 ? '99+' : badge}
+                  </span>
+                )}
+              </span>
+              <span className="max-w-full truncate">{t(label)}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          aria-label={t('Открыть меню')}
+          aria-expanded={mobileOpen}
+          aria-controls={mobileOpen ? mobileMenuId : undefined}
+          onClick={() => setMobileOpen(!mobileOpen)}
+          className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] leading-none text-ink-soft"
+        >
+          <span
+            className={cn(
+              'flex h-7 w-14 items-center justify-center rounded-full',
+              mobileOpen ? 'bg-surface-2' : '',
+            )}
+          >
+            <Menu size={20} strokeWidth={1.7} aria-hidden />
+          </span>
+          <span>{t('Меню')}</span>
+        </button>
+      </nav>
 
       <Modal
         open={createOpen}

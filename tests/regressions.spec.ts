@@ -537,3 +537,16 @@ test('очистка уведомлений подтверждает всю ис
     await client.close();
   }
 });
+
+test('PWA: манифест, воркер и заглушка открываются без входа', async ({ playwright, baseURL }) => {
+  const anon = await playwright.request.newContext({ baseURL });
+  const manifest = await anon.get('/manifest.webmanifest');
+  expect(manifest.ok()).toBe(true);
+  const json = await manifest.json();
+  expect(json.display).toBe('standalone');
+  expect(json.icons.some((icon: { purpose?: string }) => icon.purpose === 'maskable')).toBe(true);
+  for (const path of ['/sw.js', '/offline', '/icon-192.png', '/icon-512.png']) {
+    expect((await anon.get(path)).ok(), path).toBe(true);
+  }
+  await anon.dispose();
+});

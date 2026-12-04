@@ -149,7 +149,7 @@ export default function DashboardShell({
         id="main-content"
         tabIndex={-1}
         aria-busy={connectionWaiting || undefined}
-        className="min-h-screen pb-20 focus:outline-none lg:pb-0 lg:pl-64"
+        className="min-h-screen pb-[calc(4.5rem+env(safe-area-inset-bottom))] focus:outline-none lg:pb-0 lg:pl-64"
       >
         {connectionState === 'error' && !isConnectionPage && (
           <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-8">

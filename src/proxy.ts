@@ -9,6 +9,14 @@ const PUBLIC_PATHS = new Set([
   '/api/oauth',
   '/api/oauth/check',
   '/install',
+  // PWA: манифест, воркер и заглушка должны открываться до входа, иначе установка не пройдёт.
+  '/manifest.webmanifest',
+  '/sw.js',
+  '/offline',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
   // Проверка живости нужна docker/мониторингу, у которых сессии нет.
   '/api/health',
   // Клиент MCP приходит с Bearer-токеном, а не с кукой: роут проверяет токен сам.
