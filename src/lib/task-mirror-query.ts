@@ -227,11 +227,12 @@ const sizeTagValues = {
       $filter: {
         input: systemTagKeys,
         as: 'tag',
-        cond: { $regexMatch: { input: '$$tag', regex: '^size:(xs|s|m|l)$' } },
+        // Размер теперь обычный тег (`xs`), старое `size:xs` читаем тоже.
+        cond: { $regexMatch: { input: '$$tag', regex: '^(size:)?(xs|s|m|l)$' } },
       },
     },
     as: 'tag',
-    in: { $toUpper: { $substrCP: ['$$tag', 5, 2] } },
+    in: { $toUpper: { $replaceOne: { input: '$$tag', find: 'size:', replacement: '' } } },
   },
 };
 

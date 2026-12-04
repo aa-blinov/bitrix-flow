@@ -79,7 +79,7 @@ describe('buildSprintBoard', () => {
         taskId: '1',
         rawStatus: '5',
         estimate: 18_000,
-        bitrixTags: ['sprint:100', 'size:S'],
+        bitrixTags: ['sprint:100', 'S'],
       }),
       row({ taskId: '2', bitrixTags: ['project'] }),
       row({ taskId: '3', rawStatus: '5', bitrixTags: ['project'] }),
@@ -110,8 +110,8 @@ describe('buildSprintBoard', () => {
 
   it('surfaces open tasks with a deleted sprint in backlog and drops their completed history', () => {
     const board = buildSprintBoard('10', [
-      row({ taskId: '1', bitrixTags: ['sprint:404', 'size:S'] }),
-      row({ taskId: '2', rawStatus: '5', bitrixTags: ['sprint:404', 'size:S'] }),
+      row({ taskId: '1', bitrixTags: ['sprint:404', 'S'] }),
+      row({ taskId: '2', rawStatus: '5', bitrixTags: ['sprint:404', 'S'] }),
     ]);
 
     expect(board.sprints).toEqual([]);
@@ -787,7 +787,7 @@ describe('sprint task mutations', () => {
       if (method === 'tasks.task.get') {
         const id = String(params.taskId);
         if (params['select[0]'])
-          return { task: { id, tags: id === '1' ? ['project', 'size:M'] : ['bitrixflow:sprint'] } };
+          return { task: { id, tags: id === '1' ? ['project', 'M'] : ['bitrixflow:sprint'] } };
         return {
           task: {
             id,
@@ -812,7 +812,7 @@ describe('sprint task mutations', () => {
     });
     expect(call).toHaveBeenCalledWith(
       'tasks.task.update',
-      { taskId: 1, fields: { TAGS: ['project', 'size:M', 'sprint:100'] } },
+      { taskId: 1, fields: { TAGS: ['project', 'M', 'sprint:100'] } },
       true,
       true,
     );
@@ -850,7 +850,7 @@ describe('sprint task mutations', () => {
   it('sets a valid size from fresh tags and rejects XL before any portal call', async () => {
     const call = vi.fn(async (method: string, params: any) => {
       if (method === 'tasks.task.get') {
-        if (params['select[0]']) return { task: { tags: ['project', 'size:M', 'sprint:100'] } };
+        if (params['select[0]']) return { task: { tags: ['project', 'M', 'sprint:100'] } };
         return { task: { id: '1', groupId: '10', status: '2' } };
       }
       if (method === 'tasks.task.update') return { task: { id: '1' } };
@@ -863,7 +863,7 @@ describe('sprint task mutations', () => {
     });
     expect(call).toHaveBeenCalledWith(
       'tasks.task.update',
-      { taskId: 1, fields: { TAGS: ['project', 'sprint:100', 'size:L'] } },
+      { taskId: 1, fields: { TAGS: ['project', 'sprint:100', 'L'] } },
       true,
       true,
     );
@@ -894,7 +894,7 @@ describe('sprint task mutations', () => {
     });
     expect(backlog).toHaveBeenCalledWith(
       'tasks.task.update',
-      { taskId: 1, fields: { TAGS: ['project', 'size:XL'] } },
+      { taskId: 1, fields: { TAGS: ['project', 'XL'] } },
       true,
       true,
     );
@@ -907,7 +907,7 @@ describe('sprint task mutations', () => {
     expect(inSprint).not.toHaveBeenCalledWith('tasks.task.update', expect.anything(), true, true);
 
     // Перенос XL в спринт закрыт, в бэклог можно.
-    const xl = portal(['project', 'size:XL']);
+    const xl = portal(['project', 'XL']);
     await expect(moveTask(xl, 'member', '10', '1', '100')).rejects.toMatchObject({
       portalCode: 'XL_NOT_PLANNABLE',
     });
@@ -918,7 +918,7 @@ describe('sprint task mutations', () => {
       assertSafeTaskTagUpdate(portal(['project', 'sprint:100']), '1', [
         'project',
         'sprint:100',
-        'size:XL',
+        'XL',
       ]),
     ).rejects.toMatchObject({ portalCode: 'XL_IN_SPRINT' });
   });
@@ -973,7 +973,7 @@ describe('sprint task mutations', () => {
       assertSprintServiceStatusNotChanged(portal as unknown as Call, '100'),
     ).rejects.toMatchObject({ portalCode: 'SERVICE_TASK_STATUS_CHANGE' });
     await expect(
-      assertSafeTaskTagUpdate(portal as unknown as Call, '100', ['bitrixflow:sprint', 'size:M']),
+      assertSafeTaskTagUpdate(portal as unknown as Call, '100', ['bitrixflow:sprint', 'M']),
     ).rejects.toMatchObject({ portalCode: 'SERVICE_TASK_TAG_UPDATE' });
     await expect(
       assertSprintProjectChange(portal as unknown as Call, '100', '11'),
@@ -983,17 +983,17 @@ describe('sprint task mutations', () => {
   it('allows size tag edits but blocks membership and service tag changes on regular tasks', async () => {
     const portal = vi.fn(async (method: string, params: any) => {
       if (method === 'tasks.task.get') {
-        if (params['select[0]']) return { task: { tags: ['project', 'sprint:100', 'size:M'] } };
+        if (params['select[0]']) return { task: { tags: ['project', 'sprint:100', 'M'] } };
         return { task: { id: '1', groupId: '10', status: '2' } };
       }
       throw new Error(`Unexpected method ${method}`);
     });
 
     await expect(
-      assertSafeTaskTagUpdate(portal as unknown as Call, '1', ['project', 'sprint:100', 'size:L']),
+      assertSafeTaskTagUpdate(portal as unknown as Call, '1', ['project', 'sprint:100', 'L']),
     ).resolves.toBeUndefined();
     await expect(
-      assertSafeTaskTagUpdate(portal as unknown as Call, '1', ['project', 'size:M']),
+      assertSafeTaskTagUpdate(portal as unknown as Call, '1', ['project', 'M']),
     ).rejects.toMatchObject({ portalCode: 'SPRINT_TAGS_READONLY' });
     await expect(
       assertSafeTaskTagUpdate(portal as unknown as Call, '1', [

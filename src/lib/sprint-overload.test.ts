@@ -27,7 +27,7 @@ const task = (
     rawStatus: '2',
     responsibleId,
     responsibleName: responsibleId === '1' ? 'Анна' : 'Дмитрий',
-    bitrixTags: [`sprint:${sprintId}`, `size:${size}`],
+    bitrixTags: [`sprint:${sprintId}`, size],
     hasSprintTag: true,
     ...overrides,
   }) as SprintMirrorRow;

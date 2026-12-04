@@ -49,14 +49,18 @@ describe('sprint tags', () => {
   });
 
   it('reads reserved tags only from native task tags', () => {
-    expect(sizeFromTags(['size:M', 'project'])).toBe('M');
+    expect(sizeFromTags(['M', 'project'])).toBe('M');
+    // Старую запись предыдущей сборки продолжаем понимать.
+    expect(sizeFromTags(['size:m', 'project'])).toBe('M');
+    expect(sizeFromTags(['S', 'L'])).toBeNull();
     expect(sprintIdFromTags(['sprint:42', 'project'])).toBe('42');
-    expect(sizeFromTags(['#size:M'])).toBeNull();
+    expect(sizeFromTags(['#M'])).toBeNull();
     expect(sprintIdFromTags(['#sprint:42'])).toBeNull();
   });
 
   it('replaces all conflicting reserved tags and preserves user tags', () => {
-    expect(withSizeTag(['size:M', 'size:L', 'project'], 'S')).toEqual(['project', 'size:S']);
+    // Пишем голый размер, старые `size:` при этом убираем, чтобы не висели два тега.
+    expect(withSizeTag(['M', 'size:L', 'project'], 'S')).toEqual(['project', 'S']);
     expect(withSprintTag(['sprint:1', 'sprint:2', 'project'], '3')).toEqual([
       'project',
       'sprint:3',
@@ -68,6 +72,7 @@ describe('sprint tags', () => {
   it('recognizes system tags case-insensitively', () => {
     expect(isSprintSystemTag('BitrixFlow:Sprint')).toBe(true);
     expect(isSprintSystemTag('SIZE:M')).toBe(true);
+    expect(isSprintSystemTag('M')).toBe(true);
     expect(isSprintSystemTag('Sprint:42')).toBe(true);
     expect(isSprintSystemTag('project')).toBe(false);
     expect(isSprintService(['BitrixFlow:Sprint'])).toBe(true);
@@ -154,13 +159,13 @@ describe('sprintPace', () => {
 
 describe('XL', () => {
   it('XL читается из тегов, но часов у него нет', () => {
-    expect(sizeFromTags(['project', 'size:XL'])).toBe('XL');
+    expect(sizeFromTags(['project', 'XL'])).toBe('XL');
     expect(hoursOfSize('XL')).toBe(0);
     expect(hoursOfSize('M')).toBe(SIZE_HOURS.M);
     expect(hoursOfSize(null)).toBe(0);
   });
   it('withSizeTag заменяет размер на XL и обратно', () => {
-    expect(withSizeTag(['a', 'size:S'], 'XL')).toEqual(['a', 'size:XL']);
+    expect(withSizeTag(['a', 'S'], 'XL')).toEqual(['a', 'XL']);
     expect(withSizeTag(['a', 'size:XL'], null)).toEqual(['a']);
   });
 });

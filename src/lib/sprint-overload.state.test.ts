@@ -58,7 +58,7 @@ const task = (id: string, size: string): SprintMirrorRow =>
     rawStatus: '2',
     responsibleId: '1',
     responsibleName: 'Анна',
-    bitrixTags: ['sprint:50', `size:${size}`],
+    bitrixTags: ['sprint:50', size],
     hasSprintTag: true,
   }) as SprintMirrorRow;
 

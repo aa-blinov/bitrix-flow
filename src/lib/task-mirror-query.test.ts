@@ -75,7 +75,7 @@ describe('normalized sprint fields', () => {
       $in: [SPRINT_SERVICE_TAG, expect.anything()],
     });
     expect(JSON.stringify(normalizedSprintFields.sprintId)).toContain('^sprint:[0-9]{1,12}$');
-    expect(JSON.stringify(normalizedSprintFields.size)).toContain('^size:(xs|s|m|l)$');
+    expect(JSON.stringify(normalizedSprintFields.size)).toContain('^(size:)?(xs|s|m|l)$');
     expect(JSON.stringify(normalizedSprintFields.hasSprintTag)).toContain('^sprint:');
   });
 });

@@ -96,7 +96,13 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 export function isSprintSystemTag(tag: string) {
   const key = tagKey(tag);
-  return key === SPRINT_SERVICE_TAG || key.startsWith('size:') || key.startsWith('sprint:');
+  return (
+    key === SPRINT_SERVICE_TAG ||
+    key.startsWith('sprint:') ||
+    // Старая запись размера (`size:m`) остаётся служебной, новая это голый `M`.
+    key.startsWith('size:') ||
+    sizeTagValue(tag) !== null
+  );
 }
 
 export function isSprintService(tags: string[]) {
@@ -123,14 +129,20 @@ export function isTaskSize(value: unknown): value is TaskSize {
   return TASK_SIZES.includes(value as TaskSize);
 }
 
+// Размер это обычный тег портала, как приоритет и тип: `XS`, `S`, `M`, `L` и `XL`. Старую
+// запись `size:M` предыдущей сборки читаем тоже, а при записи оставляем голое значение.
+function sizeTagValue(tag: string): TaskSize | null {
+  if (tag.startsWith('#')) return null;
+  const key = tagKey(tag);
+  const value = (key.startsWith('size:') ? key.slice(5) : key).toUpperCase();
+  return isTaskSize(value) ? value : null;
+}
+
 export function sizeFromTags(tags: string[]): TaskSize | null {
   const values = new Set<TaskSize>();
   for (const tag of tags) {
-    if (tag.startsWith('#')) continue;
-    const key = tagKey(tag);
-    if (!key.startsWith('size:')) continue;
-    const size = key.slice(5).toUpperCase();
-    if (isTaskSize(size)) values.add(size);
+    const size = sizeTagValue(tag);
+    if (size) values.add(size);
   }
   return values.size === 1 ? [...values][0] : null;
 }
@@ -189,8 +201,8 @@ export function sprintIdFromTags(tags: string[]): string | null {
 }
 
 export function withSizeTag(tags: string[], size: TaskSize | null): string[] {
-  const next = tags.filter((tag) => !tagKey(tag).startsWith('size:'));
-  if (size) next.push(`size:${size}`);
+  const next = tags.filter((tag) => sizeTagValue(tag) === null);
+  if (size) next.push(size);
   return next;
 }
 

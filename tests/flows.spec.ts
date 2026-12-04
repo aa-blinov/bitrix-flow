@@ -4112,7 +4112,20 @@ test('все задачи: колонка «Размер» ставит разм
   await page.keyboard.press('Escape');
   const select = page.getByRole('combobox', { name: /^Размер: Без размера/ }).first();
   await expect(select).toBeVisible();
-  const saved = page.waitForRequest((request) => /size(:|%3A)M/i.test(request.postData() || ''));
+  // Размер уходит обычным тегом `M`, без префикса `size:`, как его ставит команда руками.
+  const saved = page.waitForRequest((request) => {
+    const raw = request.postData();
+    if (!raw) return false;
+    // Прокси Битрикса шлёт форму, а не JSON.
+    const field = new URLSearchParams(raw).get('fields');
+    if (!field) return false;
+    try {
+      const tags: string[] = (JSON.parse(field) as { TAGS?: string[] }).TAGS || [];
+      return tags.includes('M') && !tags.some((tag) => /^size:/i.test(tag));
+    } catch {
+      return false;
+    }
+  });
   await choose(page, select, 'M');
   await saved;
 });
