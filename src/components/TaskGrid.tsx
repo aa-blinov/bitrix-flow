@@ -37,7 +37,10 @@ import { CSS } from '@dnd-kit/utilities';
 import Link from 'next/link';
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   CheckCircle2,
   Circle,
   ExternalLink,
@@ -167,6 +170,40 @@ function GridHead({
     >
       {children}
     </th>
+  );
+}
+
+// Кнопка пагинации по Material 3: круглая, текущая страница на тональной заливке.
+function PageButton({
+  label,
+  current = false,
+  className,
+  children,
+  ...props
+}: {
+  label?: string;
+  current?: boolean;
+  className?: string;
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-current={current ? 'page' : undefined}
+      className={cn(
+        'inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-sm tabular-nums outline-none transition-colors duration-fast [-webkit-tap-highlight-color:transparent] touch:size-12 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-30',
+        current
+          ? 'bg-surface-2 font-bold text-ink'
+          : 'text-ink-soft hover:bg-surface active:bg-surface-2',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -2812,9 +2849,11 @@ export default function TaskGrid({
         {(pageCount > 1 || hasMore) && !serverPageError && (
           <div
             // Прилипает к низу окна: в проекте шапка выше, и пагинация уезжала под край экрана.
-            className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-canvas px-4 py-3 sm:px-6"
+            // По центру и в духе Material 3: круглые цели 40px (48px на тач-экране), текущая
+            // страница тональная, шеврон вместо слов.
+            className="sticky bottom-[var(--bottom-nav)] z-20 flex flex-col items-center gap-2 lg:bottom-0 border-t border-line bg-canvas px-4 py-3 sm:px-6"
           >
-            <p className="text-sm text-ink-soft">
+            <p className="text-center text-sm text-ink-soft">
               {/* Считаем только совпадения: в иерархии к ним добавляются
                   родители-контекст, и «1–52 из 2045» вводило в заблуждение. */}
               {matchedOnPage ? pageStart + 1 : 0}–
@@ -2823,37 +2862,33 @@ export default function TaskGrid({
               {effectiveTotal ? t(', страница {0} из {1}', page, totalPageCount) : ''}
             </p>
             <div
-              className="flex flex-wrap items-center justify-end gap-1"
+              className="flex flex-wrap items-center justify-center gap-1"
               aria-label={t('Пагинация')}
             >
-              <Button
-                variant="secondary"
-                size="sm"
-                className="hidden sm:inline-flex"
+              <PageButton
+                label={t('Первая')}
+                className="max-sm:hidden"
                 onClick={() => setPage(1)}
                 disabled={blockPageActions || page === 1}
               >
-                {t('Первая')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
+                <ChevronsLeft size={18} strokeWidth={1.7} aria-hidden />
+              </PageButton>
+              <PageButton
+                label={t('Назад')}
                 onClick={() => setPage((value) => value - 1)}
                 disabled={blockPageActions || page === 1}
               >
-                {t('Назад')}
-              </Button>
+                <ChevronLeft size={18} strokeWidth={1.7} aria-hidden />
+              </PageButton>
               {pageNumbers.map((number, index) =>
                 number === 0 ? (
                   <span key={`gap-${index}`} aria-hidden className="w-6 text-center text-ink-faint">
                     …
                   </span>
                 ) : (
-                  <Button
+                  <PageButton
                     key={number}
-                    variant={number === page ? 'primary' : 'secondary'}
-                    size="sm"
-                    className="w-9 px-0"
+                    current={number === page}
                     onClick={() => goToPage(number)}
                     disabled={
                       blockPageActions ||
@@ -2861,26 +2896,24 @@ export default function TaskGrid({
                     }
                   >
                     {number}
-                  </Button>
+                  </PageButton>
                 ),
               )}
-              <Button
-                variant="secondary"
-                size="sm"
+              <PageButton
+                label={t('Вперёд')}
                 onClick={() => void loadNextPage()}
                 disabled={blockPageActions || (page >= pageCount && !hasMore)}
               >
-                {t('Вперёд')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="hidden sm:inline-flex"
+                <ChevronRight size={18} strokeWidth={1.7} aria-hidden />
+              </PageButton>
+              <PageButton
+                label={t('Последняя')}
+                className="max-sm:hidden"
                 onClick={() => setPage(pageCount)}
                 disabled={blockPageActions || hasMore || page === pageCount}
               >
-                {t('Последняя')}
-              </Button>
+                <ChevronsRight size={18} strokeWidth={1.7} aria-hidden />
+              </PageButton>
             </div>
           </div>
         )}

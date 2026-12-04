@@ -273,7 +273,6 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                 {!projectQuery ? (
                   <Link
                     href={`/projects/${NO_PROJECT_ID}`}
-                    prefetch={false}
                     onClick={closeMobile}
                     aria-current={pathname === `/projects/${NO_PROJECT_ID}` ? 'page' : undefined}
                     className={projectLinkClass(pathname === `/projects/${NO_PROJECT_ID}`)}
@@ -298,7 +297,6 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                         <Link
                           key={`recent-${project.id}`}
                           href={`/projects/${project.id}`}
-                          prefetch={false}
                           onClick={closeMobile}
                           aria-current={active ? 'page' : undefined}
                           className={projectLinkClass(active)}
@@ -324,7 +322,6 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                     <Link
                       key={project.id}
                       href={`/projects/${project.id}`}
-                      prefetch={false}
                       onClick={() => setMobileOpen(false)}
                       aria-current={active ? 'page' : undefined}
                       className={projectLinkClass(active)}
@@ -473,7 +470,7 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
         side="bottom"
         title={t('Меню')}
         // Шторка снизу, выше нижней навигации: пальцу не надо тянуться к левому краю.
-        className="h-[85dvh] p-0 pb-[var(--bottom-nav)] lg:hidden [&>h2]:sr-only"
+        className="h-[85dvh] p-0 pb-[env(safe-area-inset-bottom)] lg:hidden [&>h2]:sr-only"
       >
         <div id={mobileMenuId} className="h-full">
           {SidebarContent()}
