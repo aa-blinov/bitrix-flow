@@ -102,20 +102,24 @@ export function DataTable<T extends RowData>({
     autoResetExpanded: false,
   });
 
+  // Центр это про числа. Текст (проект, задача, исполнитель) остаётся у левого края:
+  // при центрировании рваный левый край мешал читать колонку глазами.
   const align = (id: string) => {
-    if (tableAlign === 'center') return 'whitespace-nowrap text-center tabular-nums';
+    if (tableAlign === 'center')
+      return numeric.includes(id) ? 'whitespace-nowrap text-center tabular-nums' : 'text-left';
     return numeric.includes(id) ? 'whitespace-nowrap text-right tabular-nums' : 'text-left';
   };
   // Заголовок не прижимается к одной строке: «ПЛАН, ч» и «Из них подзадачи, ч» длиннее
   // колонки и без переноса обрезались по краю. Ширину колонки задаёт заголовок.
-  const alignHead = (id: string) =>
-    tableAlign === 'center' ? 'text-center' : numeric.includes(id) ? 'text-right' : 'text-left';
-  const headerJustify = (id: string) =>
-    tableAlign === 'center'
-      ? 'justify-center text-center'
-      : numeric.includes(id)
-        ? 'justify-end text-right'
-        : 'justify-start text-left';
+  const alignHead = (id: string) => {
+    if (numeric.includes(id)) return tableAlign === 'center' ? 'text-center' : 'text-right';
+    return 'text-left';
+  };
+  const headerJustify = (id: string) => {
+    if (numeric.includes(id))
+      return tableAlign === 'center' ? 'justify-center text-center' : 'justify-end text-right';
+    return 'justify-start text-left';
+  };
   const allRows = table.getRowModel().rows;
   const rows = allRows.slice(0, limit);
   const hasFooter = columns.some((column) => column.footer);
