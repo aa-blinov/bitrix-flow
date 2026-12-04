@@ -1,15 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { portalDomain, withMessenger } from '@/lib/messenger-api';
+import { serverCache } from '@/lib/server-cache';
 
 export const dynamic = 'force-dynamic';
 
 // Число непрочитанных для значка в меню: TYPE.MESSENGER это все чаты без
 // уведомлений портала (те считаются отдельно и в мессенджере не нужны).
 export function GET(req: NextRequest) {
-  return withMessenger(req, async (call, memberId) => {
+  return withMessenger(req, async (call, memberId, userId) => {
+    // Кто я и портал установки не меняются, а счётчик спрашивают каждую минуту на
+    // каждой странице: два лишних похода в портал на ровном месте.
     const [counters, me, portal] = await Promise.all([
       call('im.counters.get'),
-      call('user.current'),
+      serverCache(
+        `messenger:me:${memberId}:${userId}`,
+        () => call('user.current'),
+        10 * 60_000,
+      ),
       portalDomain(memberId),
     ]);
     // Без счётчика в ответе число неизвестно: ноль погасил бы значок при непрочитанном.

@@ -88,7 +88,10 @@ export async function PUT(request: NextRequest) {
       direction: sort.direction,
     }));
 
-  const savedConfig = { visibleColumns, columnWidths, sorts };
+  // Версия раскладки едет вместе с ней: без сохранения клиент на каждом открытии
+  // считал бы раскладку старой, добавлял колонки заново и слал лишний PUT.
+  const layoutVersion = Number(config?.layoutVersion) || 0;
+  const savedConfig = { layoutVersion, visibleColumns, columnWidths, sorts };
   await (await getDb()).collection('task_grid_preferences').updateOne(
     { ...who, scope },
     {
