@@ -65,7 +65,7 @@ export default function LoginForm({
   }
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-12 sm:flex sm:items-center sm:justify-center">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12">
       <Card padding="lg" className="mx-auto w-full max-w-sm">
         <form onSubmit={onSubmit} className="flex flex-col gap-6">
           <div className="flex items-center gap-3">
