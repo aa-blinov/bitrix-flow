@@ -49,6 +49,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Badge } from '@/components/monos/Badge';
 import { Skeleton } from '@/components/monos/Skeleton';
+import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 
 // Строка навигации остаётся кодом приложения: это продуктовый паттерн, а не
@@ -320,6 +321,7 @@ function SortableNavLink({
   onNavigate,
   badge,
   alert,
+  compact = false,
 }: {
   item: (typeof NAV_ITEMS)[number];
   pathname: string;
@@ -327,6 +329,8 @@ function SortableNavLink({
   badge?: number | null;
   /** Счётчик тревожный (просрочки): красный и с пояснением, что он считает. */
   alert?: string;
+  /** Свёрнутое меню: только иконка, подпись остаётся для скринридера и подсказки. */
+  compact?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.href,
@@ -346,24 +350,42 @@ function SortableNavLink({
       // dnd-kit ставит role="button", а это ссылка: имя роли остаётся родным.
       role="link"
       {...listeners}
-      className={`flex min-h-9 items-center gap-2.5 rounded-ui px-2.5 text-sm transition-colors duration-fast max-sm:min-h-11 ${
-        isDragging ? 'relative z-10 cursor-grabbing bg-surface-2 shadow-overlay' : ''
-      } ${
+      title={compact ? item.label : undefined}
+      className={`relative flex min-h-9 items-center rounded-ui text-sm transition-colors duration-fast max-sm:min-h-11 ${
+        compact ? 'w-9 justify-center px-0' : 'gap-2.5 px-2.5'
+      } ${isDragging ? 'z-10 cursor-grabbing bg-surface-2 shadow-overlay' : ''} ${
         active ? 'bg-surface font-bold text-ink' : 'text-ink-soft hover:bg-surface hover:text-ink'
       }`}
     >
       <Icon size={16} strokeWidth={1.7} />
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {badge === null ? (
-        // Счётчик ещё не отвечал: пульс вместо пустоты, иначе кажется, что
-        // непрочитанных нет, а потом число «вдруг» появляется.
-        <Skeleton width="1.75rem" height="1.1rem" rounded="full" />
-      ) : badge !== undefined && badge > 0 ? (
-        <Badge tone={alert ? 'danger' : 'neutral'} title={alert}>
-          {badge}
-          {alert && <span className="sr-only"> {alert}</span>}
-        </Badge>
-      ) : null}
+      {compact ? (
+        <>
+          <span className="sr-only">{item.label}</span>
+          {badge !== null && badge !== undefined && badge > 0 ? (
+            <span
+              aria-hidden
+              className={cn(
+                'absolute right-1 top-1 size-2 rounded-full',
+                alert ? 'bg-danger' : 'bg-ink-faint',
+              )}
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          {badge === null ? (
+            // Счётчик ещё не отвечал: пульс вместо пустоты, иначе кажется, что
+            // непрочитанных нет, а потом число «вдруг» появляется.
+            <Skeleton width="1.75rem" height="1.1rem" rounded="full" />
+          ) : badge !== undefined && badge > 0 ? (
+            <Badge tone={alert ? 'danger' : 'neutral'} title={alert}>
+              {badge}
+              {alert && <span className="sr-only"> {alert}</span>}
+            </Badge>
+          ) : null}
+        </>
+      )}
     </Link>
   );
 }
@@ -382,6 +404,7 @@ export default function SortableNav({
   onNavigate,
   badges = {},
   alerts = {},
+  compact = false,
 }: {
   order: string[];
   onReorder: (order: string[]) => void;
@@ -389,6 +412,8 @@ export default function SortableNav({
   onNavigate: () => void;
   badges?: Record<string, number | null | undefined>;
   alerts?: Record<string, string>;
+  /** Свёрнутое меню на компьютере: только иконки, группы открываются панелью справа. */
+  compact?: boolean;
 }) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -484,7 +509,12 @@ export default function SortableNav({
         items={items.map((item) => item.href)}
         strategy={verticalListSortingStrategy}
       >
-        <div id={id} className={`space-y-0.5 ${section === 'main' || flat ? '' : 'pl-3'}`}>
+        <div
+          id={id}
+          className={`space-y-0.5 ${section === 'main' || flat || compact ? '' : 'pl-3'} ${
+            compact ? 'flex flex-col items-center' : ''
+          }`}
+        >
           {items.map((item) => (
             <SortableNavLink
               key={item.href}
@@ -493,6 +523,8 @@ export default function SortableNav({
               onNavigate={flat ? navigate : onNavigate}
               badge={badges[item.href]}
               alert={alerts[item.href]}
+              // В выплывающей панели подписи нужны: там места хватает.
+              compact={compact && !flat}
             />
           ))}
         </div>
@@ -531,7 +563,7 @@ export default function SortableNav({
         },
       }}
     >
-      <div className="space-y-0.5">
+      <div className={cn('space-y-0.5', compact && 'flex flex-col items-center')}>
         {list('main')}
         {GROUPS.map((group) => {
           const expanded = wide ? flyout?.key === group.key : open.includes(group.key);
@@ -541,7 +573,7 @@ export default function SortableNav({
             0,
           );
           return (
-            <div key={group.key}>
+            <div key={group.key} className={compact ? 'w-full' : undefined}>
               <button
                 type="button"
                 ref={(node) => {
@@ -549,22 +581,39 @@ export default function SortableNav({
                 }}
                 aria-expanded={expanded}
                 aria-controls={`nav-${group.key}`}
+                title={compact ? group.label : undefined}
                 onClick={() => (wide ? toggleFlyout(group.key) : toggle(group.key))}
                 // Подсветка и поворот стрелки через lg:, а не через wide: wide известен только
                 // после гидрации, и до неё широкое меню показывало раскрытую стрелку без подсветки.
-                className={`flex min-h-9 w-full items-center gap-2.5 rounded-ui px-2.5 text-sm transition-colors duration-fast hover:bg-surface hover:text-ink max-sm:min-h-11 ${
-                  wide && expanded ? 'bg-surface text-ink' : 'text-ink-soft'
-                } ${activeSection === group.key ? 'lg:bg-surface lg:text-ink' : ''}`}
+                className={`relative flex min-h-9 w-full items-center rounded-ui text-sm transition-colors duration-fast hover:bg-surface hover:text-ink max-sm:min-h-11 ${
+                  compact ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                } ${wide && expanded ? 'bg-surface text-ink' : 'text-ink-soft'} ${
+                  activeSection === group.key ? 'lg:bg-surface lg:text-ink' : ''
+                }`}
               >
                 <Icon size={16} strokeWidth={1.7} />
-                <span className="min-w-0 flex-1 truncate text-left">{group.label}</span>
-                {!expanded && hidden > 0 ? <Badge tone="neutral">{hidden}</Badge> : null}
-                <ChevronRight
-                  size={14}
-                  strokeWidth={1.7}
-                  aria-hidden
-                  className={`transition-transform duration-fast ${expanded && !wide ? 'max-lg:rotate-90' : ''}`}
-                />
+                {compact ? (
+                  <>
+                    <span className="sr-only">{group.label}</span>
+                    {!expanded && hidden > 0 ? (
+                      <span
+                        aria-hidden
+                        className="absolute right-1 top-1 size-2 rounded-full bg-ink-faint"
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <span className="min-w-0 flex-1 truncate text-left">{group.label}</span>
+                    {!expanded && hidden > 0 ? <Badge tone="neutral">{hidden}</Badge> : null}
+                    <ChevronRight
+                      size={14}
+                      strokeWidth={1.7}
+                      aria-hidden
+                      className={`transition-transform duration-fast ${expanded && !wide ? 'max-lg:rotate-90' : ''}`}
+                    />
+                  </>
+                )}
               </button>
               {/* lg:hidden: до гидрации на широком экране раскрытая группа не мелькает в списке. */}
               {expanded && !wide && (

@@ -124,6 +124,24 @@ export default function DashboardShell({
   const connectionBlocked = !isConnectionPage && !memberId && connectionState === 'error';
   const connectionWaiting = !isConnectionPage && !memberId && connectionState === 'checking';
 
+  // Свёрнутое меню это личная настройка браузера, как порядок пунктов: на сервере её негде
+  // хранить. Читаем после монтирования, поэтому первая отрисовка всегда широкая.
+  const [rail, setRail] = useState(false);
+  useEffect(() => {
+    try {
+      setRail(localStorage.getItem('bitrix-flow-sidebar-rail') === '1');
+    } catch {}
+  }, []);
+  const toggleRail = () => {
+    setRail((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem('bitrix-flow-sidebar-rail', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
+
   // Список сам перезапрашивает открытую страницу. Раньше здесь грузилась первая
   // полусотня задач и заменяла стор: строки других страниц и сортировок не
   // обновлялись, а своя инлайн-правка на экране откатывалась к старому значению.
@@ -132,14 +150,18 @@ export default function DashboardShell({
   });
 
   return (
-    <div className="min-h-dvh bg-canvas" suppressHydrationWarning>
+    <div
+      className="min-h-dvh bg-canvas"
+      style={{ '--sidebar-w': rail ? '4.5rem' : '16rem' } as React.CSSProperties}
+      suppressHydrationWarning
+    >
       <a
         href="#main-content"
         className="sr-only z-modal rounded-ui bg-ink px-4 py-2 text-sm font-bold text-canvas focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
       >
         {t('Перейти к содержимому')}
       </a>
-      <Sidebar isAdmin={isAdmin} />
+      <Sidebar isAdmin={isAdmin} rail={rail} onToggleRail={toggleRail} />
       {/* Кнопка меню висит над контентом: снизу оставляем место, иначе она
           перекрывает последнюю карточку списка. */}
       <KeyboardShortcuts />
@@ -149,7 +171,7 @@ export default function DashboardShell({
         id="main-content"
         tabIndex={-1}
         aria-busy={connectionWaiting || undefined}
-        className="min-h-dvh pb-[var(--bottom-nav)] focus:outline-none lg:pb-0 lg:pl-64"
+        className="min-h-dvh pb-[var(--bottom-nav)] transition-[padding] duration-fast focus:outline-none lg:pb-0 lg:pl-[var(--sidebar-w,16rem)]"
       >
         {connectionState === 'error' && !isConnectionPage && (
           <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-8">

@@ -3709,6 +3709,30 @@ test('спринты: плашка человека в ёмкости показ
   await expect(page.getByText('Задача Дмитрия')).toBeVisible();
 });
 
+test('меню на компьютере сворачивается до иконок и помнит выбор', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop');
+  await page.goto('/');
+  const aside = page.getByRole('complementary');
+  await expect(aside.getByRole('button', { name: 'Свернуть меню' })).toBeVisible();
+  await expect(aside.getByText('Проекты (')).toBeVisible();
+
+  await aside.getByRole('button', { name: 'Свернуть меню' }).click();
+  // Остались иконки: навигация на месте, списка проектов и подписей нет.
+  await expect(aside.getByRole('button', { name: 'Развернуть меню' })).toBeVisible();
+  await expect(aside.getByRole('link', { name: 'Главная' })).toBeVisible();
+  await expect(aside.getByText('Проекты (')).toHaveCount(0);
+  await expect(aside.getByText('BitrixFlow')).toHaveCount(0);
+  expect((await aside.boundingBox())!.width).toBeLessThan(100);
+
+  await page.reload();
+  await expect(
+    page.getByRole('complementary').getByRole('button', { name: 'Развернуть меню' }),
+  ).toBeVisible();
+
+  await page.getByRole('complementary').getByRole('button', { name: 'Развернуть меню' }).click();
+  await expect(page.getByRole('complementary').getByText('Проекты (')).toBeVisible();
+});
+
 test('мои задачи: блок «Мой спринт» показывает только мои задачи активного спринта', async ({
   page,
 }) => {
@@ -3836,6 +3860,8 @@ test('спринты: перенос между спринтами и в бэк�
     page.getByText('Задача «Переносимая задача» перенесена в «Следующая неделя»'),
   ).toBeVisible();
 
+  // Задача теперь в другом спринте: чтобы вернуть её, сначала переключаемся на него.
+  await page.getByRole('tab', { name: /Следующая неделя/ }).click();
   await choose(
     page,
     page.getByRole('combobox', { name: 'Куда перенести Переносимая задача' }),
@@ -4116,15 +4142,30 @@ test('спринты: активный спринт можно останови�
   expect(api.posts[1]).toMatchObject({ action: 'reopenSprint', sprintId: '199' });
 });
 
-test('спринты: переход между неделями и бэклогом по кнопкам', async ({ page }) => {
+test('спринты: переключатель недель показывает выбранный спринт, а не все сразу', async ({
+  page,
+}) => {
   const active = sprintFixture('201', 'Текущая неделя', 'active', []);
   const planned = sprintFixture('202', 'Следующая неделя', 'planned', []);
   await mockSprintBoard(page, boardFixture([active, planned], []));
   await page.goto('/sprints');
-  const nav = page.getByRole('navigation', { name: 'Переход к спринту' });
-  await expect(nav.getByRole('button')).toHaveCount(3);
-  await nav.getByRole('button', { name: /Следующая неделя/ }).click();
+
+  const tabs = page.getByRole('tablist', { name: 'Переключение спринтов' });
+  await expect(tabs.getByRole('tab')).toHaveCount(2);
+  await expect(tabs.getByRole('tab', { name: /Текущая неделя/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('region', { name: 'Текущая неделя' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Следующая неделя' })).toHaveCount(0);
+
+  await tabs.getByRole('tab', { name: /Следующая неделя/ }).click();
   await expect(page.getByRole('region', { name: 'Следующая неделя' })).toBeInViewport();
+  await expect(page.getByRole('region', { name: 'Текущая неделя' })).toHaveCount(0);
+  await expect(tabs.getByRole('tab', { name: /Следующая неделя/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
 });
 
 test('мои задачи: страницы списка листаются вперёд, а не возвращаются на первую', async ({

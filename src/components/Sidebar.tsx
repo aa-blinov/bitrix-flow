@@ -11,6 +11,8 @@ import {
   LogOut,
   ChevronRight,
   ChevronUp,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings,
   Users,
@@ -49,7 +51,16 @@ const BOTTOM_NAV = [
   { href: '/notifications', label: 'Уведомления', Icon: Bell },
 ] as const;
 
-export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
+export default function Sidebar({
+  isAdmin,
+  rail = false,
+  onToggleRail,
+}: {
+  isAdmin: boolean;
+  /** Свёрнутое меню на компьютере: остаются иконки, текст прячется. */
+  rail?: boolean;
+  onToggleRail?: () => void;
+}) {
   // Селекторы, а не весь стор: иначе Sidebar ре-рендерится на любой set()
   // (загрузка задач, стадий, SSE) и меню моргает во время первой загрузки.
   const projects = useKanbanStore((s) => s.projects);
@@ -210,17 +221,43 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
       active ? 'bg-surface font-bold text-ink' : 'text-ink-soft hover:bg-surface hover:text-ink'
     }`;
 
-  const SidebarContent = () => (
+  const SidebarContent = ({ compact }: { compact: boolean }) => (
     // ponytail: w-full + min-w-0 — без этого flex-child растягивается по
     // самому широкому контенту (поиск проектов) и вылезает за w-64 родителя.
     <div className="flex h-full w-full min-w-0 flex-col bg-canvas">
-      {/* Logo */}
-      <div className="flex h-16 items-center border-b border-line px-4">
-        <span className="text-lg font-bold tracking-tight text-ink">BitrixFlow</span>
+      {/* Logo and collapse */}
+      <div
+        className={cn(
+          'flex h-16 shrink-0 items-center border-b border-line',
+          compact ? 'justify-center px-1' : 'justify-between gap-2 px-4',
+        )}
+      >
+        {!compact && <span className="text-lg font-bold tracking-tight text-ink">BitrixFlow</span>}
+        {onToggleRail && (
+          <IconButton
+            label={rail ? t('Развернуть меню') : t('Свернуть меню')}
+            variant="ghost"
+            size="sm"
+            tooltipText=""
+            className="max-lg:hidden"
+            onClick={onToggleRail}
+          >
+            {rail ? (
+              <PanelLeftOpen size={16} strokeWidth={1.7} />
+            ) : (
+              <PanelLeftClose size={16} strokeWidth={1.7} />
+            )}
+          </IconButton>
+        )}
       </div>
 
       {/* Navigation */}
-      <nav className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto lg:overscroll-contain px-3 py-4">
+      <nav
+        className={cn(
+          'flex min-h-0 flex-1 flex-col overflow-y-auto lg:overscroll-contain',
+          compact ? 'items-center gap-2 px-1.5 py-3' : 'gap-5 px-3 py-4',
+        )}
+      >
         <SortableNav
           order={navOrder}
           onReorder={setNavOrder}
@@ -228,132 +265,161 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
           onNavigate={closeMobile}
           badges={{ '/messenger': chatUnread, '/my-tasks': overdue }}
           alerts={{ '/my-tasks': t('просрочено') }}
+          compact={compact}
         />
 
-        {/* Проекты забирают всё свободное место, но не меньше 16rem: если меню над ними
-            разрослось, прокручивается вся панель, а не сжатый до двух строк список. */}
-        <div className="flex min-h-64 flex-1 flex-col">
-          <div className="mb-2 flex items-center justify-between px-2.5">
-            <p className="text-whisper font-bold uppercase tracking-widest text-ink-faint">
-              {t('Проекты (')}
-              {!isRehydrated || projectsLoading || projectsFailed
-                ? '…'
-                : projects.filter((project) => !project.isArchived).length}
-              )
-            </p>
-            <IconButton
-              label={t('Создать проект')}
-              variant="ghost"
-              size="sm"
-              tooltipText=""
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus size={16} strokeWidth={1.7} />
-            </IconButton>
+        {compact ? (
+          // В свёрнутом меню проекты остаются значками с инициалами: по названию их не
+          // набрать, но видно, в каком проекте ты сейчас, и до любого один клик.
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-1">
+            <span className="h-px w-6 shrink-0 bg-line" aria-hidden />
+            {activeProjects.map((project) => {
+              const active = pathname === `/projects/${project.id}`;
+              return (
+                <Link
+                  key={project.id}
+                  href={`/projects/${project.id}`}
+                  onClick={closeMobile}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={project.name}
+                  title={project.name}
+                  className={cn(
+                    'flex size-9 shrink-0 items-center justify-center rounded-ui text-xs font-bold transition-colors duration-fast',
+                    active
+                      ? 'bg-surface text-ink'
+                      : 'text-ink-soft hover:bg-surface hover:text-ink',
+                  )}
+                >
+                  {getProjectInitials(project.name)}
+                </Link>
+              );
+            })}
+            {!isRehydrated || projectsLoading ? <LoadingState compact /> : null}
           </div>
-          <TextField
-            variant="boxed"
-            size="sm"
-            value={projectQuery}
-            onChange={(event) => setProjectQuery(event.target.value)}
-            placeholder={t('Найти проект…')}
-            aria-label={t('Поиск по проектам')}
-            className="mb-2"
-          />
-          <div
-            ref={projectListRef}
-            className="min-h-0 flex-1 space-y-0.5 overflow-y-auto lg:overscroll-contain pr-1"
-          >
-            {!isRehydrated ? null : projectsLoading ? (
-              <LoadingState compact />
-            ) : sortedProjects.length > 0 ? (
-              <>
-                {/* Задачи вне проектов иначе не увидеть: в Bitrix у них нет
-                    ни группы, ни страницы. */}
-                {!projectQuery ? (
-                  <Link
-                    href={`/projects/${NO_PROJECT_ID}`}
-                    onClick={closeMobile}
-                    aria-current={pathname === `/projects/${NO_PROJECT_ID}` ? 'page' : undefined}
-                    className={projectLinkClass(pathname === `/projects/${NO_PROJECT_ID}`)}
-                  >
-                    <span
-                      className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
-                      aria-hidden="true"
-                    >
-                      —
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{t(NO_PROJECT_NAME)}</span>
-                  </Link>
-                ) : null}
-                {recentProjects.length > 1 ? (
-                  <>
-                    <p className="px-2.5 pt-1 pb-0.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
-                      {t('Недавние')}
-                    </p>
-                    {recentProjects.map((project) => {
-                      const active = pathname === `/projects/${project.id}`;
-                      return (
-                        <Link
-                          key={`recent-${project.id}`}
-                          href={`/projects/${project.id}`}
-                          onClick={closeMobile}
-                          aria-current={active ? 'page' : undefined}
-                          className={projectLinkClass(active)}
-                        >
-                          <span
-                            className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
-                            aria-hidden="true"
-                          >
-                            {getInitials(project.name)}
-                          </span>
-                          <span className="truncate" title={project.name}>
-                            {project.name}
-                          </span>
-                        </Link>
-                      );
-                    })}
-                    <Separator className="my-1" />
-                  </>
-                ) : null}
-                {activeProjects.map((project) => {
-                  const active = pathname === `/projects/${project.id}`;
-                  return (
+        ) : (
+          <div className="flex min-h-64 flex-1 flex-col">
+            <div className="mb-2 flex items-center justify-between px-2.5">
+              <p className="text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                {t('Проекты (')}
+                {!isRehydrated || projectsLoading || projectsFailed
+                  ? '…'
+                  : projects.filter((project) => !project.isArchived).length}
+                )
+              </p>
+              <IconButton
+                label={t('Создать проект')}
+                variant="ghost"
+                size="sm"
+                tooltipText=""
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus size={16} strokeWidth={1.7} />
+              </IconButton>
+            </div>
+            <TextField
+              variant="boxed"
+              size="sm"
+              value={projectQuery}
+              onChange={(event) => setProjectQuery(event.target.value)}
+              placeholder={t('Найти проект…')}
+              aria-label={t('Поиск по проектам')}
+              className="mb-2"
+            />
+            <div
+              ref={projectListRef}
+              className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1 lg:overscroll-contain"
+            >
+              {!isRehydrated ? null : projectsLoading ? (
+                <LoadingState compact />
+              ) : sortedProjects.length > 0 ? (
+                <>
+                  {/* Задачи вне проектов иначе не увидеть: в Bitrix у них нет
+                      ни группы, ни страницы. */}
+                  {!projectQuery ? (
                     <Link
-                      key={project.id}
-                      href={`/projects/${project.id}`}
-                      onClick={() => setMobileOpen(false)}
-                      aria-current={active ? 'page' : undefined}
-                      className={projectLinkClass(active)}
+                      href={`/projects/${NO_PROJECT_ID}`}
+                      onClick={closeMobile}
+                      aria-current={pathname === `/projects/${NO_PROJECT_ID}` ? 'page' : undefined}
+                      className={projectLinkClass(pathname === `/projects/${NO_PROJECT_ID}`)}
                     >
                       <span
                         className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
                         aria-hidden="true"
                       >
-                        {getProjectInitials(project.name)}
+                        —
                       </span>
-                      <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                      <span className="min-w-0 flex-1 truncate">{t(NO_PROJECT_NAME)}</span>
                     </Link>
-                  );
-                })}
-              </>
-            ) : projectsFailed ? (
-              <div
-                role="alert"
-                className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
-              >
-                <span className="text-danger-text">{t('Не удалось загрузить проекты')}</span>
-                <Button variant="quiet" size="sm" onClick={() => void loadProjects()}>
-                  {t('Повторить')}
-                </Button>
-              </div>
-            ) : (
-              <div className="px-2.5 py-1.5 text-xs text-ink-faint">{t('Нет проектов')}</div>
-            )}
+                  ) : null}
+                  {recentProjects.length > 1 ? (
+                    <>
+                      <p className="px-2.5 pt-1 pb-0.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                        {t('Недавние')}
+                      </p>
+                      {recentProjects.map((project) => {
+                        const active = pathname === `/projects/${project.id}`;
+                        return (
+                          <Link
+                            key={`recent-${project.id}`}
+                            href={`/projects/${project.id}`}
+                            onClick={closeMobile}
+                            aria-current={active ? 'page' : undefined}
+                            className={projectLinkClass(active)}
+                          >
+                            <span
+                              className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
+                              aria-hidden="true"
+                            >
+                              {getInitials(project.name)}
+                            </span>
+                            <span className="truncate" title={project.name}>
+                              {project.name}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                      <Separator className="my-1" />
+                    </>
+                  ) : null}
+                  {activeProjects.map((project) => {
+                    const active = pathname === `/projects/${project.id}`;
+                    return (
+                      <Link
+                        key={project.id}
+                        href={`/projects/${project.id}`}
+                        onClick={() => setMobileOpen(false)}
+                        aria-current={active ? 'page' : undefined}
+                        className={projectLinkClass(active)}
+                      >
+                        <span
+                          className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
+                          aria-hidden="true"
+                        >
+                          {getProjectInitials(project.name)}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                      </Link>
+                    );
+                  })}
+                </>
+              ) : projectsFailed ? (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
+                >
+                  <span className="text-danger-text">{t('Не удалось загрузить проекты')}</span>
+                  <Button variant="quiet" size="sm" onClick={() => void loadProjects()}>
+                    {t('Повторить')}
+                  </Button>
+                </div>
+              ) : (
+                <div className="px-2.5 py-1.5 text-xs text-ink-faint">{t('Нет проектов')}</div>
+              )}
+            </div>
+            {/* Архивные проекты в меню не показываем: они остаются на главной
+                (фильтр «Архив») и по прямой ссылке на проект. */}
           </div>
-          {/* Архивные проекты в меню не показываем: они остаются на главной
-              (фильтр «Архив») и по прямой ссылке на проект. */}
-        </div>
+        )}
       </nav>
 
       {/* User — двухстрочный бар: имя сверху, действия снизу */}
@@ -361,16 +427,19 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
           выходом. Четыре строки настроек раньше занимали место, которого не хватало проектам. */}
       {/* relative здесь, а у панелей static: обе открываются от края всего подвала, то есть
           сразу справа от меню, а не поверх списка проектов. */}
-      <div className="relative border-t border-line p-2">
-        <div className="flex items-center gap-1">
+      <div className={cn('relative border-t border-line', compact ? 'p-1.5' : 'p-2')}>
+        <div className={cn('flex items-center gap-1', compact && 'flex-col')}>
           <Popover
             placement={wide ? 'right' : 'top'}
             align="end"
-            className={cn('min-w-0 flex-1', wide && 'static')}
+            className={cn('min-w-0', wide ? 'static' : '', compact ? 'w-full' : 'flex-1')}
             trigger={
               <button
                 type="button"
-                className="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-ui px-1.5 text-left transition-colors duration-fast hover:bg-surface"
+                className={cn(
+                  'flex min-h-11 min-w-0 items-center rounded-ui text-left transition-colors duration-fast hover:bg-surface',
+                  compact ? 'w-full justify-center' : 'w-full gap-2.5 px-1.5',
+                )}
               >
                 {photo && failedPhoto !== photo ? (
                   <img
@@ -388,18 +457,24 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
                   </span>
                 )}
                 {/* «Не определён» пугал, пока профиль просто грузился. */}
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
-                  {currentUser.id ? currentUser.name : '…'}
-                </span>
+                {!compact && (
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
+                    {currentUser.id ? currentUser.name : '…'}
+                  </span>
+                )}
                 {/* Имя кнопки начинается с видимого имени человека: голосовой ввод ищет
                     кнопку по тому, что видно на экране. */}
-                <span className="sr-only">{t('Профиль и настройки')}</span>
+                <span className="sr-only">
+                  {currentUser.id ? `${currentUser.name}. ` : ''}
+                  {t('Профиль и настройки')}
+                </span>
                 {/* Стрелка показывает, куда откроется панель. */}
-                {wide ? (
-                  <ChevronRight size={14} strokeWidth={1.7} className="shrink-0 text-ink-muted" />
-                ) : (
-                  <ChevronUp size={14} strokeWidth={1.7} className="shrink-0 text-ink-muted" />
-                )}
+                {!compact &&
+                  (wide ? (
+                    <ChevronRight size={14} strokeWidth={1.7} className="shrink-0 text-ink-muted" />
+                  ) : (
+                    <ChevronUp size={14} strokeWidth={1.7} className="shrink-0 text-ink-muted" />
+                  ))}
               </button>
             }
           >
@@ -473,15 +548,15 @@ export default function Sidebar({ isAdmin }: { isAdmin: boolean }) {
         className="h-[85dvh] p-0 pb-[env(safe-area-inset-bottom)] lg:hidden [&>h2]:sr-only"
       >
         <div id={mobileMenuId} className="h-full">
-          {SidebarContent()}
+          {SidebarContent({ compact: false })}
         </div>
       </Drawer>
 
       {/* Desktop sidebar */}
       {/* Постоянное меню — с 1024px: на планшете в портрете 256px съедали доску. */}
       {/* Выше шапки страниц (z-menu): панель уведомлений выходит за край сайдбара и иначе пряталась под ними. */}
-      <aside className="fixed inset-y-0 left-0 z-[45] hidden h-screen w-64 border-r border-line bg-canvas lg:flex">
-        {SidebarContent()}
+      <aside className="fixed inset-y-0 left-0 z-[45] hidden h-screen w-[var(--sidebar-w,16rem)] border-r border-line bg-canvas transition-[width] duration-fast lg:flex">
+        {SidebarContent({ compact: rail })}
       </aside>
 
       {/* Нижняя навигация по Material: пять целей, подпись у каждой, 56px высоты и отступ под
