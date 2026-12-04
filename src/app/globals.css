@@ -331,7 +331,9 @@ body {
   outline-offset: 2px;
 }
 
-:focus:not(:focus-visible) {
+:focus:not(:focus-visible),
+[data-no-ring]:focus-visible,
+[tabindex='-1']:focus-visible {
   outline: none;
 }
 

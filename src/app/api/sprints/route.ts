@@ -7,6 +7,7 @@ import {
   loadSprintBoard,
   moveTask,
   setAssignee,
+  setDeadline,
   setSize,
   startSprint,
   updateSprint,
@@ -135,6 +136,12 @@ export async function POST(req: NextRequest) {
           return NextResponse.json(
             await setAssignee(call, memberId, projectId, taskId, nextResponsibleId),
           );
+        }
+        case 'setDeadline': {
+          const taskId = id(body.taskId);
+          const day = typeof body.deadline === 'string' ? body.deadline.slice(0, 10) : '';
+          if (!taskId) return bad('BAD_DEADLINE');
+          return NextResponse.json(await setDeadline(call, memberId, projectId, taskId, day));
         }
         case 'setSize': {
           const taskId = id(body.taskId);

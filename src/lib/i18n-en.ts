@@ -2001,4 +2001,7 @@ export const EN: Record<string, string> = {
   'Нет сети': 'No connection',
   'Задачи и сообщения откроются, когда появится интернет.':
     'Tasks and messages will open when the internet is back.',
+  'Срок задачи {0}': 'Due date of task {0}',
+  'Срок задачи «{0}»: {1}': 'Due date of task "{0}": {1}',
+  'Срок задачи «{0}» снят': 'Due date of task "{0}" cleared',
 };

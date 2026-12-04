@@ -1018,6 +1018,46 @@ export async function setAssignee(
   return { taskId, responsibleId };
 }
 
+export async function setDeadline(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  taskId: string,
+  day: string,
+) {
+  if (day !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(day))
+    throw new SprintError('BAD_DEADLINE', 'Некорректный срок');
+  const { task, tags } = await readTask(call, taskId);
+  if (isSprintService(tags))
+    throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет срока', 400);
+  if (projectId && taskProjectId(task) !== projectId)
+    throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
+  // Дату выбирают без времени: оставляем время, которое уже стояло у задачи, иначе конец
+  // рабочего дня по Москве, чтобы срок не проваливался на вчера из-за часового пояса.
+  const old = String(task.deadline || '');
+  const time = /T(\d{2}:\d{2}:\d{2})/.exec(old)?.[1] || '19:00:00';
+  const deadline = day ? `${day}T${time}+03:00` : '';
+  const result = await call(
+    'tasks.task.update',
+    { taskId: Number(taskId), fields: { DEADLINE: deadline } },
+    true,
+    true,
+  );
+  if (result === false)
+    throw new SprintError(
+      'DEADLINE_UPDATE_FAILED',
+      `Не удалось обновить срок задачи ${taskId}`,
+      502,
+    );
+  await saveMirror(
+    memberId,
+    taskId,
+    { ...task, id: taskId, deadline: deadline || null, status: taskStatus(task) },
+    tags,
+  );
+  return { taskId, deadline: deadline || null };
+}
+
 export async function setSize(
   call: Call,
   memberId: string,

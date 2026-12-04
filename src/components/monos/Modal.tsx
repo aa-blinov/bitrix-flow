@@ -1,5 +1,6 @@
 'use client';
 
+import { restoreFocus } from './restore-focus';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
@@ -100,7 +101,7 @@ export function Modal({
     return () => {
       window.cancelAnimationFrame(frame);
       unlock();
-      lastFocused.current?.focus?.();
+      restoreFocus(lastFocused.current);
       lastFocused.current = null;
     };
   }, [open, initialFocus]);

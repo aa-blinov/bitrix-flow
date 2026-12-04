@@ -1,5 +1,6 @@
 'use client';
 
+import { restoreFocus } from './restore-focus';
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { FONT, PAD } from '@/components/monos/scale';
@@ -105,7 +106,7 @@ export function Drawer({
       window.cancelAnimationFrame(frame);
       unregister();
       unlock();
-      lastFocused.current?.focus?.();
+      restoreFocus(lastFocused.current);
       lastFocused.current = null;
     };
   }, [open]);

@@ -342,7 +342,7 @@ test('фильтры уведомлений прижаты вправо и со�
 });
 
 test(
-  'переключатель и фильтры уведомлений стоят в одной строке',
+  'фильтры уведомлений стоят в одной строке и страница не скроллится вбок',
   { tag: '@mobile' },
   async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile');
@@ -358,14 +358,20 @@ test(
     expect(sourceBox).not.toBeNull();
     expect(projectBox).not.toBeNull();
     expect(typeBox).not.toBeNull();
-    expect(Math.abs((sourceBox?.y || 0) - (projectBox?.y || 0))).toBeLessThanOrEqual(1);
-    expect(Math.abs((sourceBox?.y || 0) - (typeBox?.y || 0))).toBeLessThanOrEqual(1);
+    // Три контрола в одну линию не помещались и катались вбок: переключатель сверху, два фильтра
+    // в своей строке под ним.
+    expect(Math.abs((projectBox?.y || 0) - (typeBox?.y || 0))).toBeLessThanOrEqual(1);
     expect(sourceBox?.height).toBe(projectBox?.height);
     expect(sourceBox?.height).toBe(typeBox?.height);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+    const rowScroll = await source.evaluate((el) => {
+      const row = el.parentElement!;
+      return row.scrollWidth - row.clientWidth;
+    });
+    expect(rowScroll).toBeLessThanOrEqual(0);
   },
 );
 

@@ -312,6 +312,7 @@ function SprintTaskCard({
   onOpen,
   onSize,
   onAssignee,
+  onDeadline,
   onMove,
   onStatus,
   onDragStart,
@@ -330,6 +331,7 @@ function SprintTaskCard({
   onOpen: () => void;
   onSize: (size: TaskSize | '') => void;
   onAssignee: (userId: string) => void;
+  onDeadline: (day: string) => void;
   onMove: (to: string) => void;
   onStatus: (status: string) => void;
   onDragStart: (event: React.DragEvent, taskId: string) => void;
@@ -418,8 +420,18 @@ function SprintTaskCard({
             </div>
           </div>
         </td>
-        <td className={`${cell} whitespace-nowrap text-ink-soft`}>
-          {task.deadline ? portalDay(task.deadline) : t('Без срока')}
+        <td className={cell}>
+          {/* Срок правится прямо в строке: набрать дату или выбрать в календаре. */}
+          <DateField
+            size="sm"
+            aria-label={t('Срок задачи {0}', task.title)}
+            value={task.deadline ? task.deadline.slice(0, 10) : ''}
+            disabled={busy}
+            placeholder={t('Без срока')}
+            onChange={(day) => {
+              if (day !== (task.deadline ? task.deadline.slice(0, 10) : '')) onDeadline(day);
+            }}
+          />
         </td>
         <td className={cell}>
           <div className="flex items-center gap-1">
@@ -1015,6 +1027,16 @@ export default function ProjectSprints() {
     }
   }
 
+  async function changeDeadline(task: SprintTask, day: string) {
+    if (await act({ action: 'setDeadline', taskId: task.id, deadline: day })) {
+      toasts.saved(
+        day
+          ? t('Срок задачи «{0}»: {1}', task.title, portalDay(day))
+          : t('Срок задачи «{0}» снят', task.title),
+      );
+    }
+  }
+
   async function moveStatus(task: SprintTask, status: string) {
     const currentStatus = taskStatus(task.status);
     if (!active || task.sprintId !== active.id || currentStatus === status) return;
@@ -1191,6 +1213,7 @@ export default function ProjectSprints() {
       onOpen={() => void open(task.id)}
       onSize={(size) => void setSize(task, size)}
       onAssignee={(responsibleId) => void changeAssignee(task, responsibleId)}
+      onDeadline={(day) => void changeDeadline(task, day)}
       onMove={(to) => void moveTask(task, to)}
       onStatus={(status) => void moveStatus(task, status)}
       onDragStart={dragStart}
@@ -1630,13 +1653,13 @@ export default function ProjectSprints() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[71rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
+                    <table className="w-full min-w-[77rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
                       <colgroup>
                         <col className="w-12" />
                         <col />
                         <col className="w-32" />
                         <col className="w-40" />
-                        <col className="w-24" />
+                        <col className="w-40" />
                         <col className="w-50" />
                         <col className="w-36" />
                       </colgroup>

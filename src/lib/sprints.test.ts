@@ -11,6 +11,7 @@ import {
   loadSprintBoard,
   moveTask,
   setAssignee,
+  setDeadline,
   setSize,
   updateSprint,
   type Call,
@@ -602,6 +603,29 @@ describe('sprint task mutations', () => {
       }),
     ).rejects.toMatchObject({ portalCode: 'BAD_DATES' });
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it('sets a due date keeping the old time and clears it', async () => {
+    const call = vi.fn(async (method: string, params: any) => {
+      if (method === 'tasks.task.get') {
+        if (params['select[0]']) return { task: { id: '1', tags: ['project'] } };
+        return {
+          task: { id: '1', groupId: '10', status: '2', deadline: '2026-12-01T15:30:00+03:00' },
+        };
+      }
+      if (method === 'tasks.task.update') return { task: { id: '1' } };
+      throw new Error(`Unexpected method ${method}`);
+    });
+    await expect(
+      setDeadline(call as unknown as Call, 'member', '10', '1', '2026-12-10'),
+    ).resolves.toEqual({ taskId: '1', deadline: '2026-12-10T15:30:00+03:00' });
+    await expect(setDeadline(call as unknown as Call, 'member', '10', '1', '')).resolves.toEqual({
+      taskId: '1',
+      deadline: null,
+    });
+    await expect(
+      setDeadline(call as unknown as Call, 'member', '10', '1', '10.12.2026'),
+    ).rejects.toMatchObject({ portalCode: 'BAD_DEADLINE' });
   });
 
   it('assigns and unassigns a regular task and refreshes the mirror each time', async () => {
