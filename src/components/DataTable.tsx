@@ -107,7 +107,7 @@ export function DataTable<T extends RowData>({
       ref={fade.ref}
       className={`w-full overflow-x-auto rounded-ui border border-line ${fade.className}`}
     >
-      <table className="w-full border-collapse text-sm text-ink">
+      <table className="w-full border-collapse text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-10 bg-canvas">
           {table.getHeaderGroups().map((group) => (
@@ -134,7 +134,12 @@ export function DataTable<T extends RowData>({
                       <button
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
-                        className="inline-flex items-center gap-1 font-bold uppercase tracking-widest transition-colors duration-fast hover:text-ink max-sm:min-h-11"
+                        className={cn(
+                          'inline-flex w-full items-center gap-1 font-bold uppercase tracking-widest transition-colors duration-fast hover:text-ink max-sm:min-h-11',
+                          numeric.includes(header.column.id)
+                            ? 'justify-end text-right'
+                            : 'justify-start text-left',
+                        )}
                       >
                         <table.FlexRender header={header} />
                         <ChevronUp

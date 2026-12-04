@@ -168,7 +168,7 @@ export function Table({
 
   return (
     <div className={cn('w-full overflow-x-auto rounded-ui border border-line', className)}>
-      <table className="w-full border-collapse text-left text-sm text-ink">
+      <table className="w-full border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
         <thead className={cn(stickyHeader ? 'sticky top-0 z-10' : '', 'bg-canvas')}>
           <tr className="border-b border-line">
@@ -200,7 +200,14 @@ export function Table({
                   {column.sortable ? (
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 text-left transition-colors duration-fast hover:text-ink max-sm:min-h-11 touch:min-h-11"
+                      className={cn(
+                        'inline-flex w-full items-center gap-1 transition-colors duration-fast hover:text-ink max-sm:min-h-11 touch:min-h-11',
+                        column.align === 'right'
+                          ? 'justify-end text-right'
+                          : column.align === 'center'
+                            ? 'justify-center'
+                            : 'justify-start text-left',
+                      )}
                       onClick={() => nextSort(column)}
                     >
                       {column.label}
