@@ -200,7 +200,9 @@ test(
   },
 );
 
-test('старые строки задач скрыты до ответа нового фильтра', async ({ page }) => {
+test('старые строки идут с полосой загрузки и уходят при ошибке нового фильтра', async ({
+  page,
+}) => {
   let fail = false;
   await page.route('**/api/tasks/all?*', async (route) => {
     if (!fail) return route.continue();
@@ -214,8 +216,9 @@ test('старые строки задач скрыты до ответа нов
   await search.fill('zzz');
   await search.press('Enter');
   await expect(page.locator('div[aria-busy="true"]')).toBeVisible();
-  await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
+  await expect(page.locator('div[role="status"][aria-label="Загрузка…"]')).toBeVisible();
   await expect(page.getByText('Не удалось загрузить страницу. Повторите попытку.')).toBeVisible();
+  await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
 });
 
 test('явный пустой набор фильтров перекрывает «Мои задачи»', async ({ page }) => {

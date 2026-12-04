@@ -626,7 +626,7 @@ function Chart({ item, result, names, from, to: picked, onPick }: ChartProps) {
   if (item.view === 'table')
     return (
       <div>
-        <table className="w-full text-sm">
+        <table className="w-full text-sm [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
           <tbody>
             {shown.map((point) => (
               <tr key={point.key} className="border-b border-line last:border-0">

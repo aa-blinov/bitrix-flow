@@ -1650,7 +1650,8 @@ export default function TaskGrid({
   const serverPageMatches = !loadPage || loadedResultKey === resultKey;
   const isServerPagePending = Boolean(loadPage) && (!serverPageMatches || isServerPageLoading);
   const blockPageActions = Boolean(loadPage) && (isServerPagePending || Boolean(serverPageError));
-  const showServerPageLoader = Boolean(loadPage) && (!serverPageReady || !serverPageMatches);
+  const showServerPageLoader =
+    Boolean(loadPage) && (!serverPageReady || (!serverPageMatches && tasks.length === 0));
   const showServerPageEmpty =
     serverPageReady &&
     serverPageMatches &&
@@ -1707,9 +1708,9 @@ export default function TaskGrid({
   }, [pageRequest, requestKey, resultKey, setPagedTasks]);
   useEffect(() => {
     if (!loadPage || serverPageMatches) return;
-    // Итог остаётся прежним: с нулём число страниц схлопывалось до одной, и эффект выше
-    // возвращал номер страницы на первую, как только пользователь жал «дальше».
-    setServerPage((current) => ({ tasks: [], total: current.total }));
+    // Прежние строки остаются на экране, пока идёт запрос (приглушены и недоступны): пустой
+    // экран с отложенной крутилкой на листание выглядел как зависание. Итог тоже прежний:
+    // с нулём число страниц схлопывалось до одной, и номер страницы возвращался на первую.
     setSelectedIds(new Set());
   }, [loadPage, serverPageMatches]);
 
@@ -2287,7 +2288,18 @@ export default function TaskGrid({
             </div>
           )}
         </div>
-        <div className="min-h-72 p-0" aria-busy={isServerPagePending}>
+        <div
+          className={`min-h-72 p-0 transition-opacity ${
+            isServerPagePending && serverPageReady && tasks.length > 0 ? 'opacity-60' : ''
+          }`}
+          aria-busy={isServerPagePending}
+        >
+          {/* Полоса сразу, без задержки: листание не должно выглядеть зависанием. */}
+          {isServerPagePending && serverPageReady && tasks.length > 0 && (
+            <div role="status" aria-label={t('Загрузка…')} className="h-0.5 w-full bg-line">
+              <div className="h-full w-1/3 animate-pulse bg-accent" />
+            </div>
+          )}
           {/* Смена фильтров и подгрузка меняют список без перезагрузки:
               живая область объявляет итог, иначе скринридер молчит. */}
           <p role="status" aria-live="polite" className="sr-only">
@@ -2342,7 +2354,7 @@ export default function TaskGrid({
           )}
           {/* Раньше обе разметки жили в DOM одновременно: 50 строк таблицы плюс
               50 карточек — вдвое больше узлов и работы на каждый рендер. */}
-          {isMobile && serverPageReady && serverPageMatches && tasks.length > 0 && (
+          {isMobile && serverPageReady && !serverPageError && tasks.length > 0 && (
             <div className="divide-y px-4 sm:px-6" inert={blockPageActions}>
               {groupedPageTasks
                 .flatMap((group) => [
@@ -2541,14 +2553,14 @@ export default function TaskGrid({
                 })}
             </div>
           )}
-          {!isMobile && serverPageReady && serverPageMatches && tasks.length > 0 && (
+          {!isMobile && serverPageReady && !serverPageError && tasks.length > 0 && (
             <div
               ref={tableFade.ref}
               inert={blockPageActions}
               className={`${tableScrollClass} ${tableHeightClass} ${tableFade.className}`}
             >
               <table
-                className="w-full table-fixed border-collapse text-left text-sm text-ink"
+                className="w-full table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line"
                 style={{ minWidth: tableMinWidth }}
               >
                 <colgroup>
@@ -2797,7 +2809,7 @@ export default function TaskGrid({
             </div>
           )}
         </div>
-        {(pageCount > 1 || hasMore) && serverPageMatches && !serverPageError && (
+        {(pageCount > 1 || hasMore) && !serverPageError && (
           <div
             // Прилипает к низу окна: в проекте шапка выше, и пагинация уезжала под край экрана.
             className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-canvas px-4 py-3 sm:px-6"

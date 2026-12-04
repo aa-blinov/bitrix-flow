@@ -152,7 +152,7 @@ function Rows({ head, rows, empty }: { head: string[]; rows: ReactNode[][]; empt
   if (!rows.length) return <Card className={FONT.body}>{empty}</Card>;
   return (
     <Card padding="none" className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+      <table className="w-full text-left text-sm [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
         <thead>
           <tr className="border-b border-line">
             {head.map((cell) => (

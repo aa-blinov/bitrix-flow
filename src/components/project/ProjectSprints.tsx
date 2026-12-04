@@ -1627,7 +1627,7 @@ export default function ProjectSprints() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[71rem] table-fixed border-collapse text-left text-sm text-ink">
+                    <table className="w-full min-w-[71rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
                       <colgroup>
                         <col className="w-12" />
                         <col />
