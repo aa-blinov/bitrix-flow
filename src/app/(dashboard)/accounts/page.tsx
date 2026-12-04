@@ -128,8 +128,8 @@ export default function AccountsPage() {
             <ul className={accounts.length === 0 ? 'hidden' : 'divide-y divide-line'}>
               {accounts.map((account) => (
                 <li key={account.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 text-sm font-medium text-ink">
+                  <div className="min-w-0 flex-[1_1_16rem]">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
                       <span className="truncate">{account.displayName || account.username}</span>
                       {account.role === 'admin' && (
                         <Badge tone="accent">{t('Администратор')}</Badge>
