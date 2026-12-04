@@ -15,8 +15,15 @@ import { TextField } from '@/components/monos/TextField';
 import { toolbarControl } from '@/components/monos/toolbar';
 import { useTaskToasts } from '@/components/monos/toast';
 import { t } from '@/lib/i18n';
-import { TASK_SIZES, hoursOfSize, withSizeTag, type TaskSize } from '@/lib/sprint-shared';
-import { PRIORITY_LABELS } from '@/types/bitrix';
+import {
+  TASK_PRIOS,
+  TASK_SIZES,
+  hoursOfSize,
+  withPrioTag,
+  withSizeTag,
+  type TaskPrio,
+  type TaskSize,
+} from '@/lib/sprint-shared';
 
 type Props = {
   defaultProjectId?: string;
@@ -46,7 +53,7 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
   const [projectId, setProjectId] = useState(defaultProjectId || '');
   const [assigneeId, setAssigneeId] = useState(currentUser.id || '');
   const [deadline, setDeadline] = useState('');
-  const [priority, setPriority] = useState('medium');
+  const [prio, setPrio] = useState('');
   const [size, setSize] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [another, setAnother] = useState(false);
@@ -68,12 +75,14 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
         description: description.trim() || undefined,
         responsibleId: assigneeId,
         deadline: deadline || undefined,
-        priority,
         tags: withSizeTag(
-          tagsText
-            .split(',')
-            .map((tag) => tag.trim())
-            .filter(Boolean),
+          withPrioTag(
+            tagsText
+              .split(',')
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+            (prio || null) as TaskPrio | null,
+          ),
           (size || null) as TaskSize | null,
         ),
         projectId,
@@ -82,7 +91,7 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
       setTitle('');
       setDescription('');
       setDeadline('');
-      setPriority('medium');
+      setPrio('');
       setSize('');
       setTagsText('');
       // Пачка задач подряд: проект и исполнитель остаются, окно не закрывается.
@@ -168,12 +177,12 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
             <SelectField
               variant="boxed"
               label={t('Приоритет')}
-              value={priority}
-              onChange={(event) => setPriority(event.target.value)}
-              options={['low', 'medium', 'high'].map((value) => ({
-                value,
-                label: PRIORITY_LABELS[value as keyof typeof PRIORITY_LABELS]?.label || value,
-              }))}
+              value={prio}
+              onChange={(event) => setPrio(event.target.value)}
+              options={[
+                { value: '', label: '—' },
+                ...TASK_PRIOS.map((value) => ({ value, label: value })),
+              ]}
             />
             <SelectField
               variant="boxed"

@@ -1,5 +1,5 @@
 import { AlignLeft, Calendar, MessageSquareText, MoveHorizontal, Timer } from 'lucide-react';
-import { PRIORITY_LABELS, BxTask } from '@/types/bitrix';
+import { BxTask } from '@/types/bitrix';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge, type Tone } from '@/components/monos/Badge';
 import { Card } from '@/components/monos/Card';
@@ -45,14 +45,6 @@ function formatDeadline(dateStr: string | undefined): string {
   }
 }
 
-// Приоритет — это состояние, а не украшение: цвет приходит из ролей набора.
-const PRIORITY_TONES: Record<string, { tone: Tone; className: string }> = {
-  low: { tone: 'neutral', className: 'bg-surface-2' },
-  medium: { tone: 'neutral', className: 'bg-surface-2' },
-  high: { tone: 'warning', className: 'bg-warning/10' },
-  critical: { tone: 'danger', className: 'bg-danger/10' },
-};
-
 export function TaskCard({
   task,
   avatarUrl,
@@ -70,8 +62,6 @@ export function TaskCard({
   stages: Array<{ id: string; name: string }>;
   onMoveToStage: (taskId: string, stageId: string) => void;
 }) {
-  const priority = PRIORITY_LABELS[task.priority] || PRIORITY_LABELS.medium;
-  const priorityTone = PRIORITY_TONES[task.priority] || PRIORITY_TONES.medium;
   const taskTags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
   ).filter((tag) => !isSprintSystemTag(tag) && !isTaskMetaTag(tag));
@@ -81,18 +71,11 @@ export function TaskCard({
   const dueDate = formatDeadline(task.dueDate);
   const completedSubtasks = task.subtasks?.filter((s) => s.status === 'done').length || 0;
   const totalSubtasks = task.subtasks?.length || 0;
-  // «Обычный» стоит почти на всех задачах: чип на каждой карточке — шум, а не
-  // сигнал. Показываем только отличие от нормы.
-  const showPriority = task.priority !== 'medium';
-  // Приоритет P и тип задачи это теги портала: их видно на карточке рядом с размером,
+  // Приоритет и тип задачи это теги портала: их видно на карточке рядом с размером,
   // чтобы доска отвечала «что важнее» без открытия задачи.
   const hasTypePriority = Boolean(prioFromTags(task.tags || []) || kindFromTags(task.tags || []));
   const hasChips =
-    showPriority ||
-    hasTypePriority ||
-    Boolean(size) ||
-    taskTags.length > 0 ||
-    Boolean(task.parentId);
+    hasTypePriority || Boolean(size) || taskTags.length > 0 || Boolean(task.parentId);
 
   return (
     <Card
@@ -156,14 +139,6 @@ export function TaskCard({
       </div>
       {hasChips && (
         <div className="mb-2 flex min-w-0 flex-wrap items-center gap-1 pr-6">
-          {showPriority && (
-            <Badge
-              tone={priorityTone.tone}
-              className={`shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5 ${priorityTone.className}`}
-            >
-              {priority.label}
-            </Badge>
-          )}
           <TaskTypePriority tags={task.tags} />
           {size && (
             <Badge tone="neutral" className="shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5">

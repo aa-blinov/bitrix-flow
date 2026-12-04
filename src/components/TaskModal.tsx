@@ -1,5 +1,5 @@
 'use client';
-import { Bx24User, BxFile, BxTask, PRIORITY_LABELS, STATUS_LABELS } from '@/types/bitrix';
+import { Bx24User, BxFile, BxTask, STATUS_LABELS } from '@/types/bitrix';
 import { convertBxTask, useKanbanStore, useUserDirectory } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +34,7 @@ import {
   Paperclip,
   ClipboardCheck,
   Pencil,
+  Tag,
 } from 'lucide-react';
 import { Avatar } from '@/components/monos/Avatar';
 import { DateField } from '@/components/monos/DateField';
@@ -61,14 +62,24 @@ import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
 import {
   SPRINT_SERVICE_TAG,
+  KIND_LABELS,
   SPRINT_SIZES,
+  TASK_KINDS,
+  TASK_PRIOS,
   TASK_SIZES,
   hoursOfSize,
   isSprintSystemTag,
+  isTaskMetaTag,
+  kindFromTags,
+  prioFromTags,
   sizeFromTags,
   sprintIdFromTags,
+  withKindTag,
+  withPrioTag,
   withSizeTag,
   type SprintSize,
+  type TaskKind,
+  type TaskPrio,
   type TaskSize,
 } from '@/lib/sprint-shared';
 import {
@@ -471,15 +482,18 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
   // Штатные теги (без #) сохраняются целиком; #хэштеги — те, что Битрикс ещё
   // не превратил в штатные. Тег, который есть в тексте, крестиком не убрать:
   // Битрикс вернёт его при следующем сохранении описания.
-  const reservedTags = useMemo(() => (task.tags || []).filter(isSprintSystemTag), [task.tags]);
+  // Приоритет и тип теперь поля, а не свободные теги: их не показываем чипами
+  // и не даём снять крестиком, иначе одно и то же значение правилось бы двумя путями.
+  const isReservedTag = (tag: string) => isSprintSystemTag(tag) || isTaskMetaTag(tag);
+  const reservedTags = useMemo(() => (task.tags || []).filter(isReservedTag), [task.tags]);
   const isSprintService = reservedTags.some((tag) => tagKey(tag) === SPRINT_SERVICE_TAG);
   const inSprint = reservedTags.some((tag) => tagKey(tag).startsWith('sprint:'));
   const ownTags = useMemo(
-    () => (task.tags || []).filter((tag) => !tag.startsWith('#') && !isSprintSystemTag(tag)),
+    () => (task.tags || []).filter((tag) => !tag.startsWith('#') && !isReservedTag(tag)),
     [task.tags],
   );
   const textTags = useMemo(
-    () => (task.tags || []).filter((tag) => tag.startsWith('#') && !isSprintSystemTag(tag)),
+    () => (task.tags || []).filter((tag) => tag.startsWith('#') && !isReservedTag(tag)),
     [task.tags],
   );
   const preserveReservedTags = (tags: string[]) => [
@@ -501,7 +515,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
         setTagSuggestions(
           (Array.isArray(data.tags) ? data.tags : [])
             .map((item: { tag: string }) => String(item.tag))
-            .filter((tag: string) => !tag.startsWith('#') && !isSprintSystemTag(tag)),
+            .filter((tag: string) => !tag.startsWith('#') && !isReservedTag(tag)),
         ),
       )
       .catch(() => {});
@@ -510,6 +524,10 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     const tag = raw.trim().replace(/^#/, '').replace(/,$/, '').trim();
     setTagDraft('');
     if (!tag) return;
+    if (isTaskMetaTag(tag)) {
+      setFieldError(t('Приоритет и тип меняются полями задачи.'));
+      return;
+    }
     if (isSprintSystemTag(tag)) {
       setFieldError(t('Служебные теги спринтов редактируются в разделе «Спринты».'));
       return;
@@ -922,14 +940,24 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
 
   const formatDate = (dateStr: string) => (dateStr ? formatBitrixDateTime(dateStr) : '');
 
-  const priorityOptions = useMemo(
+  // Приоритет один: тег P1..P3, как на доске и в списках. Стандартный приоритет
+  // Битрикса (низкий, обычный, высокий) в интерфейсе больше не показываем.
+  const prioOptions = useMemo(
+    () => [{ value: '', label: '—' }, ...TASK_PRIOS.map((value) => ({ value, label: value }))],
+    [locale],
+  );
+  const kindOptions = useMemo(
     () => [
-      { value: 'low', label: t('Низкий') },
-      { value: 'medium', label: t('Обычный') },
-      { value: 'high', label: t('Высокий') },
+      { value: '', label: '—' },
+      ...TASK_KINDS.map((value) => ({ value, label: t(KIND_LABELS[value]) })),
     ],
     [locale],
   );
+
+  const kindLabel = () => {
+    const kind = kindFromTags(task.tags || []);
+    return kind ? t(KIND_LABELS[kind]) : '—';
+  };
 
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
   const subtasksPanelId = `task-subtasks-${task.id}`;
@@ -1884,22 +1912,63 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Flag size={12} strokeWidth={1.7} /> {t('Приоритет')}
                     </p>
-                    {editingField === 'priority' ? (
+                    {editingField === 'prio' ? (
                       <SelectField
                         variant="boxed"
                         aria-label={t('Приоритет')}
-                        value={task.priority}
-                        onChange={(event) => void handleUpdateField('priority', event.target.value)}
-                        options={priorityOptions}
+                        value={prioFromTags(task.tags || []) || ''}
+                        onChange={(event) =>
+                          void handleUpdateField(
+                            'tags',
+                            withPrioTag(
+                              task.tags || [],
+                              (event.target.value || null) as TaskPrio | null,
+                            ),
+                          )
+                        }
+                        options={prioOptions}
                       />
                     ) : (
                       <button
                         type="button"
                         aria-label={`${t('Изменить')}: ${t('Приоритет')}`}
-                        className={`-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11 ${PRIORITY_LABELS[task.priority]?.color}`}
-                        onClick={() => setEditingField('priority')}
+                        className="-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
+                        onClick={() => setEditingField('prio')}
                       >
-                        {PRIORITY_LABELS[task.priority]?.label}
+                        {prioFromTags(task.tags || []) || '—'}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Type */}
+                  <div>
+                    <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                      <Tag size={12} strokeWidth={1.7} /> {t('Тип')}
+                    </p>
+                    {editingField === 'kind' ? (
+                      <SelectField
+                        variant="boxed"
+                        aria-label={t('Тип')}
+                        value={kindFromTags(task.tags || []) || ''}
+                        onChange={(event) =>
+                          void handleUpdateField(
+                            'tags',
+                            withKindTag(
+                              task.tags || [],
+                              (event.target.value || null) as TaskKind | null,
+                            ),
+                          )
+                        }
+                        options={kindOptions}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`${t('Изменить')}: ${t('Тип')}`}
+                        className="-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
+                        onClick={() => setEditingField('kind')}
+                      >
+                        {kindLabel()}
                       </button>
                     )}
                   </div>

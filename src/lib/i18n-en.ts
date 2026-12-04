@@ -762,6 +762,7 @@ export const EN: Record<string, string> = {
   'Тип диалога': 'Dialog type',
   'Тип задачи': 'Task type',
   'Приоритет задачи': 'Task priority',
+  'Приоритет и тип меняются полями задачи.': 'Priority and type are set by the task fields.',
   'Тип события': 'Event type',
   'Тип чата': 'Chat type',
   'Только активные': 'Active only',

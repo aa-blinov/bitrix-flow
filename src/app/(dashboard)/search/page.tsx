@@ -2,7 +2,7 @@
 import { setTaskInUrl } from '@/lib/task-url';
 import { useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
-import { PRIORITY_LABELS, STATUS_LABELS } from '@/types/bitrix';
+import { STATUS_LABELS } from '@/types/bitrix';
 import { Search, X, MessageSquare, Calendar, User } from 'lucide-react';
 import { Suspense, useState, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -168,20 +168,6 @@ function SearchPageContent() {
                       {/* Цвет точки — не единственный носитель статуса: подписываем. */}
                       <span>{STATUS_LABELS[task.status] || task.status}</span>
                       <TaskTypePriority tags={task.tags} />
-                      {task.priority !== 'medium' && (
-                        <Badge
-                          tone={
-                            task.priority === 'critical'
-                              ? 'danger'
-                              : task.priority === 'high'
-                                ? 'warning'
-                                : 'neutral'
-                          }
-                          className={`${PRIORITY_LABELS[task.priority]?.bgColor} ${PRIORITY_LABELS[task.priority]?.color}`}
-                        >
-                          {PRIORITY_LABELS[task.priority]?.label}
-                        </Badge>
-                      )}
                       {task.assigneeName && (
                         <span className="flex items-center gap-1">
                           <User size={12} strokeWidth={1.7} />

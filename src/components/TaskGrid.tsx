@@ -58,7 +58,7 @@ import {
   SlidersHorizontal,
   MessageSquareText,
 } from 'lucide-react';
-import { BxTask, PRIORITY_LABELS, STATUS_LABELS } from '@/types/bitrix';
+import { BxTask, STATUS_LABELS } from '@/types/bitrix';
 import { isDueThisWeek, needsDeadlineAttention } from '@/lib/task-urgency';
 import { extractTaskTags } from '@/lib/task-tags';
 import {
@@ -258,7 +258,6 @@ type SortKey =
   | 'project'
   | 'stage'
   | 'assignee'
-  | 'priority'
   | 'deadline'
   | 'estimate'
   | 'actual'
@@ -359,7 +358,6 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'deadline',
   'prio',
   'taskType',
-  'priority',
   'estimate',
   'actual',
 ];
@@ -401,9 +399,6 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   get assignee() {
     return t('Исполнитель');
   },
-  get priority() {
-    return t('Приоритет');
-  },
   get deadline() {
     return t('Дедлайн');
   },
@@ -433,7 +428,7 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
     return t('Размер');
   },
   get prio() {
-    return t('Приоритет P');
+    return t('Приоритет');
   },
   get taskType() {
     return t('Тип');
@@ -447,7 +442,6 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   project: 140,
   stage: 110,
   assignee: 150,
-  priority: 110,
   deadline: 140,
   estimate: 90,
   actual: 90,
@@ -713,21 +707,17 @@ const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
 });
 
 type EditableColumnKey =
-  'stage' | 'assignee' | 'priority' | 'deadline' | 'estimate' | 'size' | 'prio' | 'taskType';
+  'stage' | 'assignee' | 'deadline' | 'estimate' | 'size' | 'prio' | 'taskType';
 
 const EDITABLE_COLUMNS: EditableColumnKey[] = [
   'stage',
   'assignee',
-  'priority',
   'deadline',
   'estimate',
   'size',
   'prio',
   'taskType',
 ];
-const PRIORITY_OPTIONS = Object.entries(PRIORITY_LABELS)
-  .filter(([key]) => key !== 'critical')
-  .map(([value, item]) => ({ value, label: item.label }));
 
 const FieldControls = memo(function FieldControls({
   task,
@@ -813,15 +803,6 @@ const FieldControls = memo(function FieldControls({
       ariaLabel={t('Исполнитель')}
     />
   );
-  const priority = () => (
-    <InlineSelect
-      label={PRIORITY_LABELS[task.priority]?.label || task.priority}
-      value={task.priority}
-      options={PRIORITY_OPTIONS}
-      onChange={(value) => edit('priority', value, t('Приоритет'))}
-      ariaLabel={t('Приоритет')}
-    />
-  );
   const deadline = () => (
     <DateField
       aria-label={t('Дедлайн')}
@@ -903,10 +884,10 @@ const FieldControls = memo(function FieldControls({
           edit(
             'tags',
             withPrioTag(task.tags || [], (value || null) as TaskPrio | null),
-            t('Приоритет P'),
+            t('Приоритет'),
           )
         }
-        ariaLabel={t('Приоритет P')}
+        ariaLabel={t('Приоритет')}
       />
     );
   };
@@ -930,7 +911,6 @@ const FieldControls = memo(function FieldControls({
   const control = (key: EditableColumnKey) => {
     if (key === 'stage') return phase();
     if (key === 'assignee') return assignee();
-    if (key === 'priority') return priority();
     if (key === 'deadline') return deadline();
     if (key === 'size') return size();
     if (key === 'prio') return prio();
@@ -955,7 +935,7 @@ const FieldControls = memo(function FieldControls({
           ),
         )}
         {label(t('Исполнитель'), assignee())}
-        {label(t('Приоритет'), priority())}
+        {label(t('Приоритет'), prio())}
         {label(t('Дедлайн'), deadline())}
         {label(t('План, ч'), estimate())}
         <div className="grid grid-cols-[6.5rem_1fr] items-center gap-2 text-xs text-ink-soft">
@@ -1348,7 +1328,6 @@ export default function TaskGrid({
       if (key === 'project') return projectById[task.projectId]?.name || '';
       if (key === 'stage') return task.stageId;
       if (key === 'assignee') return task.assigneeName || '';
-      if (key === 'priority') return ['low', 'medium', 'high', 'critical'].indexOf(task.priority);
       if (key === 'deadline') return task.dueDate || '9999-12-31';
       if (key === 'estimate') return task.estimate;
       if (key === 'actual') return task.actualTime;
@@ -1971,7 +1950,6 @@ export default function TaskGrid({
       if (column === 'project') return projectById[task.projectId]?.name || '';
       if (column === 'stage') return stages.find((stage) => stage.id === task.stageId)?.name || '';
       if (column === 'assignee') return task.assigneeName || '';
-      if (column === 'priority') return PRIORITY_LABELS[task.priority]?.label || '';
       if (column === 'deadline') return task.dueDate || '';
       if (column === 'estimate') return String(task.estimate ?? '');
       if (column === 'size') return sizeFromTags(task.tags || []) || '';
@@ -2514,7 +2492,6 @@ export default function TaskGrid({
                     task.assigneeName ||
                     users.find((user) => user.id === task.assigneeId)?.name ||
                     t('Не назначен');
-                  const priority = PRIORITY_LABELS[task.priority]?.label || t('Обычный');
                   return (
                     <article
                       key={task.id}
@@ -2608,7 +2585,6 @@ export default function TaskGrid({
                               {STATUS_LABELS[task.status] || task.status}
                             </Badge>
                             <TaskTypePriority tags={task.tags} />
-                            {task.priority !== 'medium' && <Badge tone="warning">{priority}</Badge>}
                             {/* Пока список проектов не пришёл, лучше промолчать,
                               чем показывать «Проект 95» вместо названия. */}
                             {showProject &&
@@ -2810,7 +2786,6 @@ export default function TaskGrid({
                             if (
                               column === 'stage' ||
                               column === 'assignee' ||
-                              column === 'priority' ||
                               column === 'deadline' ||
                               column === 'estimate' ||
                               column === 'size' ||

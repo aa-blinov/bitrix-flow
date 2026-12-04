@@ -229,7 +229,8 @@ describe('updateTaskField: отфильтрованные списки пере�
       allTasks: [task],
       users: [],
       tasksVersion: 0,
-      taskFilters: { ...EMPTY_FILTERS, priority: 'high' },
+      // Активный фильтр «Переработка»: правка оценки меняет состав выборки.
+      taskFilters: { ...EMPTY_FILTERS, overrun: 'on' },
     });
   });
 
@@ -244,9 +245,9 @@ describe('updateTaskField: отфильтрованные списки пере�
       json: async () => ({ result: { task: { id: '1' } } }),
     })) as any;
 
-    await useKanbanStore.getState().updateTaskField('1', 'priority', 'high');
+    await useKanbanStore.getState().updateTaskField('1', 'estimate', 8);
 
-    expect(useKanbanStore.getState().tasks[0].priority).toBe('high');
+    expect(useKanbanStore.getState().tasks[0].estimate).toBe(8);
     expect(useKanbanStore.getState().tasksVersion).toBe(1);
   });
 
@@ -271,11 +272,9 @@ describe('updateTaskField: отфильтрованные списки пере�
       throw new Error('network');
     }) as any;
 
-    await expect(
-      useKanbanStore.getState().updateTaskField('1', 'priority', 'high'),
-    ).rejects.toThrow();
+    await expect(useKanbanStore.getState().updateTaskField('1', 'estimate', 8)).rejects.toThrow();
 
-    expect(useKanbanStore.getState().tasks[0].priority).toBeUndefined();
+    expect(useKanbanStore.getState().tasks[0].estimate).toBeUndefined();
     expect(useKanbanStore.getState().tasksVersion).toBe(0);
   });
 

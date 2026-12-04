@@ -5,6 +5,7 @@ import { Button } from '@/components/monos/Button';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextField } from '@/components/monos/TextField';
 import { t } from '@/lib/i18n';
+import { TASK_PRIOS } from '@/lib/sprint-shared';
 
 // Inline-add: форма создания задачи прямо в колонке, без модалки. После
 // успешной отправки очищает поле и остаётся открытым — так удобнее
@@ -15,14 +16,14 @@ export function InlineAddForm({
   users,
   defaultAssigneeId,
 }: {
-  onSubmit: (data: { title: string; assigneeId: string; priority: string }) => Promise<boolean>;
+  onSubmit: (data: { title: string; assigneeId: string; prio: string }) => Promise<boolean>;
   onCancel: () => void;
   users: Bx24User[];
   defaultAssigneeId?: string;
 }) {
   const [title, setTitle] = useState('');
   const [assigneeId, setAssigneeId] = useState(defaultAssigneeId || '');
-  const [priority, setPriority] = useState('medium');
+  const [prio, setPrio] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -33,7 +34,7 @@ export function InlineAddForm({
     const trimmed = title.trim();
     if (!trimmed) return;
     setSubmitting(true);
-    const ok = await onSubmit({ title: trimmed, assigneeId, priority });
+    const ok = await onSubmit({ title: trimmed, assigneeId, prio });
     setSubmitting(false);
     if (ok) {
       setTitle('');
@@ -76,12 +77,11 @@ export function InlineAddForm({
           aria-label={t('Исполнитель')}
         />
         <SelectField
-          value={priority}
-          onChange={(event) => setPriority(event.target.value)}
+          value={prio}
+          onChange={(event) => setPrio(event.target.value)}
           options={[
-            { value: 'low', label: t('Низкий') },
-            { value: 'medium', label: t('Обычный') },
-            { value: 'high', label: t('Высокий') },
+            { value: '', label: '—' },
+            ...TASK_PRIOS.map((value) => ({ value, label: value })),
           ]}
           size="sm"
           className="w-24"

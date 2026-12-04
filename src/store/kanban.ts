@@ -234,7 +234,6 @@ const FILTER_FIELD_BY_TASK_FIELD: Record<string, FilterFieldKey | undefined> = {
   creatorId: 'creator',
   accompliceIds: 'accomplice',
   auditorIds: 'auditor',
-  priority: 'priority',
   deadline: 'deadline',
   status: 'status',
   parentId: 'kind',
@@ -590,7 +589,6 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       });
       const assignee = singleFilterValue(taskFilters.assignee);
       if (assignee) params.set('assigneeId', assignee);
-      if (taskFilters.priority !== 'all') params.set('priority', taskFilters.priority);
 
       const res = await fetch(`/api/tasks/all?${params.toString()}`, {
         headers: getMemberIdHeader(),
@@ -663,7 +661,6 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       });
       const assignee = singleFilterValue(taskFilters.assignee);
       if (assignee) params.set('assigneeId', assignee);
-      if (taskFilters.priority !== 'all') params.set('priority', taskFilters.priority);
 
       const res = await fetch(`/api/tasks/all?${params.toString()}`, {
         headers: getMemberIdHeader(),

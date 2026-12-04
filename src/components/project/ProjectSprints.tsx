@@ -41,7 +41,6 @@ import {
   type SprintStats,
   type SprintTask,
 } from '@/lib/sprint-shared';
-import { PRIORITY_LABELS } from '@/types/bitrix';
 import {
   EMPTY_FILTERS,
   splitValues,
@@ -54,6 +53,7 @@ import { useKanbanStore } from '@/store/kanban';
 import { NO_PROJECT_ID } from '@/lib/no-project';
 import { useTaskModal } from './shared';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
+import { TaskTypePriority } from '@/components/TaskTypePriority';
 
 const DAY = dateFormat({ day: 'numeric', month: 'short' });
 // Задача спринта в формате общего стора: карточка открывается сразу, без ожидания портала, а
@@ -201,6 +201,7 @@ type BacklogSort = 'priority' | 'deadline' | 'unsized' | 'size' | 'title';
 const SORT_KEY = 'sprint-backlog-sort';
 const SORTS: BacklogSort[] = ['priority', 'deadline', 'unsized', 'size', 'title'];
 const byTitle = (a: SprintTask, b: SprintTask) => a.title.localeCompare(b.title, 'ru');
+const PRIO_ORDER: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
 // Без срока задача уходит в конец: «9» старше любой даты ISO.
 const byDeadline = (a: SprintTask, b: SprintTask) =>
   (a.deadline || '9').localeCompare(b.deadline || '9');
@@ -229,8 +230,11 @@ function backlogComparator(sort: BacklogSort) {
     case 'title':
       return byTitle;
     default:
+      // Приоритет это тег P1..P3: сортируем им, а не стандартным полем портала.
       return (a: SprintTask, b: SprintTask) =>
-        Number(b.priority) - Number(a.priority) || byDeadline(a, b) || byTitle(a, b);
+        (PRIO_ORDER[a.prio || ''] ?? 3) - (PRIO_ORDER[b.prio || ''] ?? 3) ||
+        byDeadline(a, b) ||
+        byTitle(a, b);
   }
 }
 
@@ -492,8 +496,6 @@ const SprintTaskCard = memo(function SprintTaskCard({
   onSelect,
   asRow = false,
 }: SprintTaskCardProps) {
-  const priorityValue = mapBxPriority(task.priority);
-  const priority = PRIORITY_LABELS[priorityValue];
   const targets = [
     { value: 'backlog', label: t('Бэклог') },
     ...sprints
@@ -539,9 +541,6 @@ const SprintTaskCard = memo(function SprintTaskCard({
                   ? t('XL: разбейте')
                   : `${task.size} (${hours(hoursOfSize(task.size))})`}
               </Badge>
-            )}
-            {priorityValue !== 'medium' && priority && (
-              <span className={`shrink-0 text-xs ${priority.color}`}>{priority.label}</span>
             )}
           </div>
           {task.size === 'XL' && (
@@ -716,9 +715,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         {task.projectName || t('Без проекта')}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-        {priorityValue !== 'medium' && priority && (
-          <span className={priority.color}>{priority.label}</span>
-        )}
+        <TaskTypePriority prio={task.prio} kind={task.kind} />
         <span>{task.deadline ? portalDay(task.deadline) : t('Без срока')}</span>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -1060,15 +1057,13 @@ export default function ProjectSprints() {
       ],
     },
     {
-      key: 'priority',
+      key: 'prio',
       label: t('Приоритет'),
       empty: 'all',
       multi: true,
       options: [
-        { value: 'critical', label: t('Критичный') },
-        { value: 'high', label: t('Высокий') },
-        { value: 'medium', label: t('Обычный') },
-        { value: 'low', label: t('Низкий') },
+        ...TASK_PRIOS.map((value) => ({ value, label: value })),
+        { value: 'none', label: t('Без приоритета') },
       ],
     },
     {
@@ -1103,7 +1098,7 @@ export default function ProjectSprints() {
       pick('project', task.projectId) &&
       pick('assignee', task.responsibleId || 'none') &&
       pick('size', task.size || 'none') &&
-      pick('priority', mapBxPriority(task.priority)) &&
+      pick('prio', task.prio || 'none') &&
       (deadline === 'all' || (deadline === 'has') === Boolean(task.deadline))
     );
   };

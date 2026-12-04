@@ -49,6 +49,7 @@ import { t } from '@/lib/i18n';
 import { pluralRu } from '@/lib/utils';
 import { TaskCard } from '@/components/kanban/TaskCard';
 import { InlineAddForm } from '@/components/kanban/InlineAddForm';
+import { TASK_PRIOS } from '@/lib/sprint-shared';
 
 // Панель над доской: контролы набора — 44px на телефоне и 36px на мыши.
 // Ниже 36px мышь промахивается, а палец по 32px не попадает.
@@ -747,7 +748,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     title: '',
     description: '',
     responsibleId: '',
-    priority: 'medium',
+    prio: '',
     deadline: '',
     estimate: '',
     stageId: '',
@@ -854,7 +855,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         title: newTask.title.trim(),
         description: newTask.description.trim(),
         responsibleId: newTask.responsibleId,
-        priority: newTask.priority,
+        tags: newTask.prio ? [newTask.prio] : undefined,
         deadline: newTask.deadline ? new Date(newTask.deadline).toISOString() : undefined,
         estimate: newTask.estimate ? Number(newTask.estimate) : undefined,
         stageId: newTask.stageId || undefined,
@@ -865,7 +866,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           title: '',
           description: '',
           responsibleId: currentUser.id || users[0]?.id || '',
-          priority: 'medium',
+          prio: '',
           deadline: '',
           estimate: '',
           stageId: '',
@@ -880,12 +881,12 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   // чтобы InlineAddForm очистил input и остался открытым (для batch-добавления).
   const handleInlineAdd = async (
     stageId: string,
-    data: { title: string; assigneeId: string; priority: string },
+    data: { title: string; assigneeId: string; prio: string },
   ): Promise<boolean> => {
     const created = await createTask({
       title: data.title,
       responsibleId: data.assigneeId || currentUser.id || users[0]?.id || '',
-      priority: data.priority,
+      tags: data.prio ? [data.prio] : undefined,
       stageId,
     });
     if (created) void loadStagePage(stageId, 0, true);
@@ -897,7 +898,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       title: '',
       description: '',
       responsibleId: currentUser.id || users[0]?.id || '',
-      priority: 'medium',
+      prio: '',
       deadline: '',
       estimate: '',
       stageId: '',
@@ -1525,14 +1526,11 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             />
             <SelectField
               label={t('Приоритет')}
-              value={newTask.priority}
-              onChange={(event) =>
-                setNewTask((item) => ({ ...item, priority: event.target.value }))
-              }
+              value={newTask.prio}
+              onChange={(event) => setNewTask((item) => ({ ...item, prio: event.target.value }))}
               options={[
-                { value: 'low', label: t('Низкий') },
-                { value: 'medium', label: t('Обычный') },
-                { value: 'high', label: t('Высокий') },
+                { value: '', label: '—' },
+                ...TASK_PRIOS.map((value) => ({ value, label: value })),
               ]}
             />
             <DateField

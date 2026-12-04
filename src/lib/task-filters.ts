@@ -14,7 +14,6 @@ export type FilterFieldKey =
   | 'project'
   | 'stage'
   | 'tag'
-  | 'priority'
   | 'created'
   | 'changed'
   | 'overrun'
@@ -58,7 +57,6 @@ export const EMPTY_FILTERS: FilterValues = {
   project: 'all',
   stage: 'all',
   tag: 'all',
-  priority: 'all',
   created: 'all',
   changed: 'all',
   overrun: 'off',
@@ -85,7 +83,6 @@ const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun' | 'size'
   project: 'projectId',
   stage: 'stageId',
   tag: 'tag',
-  priority: 'priority',
   created: 'created',
   changed: 'changed',
   kind: 'kind',
@@ -195,16 +192,6 @@ export function taskFilterFields({
         ]
       : []),
     {
-      key: 'priority',
-      label: t('Приоритет'),
-      empty: 'all',
-      options: [
-        { value: 'high', label: t('Высокий') },
-        { value: 'normal', label: t('Обычный') },
-        { value: 'low', label: t('Низкий') },
-      ],
-    },
-    {
       key: 'created',
       label: t('Создана'),
       empty: 'all',
@@ -226,7 +213,7 @@ export function taskFilterFields({
     },
     {
       key: 'prio',
-      label: t('Приоритет P'),
+      label: t('Приоритет'),
       empty: 'all',
       multi: true,
       options: [

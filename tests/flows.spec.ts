@@ -146,7 +146,7 @@ test('постановщик виден в карточке и меняется'
   await expect(dialog.getByRole('button', { name: 'Мария Орлова', exact: true })).toBeVisible();
 });
 
-test('приоритет в списке правится на месте и уходит в Битрикс', async ({ page }) => {
+test('приоритет P в списке правится на месте и уходит тегом в Битрикс', async ({ page }) => {
   await page.route('**/api/bitrix/tasks.task.update**', (route) =>
     route.fulfill({ json: { result: { task: { id: '101' } } } }),
   );
@@ -156,10 +156,12 @@ test('приоритет в списке правится на месте и у�
   const update = page.waitForRequest((request) =>
     request.url().includes('/api/bitrix/tasks.task.update'),
   );
-  await choose(page, row.getByRole('combobox', { name: 'Приоритет: Высокий' }), 'low');
+  await choose(page, row.getByRole('combobox', { name: 'Приоритет: P1' }), 'P2');
   const request = await update;
-  expect(decodeURIComponent(request.postData() || '')).toContain('PRIORITY');
-  await expect(row.getByRole('combobox', { name: 'Приоритет: Низкий' })).toBeVisible();
+  const fields = JSON.parse(new URLSearchParams(request.postData() || '').get('fields') || '{}');
+  expect(fields.TAGS).toEqual(expect.arrayContaining(['P2']));
+  expect(fields.TAGS).not.toContain('P1');
+  await expect(row.getByRole('combobox', { name: 'Приоритет: P2' })).toBeVisible();
 });
 
 test('упомянутый не из задачи сначала становится наблюдателем, потом уходит комментарий', async ({
@@ -3477,7 +3479,7 @@ test(
   { tag: '@mobile' },
   async ({ page }) => {
     const planned = sprintFixture('201', 'Неделя API', 'planned');
-    const task = sprintTask('301', 'Собрать контракт', { priority: '2', estimateHours: 2.5 });
+    const task = sprintTask('301', 'Собрать контракт', { prio: 'P2', estimateHours: 2.5 });
     const api = await mockSprintBoard(page, boardFixture([planned], [task]));
     await page.goto('/sprints');
     await page.getByRole('button', { name: 'Запустить' }).click();
@@ -3507,7 +3509,8 @@ test(
     await expect(active.getByRole('list', { name: 'Ёмкость по людям' })).toContainText(
       'готово 0 ч',
     );
-    await expect(active.getByText('Высокий', { exact: true })).toBeVisible();
+    // На карточке спринта приоритет теперь тег P2, а не стандартный «Высокий».
+    await expect(active.getByTitle('Приоритет задачи')).toHaveText('P2');
 
     await page.getByRole('button', { name: 'Убрать размер у задачи Собрать контракт' }).click();
     await expect.poll(() => api.posts.length).toBe(4);
@@ -4134,7 +4137,7 @@ test('все задачи: приоритет P и тип видны сразу 
   await page.goto('/all-tasks');
   // Колонки включены по умолчанию: приоритет P и тип стоят в таблице без «Полей».
   const row = page.getByRole('row').filter({ hasText: 'Перевести справочники на GraphQL' });
-  await expect(row.getByRole('combobox', { name: /^Приоритет P: P1/ })).toBeVisible();
+  await expect(row.getByRole('combobox', { name: /^Приоритет: P1/ })).toBeVisible();
   await expect(row.getByRole('combobox', { name: /^Тип: Баг/ })).toBeVisible();
 
   await page
