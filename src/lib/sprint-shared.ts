@@ -13,9 +13,9 @@ export const SIZE_HOURS: Record<SprintSize, number> = { XS: 3, S: 6, M: 18, L: 3
 export const hoursOfSize = (size: TaskSize | null | undefined) =>
   size && size !== 'XL' ? SIZE_HOURS[size] : 0;
 
-// Приоритет P1..P3 и тип задачи живут тегами `prio:P1` и `type:bug`, как размер: своих полей в
-// Битриксе для них нет, а теги видны и в самом портале. Значения закрытые, чтобы фильтры и
-// отчёты не разъезжались из-за опечаток в свободных тегах.
+// Приоритет и тип задачи это обычные теги портала: `P1`..`P3` и `Фича`, `Баг`, `Техдолг`. Новых
+// сущностей не заводим: команда уже ставит эти теги руками, и мы их только читаем и пишем.
+// Значения закрытые (одно на задачу), синонимы читаем, пишем каноническое имя.
 export const TASK_PRIOS = ['P1', 'P2', 'P3'] as const;
 export const TASK_KINDS = ['feature', 'bug', 'debt'] as const;
 export type TaskPrio = (typeof TASK_PRIOS)[number];
@@ -24,6 +24,12 @@ export const KIND_LABELS: Record<TaskKind, string> = {
   feature: 'Фича',
   bug: 'Баг',
   debt: 'Техдолг',
+};
+// Как тип может быть записан тегом в портале (без учёта регистра).
+export const KIND_SYNONYMS: Record<TaskKind, string[]> = {
+  feature: ['фича', 'feature'],
+  bug: ['баг', 'bug'],
+  debt: ['техдолг', 'techdebt', 'tech debt', 'debt'],
 };
 
 export type SprintTask = {
@@ -90,13 +96,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 export function isSprintSystemTag(tag: string) {
   const key = tagKey(tag);
-  return (
-    key === SPRINT_SERVICE_TAG ||
-    key.startsWith('size:') ||
-    key.startsWith('sprint:') ||
-    key.startsWith('prio:') ||
-    key.startsWith('type:')
-  );
+  return key === SPRINT_SERVICE_TAG || key.startsWith('size:') || key.startsWith('sprint:');
 }
 
 export function isSprintService(tags: string[]) {
@@ -135,35 +135,44 @@ export function sizeFromTags(tags: string[]): TaskSize | null {
   return values.size === 1 ? [...values][0] : null;
 }
 
-function metaFromTags<T extends string>(
-  tags: string[],
-  prefix: string,
-  allowed: readonly T[],
-  normalize: (value: string) => string,
-): T | null {
-  const values = new Set<T>();
-  for (const tag of tags) {
-    if (tag.startsWith('#')) continue;
-    const key = tagKey(tag);
-    if (!key.startsWith(prefix)) continue;
-    const value = normalize(key.slice(prefix.length));
-    if (allowed.includes(value as T)) values.add(value as T);
+function plainKeys(tags: string[]) {
+  return tags.filter((tag) => !tag.startsWith('#')).map(tagKey);
+}
+
+export function prioFromTags(tags: string[]): TaskPrio | null {
+  const values = new Set<TaskPrio>();
+  for (const key of plainKeys(tags)) {
+    const value = key.toUpperCase();
+    if (isTaskPrio(value)) values.add(value);
   }
   return values.size === 1 ? [...values][0] : null;
 }
 
-export const prioFromTags = (tags: string[]) =>
-  metaFromTags(tags, 'prio:', TASK_PRIOS, (value) => value.toUpperCase());
-export const kindFromTags = (tags: string[]) =>
-  metaFromTags(tags, 'type:', TASK_KINDS, (value) => value.toLowerCase());
+export function kindFromTags(tags: string[]): TaskKind | null {
+  const values = new Set<TaskKind>();
+  for (const key of plainKeys(tags)) {
+    for (const kind of TASK_KINDS) if (KIND_SYNONYMS[kind].includes(key)) values.add(kind);
+  }
+  return values.size === 1 ? [...values][0] : null;
+}
+
 export const isTaskPrio = (value: unknown): value is TaskPrio =>
   TASK_PRIOS.includes(value as TaskPrio);
 export const isTaskKind = (value: unknown): value is TaskKind =>
   TASK_KINDS.includes(value as TaskKind);
 
-export function withMetaTag(tags: string[], prefix: 'prio' | 'type', value: string | null) {
-  const next = tags.filter((tag) => !tagKey(tag).startsWith(`${prefix}:`));
-  if (value) next.push(`${prefix}:${value}`);
+/** Заменяет приоритет: убирает все P1..P3 (любой регистр) и ставит новый. */
+export function withPrioTag(tags: string[], value: TaskPrio | null) {
+  const next = tags.filter((tag) => tag.startsWith('#') || !isTaskPrio(tagKey(tag).toUpperCase()));
+  if (value) next.push(value);
+  return next;
+}
+
+/** Заменяет тип: убирает все синонимы и ставит каноническое имя тега. */
+export function withKindTag(tags: string[], value: TaskKind | null) {
+  const all = TASK_KINDS.flatMap((kind) => KIND_SYNONYMS[kind]);
+  const next = tags.filter((tag) => tag.startsWith('#') || !all.includes(tagKey(tag)));
+  if (value) next.push(KIND_LABELS[value]);
   return next;
 }
 

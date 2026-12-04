@@ -66,6 +66,15 @@ import {
   TASK_SIZES,
   hoursOfSize,
   sizeFromTags,
+  prioFromTags,
+  kindFromTags,
+  withPrioTag,
+  withKindTag,
+  TASK_PRIOS,
+  TASK_KINDS,
+  KIND_LABELS,
+  type TaskPrio,
+  type TaskKind,
   sprintIdFromTags,
   withSizeTag,
   type TaskSize,
@@ -258,6 +267,8 @@ type SortKey =
   | 'parent'
   | 'storyPoints'
   | 'size'
+  | 'prio'
+  | 'taskType'
   | 'tags';
 type Sort = { key: SortKey; direction: 'asc' | 'desc' };
 const DEFAULT_SORTS: Sort[] = [{ key: 'updated', direction: 'desc' }];
@@ -400,6 +411,12 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   get size() {
     return t('Размер');
   },
+  get prio() {
+    return t('Приоритет P');
+  },
+  get taskType() {
+    return t('Тип');
+  },
   get tags() {
     return t('Теги');
   },
@@ -420,6 +437,8 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   parent: 130,
   storyPoints: 120,
   size: 120,
+  prio: 110,
+  taskType: 130,
   tags: 220,
 };
 // Название без ручной ширины резиновое: забирает свободное место и сжимается до этого
@@ -670,7 +689,8 @@ const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
   );
 });
 
-type EditableColumnKey = 'stage' | 'assignee' | 'priority' | 'deadline' | 'estimate' | 'size';
+type EditableColumnKey =
+  'stage' | 'assignee' | 'priority' | 'deadline' | 'estimate' | 'size' | 'prio' | 'taskType';
 
 const EDITABLE_COLUMNS: EditableColumnKey[] = [
   'stage',
@@ -679,6 +699,8 @@ const EDITABLE_COLUMNS: EditableColumnKey[] = [
   'deadline',
   'estimate',
   'size',
+  'prio',
+  'taskType',
 ];
 const PRIORITY_OPTIONS = Object.entries(PRIORITY_LABELS)
   .filter(([key]) => key !== 'critical')
@@ -842,12 +864,52 @@ const FieldControls = memo(function FieldControls({
       />
     );
   };
+  const prio = () => {
+    const current = prioFromTags(task.tags || []);
+    return (
+      <InlineSelect
+        label={current || t('Без приоритета')}
+        value={current || ''}
+        options={[
+          { value: '', label: t('Без приоритета') },
+          ...TASK_PRIOS.map((item) => ({ value: item, label: item })),
+        ]}
+        onChange={(value) =>
+          edit(
+            'tags',
+            withPrioTag(task.tags || [], (value || null) as TaskPrio | null),
+            t('Приоритет P'),
+          )
+        }
+        ariaLabel={t('Приоритет P')}
+      />
+    );
+  };
+  const taskType = () => {
+    const current = kindFromTags(task.tags || []);
+    return (
+      <InlineSelect
+        label={current ? t(KIND_LABELS[current]) : t('Без типа')}
+        value={current || ''}
+        options={[
+          { value: '', label: t('Без типа') },
+          ...TASK_KINDS.map((item) => ({ value: item, label: t(KIND_LABELS[item]) })),
+        ]}
+        onChange={(value) =>
+          edit('tags', withKindTag(task.tags || [], (value || null) as TaskKind | null), t('Тип'))
+        }
+        ariaLabel={t('Тип')}
+      />
+    );
+  };
   const control = (key: EditableColumnKey) => {
     if (key === 'stage') return phase();
     if (key === 'assignee') return assignee();
     if (key === 'priority') return priority();
     if (key === 'deadline') return deadline();
     if (key === 'size') return size();
+    if (key === 'prio') return prio();
+    if (key === 'taskType') return taskType();
     return estimate();
   };
   const cell = (key: EditableColumnKey) => (
@@ -1272,6 +1334,8 @@ export default function TaskGrid({
       if (key === 'parent') return task.parentId || '';
       if (key === 'storyPoints') return task.storyPoints || 0;
       if (key === 'size') return TASK_SIZES.indexOf(sizeFromTags(task.tags || []) as TaskSize);
+      if (key === 'prio') return prioFromTags(task.tags || []) || 'Z';
+      if (key === 'taskType') return kindFromTags(task.tags || []) || 'z';
       if (key === 'tags')
         return (task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)).join(
           ' ',
@@ -1878,6 +1942,8 @@ export default function TaskGrid({
       if (column === 'deadline') return task.dueDate || '';
       if (column === 'estimate') return String(task.estimate ?? '');
       if (column === 'size') return sizeFromTags(task.tags || []) || '';
+      if (column === 'prio') return prioFromTags(task.tags || []) || '';
+      if (column === 'taskType') return kindFromTags(task.tags || []) || '';
       if (column === 'actual') return String(task.actualTime ?? '');
       if (column === 'updated') return task.updatedDate || '';
       if (column === 'created') return task.createdDate || '';
@@ -2713,7 +2779,9 @@ export default function TaskGrid({
                               column === 'priority' ||
                               column === 'deadline' ||
                               column === 'estimate' ||
-                              column === 'size'
+                              column === 'size' ||
+                              column === 'prio' ||
+                              column === 'taskType'
                             ) {
                               return (
                                 <Fragment key={column}>

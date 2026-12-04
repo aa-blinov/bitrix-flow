@@ -2012,4 +2012,8 @@ export const EN: Record<string, string> = {
   Фича: 'Feature',
   Баг: 'Bug',
   Техдолг: 'Tech debt',
+  'Приоритет P': 'Priority P',
+  'Без приоритета': 'No priority',
+  'Без типа': 'No type',
+  'Уровень задачи': 'Task level',
 };

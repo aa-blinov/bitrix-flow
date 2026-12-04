@@ -235,7 +235,48 @@ const sizeTagValues = {
   },
 };
 
+// Приоритет и тип это обычные теги портала (`P1`, `Баг`), поэтому читаем штатные теги как есть, с
+// опцией i: $toLower не приводит кириллицу. Берём значение, только если оно ровно одно.
+const plainTags = {
+  $filter: {
+    input: { $ifNull: ['$bitrixTags', []] },
+    as: 'tag',
+    cond: { $ne: [{ $substrCP: ['$$tag', 0, 1] }, '#'] },
+  },
+};
+const hasTag = (pattern: string) => ({
+  $anyElementTrue: {
+    $map: {
+      input: plainTags,
+      as: 'tag',
+      in: { $regexMatch: { input: '$$tag', regex: `^(${pattern})$`, options: 'i' } },
+    },
+  },
+});
+const oneOfValues = (candidates: { value: string; pattern: string }[]) => ({
+  $let: {
+    vars: {
+      found: {
+        $filter: {
+          input: candidates.map((item) => ({
+            $cond: [hasTag(item.pattern), item.value, null],
+          })),
+          as: 'item',
+          cond: { $ne: ['$$item', null] },
+        },
+      },
+    },
+    in: { $cond: [{ $eq: [{ $size: '$$found' }, 1] }, { $arrayElemAt: ['$$found', 0] }, null] },
+  },
+});
+
 export const normalizedSprintFields = {
+  prio: oneOfValues(['P1', 'P2', 'P3'].map((value) => ({ value, pattern: value }))),
+  taskType: oneOfValues([
+    { value: 'feature', pattern: 'фича|feature' },
+    { value: 'bug', pattern: 'баг|bug' },
+    { value: 'debt', pattern: 'техдолг|tech ?debt|debt' },
+  ]),
   isSprintTask: { $in: [SPRINT_SERVICE_TAG, systemTagKeys] },
   hasSprintTag: {
     $gt: [

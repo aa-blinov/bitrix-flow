@@ -17,7 +17,8 @@ import {
   kindFromTags,
   isTaskPrio,
   isTaskKind,
-  withMetaTag,
+  withPrioTag,
+  withKindTag,
   sprintIdFromTags,
   sprintStats,
   withSizeTag,
@@ -25,6 +26,8 @@ import {
   type Sprint,
   type SprintBoard,
   type TaskSize,
+  type TaskPrio,
+  type TaskKind,
   type SprintTask,
 } from './sprint-shared';
 
@@ -1080,7 +1083,10 @@ export async function setMeta(
     throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет такого поля', 400);
   if (projectId && taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
-  const nextTags = withMetaTag(tags, kind, value || null);
+  const nextTags =
+    kind === 'prio'
+      ? withPrioTag(tags, (value || null) as TaskPrio | null)
+      : withKindTag(tags, (value || null) as TaskKind | null);
   const result = await call(
     'tasks.task.update',
     { taskId: Number(taskId), fields: { TAGS: nextTags } },

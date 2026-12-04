@@ -184,6 +184,8 @@ export async function GET(req: NextRequest) {
   const overrun = req.nextUrl.searchParams.get('overrun') === 'true';
   const taskKind = req.nextUrl.searchParams.get('kind') || 'all';
   const priority = req.nextUrl.searchParams.get('priority') || 'all';
+  const prio = req.nextUrl.searchParams.get('prio') || 'all';
+  const taskType = req.nextUrl.searchParams.get('taskType') || 'all';
   const hasDeadline = req.nextUrl.searchParams.get('hasDeadline') === 'true';
   const hideDone = req.nextUrl.searchParams.get('hideDone') === 'true';
   const unassigned = req.nextUrl.searchParams.get('unassigned') === 'true';
@@ -342,6 +344,19 @@ export async function GET(req: NextRequest) {
   }
   // Теги живут в тексте задачи, а не отдельным полем, поэтому фильтруем
   // выражением по названию и описанию — тем же разбором, что и в UI.
+  // Приоритет P и тип работы считает пайплайн из тегов; «none» это задачи без значения.
+  for (const [field, value] of [
+    ['prio', prio],
+    ['taskType', taskType],
+  ] as const) {
+    if (value === 'all') continue;
+    const picked = many(value);
+    const named = picked.filter((item) => item !== 'none');
+    const clauses: Record<string, unknown>[] = [];
+    if (picked.includes('none')) clauses.push({ [field]: null });
+    if (named.length) clauses.push({ [field]: { $in: named } });
+    if (clauses.length) filter.$and = [...(filter.$and || []), { $or: clauses }];
+  }
   if (tag !== 'all') {
     const tags = many(tag);
     filter.$and = [
@@ -411,6 +426,8 @@ export async function GET(req: NextRequest) {
     created: 'createdDate',
     comments: 'comments',
     parent: 'parent',
+    prio: 'prio',
+    taskType: 'taskType',
   };
   // Задачи без срока — в конце при любом направлении: Mongo ставит null
   // первым при сортировке по возрастанию, и «ближайшие дедлайны» начинались

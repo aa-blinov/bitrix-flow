@@ -4067,6 +4067,31 @@ test('все задачи: колонка «Размер» ставит разм
   await saved;
 });
 
+test('все задачи: приоритет P и тип показаны в колонках и работают как фильтры', async ({
+  page,
+}) => {
+  await page.goto('/all-tasks');
+  await page.getByRole('button', { name: 'Поля', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Приоритет P', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Тип', exact: true }).check();
+  await page.keyboard.press('Escape');
+  const row = page.getByRole('row').filter({ hasText: 'Перевести справочники на GraphQL' });
+  await expect(row.getByRole('combobox', { name: /^Приоритет P: P1/ })).toBeVisible();
+  await expect(row.getByRole('combobox', { name: /^Тип: Баг/ })).toBeVisible();
+
+  await page
+    .getByRole('button', { name: /Фильтры/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
+  const filterPanel = page.getByRole('dialog');
+  await filterPanel.getByRole('button', { name: 'Тип', exact: true }).click();
+  await filterPanel.getByRole('checkbox', { name: 'Баг', exact: true }).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Перевести справочники на GraphQL')).toBeVisible();
+  await expect(page.getByText('Свести бюджет кампании')).toHaveCount(0);
+});
+
 test('спринты: переход между неделями и бэклогом по кнопкам', async ({ page }) => {
   const active = sprintFixture('201', 'Текущая неделя', 'active', []);
   const planned = sprintFixture('202', 'Следующая неделя', 'planned', []);

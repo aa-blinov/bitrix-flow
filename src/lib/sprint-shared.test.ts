@@ -10,7 +10,8 @@ import {
   sizeFromTags,
   prioFromTags,
   kindFromTags,
-  withMetaTag,
+  withPrioTag,
+  withKindTag,
   sprintIdFromTags,
   sprintPace,
   sprintStats,
@@ -165,17 +166,22 @@ describe('XL', () => {
 });
 
 describe('priority and type tags', () => {
-  it('reads one value and ignores user hashtags and unknown values', () => {
-    expect(prioFromTags(['prio:P2'])).toBe('P2');
-    expect(prioFromTags(['prio:p1'])).toBe('P1');
-    expect(prioFromTags(['prio:P1', 'prio:P2'])).toBeNull();
-    expect(prioFromTags(['#prio:P1', 'prio:P9'])).toBeNull();
-    expect(kindFromTags(['type:Bug'])).toBe('bug');
-    expect(kindFromTags(['type:other'])).toBeNull();
+  it('reads the portal tags P1..P3 and Фича, Баг, Техдолг, one value only', () => {
+    expect(prioFromTags(['P2'])).toBe('P2');
+    expect(prioFromTags(['p1'])).toBe('P1');
+    expect(prioFromTags(['P1', 'P2'])).toBeNull();
+    expect(prioFromTags(['#P1', 'P9'])).toBeNull();
+    expect(kindFromTags(['Баг'])).toBe('bug');
+    expect(kindFromTags(['БАГ', 'bug'])).toBe('bug');
+    expect(kindFromTags(['техдолг'])).toBe('debt');
+    expect(kindFromTags(['Баг', 'Фича'])).toBeNull();
+    expect(kindFromTags(['other'])).toBeNull();
   });
 
   it('replaces the old value, clears it and keeps other tags', () => {
-    expect(withMetaTag(['a', 'prio:P3'], 'prio', 'P1')).toEqual(['a', 'prio:P1']);
-    expect(withMetaTag(['a', 'type:bug'], 'type', null)).toEqual(['a']);
+    expect(withPrioTag(['a', 'p3'], 'P1')).toEqual(['a', 'P1']);
+    expect(withPrioTag(['a', 'P2'], null)).toEqual(['a']);
+    expect(withKindTag(['a', 'bug', 'Техдолг'], 'feature')).toEqual(['a', 'Фича']);
+    expect(withKindTag(['a', '#Баг'], null)).toEqual(['a', '#Баг']);
   });
 });

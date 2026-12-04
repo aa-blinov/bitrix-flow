@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n';
+import { KIND_LABELS, TASK_KINDS, TASK_PRIOS } from '@/lib/sprint-shared';
 // Словарь фильтров списка задач: типы, пустые значения и перевод в параметры
 // /api/tasks/all. Живёт отдельно от UI, потому что одни и те же значения
 // собирают и строка фильтров, и три страницы, которые ходят за страницей задач.
@@ -18,6 +19,8 @@ export type FilterFieldKey =
   | 'changed'
   | 'overrun'
   | 'kind'
+  | 'prio'
+  | 'taskType'
   | 'size'
   | 'hideDone';
 
@@ -60,6 +63,8 @@ export const EMPTY_FILTERS: FilterValues = {
   changed: 'all',
   overrun: 'off',
   kind: 'all',
+  prio: 'all',
+  taskType: 'all',
   size: 'all',
   hideDone: 'on',
 };
@@ -84,6 +89,8 @@ const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun' | 'size'
   created: 'created',
   changed: 'changed',
   kind: 'kind',
+  prio: 'prio',
+  taskType: 'taskType',
 };
 
 export function filterQueryParams(filters: FilterValues): Record<string, string> {
@@ -218,8 +225,28 @@ export function taskFilterFields({
       ],
     },
     {
+      key: 'prio',
+      label: t('Приоритет P'),
+      empty: 'all',
+      multi: true,
+      options: [
+        ...TASK_PRIOS.map((value) => ({ value, label: value })),
+        { value: 'none', label: t('Без приоритета') },
+      ],
+    },
+    {
+      key: 'taskType',
+      label: t('Тип'),
+      empty: 'all',
+      multi: true,
+      options: [
+        ...TASK_KINDS.map((value) => ({ value, label: t(KIND_LABELS[value]) })),
+        { value: 'none', label: t('Без типа') },
+      ],
+    },
+    {
       key: 'kind',
-      label: t('Тип задачи'),
+      label: t('Уровень задачи'),
       empty: 'all',
       options: [
         { value: 'root', label: t('Только корневые') },
