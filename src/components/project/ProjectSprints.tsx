@@ -255,19 +255,25 @@ function Stat({
   value,
   hint,
   tone = 'neutral',
+  className = '',
   children,
 }: {
   label: string;
   value: string;
   hint?: string;
   tone?: 'neutral' | 'warning' | 'success';
+  className?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <div className="min-w-0 space-y-1 rounded-ui border border-line bg-surface p-3">
-      <p className="text-whisper font-bold uppercase tracking-widest text-ink-faint">{label}</p>
+    <div
+      className={`min-w-0 space-y-1 rounded-ui border border-line bg-surface p-3 max-lg:p-2 ${className}`}
+    >
+      <p className="text-whisper font-bold uppercase tracking-widest text-ink-faint max-lg:text-[10px]">
+        {label}
+      </p>
       <p
-        className={`text-lg font-bold leading-tight ${
+        className={`text-lg font-bold leading-tight max-lg:text-base ${
           tone === 'warning'
             ? 'text-warning-text'
             : tone === 'success'
@@ -278,7 +284,7 @@ function Stat({
         {value}
       </p>
       {children}
-      {hint && <p className="text-xs text-ink-soft">{hint}</p>}
+      {hint && <p className="text-xs text-ink-soft max-lg:hidden">{hint}</p>}
     </div>
   );
 }
@@ -295,7 +301,7 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
   };
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <div className="grid grid-cols-3 gap-2 lg:grid-cols-4">
         <Stat label={t('Задачи')} value={t('{0} из {1}', done, tasks)} hint={t('готово')} />
         <Stat label={t('Часы')} value={t('{0} из {1} ч', doneHours, plannedHours)}>
           <Progress
@@ -305,6 +311,7 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
           />
         </Stat>
         <Stat
+          className="max-lg:hidden"
           label={t('Осталось')}
           value={`${round(Math.max(0, plannedHours - doneHours))} ${t('ч')}`}
           hint={t('по размерам задач')}
@@ -357,6 +364,82 @@ function PlanLine({ sprint, backlogHours }: { sprint: Sprint; backlogHours: numb
   );
 }
 
+// Сравнение двух недель по объёму и факту: ПМ спрашивает не «сколько задач», а
+// «стало ли больше или меньше, и куда ушло время».
+function SprintCompare({ sprints }: { sprints: Sprint[] }) {
+  const ordered = [...sprints].sort((a, b) => (b.dateEnd || '').localeCompare(a.dateEnd || ''));
+  const [leftId, setLeftId] = useState('');
+  const [rightId, setRightId] = useState('');
+  if (ordered.length < 2) return null;
+  const left = ordered.find((sprint) => sprint.id === leftId) || ordered[1];
+  const right = ordered.find((sprint) => sprint.id === rightId) || ordered[0];
+  const rows = [
+    { label: t('Задачи'), left: left.stats.tasks, right: right.stats.tasks },
+    { label: t('Готово задач'), left: left.stats.done, right: right.stats.done },
+    { label: t('План'), left: left.stats.plannedHours, right: right.stats.plannedHours },
+    { label: t('Сделано'), left: left.stats.doneHours, right: right.stats.doneHours },
+  ];
+  const options = ordered.map((sprint) => ({ value: sprint.id, label: sprint.name }));
+  return (
+    <details className="rounded-ui border border-line bg-surface p-3">
+      <summary className="cursor-pointer text-sm font-medium text-ink">
+        {t('Сравнить недели')}
+      </summary>
+      <div className="mt-3 space-y-3">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <SelectField
+            label={t('Неделя A')}
+            variant="boxed"
+            value={left.id}
+            onChange={(event) => setLeftId(event.target.value)}
+            options={options}
+          />
+          <SelectField
+            label={t('Неделя B')}
+            variant="boxed"
+            value={right.id}
+            onChange={(event) => setRightId(event.target.value)}
+            options={options}
+          />
+        </div>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs uppercase tracking-widest text-ink-faint">
+              <th className="py-1 text-left font-bold">{t('Показатель')}</th>
+              <th className="max-w-24 truncate py-1 text-right font-bold" title={left.name}>
+                {left.name}
+              </th>
+              <th className="max-w-24 truncate py-1 text-right font-bold" title={right.name}>
+                {right.name}
+              </th>
+              <th className="py-1 text-right font-bold">{t('Разница')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const delta = row.right - row.left;
+              return (
+                <tr key={row.label} className="border-t border-line">
+                  <td className="py-1 text-ink-soft">{row.label}</td>
+                  <td className="py-1 text-right tabular-nums">{round(row.left)}</td>
+                  <td className="py-1 text-right tabular-nums">{round(row.right)}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {delta > 0 ? '+' : ''}
+                    {round(delta)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="text-xs text-ink-soft">
+          {t('Часы считаются по размерам задач, у завершённых недель по замороженной карте.')}
+        </p>
+      </div>
+    </details>
+  );
+}
+
 function Capacity({
   stats,
   started = true,
@@ -376,6 +459,10 @@ function Capacity({
       ? users.find((user) => user.id === person.id)?.name || person.name
       : person.name;
   const unassigned = stats.people.find((person) => person.id === 'unassigned');
+  const assigned = stats.people.filter((person) => person.id !== 'unassigned');
+  const overloaded = assigned.filter((person) => person.overloaded).length;
+  // На телефоне ёмкость по умолчанию свёрнута: доска должна начинаться на первом экране.
+  const [open, setOpen] = useState(false);
   return (
     <section
       aria-label={t('Ёмкость спринта')}
@@ -383,66 +470,79 @@ function Capacity({
     >
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-bold text-ink">{t('Ёмкость по людям')}</h3>
-        <span className="text-xs text-ink-soft">
+        <span className="text-xs text-ink-soft max-sm:hidden">
           {t('Лимит: {0} ч на человека', SPRINT_CAPACITY_HOURS)}
         </span>
+        <Button
+          size="sm"
+          variant="quiet"
+          className="ml-auto lg:hidden"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          {overloaded
+            ? t('Перегруз: {0}', overloaded)
+            : t('{0} чел., {1} ч', assigned.length, stats.plannedHours)}
+        </Button>
       </div>
-      {stats.people.length ? (
-        <ul aria-label={t('Ёмкость по людям')} className="flex flex-wrap gap-2">
-          {stats.people.map((person) =>
-            person.id === 'unassigned' ? null : (
-              <li key={person.id}>
-                <button
-                  type="button"
-                  aria-pressed={selectedId === person.id}
-                  title={t('Показать только задачи человека')}
-                  onClick={() => onSelect(selectedId === person.id ? null : person.id)}
-                  className={`rounded-ui border bg-surface px-2.5 py-1.5 text-left text-xs ${
-                    person.overloaded
-                      ? 'border-danger/40 bg-danger/10 text-danger-text'
-                      : 'border-line text-ink'
-                  } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
-                >
-                  <Avatar
-                    name={nameOf(person)}
-                    size="xs"
-                    className="mr-1.5 inline-flex align-middle"
-                  />
-                  <span className="font-medium">{nameOf(person)}</span>:{' '}
-                  <span className="whitespace-nowrap">
-                    {hours(person.hours)} / {hours(SPRINT_CAPACITY_HOURS)}
-                  </span>
-                  {started && (
-                    <>
-                      ,{' '}
-                      <span className="whitespace-nowrap">
-                        {t('готово {0} ч', person.doneHours)}
-                      </span>
-                    </>
-                  )}
-                  {person.overloaded && (
-                    <span className="ml-1 block font-bold sm:inline">
-                      {t('Перегрузка: +{0} ч', round(person.hours - SPRINT_CAPACITY_HOURS))}
+      <div className={`space-y-2 ${open ? '' : 'max-lg:hidden'}`}>
+        {stats.people.length ? (
+          <ul aria-label={t('Ёмкость по людям')} className="flex flex-wrap gap-2">
+            {stats.people.map((person) =>
+              person.id === 'unassigned' ? null : (
+                <li key={person.id}>
+                  <button
+                    type="button"
+                    aria-pressed={selectedId === person.id}
+                    title={t('Показать только задачи человека')}
+                    onClick={() => onSelect(selectedId === person.id ? null : person.id)}
+                    className={`rounded-ui border bg-surface px-2.5 py-1.5 text-left text-xs ${
+                      person.overloaded
+                        ? 'border-danger/40 bg-danger/10 text-danger-text'
+                        : 'border-line text-ink'
+                    } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
+                  >
+                    <Avatar
+                      name={nameOf(person)}
+                      size="xs"
+                      className="mr-1.5 inline-flex align-middle"
+                    />
+                    <span className="font-medium">{nameOf(person)}</span>:{' '}
+                    <span className="whitespace-nowrap">
+                      {hours(person.hours)} / {hours(SPRINT_CAPACITY_HOURS)}
                     </span>
-                  )}
-                </button>
-              </li>
-            ),
-          )}
-        </ul>
-      ) : null}
-      {unassigned && (
-        <p role="status" className="rounded-ui bg-warning/10 px-2 py-1 text-xs text-warning-text">
-          {t(
-            'Без исполнителя: задач {0}, часов {1}. Ёмкость проверить нельзя.',
-            unassigned.tasks,
-            unassigned.hours,
-          )}
-        </p>
-      )}
-      {stats.unsized > 0 && (
-        <p className="text-xs text-ink-soft">{t('Без размера: {0}', stats.unsized)}</p>
-      )}
+                    {started && (
+                      <>
+                        ,{' '}
+                        <span className="whitespace-nowrap">
+                          {t('готово {0} ч', person.doneHours)}
+                        </span>
+                      </>
+                    )}
+                    {person.overloaded && (
+                      <span className="ml-1 block font-bold sm:inline">
+                        {t('Перегрузка: +{0} ч', round(person.hours - SPRINT_CAPACITY_HOURS))}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ),
+            )}
+          </ul>
+        ) : null}
+        {unassigned && (
+          <p role="status" className="rounded-ui bg-warning/10 px-2 py-1 text-xs text-warning-text">
+            {t(
+              'Без исполнителя: задач {0}, часов {1}. Ёмкость проверить нельзя.',
+              unassigned.tasks,
+              unassigned.hours,
+            )}
+          </p>
+        )}
+        {stats.unsized > 0 && (
+          <p className="text-xs text-ink-soft">{t('Без размера: {0}', stats.unsized)}</p>
+        )}
+      </div>
     </section>
   );
 }
@@ -1869,6 +1969,7 @@ export default function ProjectSprints() {
           values={filters}
           presets={filterPresets}
           presetVariant="secondary"
+          scrollOnMobile
           activePreset={activePreset}
           onChange={setFilter}
           onApplyPreset={(preset) => {
@@ -1877,9 +1978,20 @@ export default function ProjectSprints() {
           }}
           onReset={() => setFilters(EMPTY_FILTERS)}
         />
-        <Button size="sm" className="ml-auto" disabled={busy || !board} onClick={openCreate}>
-          {t('Новый спринт')}
-        </Button>
+        {/* На телефоне подсказка и кнопка делят одну строку, на компьютере идут как раньше. */}
+        <div className="flex w-full items-center gap-2 sm:contents">
+          <span className="min-w-0 flex-1 text-[11px] text-ink-faint sm:flex-none">
+            {t('Фильтры сужают неделю и бэклог сразу')}
+          </span>
+          <Button
+            size="sm"
+            className="shrink-0 sm:ml-auto"
+            disabled={busy || !board}
+            onClick={openCreate}
+          >
+            {t('Новый спринт')}
+          </Button>
+        </div>
       </div>
       <div className="space-y-4 px-4 pb-8 lg:px-6">
         {allTasks.some((task) => task.size === 'XL') && (
@@ -1930,11 +2042,12 @@ export default function ProjectSprints() {
                   </Badge>
                   <span className="text-xs text-ink-soft">{range(shown)}</span>
                   {shown.ownerName && (
-                    <span className="text-xs text-ink-soft">
+                    <span className="text-xs text-ink-soft max-sm:hidden">
                       {t('Ответственный: {0}', shown.ownerName)}
                     </span>
                   )}
-                  <div className="ml-auto flex flex-wrap gap-2">
+                  {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
+                  <div className="flex w-full flex-nowrap gap-2 overflow-x-auto [&>*]:shrink-0 sm:ml-auto sm:w-auto sm:flex-wrap">
                     <Button size="sm" variant="quiet" disabled={busy} onClick={openAdd}>
                       {t('Добавить задачу')}
                     </Button>
@@ -1959,6 +2072,7 @@ export default function ProjectSprints() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          className="max-sm:order-first"
                           disabled={busy}
                           onClick={() => openComplete(shown)}
                         >
@@ -1975,6 +2089,7 @@ export default function ProjectSprints() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          className="max-sm:order-first"
                           disabled={busy || Boolean(active)}
                           title={active ? t('Сначала завершите текущий спринт') : undefined}
                           onClick={() =>
@@ -2004,7 +2119,9 @@ export default function ProjectSprints() {
                     )}
                   </div>
                 </div>
-                {shown.goal && <p className="text-sm text-ink-soft">{shown.goal}</p>}
+                {shown.goal && (
+                  <p className="text-sm text-ink-soft max-sm:line-clamp-2">{shown.goal}</p>
+                )}
                 <PlanLine sprint={shown} backlogHours={backlogStats.plannedHours} />
                 {shown.status === 'active' ? (
                   <SprintSummary sprint={shown} userId={currentUser.id} />
@@ -2329,11 +2446,18 @@ export default function ProjectSprints() {
             {completed.length > 0 && (
               <section aria-label={t('История спринтов')} className="space-y-2">
                 <h2 className="text-lg font-bold text-ink">{t('История спринтов')}</h2>
+                <SprintCompare sprints={board?.sprints || []} />
                 {completed.map((sprint) => (
                   <details key={sprint.id} className="rounded-ui border border-line bg-surface p-3">
                     <summary className="cursor-pointer text-sm font-medium text-ink">
                       {sprint.name} · {range(sprint)} ·{' '}
-                      {t('Задач: {0}, часов: {1}', sprint.stats.tasks, sprint.stats.plannedHours)}
+                      {t(
+                        'Задач: {0} из {1}, часов: {2} из {3}',
+                        sprint.stats.done,
+                        sprint.stats.tasks,
+                        sprint.stats.doneHours,
+                        sprint.stats.plannedHours,
+                      )}
                     </summary>
                     {sprint.goal && <p className="mt-2 text-sm text-ink-soft">{sprint.goal}</p>}
                     <div className="mt-2">

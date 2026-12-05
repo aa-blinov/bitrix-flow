@@ -3520,6 +3520,9 @@ test(
     expect(api.posts[2]).toMatchObject({ action: 'moveTask', taskId: '301', to: '201' });
     const active = page.getByRole('region', { name: 'Неделя API' });
     await expect(active.getByText('Собрать контракт')).toBeVisible();
+    // На телефоне ёмкость свёрнута, чтобы доска начиналась на первом экране.
+    const capacityToggle = active.getByRole('button', { name: /чел\./ });
+    if (await capacityToggle.isVisible().catch(() => false)) await capacityToggle.click();
     await expect(active.getByRole('list', { name: 'Ёмкость по людям' })).toContainText(
       '18 ч / 30 ч',
     );
@@ -4184,7 +4187,11 @@ test('спринты: активный спринт можно останови�
   expect(api.posts[0]).toMatchObject({ action: 'stopSprint', sprintId: '201' });
   await expect(page.getByText('Спринт остановлен')).toBeVisible();
 
-  await page.getByText('Прошлая неделя').first().click();
+  await page
+    .getByRole('region', { name: 'История спринтов' })
+    .locator('summary')
+    .filter({ hasText: 'Прошлая неделя' })
+    .click();
   await page.getByRole('button', { name: 'Вернуть из завершённых' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Вернуть', exact: true }).click();
   await expect.poll(() => api.posts.length).toBe(2);
@@ -4212,6 +4219,8 @@ test('спринты: переключатель недель показывае
   await expect(tabs.getByRole('tab', { name: /Текущая неделя/ })).toContainText('2 задач, 36 ч');
   // План больше ёмкости одного человека: строка плана говорит об этом прямо.
   await expect(page.getByText('План 36 ч при ёмкости 30 ч: не влезает')).toBeVisible();
+  // Явно сказано, что фильтры сужают и неделю, и бэклог.
+  await expect(page.getByText('Фильтры сужают неделю и бэклог сразу')).toBeVisible();
   // Полоса недель липкая и встаёт ровно под шапкой страницы, а не уходит под неё.
   const headerHeight = (await page.locator('main header').first().boundingBox())?.height || 0;
   const barTop = await tabs.evaluate((element) =>
@@ -4228,6 +4237,31 @@ test('спринты: переключатель недель показывае
     'aria-selected',
     'true',
   );
+});
+
+test('спринты: история показывает часы недели и сравнивает две недели', async ({ page }) => {
+  const older = sprintFixture('301', 'Неделя 24.11', 'completed', [
+    sprintTask('911', 'Собрать метрики', { size: 'L', done: false }),
+  ]);
+  const newer = sprintFixture('302', 'Неделя 01.12', 'completed', [
+    sprintTask('912', 'Закрыть отчёт', { size: 'M', done: true, status: '5' }),
+    sprintTask('913', 'Починить ленту', { size: 'S', done: true, status: '5' }),
+  ]);
+  await mockSprintBoard(page, boardFixture([newer, older], []));
+  await page.goto('/sprints');
+
+  const history = page.getByRole('region', { name: 'История спринтов' });
+  // В свёрнутой строке уже видно, сколько сделано из плана.
+  await expect(history).toContainText('Задач: 2 из 2, часов: 24 из 24');
+
+  await history.getByText('Сравнить недели').click();
+  const table = history.getByRole('table');
+  await expect(table).toBeVisible();
+  await expect(table).toContainText('Показатель');
+  await expect(table).toContainText('Сделано');
+  await expect(table).toContainText('Разница');
+  // Обе недели есть в выборе, и таблица считает по ним, а не по пустым значениям.
+  await expect(table).toContainText('24');
 });
 
 test('спринты: задачу можно создать сразу в неделе', async ({ page }) => {

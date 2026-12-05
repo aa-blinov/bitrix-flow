@@ -61,6 +61,7 @@ export default function TaskFilterBar({
   onReset,
   stacked = false,
   presetVariant = 'quiet',
+  scrollOnMobile = false,
 }: {
   fields: FilterField[];
   values: FilterValues;
@@ -73,6 +74,8 @@ export default function TaskFilterBar({
   stacked?: boolean;
   /** Пресеты по умолчанию тихие; на экранах, где это главный вход, они видны кнопками. */
   presetVariant?: 'quiet' | 'secondary';
+  /** На телефоне одна строка с горизонтальной прокруткой вместо трёх рядов кнопок. */
+  scrollOnMobile?: boolean;
 }) {
   // Вложенное подменю уезжало за правый край экрана на телефоне, поэтому
   // значения выбранного поля показываются в той же панели: список полей
@@ -116,7 +119,13 @@ export default function TaskFilterBar({
   return (
     <div className={stacked ? 'flex flex-col gap-2' : 'flex flex-wrap items-center gap-2'}>
       {presets?.length ? (
-        <div className={stacked ? 'flex flex-wrap gap-2' : 'flex items-center gap-1.5'}>
+        <div
+          className={`${stacked ? 'flex flex-wrap gap-2' : 'flex items-center gap-1.5'} ${
+            scrollOnMobile
+              ? 'max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap max-sm:overflow-x-auto [&>*]:shrink-0'
+              : ''
+          }`}
+        >
           {presets.map((preset) => (
             <Button
               key={preset.id}
