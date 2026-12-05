@@ -258,6 +258,7 @@ type SortKey =
   | 'project'
   | 'stage'
   | 'assignee'
+  | 'creator'
   | 'deadline'
   | 'estimate'
   | 'actual'
@@ -355,9 +356,11 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'project',
   'stage',
   'assignee',
+  'creator',
   'deadline',
   'prio',
   'taskType',
+  'size',
   'estimate',
   'actual',
 ];
@@ -371,16 +374,22 @@ function normalizeVisibleColumns(columns: unknown): ColumnKey[] {
   return unique.includes('title') ? unique : ['title', ...unique];
 }
 
-// Версия раскладки: сохранённые до неё таблицы один раз получают новые колонки
-// (приоритет P и тип) и запоминают это. Кто потом уберёт их сам, больше не увидит.
-const LAYOUT_VERSION = 2;
-const ADDED_IN_V2: ColumnKey[] = ['prio', 'taskType'];
+// Версия раскладки: сохранённые до неё таблицы один раз получают новые колонки и
+// запоминают это. Кто потом уберёт их сам, больше не увидит.
+// 3: добавились приоритет P, тип, размер и постановщик.
+const LAYOUT_VERSION = 3;
+const ADDED_COLUMNS: Array<{ column: ColumnKey; after: ColumnKey }> = [
+  { column: 'prio', after: 'deadline' },
+  { column: 'taskType', after: 'prio' },
+  { column: 'size', after: 'taskType' },
+  { column: 'creator', after: 'assignee' },
+];
 
 function upgradeColumns(columns: ColumnKey[]): ColumnKey[] {
   const next = [...columns];
-  for (const column of ADDED_IN_V2) {
+  for (const { column, after } of ADDED_COLUMNS) {
     if (next.includes(column)) continue;
-    const anchor = column === 'prio' ? next.indexOf('deadline') : next.indexOf('prio');
+    const anchor = next.indexOf(after);
     next.splice(anchor >= 0 ? anchor + 1 : next.length, 0, column);
   }
   return next;
@@ -398,6 +407,9 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   },
   get assignee() {
     return t('Исполнитель');
+  },
+  get creator() {
+    return t('Постановщик');
   },
   get deadline() {
     return t('Дедлайн');
@@ -442,6 +454,7 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   project: 140,
   stage: 110,
   assignee: 150,
+  creator: 150,
   deadline: 140,
   estimate: 90,
   actual: 90,
@@ -1328,6 +1341,7 @@ export default function TaskGrid({
       if (key === 'project') return projectById[task.projectId]?.name || '';
       if (key === 'stage') return task.stageId;
       if (key === 'assignee') return task.assigneeName || '';
+      if (key === 'creator') return task.creatorName || '';
       if (key === 'deadline') return task.dueDate || '9999-12-31';
       if (key === 'estimate') return task.estimate;
       if (key === 'actual') return task.actualTime;
@@ -1950,6 +1964,7 @@ export default function TaskGrid({
       if (column === 'project') return projectById[task.projectId]?.name || '';
       if (column === 'stage') return stages.find((stage) => stage.id === task.stageId)?.name || '';
       if (column === 'assignee') return task.assigneeName || '';
+      if (column === 'creator') return task.creatorName || '';
       if (column === 'deadline') return task.dueDate || '';
       if (column === 'estimate') return String(task.estimate ?? '');
       if (column === 'size') return sizeFromTags(task.tags || []) || '';
@@ -2780,6 +2795,20 @@ export default function TaskGrid({
                               return (
                                 <GridCell key={column}>
                                   <ProjectField task={task} readOnly={false} />
+                                </GridCell>
+                              );
+                            }
+                            if (column === 'creator') {
+                              // Постановщик только для чтения: в портале он не меняется.
+                              const name =
+                                task.creatorName ||
+                                users.find((user) => user.id === task.creatorId)?.name ||
+                                '—';
+                              return (
+                                <GridCell key={column} title={name}>
+                                  <span className="block truncate px-2 text-sm text-ink-soft">
+                                    {name}
+                                  </span>
                                 </GridCell>
                               );
                             }

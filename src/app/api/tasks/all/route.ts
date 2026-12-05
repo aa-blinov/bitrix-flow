@@ -417,6 +417,7 @@ export async function GET(req: NextRequest) {
     project: 'groupName',
     stage: 'stageId',
     assignee: 'responsibleName',
+    creator: 'creatorName',
     priority: 'priorityValue',
     deadline: 'deadlineDate',
     estimate: 'estimate',

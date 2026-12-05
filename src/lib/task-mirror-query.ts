@@ -83,6 +83,11 @@ export const normalizedTaskFields = {
       { $ifNull: ['$data.responsibleName', '$data.RESPONSIBLE_NAME'] },
     ],
   },
+  // Постановщик виден в списках рядом с исполнителем; имя берём из той же строки,
+  // что и исполнителя, иначе колонка показывала бы «#5» вместо человека.
+  creatorName: {
+    $ifNull: ['$data.creator.name', { $ifNull: ['$data.creatorName', '$data.CREATOR_NAME'] }],
+  },
   creatorId: {
     $convert: {
       input: {
