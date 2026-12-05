@@ -408,7 +408,7 @@ function mergeRows(): Record<string, unknown> {
 const built = new Map<string, string>();
 const pending = new Map<string, { version: string; done: Promise<void> }>();
 
-const mergedCollection = (memberId: string) => `task_merged_${memberId}`;
+export const mergedCollection = (memberId: string) => `task_merged_${memberId}`;
 const indexedMerged = new Set<string>();
 
 async function ensureMergedIndexes(db: Db, memberId: string) {

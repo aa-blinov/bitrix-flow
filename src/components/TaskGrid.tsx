@@ -50,6 +50,7 @@ import {
   Folder,
   User,
   CalendarDays,
+  CalendarSync,
   Clock,
   Download,
   Pencil,
@@ -256,6 +257,7 @@ type SortKey =
   | 'title'
   | 'project'
   | 'stage'
+  | 'sprint'
   | 'assignee'
   | 'creator'
   | 'deadline'
@@ -353,6 +355,7 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'title',
   'project',
   'stage',
+  'sprint',
   'assignee',
   'creator',
   'deadline',
@@ -362,6 +365,13 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'actual',
 ];
 const EMPTY_TASKS: BxTask[] = [];
+// Статус спринта для подсказки: в списке видно имя, а идёт он или ещё план — в title.
+function sprintStatusLabel(status?: string) {
+  if (status === '3') return t('Идёт');
+  if (status === '5') return t('Завершён');
+  return status ? t('Запланирован') : '';
+}
+
 function normalizeVisibleColumns(columns: unknown): ColumnKey[] {
   if (!Array.isArray(columns)) return DEFAULT_COLUMNS;
   const valid = columns.filter(
@@ -374,8 +384,9 @@ function normalizeVisibleColumns(columns: unknown): ColumnKey[] {
 // Версия раскладки: сохранённые до неё таблицы один раз получают новые колонки и
 // запоминают это. Кто потом уберёт их сам, больше не увидит.
 // 3: добавились приоритет P, тип, размер и постановщик.
-const LAYOUT_VERSION = 3;
+const LAYOUT_VERSION = 4;
 const ADDED_COLUMNS: Array<{ column: ColumnKey; after: ColumnKey }> = [
+  { column: 'sprint', after: 'stage' },
   { column: 'prio', after: 'deadline' },
   { column: 'taskType', after: 'prio' },
   { column: 'size', after: 'taskType' },
@@ -401,6 +412,9 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   },
   get stage() {
     return t('Фаза');
+  },
+  get sprint() {
+    return t('Спринт');
   },
   get assignee() {
     return t('Исполнитель');
@@ -447,6 +461,7 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   title: 280,
   project: 140,
   stage: 110,
+  sprint: 160,
   assignee: 150,
   creator: 150,
   deadline: 140,
@@ -1319,6 +1334,8 @@ export default function TaskGrid({
       if (key === 'stage') return task.stageId;
       if (key === 'assignee') return task.assigneeName || '';
       if (key === 'creator') return task.creatorName || '';
+      // Без спринта задача уходит в конец списка, а не в начало.
+      if (key === 'sprint') return task.sprintName || '\uffff';
       if (key === 'deadline') return task.dueDate || '9999-12-31';
       if (key === 'actual') return task.actualTime;
       if (key === 'updated') return task.updatedDate;
@@ -1941,6 +1958,7 @@ export default function TaskGrid({
       if (column === 'stage') return stages.find((stage) => stage.id === task.stageId)?.name || '';
       if (column === 'assignee') return task.assigneeName || '';
       if (column === 'creator') return task.creatorName || '';
+      if (column === 'sprint') return task.sprintName || '';
       if (column === 'deadline') return task.dueDate || '';
       if (column === 'size') return sizeFromTags(task.tags || []) || '';
       if (column === 'prio') return prioFromTags(task.tags || []) || '';
@@ -2577,6 +2595,14 @@ export default function TaskGrid({
                             <TaskTypePriority tags={task.tags} />
                             {/* Пока список проектов не пришёл, лучше промолчать,
                               чем показывать «Проект 95» вместо названия. */}
+                            {task.sprintName && (
+                              <span className="inline-flex min-w-0 items-center gap-1 text-xs text-ink-soft">
+                                <CalendarSync className="size-3 shrink-0" />
+                                <span className="truncate" title={task.sprintName}>
+                                  {task.sprintName}
+                                </span>
+                              </span>
+                            )}
                             {showProject &&
                               task.projectId &&
                               task.projectId !== '0' &&
@@ -2768,6 +2794,28 @@ export default function TaskGrid({
                               return (
                                 <GridCell key={column}>
                                   <ProjectField task={task} readOnly={false} />
+                                </GridCell>
+                              );
+                            }
+                            if (column === 'sprint') {
+                              // Спринт только для чтения: перенос живёт на экране спринтов.
+                              const name = task.sprintName || '';
+                              return (
+                                <GridCell
+                                  key={column}
+                                  title={
+                                    name
+                                      ? `${name} · ${sprintStatusLabel(task.sprintStatus)}`
+                                      : t('Задача в бэклоге')
+                                  }
+                                >
+                                  <span
+                                    className={`block truncate px-2 text-sm ${
+                                      name ? 'text-ink-soft' : 'text-ink-faint'
+                                    }`}
+                                  >
+                                    {name || t('Бэклог')}
+                                  </span>
                                 </GridCell>
                               );
                             }

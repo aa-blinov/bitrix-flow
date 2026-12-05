@@ -14,7 +14,10 @@ vi.mock('@/lib/authorized-member', () => ({
 }));
 vi.mock('@/lib/session', () => ({ sessionCookie: { name: 'session' } }));
 vi.mock('@/lib/mongo', () => ({ getDb: mocks.getDb }));
-vi.mock('@/lib/task-mirror-query', () => ({ taskMirrorStages: mocks.taskMirrorStages }));
+vi.mock('@/lib/task-mirror-query', () => ({
+  taskMirrorStages: mocks.taskMirrorStages,
+  mergedCollection: (memberId: string) => `task_merged_${memberId}`,
+}));
 vi.mock('@/lib/bitrix-request', () => ({ postBitrixJson: mocks.postBitrixJson }));
 vi.mock('@/lib/project-stages-server', () => ({
   fetchProjectStagesServer: mocks.fetchProjectStagesServer,

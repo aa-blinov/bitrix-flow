@@ -138,6 +138,11 @@ export function TaskCard({
       </div>
       {hasChips && (
         <div className="mb-2 flex min-w-0 flex-wrap items-center gap-1 pr-6">
+          {task.sprintName && (
+            <Chip title={task.sprintName} className="max-w-40">
+              {task.sprintName}
+            </Chip>
+          )}
           <TaskTypePriority tags={task.tags} />
           {size && (
             <Badge

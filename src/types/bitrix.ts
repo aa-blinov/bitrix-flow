@@ -12,6 +12,10 @@ export interface BxTask {
   assigneeAvatar?: string;
   creatorId?: string;
   creatorName?: string;
+  /** Спринт, в котором лежит задача: пусто, если она в бэклоге. */
+  sprintId?: string;
+  sprintName?: string;
+  sprintStatus?: string;
   createdDate: string;
   updatedDate: string;
   dueDate?: string;
@@ -137,7 +141,9 @@ export const PRIORITY_LABELS: Record<
 export const STATUS_LABELS: Record<string, string> = {
   new: 'Новая',
   in_progress: 'В работе',
-  testing: 'Тестирование',
+  // В Битриксе это «ждёт контроля»: тестирование было нашей выдумкой и расходилось
+  // с подписью на доске спринтов.
+  testing: 'Ждёт контроля',
   done: 'Готово',
   deferred: 'Отложена',
 };

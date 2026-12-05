@@ -8,7 +8,7 @@ import { usableAvatar } from '@/lib/utils';
 import { getAuthorizedMemberId } from '@/lib/authorized-member';
 import { sessionCookie } from '@/lib/session';
 import { getDb } from '@/lib/mongo';
-import { taskMirrorStages } from '@/lib/task-mirror-query';
+import { mergedCollection, taskMirrorStages } from '@/lib/task-mirror-query';
 import { escapeRegex, mongoHashtagMatch } from '@/lib/task-tags';
 import { rankTasks, searchTokens } from '@/lib/task-search';
 import { parseBoardColumns } from '@/lib/board-columns';
@@ -59,6 +59,50 @@ function toTaskListItem(task: any) {
     tags: task.tags || task.TAGS || undefined,
     auditorIds: (task.auditors || task.AUDITORS || []).map(String),
     groupKey: task.__group !== undefined ? String(task.__group) : undefined,
+    sprintId: task.sprintId ? String(task.sprintId) : undefined,
+    sprintName: task.sprintName ? String(task.sprintName) : undefined,
+    sprintStatus: task.sprintStatus ? String(task.sprintStatus) : undefined,
+  };
+}
+
+// Спринт задачи: имя и статус служебной задачи лежат в той же склеенной коллекции,
+// поэтому берём их одним $lookup, а не отдельным запросом на каждую строку.
+function sprintStages(memberId: string) {
+  return [
+    {
+      $lookup: {
+        from: mergedCollection(memberId),
+        localField: 'sprintId',
+        foreignField: 'taskId',
+        as: '__sprint',
+        pipeline: [{ $project: { title: 1, rawStatus: 1 } }],
+      },
+    },
+    {
+      $set: {
+        sprintName: { $ifNull: [{ $first: '$__sprint.title' }, ''] },
+        sprintStatus: { $ifNull: [{ $first: '$__sprint.rawStatus' }, ''] },
+      },
+    },
+    { $unset: '__sprint' },
+  ] as Record<string, unknown>[];
+}
+
+// $replaceWith: '$data' теряет поля, посчитанные по пути (спринт, группа), поэтому
+// возвращаем задачу вместе с ними.
+function taskWithExtras(extra: Record<string, unknown> = {}) {
+  return {
+    $replaceWith: {
+      $mergeObjects: [
+        '$data',
+        {
+          sprintId: '$sprintId',
+          sprintName: '$sprintName',
+          sprintStatus: '$sprintStatus',
+          ...extra,
+        },
+      ],
+    },
   };
 }
 
@@ -416,6 +460,7 @@ export async function GET(req: NextRequest) {
     title: 'title',
     project: 'groupName',
     stage: 'stageId',
+    sprint: 'sprintName',
     assignee: 'responsibleName',
     creator: 'creatorName',
     priority: 'priorityValue',
@@ -492,13 +537,13 @@ export async function GET(req: NextRequest) {
           : []),
         { $sort: sort },
         { $limit: limit },
-        { $replaceWith: '$data' },
+        taskWithExtras(),
       ];
       facet[`c${index}_total`] = [...matched, { $count: 'value' }];
     }
     const result = await db
       .collection('task_mirror')
-      .aggregate([...stages, { $facet: facet }], { allowDiskUse: true })
+      .aggregate([...stages, ...sprintStages(memberId), { $facet: facet }], { allowDiskUse: true })
       .next();
     const columns = boardColumns.map((column, index) => {
       const tasks = result?.[`c${index}_tasks`] || [];
@@ -526,9 +571,10 @@ export async function GET(req: NextRequest) {
         [
           ...stages,
           { $match: filter },
+          ...sprintStages(memberId),
           { $sort: sort },
           { $limit: 600 },
-          { $replaceWith: '$data' },
+          taskWithExtras(),
         ],
         { allowDiskUse: true },
       )
@@ -548,6 +594,7 @@ export async function GET(req: NextRequest) {
       [
         ...stages,
         { $match: filter },
+        ...sprintStages(memberId),
         ...(sortsByDeadline
           ? [{ $addFields: { noDeadline: { $cond: [{ $eq: ['$deadlineDate', null] }, 1, 0] } } }]
           : []),
@@ -558,9 +605,7 @@ export async function GET(req: NextRequest) {
             tasks: [
               { $skip: offset },
               { $limit: limit },
-              grouping
-                ? { $replaceWith: { $mergeObjects: ['$data', { __group: '$groupKey' }] } }
-                : { $replaceWith: '$data' },
+              grouping ? taskWithExtras({ __group: '$groupKey' }) : taskWithExtras(),
             ],
             total: [{ $count: 'value' }],
             ...(grouping
@@ -612,7 +657,12 @@ export async function GET(req: NextRequest) {
       if (!missing.length) break;
       const batch = await db
         .collection('task_mirror')
-        .aggregate([...stages, { $match: { taskId: { $in: missing } } }, { $replaceWith: '$data' }])
+        .aggregate([
+          ...stages,
+          { $match: { taskId: { $in: missing } } },
+          ...sprintStages(memberId),
+          taskWithExtras(),
+        ])
         .toArray();
       if (!batch.length) break;
       for (const task of batch) known.add(String(task.id ?? task.ID));

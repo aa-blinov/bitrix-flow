@@ -119,6 +119,10 @@ export interface Bx24Task {
   responsible?: { id: string; name: string; icon?: string; link?: string; workPosition?: string };
   creatorId: string;
   creatorName: string;
+  /** Спринт задачи: имя и статус служебной задачи из зеркала. */
+  sprintId?: string;
+  sprintName?: string;
+  sprintStatus?: string;
   commentsCount: number;
   storyPoints?: number;
   parentId?: string;

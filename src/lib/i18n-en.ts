@@ -763,6 +763,7 @@ export const EN: Record<string, string> = {
   'Тип задачи': 'Task type',
   'Приоритет задачи': 'Task priority',
   'Приоритет и тип меняются полями задачи.': 'Priority and type are set by the task fields.',
+  'Задача в бэклоге': 'Task is in the backlog',
   'Часы размеров сохранены': 'Size hours saved',
   'Не удалось сохранить часы размеров': 'Could not save size hours',
   'Размеры задач': 'Task sizes',
