@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GripVertical, X } from 'lucide-react';
+import { GripVertical } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
@@ -13,7 +13,6 @@ import { Notice } from '@/components/monos/Notice';
 import { Progress } from '@/components/monos/Progress';
 import TaskFilterBar from '@/components/TaskFilterBar';
 import { SearchField } from '@/components/monos/SearchField';
-import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
@@ -83,6 +82,11 @@ function toBxTask(task: SprintTask): BxTask {
 const prioOptions = () => [
   { value: '', label: '—' },
   ...TASK_PRIOS.map((value) => ({ value, label: value })),
+];
+// Размер это тег задачи: выпадашка с пустым значением вместо крестика «убрать».
+const sizeOptions = (sizes: readonly TaskSize[]) => [
+  { value: '', label: '—' },
+  ...sizes.map((size) => ({ value: size, label: size })),
 ];
 const kindOptions = () => [
   { value: '', label: '—' },
@@ -626,29 +630,18 @@ const SprintTaskCard = memo(function SprintTaskCard({
           />
         </td>
         <td className={cell}>
-          <div className="flex items-center gap-1">
-            <SegmentedControl
-              size="sm"
-              label={t('Размер задачи {0}', task.title)}
-              value={task.size || ''}
-              disabled={busy}
-              // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
-              options={TASK_SIZES.map((size) => ({ value: size, label: size }))}
-              onChange={(value) => onSize(task, value as TaskSize)}
-            />
-            {task.size && (
-              <button
-                type="button"
-                aria-label={t('Убрать размер у задачи {0}', task.title)}
-                title={t('Убрать размер')}
-                disabled={busy}
-                onClick={() => onSize(task, '')}
-                className="inline-flex size-6 items-center justify-center rounded-ui text-ink-faint hover:text-ink touch:size-11"
-              >
-                <X size={12} strokeWidth={1.7} aria-hidden />
-              </button>
-            )}
-          </div>
+          {/* Размер это тег задачи, а не настройка экрана: выпадашка читается ровнее
+              переключалки и не распирает узкую колонку. Пустое значение снимает размер. */}
+          <SelectField
+            size="sm"
+            variant="underline"
+            aria-label={t('Размер задачи {0}', task.title)}
+            value={task.size || ''}
+            disabled={busy}
+            // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
+            options={sizeOptions(TASK_SIZES)}
+            onChange={(event) => onSize(task, event.target.value as TaskSize | '')}
+          />
         </td>
         <td className={`${cell} pr-6`}>
           <SelectField
@@ -719,32 +712,16 @@ const SprintTaskCard = memo(function SprintTaskCard({
         <span>{task.deadline ? portalDay(task.deadline) : t('Без срока')}</span>
       </div>
       <div className="flex flex-wrap gap-2">
-        <div className="flex shrink-0 items-center gap-1">
-          <SegmentedControl
-            size="sm"
-            label={t('Размер задачи {0}', task.title)}
-            value={task.size || ''}
-            disabled={busy}
-            // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
-            options={(place === 'backlog' ? TASK_SIZES : SPRINT_SIZES).map((size) => ({
-              value: size,
-              label: size,
-            }))}
-            onChange={(value) => onSize(task, value as TaskSize)}
-          />
-          {task.size && (
-            <button
-              type="button"
-              aria-label={t('Убрать размер у задачи {0}', task.title)}
-              title={t('Убрать размер')}
-              disabled={busy}
-              onClick={() => onSize(task, '')}
-              className="inline-flex size-6 items-center justify-center rounded-ui text-ink-faint hover:text-ink touch:size-11"
-            >
-              <X size={12} strokeWidth={1.7} aria-hidden />
-            </button>
-          )}
-        </div>
+        <SelectField
+          size="sm"
+          className="min-w-0 flex-[1_1_30%]"
+          aria-label={t('Размер задачи {0}', task.title)}
+          value={task.size || ''}
+          disabled={busy}
+          // XL в спринте нет: это пометка «разбейте», её ставят только в бэклоге.
+          options={sizeOptions(place === 'backlog' ? TASK_SIZES : SPRINT_SIZES)}
+          onChange={(event) => onSize(task, event.target.value as TaskSize | '')}
+        />
         <SelectField
           size="sm"
           className="min-w-0 flex-[2_1_40%]"

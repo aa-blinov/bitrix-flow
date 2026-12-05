@@ -3486,9 +3486,17 @@ test(
     await expect.poll(() => api.posts.length).toBe(1);
     expect(api.posts[0]).toMatchObject({ action: 'startSprint', sprintId: '201' });
 
-    const size = page.getByRole('group', { name: 'Размер задачи Собрать контракт' });
-    await expect(size.getByRole('button')).toHaveText(['XS', 'S', 'M', 'L', 'XL']);
-    await size.getByRole('button', { name: 'M', exact: true }).click();
+    const size = page.getByRole('combobox', { name: 'Размер задачи Собрать контракт' });
+    await size.click();
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+      '—',
+      'XS',
+      'S',
+      'M',
+      'L',
+      'XL',
+    ]);
+    await page.getByRole('listbox').locator('[role="option"][data-value="M"]').click();
     await expect.poll(() => api.posts.length).toBe(2);
     expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '301', size: 'M' });
     await expect(page.getByText('M (18 ч)').first()).toBeVisible();
@@ -3512,7 +3520,7 @@ test(
     // На карточке спринта приоритет теперь тег P2, а не стандартный «Высокий».
     await expect(active.getByTitle('Приоритет задачи')).toHaveText('P2');
 
-    await page.getByRole('button', { name: 'Убрать размер у задачи Собрать контракт' }).click();
+    await choose(page, page.getByRole('combobox', { name: 'Размер задачи Собрать контракт' }), '');
     await expect.poll(() => api.posts.length).toBe(4);
     expect(api.posts[3]).toMatchObject({ action: 'setSize', taskId: '301', size: '' });
   },
@@ -3649,15 +3657,18 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   const api = await mockSprintBoard(page, boardFixture([active], [big]));
   await page.goto('/sprints');
 
-  // В спринте XL выбрать нельзя: у карточки там только плановые размеры.
-  await expect(
-    page.getByRole('group', { name: 'Размер задачи Уже в спринте' }).getByRole('button'),
-  ).toHaveText(['XS', 'S', 'M', 'L']);
+  // В спринте XL выбрать нельзя: в списке размеров только плановые.
+  await page.getByRole('combobox', { name: 'Размер задачи Уже в спринте' }).click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    '—',
+    'XS',
+    'S',
+    'M',
+    'L',
+  ]);
+  await page.keyboard.press('Escape');
 
-  await page
-    .getByRole('group', { name: 'Размер задачи Огромная задача' })
-    .getByRole('button', { name: 'XL', exact: true })
-    .click();
+  await choose(page, page.getByRole('combobox', { name: 'Размер задачи Огромная задача' }), 'XL');
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'setSize', taskId: '702', size: 'XL' });
   await expect(
@@ -3678,10 +3689,7 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   expect(api.posts).toHaveLength(1);
 
   // Размер меньше снимает запрет.
-  await page
-    .getByRole('group', { name: 'Размер задачи Огромная задача' })
-    .getByRole('button', { name: 'S', exact: true })
-    .click();
+  await choose(page, page.getByRole('combobox', { name: 'Размер задачи Огромная задача' }), 'S');
   await expect.poll(() => api.posts.length).toBe(2);
   await expect(
     page.getByRole('combobox', { name: 'Куда перенести Огромная задача' }),
@@ -3805,14 +3813,12 @@ test('спринты: перегрузка подтверждается, отм�
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'moveTask', taskId: '303', to: '201' });
 
-  const size = page
-    .getByRole('group', { name: 'Размер задачи Ещё задача' })
-    .getByRole('button', { name: 'L', exact: true });
-  await size.click();
+  const size = page.getByRole('combobox', { name: 'Размер задачи Ещё задача' });
+  await choose(page, size, 'L');
   await expect(ask).toContainText('48 ч');
   await ask.getByRole('button', { name: 'Отмена' }).click();
   expect(api.posts).toHaveLength(1);
-  await size.click();
+  await choose(page, size, 'L');
   await ask.getByRole('button', { name: 'Всё равно сохранить' }).click();
   await expect.poll(() => api.posts.length).toBe(2);
   expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '303', size: 'L' });
