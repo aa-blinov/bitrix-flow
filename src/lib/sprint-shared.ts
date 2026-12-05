@@ -239,7 +239,8 @@ export function sprintStats(tasks: SprintTask[]): SprintStats {
     const id = task.responsibleId || 'unassigned';
     const person = people.get(id) || {
       id,
-      name: task.responsibleName || 'Не назначен',
+      // Имя может не прийти из зеркала: «Не назначен» тогда врал бы, будто человека нет.
+      name: task.responsibleName || (id === 'unassigned' ? 'Не назначен' : `#${id}`),
       tasks: 0,
       hours: 0,
       doneHours: 0,

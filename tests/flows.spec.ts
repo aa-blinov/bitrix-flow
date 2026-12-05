@@ -4217,6 +4217,25 @@ test('спринты: переключатель недель показывае
   );
 });
 
+test('спринты: задачу можно создать сразу в неделе', async ({ page }) => {
+  const planned = sprintFixture('201', 'Неделя API', 'planned');
+  const api = await mockSprintBoard(page, boardFixture([planned], []));
+  await page.route('**/api/bitrix/tasks.task.add**', (route) =>
+    route.fulfill({ json: { result: { task: { id: '999' } } } }),
+  );
+  await page.goto('/sprints');
+
+  await page.getByRole('button', { name: 'Добавить задачу' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Задача в спринт' });
+  await dialog.getByLabel('Название').fill('Новая задача недели');
+  await dialog.getByRole('button', { name: 'Добавить' }).click();
+
+  // Задача создаётся в портале и сразу получает тег спринта.
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({ action: 'moveTask', taskId: '999', to: '201' });
+  await expect(page.getByText('Задача добавлена в «Неделя API»')).toBeVisible();
+});
+
 test('спринты: вторую неделю планируют заранее, но запустить её можно только после текущей', async ({
   page,
 }) => {

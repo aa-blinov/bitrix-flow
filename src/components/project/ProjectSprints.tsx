@@ -34,6 +34,7 @@ import {
   SPRINT_SIZES,
   nextSprintDates,
   sprintStats,
+  withSizeTag,
   type Sprint,
   type SprintBoard,
   type TaskSize,
@@ -336,17 +337,40 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
   );
 }
 
+// Главный вопрос планирования: влезает ли неделя в ёмкость команды и что осталось в бэклоге.
+function PlanLine({ sprint, backlogHours }: { sprint: Sprint; backlogHours: number }) {
+  const people = sprint.stats.people.filter((person) => person.id !== 'unassigned');
+  const capacity = people.length * SPRINT_CAPACITY_HOURS;
+  const planned = sprint.stats.plannedHours;
+  const over = planned > capacity;
+  return (
+    <p className={`text-xs ${over ? 'text-warning-text' : 'text-ink-soft'}`}>
+      {over
+        ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
+        : t('План {0} из {1} ч ёмкости, свободно {2} ч', planned, capacity, capacity - planned)}
+      {backlogHours > 0 ? ` · ${t('в бэклоге ещё {0} ч', backlogHours)}` : ''}
+    </p>
+  );
+}
+
 function Capacity({
   stats,
   started = true,
   selectedId,
   onSelect,
+  users,
 }: {
   stats: SprintStats;
   started?: boolean;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** Имя человека из справочника: в зеркале его может не быть, и тогда было «#12». */
+  users: Array<{ id: string; name: string }>;
 }) {
+  const nameOf = (person: SprintStats['people'][number]) =>
+    person.name.startsWith('#')
+      ? users.find((user) => user.id === person.id)?.name || person.name
+      : person.name;
   const unassigned = stats.people.find((person) => person.id === 'unassigned');
   return (
     <section
@@ -376,11 +400,11 @@ function Capacity({
                   } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
                 >
                   <Avatar
-                    name={person.name}
+                    name={nameOf(person)}
                     size="xs"
                     className="mr-1.5 inline-flex align-middle"
                   />
-                  <span className="font-medium">{person.name}</span>:{' '}
+                  <span className="font-medium">{nameOf(person)}</span>:{' '}
                   <span className="whitespace-nowrap">
                     {hours(person.hours)} / {hours(SPRINT_CAPACITY_HOURS)}
                   </span>
@@ -861,6 +885,13 @@ export default function ProjectSprints() {
   const [dateStart, setDateStart] = useState('');
   const [dateEnd, setDateEnd] = useState('');
   const [completing, setCompleting] = useState<Sprint | null>(null);
+  // Новая задача сразу в неделю: создаём в проекте и переносим в показанный спринт.
+  const [addOpen, setAddOpen] = useState(false);
+  const [addTitle, setAddTitle] = useState('');
+  const [addProject, setAddProject] = useState('');
+  const [addAssignee, setAddAssignee] = useState('');
+  const [addSize, setAddSize] = useState('');
+  const [adding, setAdding] = useState(false);
   const [destinations, setDestinations] = useState<Record<string, string>>({});
   // Без списка известных задач карточка при первом открытии ждала задачу из портала: отсюда
   // подвисание на первом клике и мгновенное открытие всех следующих (они уже в сторе).
@@ -998,6 +1029,10 @@ export default function ProjectSprints() {
   const liveSprints = [...(active ? [active] : []), ...planned];
   const shown = liveSprints.find((sprint) => sprint.id === shownId) || liveSprints[0] || null;
   const targets = (board?.sprints || []).filter((sprint) => sprint.status !== 'completed');
+  // Самая поздняя неделя: с неё удобно взять цель и ответственного, а не писать заново.
+  const previousSprint = [...(board?.sprints || [])].sort((a, b) =>
+    (b.dateEnd || '').localeCompare(a.dateEnd || ''),
+  )[0];
   const projectOptions = [
     ...allTasks.reduce((map, task) => {
       if (task.projectId) map.set(task.projectId, task.projectName || t('Без проекта'));
@@ -1520,6 +1555,38 @@ export default function ProjectSprints() {
     [armSkipReload, commit, disarmSkipReload, toasts, withPending],
   );
 
+  function openAdd() {
+    if (!shown) return;
+    setAddTitle('');
+    setAddProject(shown.tasks[0]?.projectId || projectChoices[0]?.id || '');
+    setAddAssignee(currentUser.id || '');
+    setAddSize('');
+    setAddOpen(true);
+  }
+
+  async function createInSprint() {
+    if (!shown || !addTitle.trim() || !addProject) return;
+    setAdding(true);
+    try {
+      const id = await useKanbanStore.getState().createTask({
+        title: addTitle.trim(),
+        projectId: addProject,
+        responsibleId: addAssignee || undefined,
+        tags: withSizeTag([], (addSize || null) as TaskSize | null),
+      });
+      if (!id) throw new Error(t('Портал не вернул созданную задачу'));
+      const moved = await act({ action: 'moveTask', taskId: id, to: shown.id }, { lock: true });
+      if (!moved) return;
+      setAddOpen(false);
+      toasts.saved(t('Задача добавлена в «{0}»', shown.name));
+      void load();
+    } catch (error) {
+      toasts.failed(t('Не удалось добавить задачу'), error);
+    } finally {
+      setAdding(false);
+    }
+  }
+
   function openCreate() {
     const dates = nextSprintDates(board?.sprints || []);
     setEditing(null);
@@ -1767,7 +1834,7 @@ export default function ProjectSprints() {
       {/* Одна полоса на весь экран: сначала что смотрим (неделя), потом чем сужаем (фильтры),
           потом действие. Фильтры действуют и на доску спринта, и на бэклог, поэтому стоят
           над обоими, а не внутри бэклога. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 lg:px-6">
+      <div className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-canvas px-4 py-3 lg:px-6">
         {liveSprints.length > 1 && (
           <div
             role="tablist"
@@ -1786,6 +1853,9 @@ export default function ProjectSprints() {
               >
                 {sprint.name}
                 {sprint.status === 'active' ? ` · ${t('Идёт')}` : ''}
+                <span className="font-normal opacity-70">
+                  {t('{0} задач, {1} ч', sprint.stats.tasks, sprint.stats.plannedHours)}
+                </span>
               </Button>
             ))}
           </div>
@@ -1861,6 +1931,9 @@ export default function ProjectSprints() {
                     </span>
                   )}
                   <div className="ml-auto flex flex-wrap gap-2">
+                    <Button size="sm" variant="quiet" disabled={busy} onClick={openAdd}>
+                      {t('Добавить задачу')}
+                    </Button>
                     <Button
                       size="sm"
                       variant="quiet"
@@ -1928,6 +2001,7 @@ export default function ProjectSprints() {
                   </div>
                 </div>
                 {shown.goal && <p className="text-sm text-ink-soft">{shown.goal}</p>}
+                <PlanLine sprint={shown} backlogHours={backlogStats.plannedHours} />
                 {shown.status === 'active' ? (
                   <SprintSummary sprint={shown} userId={currentUser.id} />
                 ) : (
@@ -1940,6 +2014,7 @@ export default function ProjectSprints() {
                   started={shown.status === 'active'}
                   selectedId={personFilter}
                   onSelect={setPersonFilter}
+                  users={users}
                 />
                 {shown.status === 'active' ? (
                   <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
@@ -2292,6 +2367,70 @@ export default function ProjectSprints() {
       </div>
 
       <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title={t('Задача в спринт')}
+        description={shown ? t('Задача сразу попадёт в «{0}»', shown.name) : ''}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAddOpen(false)}>
+              {t('Отмена')}
+            </Button>
+            <Button
+              disabled={adding || !addTitle.trim() || !addProject}
+              loading={adding}
+              onClick={() => void createInSprint()}
+            >
+              {t('Добавить')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <TextField
+            label={t('Название')}
+            value={addTitle}
+            onChange={(event) => setAddTitle(event.target.value)}
+            placeholder={t('Что нужно сделать')}
+            autoFocus
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !adding) void createInSprint();
+            }}
+          />
+          <SelectField
+            label={t('Проект')}
+            variant="boxed"
+            value={addProject}
+            onChange={(event) => setAddProject(event.target.value)}
+            options={projectChoices.map((project) => ({
+              value: project.id,
+              label: project.name,
+            }))}
+            placeholder={t('Выберите проект')}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              label={t('Исполнитель')}
+              variant="boxed"
+              value={addAssignee}
+              onChange={(event) => setAddAssignee(event.target.value)}
+              options={[
+                { value: '', label: t('Не назначен') },
+                ...users.map((user) => ({ value: user.id, label: user.name })),
+              ]}
+            />
+            <SelectField
+              label={t('Размер')}
+              variant="boxed"
+              value={addSize}
+              onChange={(event) => setAddSize(event.target.value)}
+              options={sizeOptions(TASK_SIZES)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title={editing ? t('Изменить спринт') : t('Новый спринт')}
@@ -2330,6 +2469,19 @@ export default function ProjectSprints() {
             onChange={(event) => setGoal(event.target.value)}
             placeholder={t('Что должно измениться к концу недели')}
           />
+          {!editing && previousSprint && (
+            <Button
+              size="sm"
+              variant="text"
+              className="-mt-2 self-start"
+              onClick={() => {
+                setGoal(previousSprint.goal);
+                if (previousSprint.ownerId) setResponsibleId(previousSprint.ownerId);
+              }}
+            >
+              {t('Цель и ответственный как в «{0}»', previousSprint.name)}
+            </Button>
+          )}
           <SelectField
             label={t('Ответственный')}
             variant="boxed"

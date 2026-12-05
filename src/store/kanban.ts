@@ -1484,9 +1484,10 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     if (!groupId) return null;
 
     try {
-      await bxCreateTask({ ...fields, groupId });
+      // Возвращаем id созданной задачи: экран спринтов сразу переносит её в неделю.
+      const id = await bxCreateTask({ ...fields, groupId });
       if (groupId === get().selectedProjectId) await get().loadTasks(true);
-      return 'ok';
+      return id;
     } catch (err: any) {
       console.error('Failed to create task:', err);
       throw err;

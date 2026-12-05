@@ -165,6 +165,7 @@ events_stream    -> /api/events (SSE) -> React
    SSE-поток из `events_stream`.
 
 Подробности и причины решений: [docs/architecture.md](docs/architecture.md).
+Как планировать неделю глазами ПМ: [docs/sprints-for-pm.md](docs/sprints-for-pm.md).
 
 ### Оформление
 
