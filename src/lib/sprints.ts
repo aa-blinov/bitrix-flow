@@ -6,6 +6,7 @@ import { invalidateTaskMirrorVersion, taskMirrorStages } from './task-mirror-que
 import { bitrixTaskTags, tagKey } from './task-tags';
 import {
   hoursOfSize,
+  SIZE_HOURS,
   SPRINT_GROUP_KEYWORD,
   SPRINT_SERVICE_TAG,
   isSprintService,
@@ -29,7 +30,9 @@ import {
   type TaskPrio,
   type TaskKind,
   type SprintTask,
+  type SizeHours,
 } from './sprint-shared';
+import { sizeHoursSettings } from './size-settings';
 
 export type Call = (
   method: string,
@@ -164,7 +167,7 @@ function sprintStatus(status: string): Sprint['status'] {
   return 'planned';
 }
 
-function toSprintTask(row: SprintMirrorRow): SprintTask {
+function toSprintTask(row: SprintMirrorRow, hours: SizeHours = SIZE_HOURS): SprintTask {
   const tags = Array.isArray(row.bitrixTags) ? row.bitrixTags : [];
   const size = sizeFromTags(tags);
   const responsibleId = personId(row.responsibleId);
@@ -179,7 +182,7 @@ function toSprintTask(row: SprintMirrorRow): SprintTask {
     deadline: row.deadline ? String(row.deadline) : null,
     estimateHours: round((Number(row.estimate) || 0) / 3600),
     size,
-    sizeHours: hoursOfSize(size),
+    sizeHours: hoursOfSize(size, hours),
     prio: prioFromTags(tags),
     kind: kindFromTags(tags),
     sprintId: sprintIdFromTags(tags),
@@ -194,6 +197,7 @@ export function buildSprintBoard(
   projectId: string,
   rows: SprintMirrorRow[],
   scope: SprintBoard['scope'] = 'project',
+  hours: SizeHours = SIZE_HOURS,
 ): SprintBoard {
   const serviceRows = rows.filter(
     (row) =>
@@ -213,7 +217,7 @@ export function buildSprintBoard(
         (tag) => !tag.startsWith('#') && tag.toLowerCase().startsWith('sprint:'),
       ),
   );
-  const tasks = visibleRegular.map(toSprintTask);
+  const tasks = visibleRegular.map((row) => toSprintTask(row, hours));
   const bySprint = new Map<string, SprintTask[]>();
   for (const task of tasks) {
     if (!task.sprintId) continue;
@@ -252,7 +256,14 @@ export function buildSprintBoard(
   const backlog = tasks.filter(
     (task) => !task.done && (!task.sprintId || !knownSprints.has(task.sprintId)),
   );
-  return { scope, projectId, sprints, backlog, backlogStats: sprintStats(backlog) };
+  return {
+    scope,
+    projectId,
+    sprints,
+    backlog,
+    backlogStats: sprintStats(backlog),
+    sizeHours: hours,
+  };
 }
 
 export type SprintOverload = {
@@ -269,13 +280,16 @@ export type SprintOverload = {
  * Кто сейчас перегружен в незавершённых спринтах. Считает по зеркалу целиком, без группы
  * и пользователя: событие портала знает только портал. Часы те же, что в ёмкости на экране.
  */
-export function sprintOverloads(rows: SprintMirrorRow[]): SprintOverload[] {
+export function sprintOverloads(
+  rows: SprintMirrorRow[],
+  hours: SizeHours = SIZE_HOURS,
+): SprintOverload[] {
   const isService = (row: SprintMirrorRow) =>
     row.isSprintTask || isSprintService(row.bitrixTags || []);
   const bySprint = new Map<string, SprintTask[]>();
   for (const row of rows) {
     if (isService(row)) continue;
-    const task = toSprintTask(row);
+    const task = toSprintTask(row, hours);
     if (!task.sprintId) continue;
     bySprint.set(task.sprintId, [...(bySprint.get(task.sprintId) || []), task]);
   }
@@ -530,7 +544,11 @@ export async function loadSprintBoard(
     await fetchProjectMirror(call, memberId, global ? undefined : projectId);
     rows = await projectRows(memberId, boardProjectId, globalGroupId || undefined);
   }
-  return buildSprintBoard(boardProjectId, rows, global ? 'global' : 'project');
+  const hours = await sizeHoursSettings();
+  return {
+    ...buildSprintBoard(boardProjectId, rows, global ? 'global' : 'project', hours),
+    sizeHours: hours,
+  };
 }
 
 async function readTask(call: SprintReadCall, taskId: string) {

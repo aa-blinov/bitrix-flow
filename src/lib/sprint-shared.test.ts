@@ -44,7 +44,7 @@ const task = (overrides: Partial<SprintTask> = {}): SprintTask => ({
 
 describe('sprint tags', () => {
   it('uses hours from a six-hour working day', () => {
-    expect(SIZE_HOURS).toEqual({ XS: 3, S: 6, M: 18, L: 30 });
+    expect(SIZE_HOURS).toEqual({ XXS: 1, XS: 3, S: 6, M: 18, L: 30 });
     expect(SPRINT_CAPACITY_HOURS).toBe(30);
   });
 

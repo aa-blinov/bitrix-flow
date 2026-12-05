@@ -8,7 +8,6 @@ import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { extractTaskTags } from '@/lib/task-tags';
 import {
-  hoursOfSize,
   isSprintSystemTag,
   isTaskMetaTag,
   kindFromTags,
@@ -141,8 +140,12 @@ export function TaskCard({
         <div className="mb-2 flex min-w-0 flex-wrap items-center gap-1 pr-6">
           <TaskTypePriority tags={task.tags} />
           {size && (
-            <Badge tone="neutral" className="shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5">
-              {size === 'XL' ? size : `${size} (${hoursOfSize(size)} ${t('ч')})`}
+            <Badge
+              tone="neutral"
+              title={t('Размер задачи')}
+              className="shrink-0 whitespace-nowrap rounded-ui px-1.5 py-0.5"
+            >
+              {size}
             </Badge>
           )}
           {taskTags.slice(0, 3).map((tag) => (

@@ -31,7 +31,14 @@ const { updateOne, bulkWrite, invalidateByPrefix, invalidateTaskMirrorVersion, t
 vi.mock('./mongo', () => ({
   getDb: async () => ({ collection: () => ({ updateOne, bulkWrite }) }),
 }));
-vi.mock('./server-cache', () => ({ invalidateByPrefix }));
+vi.mock('./server-cache', () => ({
+  invalidateByPrefix,
+  // Настройки часов размера читаются из Mongo; в тестах берём значения по умолчанию.
+  serverCache: (_key: string, fetcher: () => Promise<unknown>) => fetcher(),
+}));
+vi.mock('./size-settings', () => ({
+  sizeHoursSettings: async () => ({ XXS: 1, XS: 3, S: 6, M: 18, L: 30 }),
+}));
 vi.mock('./task-mirror-query', () => ({ invalidateTaskMirrorVersion, taskMirrorStages }));
 
 const row = (patch: Partial<SprintMirrorRow> = {}): SprintMirrorRow => ({

@@ -763,6 +763,17 @@ export const EN: Record<string, string> = {
   'Тип задачи': 'Task type',
   'Приоритет задачи': 'Task priority',
   'Приоритет и тип меняются полями задачи.': 'Priority and type are set by the task fields.',
+  'Часы размеров сохранены': 'Size hours saved',
+  'Не удалось сохранить часы размеров': 'Could not save size hours',
+  'Размеры задач': 'Task sizes',
+  'Часы размеров меняет администратор.': 'Size hours are changed by the administrator.',
+  'Размер это тег задачи, а часы мы трактуем сами: по ним считаются ёмкость спринта и нагрузка человека.':
+    'Size is a task tag, and we interpret the hours ourselves: sprint capacity and workload use them.',
+  'Не удалось загрузить часы размеров.': 'Could not load size hours.',
+  'Часы размера {0}': 'Hours for size {0}',
+  'часов на задачу': 'hours per task',
+  'XL не имеет часов: это пометка «разбейте», в спринт такая задача не попадает.':
+    'XL has no hours: it means "split it", such a task does not go into a sprint.',
   'Тип события': 'Event type',
   'Тип чата': 'Chat type',
   'Только активные': 'Active only',

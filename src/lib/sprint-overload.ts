@@ -6,6 +6,7 @@ import { bx24OAuth } from './oauth-client';
 import { getDb } from './mongo';
 import { invalidateByPrefix } from './server-cache';
 import { SPRINT_CAPACITY_HOURS } from './sprint-shared';
+import { sizeHoursSettings } from './size-settings';
 import { sprintMirrorRows, sprintOverloads, type SprintOverload } from './sprints';
 
 const keyOf = (item: SprintOverload) => `${item.sprintId}:${item.personId}`;
@@ -63,7 +64,9 @@ async function notify(db: Db, memberId: string, item: SprintOverload, now: Date)
 export async function checkSprintOverload(memberId: string, db?: Db) {
   const database = db || (await getDb());
   const state = database.collection('sprint_overloads');
-  const current = sprintOverloads(await sprintMirrorRows(memberId));
+  // Часы размеров из настроек: иначе проверка считала бы ёмкость по старым числам.
+  const [rows, hours] = await Promise.all([sprintMirrorRows(memberId), sizeHoursSettings()]);
+  const current = sprintOverloads(rows, hours);
   const known = (await state.find({ member_id: memberId }).toArray()) as unknown as Array<{
     key: string;
   }>;

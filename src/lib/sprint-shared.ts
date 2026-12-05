@@ -5,13 +5,16 @@ export const SPRINT_GROUP_KEYWORD = 'bitrixflow:sprints';
 export const SPRINT_CAPACITY_HOURS = 30;
 // Плановые размеры: их часы идут в ёмкость. XL тоже можно поставить, но только пока задача
 // в бэклоге: это пометка «слишком большая, разбейте», часов у неё нет, в спринт её не пускают.
-export const SPRINT_SIZES = ['XS', 'S', 'M', 'L'] as const;
+export const SPRINT_SIZES = ['XXS', 'XS', 'S', 'M', 'L'] as const;
 export const TASK_SIZES = [...SPRINT_SIZES, 'XL'] as const;
 export type SprintSize = (typeof SPRINT_SIZES)[number];
 export type TaskSize = (typeof TASK_SIZES)[number];
-export const SIZE_HOURS: Record<SprintSize, number> = { XS: 3, S: 6, M: 18, L: 30 };
-export const hoursOfSize = (size: TaskSize | null | undefined) =>
-  size && size !== 'XL' ? SIZE_HOURS[size] : 0;
+// Часы по умолчанию. Админ меняет их в настройках, поэтому в расчётах берётся
+// карта из настроек, а эта остаётся запасной.
+export const SIZE_HOURS: Record<SprintSize, number> = { XXS: 1, XS: 3, S: 6, M: 18, L: 30 };
+export type SizeHours = Record<SprintSize, number>;
+export const hoursOfSize = (size: TaskSize | null | undefined, map: SizeHours = SIZE_HOURS) =>
+  size && size !== 'XL' ? (map[size] ?? 0) : 0;
 
 // Приоритет и тип задачи это обычные теги портала: `P1`..`P3` и `Фича`, `Баг`, `Техдолг`. Новых
 // сущностей не заводим: команда уже ставит эти теги руками, и мы их только читаем и пишем.
@@ -90,6 +93,8 @@ export type SprintBoard = {
   sprints: Sprint[];
   backlog: SprintTask[];
   backlogStats: SprintStats;
+  /** Часы размеров из настроек: экран считает ёмкость ими же, без второго запроса. */
+  sizeHours: SizeHours;
 };
 
 const round = (value: number) => Math.round(value * 100) / 100;

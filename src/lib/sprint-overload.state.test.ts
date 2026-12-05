@@ -11,6 +11,10 @@ vi.mock('./oauth-client', () => ({
   bx24OAuth: (...args: unknown[]) => bx24OAuth(...(args as [])),
 }));
 vi.mock('./mongo', () => ({ getDb: async () => fakeDb() }));
+// Часы размеров в этом тесте не про перегруз: берём значения по умолчанию.
+vi.mock('./size-settings', () => ({
+  sizeHoursSettings: async () => ({ XXS: 1, XS: 3, S: 6, M: 18, L: 30 }),
+}));
 
 type Doc = Record<string, any>;
 const store: Record<string, Doc[]> = {};

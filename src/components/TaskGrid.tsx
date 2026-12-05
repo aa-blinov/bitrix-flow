@@ -64,7 +64,6 @@ import { extractTaskTags } from '@/lib/task-tags';
 import {
   SPRINT_SIZES,
   TASK_SIZES,
-  hoursOfSize,
   sizeFromTags,
   isTaskMetaTag,
   prioFromTags,
@@ -260,7 +259,6 @@ type SortKey =
   | 'assignee'
   | 'creator'
   | 'deadline'
-  | 'estimate'
   | 'actual'
   | 'updated'
   | 'description'
@@ -361,7 +359,6 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'prio',
   'taskType',
   'size',
-  'estimate',
   'actual',
 ];
 const EMPTY_TASKS: BxTask[] = [];
@@ -414,9 +411,6 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   get deadline() {
     return t('Дедлайн');
   },
-  get estimate() {
-    return t('План, ч');
-  },
   get actual() {
     return t('Факт, ч');
   },
@@ -456,7 +450,6 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   assignee: 150,
   creator: 150,
   deadline: 140,
-  estimate: 90,
   actual: 90,
   updated: 160,
   description: 260,
@@ -726,7 +719,6 @@ const EDITABLE_COLUMNS: EditableColumnKey[] = [
   'stage',
   'assignee',
   'deadline',
-  'estimate',
   'size',
   'prio',
   'taskType',
@@ -839,22 +831,6 @@ const FieldControls = memo(function FieldControls({
       )}
     />
   );
-  const estimate = () => (
-    <TextField
-      aria-label={t('План, часы')}
-      type="number"
-      min="0"
-      step="0.5"
-      size="sm"
-      variant="underline"
-      value={task.estimate || ''}
-      onChange={(event) => {
-        const value = event.currentTarget.valueAsNumber;
-        if (Number.isFinite(value) && value >= 0) edit('estimate', value, t('Оценка'));
-      }}
-      className={`w-full min-w-0 ${cellFieldClass}`}
-    />
-  );
   const size = () => {
     const current = sizeFromTags(task.tags || []);
     // XL это пометка «разбейте»: в спринт её не пускают, поэтому у задачи спринта её нет.
@@ -867,7 +843,8 @@ const FieldControls = memo(function FieldControls({
           { value: '', label: t('Без размера') },
           ...sizes.map((item) => ({
             value: item,
-            label: item === 'XL' ? t('XL (разбить)') : `${item} (${hoursOfSize(item)} ${t('ч')})`,
+            // Часы размера настраиваются в настройках, поэтому в списке только имя размера.
+            label: item === 'XL' ? t('XL (разбить)') : item,
           })),
         ]}
         onChange={(value) =>
@@ -928,7 +905,7 @@ const FieldControls = memo(function FieldControls({
     if (key === 'size') return size();
     if (key === 'prio') return prio();
     if (key === 'taskType') return taskType();
-    return estimate();
+    return null;
   };
   const cell = (key: EditableColumnKey) => (
     <GridCell className={key === 'stage' && readOnly ? 'text-ink-faint' : undefined}>
@@ -949,8 +926,8 @@ const FieldControls = memo(function FieldControls({
         )}
         {label(t('Исполнитель'), assignee())}
         {label(t('Приоритет'), prio())}
+        {label(t('Размер'), size())}
         {label(t('Дедлайн'), deadline())}
-        {label(t('План, ч'), estimate())}
         <div className="grid grid-cols-[6.5rem_1fr] items-center gap-2 text-xs text-ink-soft">
           <span>{t('Факт, ч')}</span>
           <span className="px-2 text-sm text-ink">
@@ -1343,7 +1320,6 @@ export default function TaskGrid({
       if (key === 'assignee') return task.assigneeName || '';
       if (key === 'creator') return task.creatorName || '';
       if (key === 'deadline') return task.dueDate || '9999-12-31';
-      if (key === 'estimate') return task.estimate;
       if (key === 'actual') return task.actualTime;
       if (key === 'updated') return task.updatedDate;
       if (key === 'description') return task.description;
@@ -1966,7 +1942,6 @@ export default function TaskGrid({
       if (column === 'assignee') return task.assigneeName || '';
       if (column === 'creator') return task.creatorName || '';
       if (column === 'deadline') return task.dueDate || '';
-      if (column === 'estimate') return String(task.estimate ?? '');
       if (column === 'size') return sizeFromTags(task.tags || []) || '';
       if (column === 'prio') return prioFromTags(task.tags || []) || '';
       if (column === 'taskType') return kindFromTags(task.tags || []) || '';
@@ -2640,10 +2615,10 @@ export default function TaskGrid({
                                 {formatBitrixDateTime(task.dueDate)}
                               </span>
                             )}
-                            {Boolean(task.estimate || task.actualTime) && (
+                            {task.actualTime > 0 && (
                               <span className="inline-flex items-center gap-1">
                                 <Clock className="size-3 shrink-0" />
-                                {task.actualTime || 0} / {task.estimate || 0} {t('ч')}
+                                {t('Факт {0} ч', task.actualTime)}
                               </span>
                             )}
                           </div>
@@ -2717,11 +2692,9 @@ export default function TaskGrid({
                         column,
                         column === 'stage' && showProject
                           ? t('Статус')
-                          : column === 'estimate'
-                            ? t('План, ч')
-                            : column === 'actual'
-                              ? t('Факт, ч')
-                              : COLUMN_LABELS[column],
+                          : column === 'actual'
+                            ? t('Факт, ч')
+                            : COLUMN_LABELS[column],
                       ),
                     )}
                     <GridHead className="w-20 px-2 py-1.5">
@@ -2816,7 +2789,6 @@ export default function TaskGrid({
                               column === 'stage' ||
                               column === 'assignee' ||
                               column === 'deadline' ||
-                              column === 'estimate' ||
                               column === 'size' ||
                               column === 'prio' ||
                               column === 'taskType'

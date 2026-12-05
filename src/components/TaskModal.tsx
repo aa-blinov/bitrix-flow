@@ -67,7 +67,6 @@ import {
   TASK_KINDS,
   TASK_PRIOS,
   TASK_SIZES,
-  hoursOfSize,
   isSprintSystemTag,
   isTaskMetaTag,
   kindFromTags,
@@ -1778,10 +1777,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                           // XL только у задачи вне спринта: в спринт её не пускают.
                           ...(inSprint ? SPRINT_SIZES : TASK_SIZES).map((size) => ({
                             value: size,
-                            label:
-                              size === 'XL'
-                                ? t('XL (разбить)')
-                                : `${size} (${hoursOfSize(size)} ${t('ч')})`,
+                            label: size === 'XL' ? t('XL (разбить)') : size,
                           })),
                         ]}
                       />

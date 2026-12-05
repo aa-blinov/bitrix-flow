@@ -4,6 +4,7 @@ import type { Locator } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
 import {
   hoursOfSize,
+  SIZE_HOURS,
   sprintStats,
   type Sprint,
   type SprintBoard,
@@ -3175,7 +3176,14 @@ function sprintFixture(
 function boardFixture(sprints: Sprint[], backlog: SprintTask[]): SprintBoard {
   // Сервер отдаёт статистику спринтов сразу, а не после первой записи.
   for (const sprint of sprints) sprint.stats = sprintStats(sprint.tasks);
-  return { scope: 'global', projectId: '', sprints, backlog, backlogStats: sprintStats(backlog) };
+  return {
+    scope: 'global',
+    projectId: '',
+    sprints,
+    backlog,
+    backlogStats: sprintStats(backlog),
+    sizeHours: SIZE_HOURS,
+  };
 }
 
 type SprintPost = {
@@ -3490,6 +3498,7 @@ test(
     await size.click();
     await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
       '—',
+      'XXS',
       'XS',
       'S',
       'M',
@@ -3661,6 +3670,7 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   await page.getByRole('combobox', { name: 'Размер задачи Уже в спринте' }).click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
     '—',
+    'XXS',
     'XS',
     'S',
     'M',
@@ -4090,7 +4100,8 @@ test('канбан: размер виден, служебные теги не п
   });
   await page.goto('/projects/10');
   await settle(page);
-  await expect(page.getByText('M (18 ч)').first()).toBeVisible();
+  // Часы размера настраиваются, поэтому на карточке только имя размера.
+  await expect(page.getByTitle('Размер задачи').first()).toHaveText('M');
   await expect(page.getByText('регрессия').first()).toBeVisible();
   await expect(page.getByText('sprint:55')).toHaveCount(0);
   await expect(page.getByText('size:M')).toHaveCount(0);

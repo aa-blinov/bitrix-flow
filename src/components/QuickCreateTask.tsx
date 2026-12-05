@@ -18,7 +18,6 @@ import { t } from '@/lib/i18n';
 import {
   TASK_PRIOS,
   TASK_SIZES,
-  hoursOfSize,
   withPrioTag,
   withSizeTag,
   type TaskPrio,
@@ -194,8 +193,7 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
                 { value: '', label: t('Без размера') },
                 ...TASK_SIZES.map((item) => ({
                   value: item,
-                  label:
-                    item === 'XL' ? t('XL (разбить)') : `${item} (${hoursOfSize(item)} ${t('ч')})`,
+                  label: item === 'XL' ? t('XL (разбить)') : item,
                 })),
               ]}
             />

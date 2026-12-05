@@ -37,6 +37,7 @@ import {
   type Sprint,
   type SprintBoard,
   type TaskSize,
+  type SizeHours,
   type SprintStats,
   type SprintTask,
 } from '@/lib/sprint-shared';
@@ -146,12 +147,17 @@ const round = (value: number) => Math.round(value * 100) / 100;
 // Правка одного поля не перечитывает доску: GET тянет зеркало всех задач и перерисовывает
 // сотни строк, из-за этого размер и перетаскивание отзывались через секунду. Меняем у себя
 // ровно то, что изменили, и пересчитываем статистику только затронутых спринтов.
-function patchTasks(list: SprintTask[], taskId: string, patch: Partial<SprintTask>) {
+function patchTasks(
+  list: SprintTask[],
+  taskId: string,
+  patch: Partial<SprintTask>,
+  hours: SizeHours,
+) {
   const index = list.findIndex((task) => task.id === taskId);
   if (index < 0) return list;
   const next = [...list];
   next[index] = { ...list[index], ...patch };
-  if ('size' in patch) next[index].sizeHours = hoursOfSize(next[index].size);
+  if ('size' in patch) next[index].sizeHours = hoursOfSize(next[index].size, hours);
   return next;
 }
 
@@ -174,9 +180,10 @@ function patchBoardTask(
   taskId: string,
   patch: Partial<SprintTask>,
 ): SprintBoard {
-  const backlog = patchTasks(board.backlog, taskId, patch);
+  const hours = board.sizeHours || SIZE_HOURS;
+  const backlog = patchTasks(board.backlog, taskId, patch, hours);
   const sprints = board.sprints.map((sprint) => {
-    const tasks = patchTasks(sprint.tasks, taskId, patch);
+    const tasks = patchTasks(sprint.tasks, taskId, patch, hours);
     return tasks === sprint.tasks ? sprint : { ...sprint, tasks };
   });
   return withStats(board, backlog, sprints);
@@ -417,6 +424,7 @@ type SprintTaskCardProps = {
   place: string;
   sprints: Sprint[];
   users: Array<{ id: string; name: string }>;
+  sizeHours: SizeHours;
   activeSprintId?: string;
   busy: boolean;
   dragging: boolean;
@@ -482,6 +490,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
   place,
   sprints,
   users,
+  sizeHours,
   activeSprintId,
   busy,
   dragging,
@@ -543,7 +552,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
               <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
                 {task.size === 'XL'
                   ? t('XL: разбейте')
-                  : `${task.size} (${hours(hoursOfSize(task.size))})`}
+                  : `${task.size} (${hours(hoursOfSize(task.size, sizeHours))})`}
               </Badge>
             )}
           </div>
@@ -700,7 +709,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
           <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
             {task.size === 'XL'
               ? t('XL: разбейте')
-              : `${task.size} (${hours(hoursOfSize(task.size))})`}
+              : `${task.size} (${hours(hoursOfSize(task.size, sizeHours))})`}
           </Badge>
         )}
       </div>
@@ -976,6 +985,8 @@ export default function ProjectSprints() {
   const allTasks = board
     ? [...board.backlog, ...board.sprints.flatMap((sprint) => sprint.tasks)]
     : [];
+  // Часы размеров приходят вместе с доской: админ меняет их в настройках.
+  const sizeHours = board?.sizeHours || SIZE_HOURS;
   const active = board?.sprints.find((sprint) => sprint.status === 'active');
   const planned = (board?.sprints || [])
     .filter((sprint) => sprint.status === 'planned')
@@ -1172,7 +1183,7 @@ export default function ProjectSprints() {
       const sprint = board.sprints.find((item) => item.id === task.sprintId);
       if (sprint && size && task.responsibleId) {
         const person = sprint.stats.people.find((item) => item.id === task.responsibleId);
-        const projected = (person?.hours || 0) - task.sizeHours + hoursOfSize(size);
+        const projected = (person?.hours || 0) - task.sizeHours + hoursOfSize(size, sizeHours);
         if (projected > SPRINT_CAPACITY_HOURS) {
           const agreed = await confirm({
             title: t('Перегрузка: {0}', task.responsibleName || t('Не назначен')),
@@ -1199,7 +1210,7 @@ export default function ProjectSprints() {
                     'Задача «{0}» помечена XL: в спринт не попадёт, пока её не разобьют',
                     task.title,
                   )
-                : t('Размер задачи «{0}»: {1}, {2}', task.title, size, hours(SIZE_HOURS[size]))
+                : t('Размер задачи «{0}»: {1}, {2}', task.title, size, hours(sizeHours[size]))
               : t('У задачи «{0}» убран размер', task.title),
           );
       });
@@ -1704,6 +1715,7 @@ export default function ProjectSprints() {
       place={place}
       sprints={targets}
       users={users}
+      sizeHours={sizeHours}
       activeSprintId={active?.id}
       busy={busy || pending.has(task.id)}
       dragging={dragId === task.id}
@@ -2032,7 +2044,7 @@ export default function ProjectSprints() {
                       label:
                         size === 'XL'
                           ? t('XL (разбить)')
-                          : `${size} (${SIZE_HOURS[size]} ${t('ч')})`,
+                          : `${size} (${sizeHours[size]} ${t('ч')})`,
                     }))}
                     onChange={(event) => void setSizeBulk(event.target.value as TaskSize)}
                   />
@@ -2257,7 +2269,7 @@ export default function ProjectSprints() {
                             {task.title}
                           </button>
                           {task.size
-                            ? ` · ${task.size === 'XL' ? 'XL' : `${task.size} (${hours(hoursOfSize(task.size))})`}`
+                            ? ` · ${task.size === 'XL' ? 'XL' : `${task.size} (${hours(hoursOfSize(task.size, sizeHours))})`}`
                             : ''}
                         </li>
                       ))}
