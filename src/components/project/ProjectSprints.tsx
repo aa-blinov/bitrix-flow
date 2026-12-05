@@ -987,18 +987,15 @@ export default function ProjectSprints() {
     : [];
   // Часы размеров приходят вместе с доской: админ меняет их в настройках.
   const sizeHours = board?.sizeHours || SIZE_HOURS;
-  // Активных спринтов может быть несколько: экран переключается между ними вкладками.
-  const activeSprints = (board?.sprints || [])
-    .filter((sprint) => sprint.status === 'active')
-    .sort((a, b) => (a.dateStart || '').localeCompare(b.dateStart || ''));
+  const active = board?.sprints.find((sprint) => sprint.status === 'active');
   const planned = (board?.sprints || [])
     .filter((sprint) => sprint.status === 'planned')
     .sort((a, b) => (a.dateStart || '').localeCompare(b.dateStart || ''));
   const completed = (board?.sprints || [])
     .filter((sprint) => sprint.status === 'completed')
     .sort((a, b) => (b.dateEnd || '').localeCompare(a.dateEnd || ''));
-  // Спринты, между которыми можно переключаться: все активные и запланированные.
-  const liveSprints = [...activeSprints, ...planned];
+  // Переключаемся между текущей неделей и запланированными заранее.
+  const liveSprints = [...(active ? [active] : []), ...planned];
   const shown = liveSprints.find((sprint) => sprint.id === shownId) || liveSprints[0] || null;
   const targets = (board?.sprints || []).filter((sprint) => sprint.status !== 'completed');
   const projectOptions = [
@@ -1728,7 +1725,7 @@ export default function ProjectSprints() {
       sprints={targets}
       users={users}
       sizeHours={sizeHours}
-      activeSprintId={shown?.status === 'active' ? shown.id : undefined}
+      activeSprintId={active?.id}
       busy={busy || pending.has(task.id)}
       dragging={dragId === task.id}
       onOpen={openTask}
@@ -1893,10 +1890,16 @@ export default function ProjectSprints() {
                       </>
                     ) : (
                       <>
+                        {active && (
+                          <span className="self-center text-xs text-ink-faint">
+                            {t('Сначала завершите текущий спринт')}
+                          </span>
+                        )}
                         <Button
                           size="sm"
                           variant="secondary"
-                          disabled={busy}
+                          disabled={busy || Boolean(active)}
+                          title={active ? t('Сначала завершите текущий спринт') : undefined}
                           onClick={() =>
                             void act(
                               { action: 'startSprint', sprintId: shown.id },

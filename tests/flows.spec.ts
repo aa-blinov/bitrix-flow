@@ -4217,7 +4217,7 @@ test('спринты: переключатель недель показывае
   );
 });
 
-test('спринты: второй спринт запускается, пока первый активен, и вкладки ведут на обе доски', async ({
+test('спринты: вторую неделю планируют заранее, но запустить её можно только после текущей', async ({
   page,
 }) => {
   const first = sprintFixture('201', 'Текущая неделя', 'active', []);
@@ -4225,15 +4225,17 @@ test('спринты: второй спринт запускается, пока
   const api = await mockSprintBoard(page, boardFixture([first, second], []));
   await page.goto('/sprints');
 
+  // Запланированная неделя открывается вкладкой: её видно и можно наполнять заранее.
   const tabs = page.getByRole('tablist', { name: 'Переключение спринтов' });
   await tabs.getByRole('tab', { name: /Следующая неделя/ }).click();
-  await page.getByRole('button', { name: 'Запустить' }).click();
-  await expect.poll(() => api.posts.length).toBe(1);
-  expect(api.posts[0]).toMatchObject({ action: 'startSprint', sprintId: '202' });
-
-  // Оба спринта активны, переключатель остался и ведёт на каждую доску.
-  await expect(tabs.getByRole('tab')).toHaveCount(2);
   await expect(page.getByRole('region', { name: 'Следующая неделя' })).toBeVisible();
+
+  // Пока идёт текущая, запуск заблокирован: у команды один пул часов.
+  await expect(page.getByRole('button', { name: 'Запустить' })).toBeDisabled();
+  await expect(page.getByText('Сначала завершите текущий спринт')).toBeVisible();
+  expect(api.posts).toEqual([]);
+
+  // Текущая неделя по-прежнему открывается вкладкой и остаётся активной.
   await tabs.getByRole('tab', { name: /Текущая неделя/ }).click();
   await expect(page.getByRole('region', { name: 'Текущая неделя' })).toBeVisible();
   await expect(tabs.getByRole('tab', { name: /Текущая неделя/ })).toHaveAttribute(
