@@ -4198,6 +4198,22 @@ test('спринты: активный спринт можно останови�
   expect(api.posts[1]).toMatchObject({ action: 'reopenSprint', sprintId: '199' });
 });
 
+test('спринты: чужой неделей не управляют, но задачи в неё добавлять можно', async ({ page }) => {
+  const active = sprintFixture('201', 'Чужая неделя', 'active', []);
+  active.ownerId = '2';
+  active.canManage = false;
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+
+  const week = page.getByRole('region', { name: 'Чужая неделя' });
+  await expect(week.getByText('Управляет ответственный недели')).toBeVisible();
+  await expect(week.getByRole('button', { name: 'Остановить' })).toBeDisabled();
+  await expect(week.getByRole('button', { name: 'Завершить' })).toBeDisabled();
+  await expect(week.getByRole('button', { name: 'Изменить спринт' })).toBeDisabled();
+  // Состав недели это работа команды, её не запираем.
+  await expect(week.getByRole('button', { name: 'Добавить задачу' })).toBeEnabled();
+});
+
 test('спринты: переключатель недель показывает выбранный спринт, а не все сразу', async ({
   page,
 }) => {

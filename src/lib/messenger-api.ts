@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthorizedPerson } from '@/lib/authorized-member';
+import type { Person } from '@/lib/people';
 import { sessionCookie } from '@/lib/session';
 import { bx24OAuth } from '@/lib/oauth-client';
 import { getDb } from '@/lib/mongo';
@@ -29,6 +30,7 @@ export async function withMessenger(
     ) => Promise<any>,
     memberId: string,
     userId: string,
+    person: Person,
   ) => Promise<NextResponse>,
 ): Promise<NextResponse> {
   // Мессенджер это личная переписка: только токен самого человека, никогда портала.
@@ -55,7 +57,7 @@ export async function withMessenger(
   };
 
   try {
-    return await run(call, memberId, person.userId);
+    return await run(call, memberId, person.userId, person);
   } catch (error) {
     console.error('[messenger]', error);
     return NextResponse.json(

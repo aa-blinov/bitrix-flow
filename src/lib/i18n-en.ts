@@ -778,6 +778,7 @@ export const EN: Record<string, string> = {
   'Перегруз: {0}': 'Overload: {0}',
   '{0} чел., {1} ч': '{0} people, {1} h',
   'Сравнить недели': 'Compare weeks',
+  'Управляет ответственный недели': 'Only the week owner can manage it',
   'Неделя A': 'Week A',
   'Неделя B': 'Week B',
   Показатель: 'Metric',

@@ -1132,6 +1132,10 @@ export default function ProjectSprints() {
   // Переключаемся между текущей неделей и запланированными заранее.
   const liveSprints = [...(active ? [active] : []), ...planned];
   const shown = liveSprints.find((sprint) => sprint.id === shownId) || liveSprints[0] || null;
+  // Сервер уже посчитал право, но старые ответы без поля считаем по владельцу.
+  const canManage = shown
+    ? (shown.canManage ?? (!shown.ownerId || shown.ownerId === currentUser.id))
+    : false;
   const targets = (board?.sprints || []).filter((sprint) => sprint.status !== 'completed');
   // Самая поздняя неделя: с неё удобно взять цель и ответственного, а не писать заново.
   const previousSprint = [...(board?.sprints || [])].sort((a, b) =>
@@ -2046,6 +2050,11 @@ export default function ProjectSprints() {
                       {t('Ответственный: {0}', shown.ownerName)}
                     </span>
                   )}
+                  {!canManage && (
+                    <span className="text-xs text-ink-faint">
+                      {t('Управляет ответственный недели')}
+                    </span>
+                  )}
                   {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
                   <div className="flex w-full flex-nowrap gap-2 overflow-x-auto [&>*]:shrink-0 sm:ml-auto sm:w-auto sm:flex-wrap">
                     <Button size="sm" variant="quiet" disabled={busy} onClick={openAdd}>
@@ -2054,7 +2063,8 @@ export default function ProjectSprints() {
                     <Button
                       size="sm"
                       variant="quiet"
-                      disabled={busy}
+                      disabled={busy || !canManage}
+                      title={!canManage ? t('Управляет ответственный недели') : undefined}
                       onClick={() => openEdit(shown)}
                     >
                       {t('Изменить спринт')}
@@ -2064,7 +2074,8 @@ export default function ProjectSprints() {
                         <Button
                           size="sm"
                           variant="quiet"
-                          disabled={busy}
+                          disabled={busy || !canManage}
+                          title={!canManage ? t('Управляет ответственный недели') : undefined}
                           onClick={() => void stopActive(shown)}
                         >
                           {t('Остановить')}
@@ -2073,7 +2084,8 @@ export default function ProjectSprints() {
                           size="sm"
                           variant="secondary"
                           className="max-sm:order-first"
-                          disabled={busy}
+                          disabled={busy || !canManage}
+                          title={!canManage ? t('Управляет ответственный недели') : undefined}
                           onClick={() => openComplete(shown)}
                         >
                           {t('Завершить')}
@@ -2090,8 +2102,14 @@ export default function ProjectSprints() {
                           size="sm"
                           variant="secondary"
                           className="max-sm:order-first"
-                          disabled={busy || Boolean(active)}
-                          title={active ? t('Сначала завершите текущий спринт') : undefined}
+                          disabled={busy || !canManage || Boolean(active)}
+                          title={
+                            !canManage
+                              ? t('Управляет ответственный недели')
+                              : active
+                                ? t('Сначала завершите текущий спринт')
+                                : undefined
+                          }
                           onClick={() =>
                             void act(
                               { action: 'startSprint', sprintId: shown.id },

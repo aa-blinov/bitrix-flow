@@ -85,6 +85,8 @@ export type Sprint = {
   ownerName: string;
   tasks: SprintTask[];
   stats: SprintStats;
+  /** Ответственный недели или админ. Клиент гасит кнопки, сервер проверяет то же самое. */
+  canManage?: boolean;
 };
 
 export type SprintBoard = {

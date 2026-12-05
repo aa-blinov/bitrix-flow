@@ -12,6 +12,7 @@ import {
   moveTask,
   setAssignee,
   setDeadline,
+  startSprint,
   stopSprint,
   reopenSprint,
   setSize,
@@ -532,13 +533,20 @@ describe('sprint task mutations', () => {
       throw new Error(`Unexpected method ${method}`);
     });
 
-    const result = await updateSprint(call as unknown as Call, 'member', '10', '100', {
-      name: 'Спринт 2',
-      goal: 'Новая цель',
-      responsibleId: '2',
-      dateStart: '2026-12-07T00:00:00+03:00',
-      dateEnd: '2026-12-13T23:59:59+03:00',
-    });
+    const result = await updateSprint(
+      call as unknown as Call,
+      'member',
+      '10',
+      '100',
+      {
+        name: 'Спринт 2',
+        goal: 'Новая цель',
+        responsibleId: '2',
+        dateStart: '2026-12-07T00:00:00+03:00',
+        dateEnd: '2026-12-13T23:59:59+03:00',
+      },
+      '1',
+    );
 
     expect(result).toEqual({
       sprintId: '100',
@@ -638,6 +646,41 @@ describe('sprint task mutations', () => {
       }),
     ).rejects.toMatchObject({ portalCode: 'BAD_DATES' });
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it('lets only the sprint owner or an admin start and edit a week', async () => {
+    const make = () =>
+      vi.fn(async (method: string, params: any) => {
+        if (method === 'tasks.task.get') {
+          if (params['select[0]']) return { task: { id: '5', tags: ['bitrixflow:sprint'] } };
+          return {
+            task: { id: '5', groupId: '10', status: '2', responsibleId: '1' },
+          };
+        }
+        if (method === 'tasks.task.start') return true;
+        if (method === 'tasks.task.list') return { tasks: [] };
+        throw new Error(`Unexpected method ${method}`);
+      });
+
+    // Чужую неделю нельзя ни запустить, ни править.
+    await expect(
+      startSprint(make() as unknown as Call, 'member', '10', '5', '2'),
+    ).rejects.toMatchObject({ portalCode: 'SPRINT_FORBIDDEN', status: 403 });
+    await expect(
+      updateSprint(make() as unknown as Call, 'member', '10', '5', {
+        name: 'Чужая неделя',
+        goal: '',
+        responsibleId: '2',
+      }),
+    ).rejects.toMatchObject({ portalCode: 'SPRINT_FORBIDDEN' });
+
+    // Ответственный и админ проходят.
+    await expect(
+      startSprint(make() as unknown as Call, 'member', '10', '5', '1'),
+    ).resolves.toMatchObject({ status: 'active' });
+    await expect(
+      startSprint(make() as unknown as Call, 'member', '10', '5', '2', true),
+    ).resolves.toMatchObject({ status: 'active' });
   });
 
   it('stops an active sprint and reopens a completed one, refusing the wrong state', async () => {
