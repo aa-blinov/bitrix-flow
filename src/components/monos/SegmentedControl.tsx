@@ -65,7 +65,9 @@ export function SegmentedControl({
           disabled={disabled || option.disabled}
           onClick={() => pick(option)}
           className={cn(
-            'relative inline-flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden rounded-ui whitespace-nowrap uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30',
+            // flex-auto, а не flex-1: база по содержимому, иначе в непротянутом ряду
+            // подпись обрезалась по краю выделенного сегмента.
+            'relative inline-flex h-full min-w-0 flex-auto items-center justify-center overflow-hidden rounded-ui whitespace-nowrap uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30',
             SIZES[size] || SIZES.md,
             current === option.value
               ? 'text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
