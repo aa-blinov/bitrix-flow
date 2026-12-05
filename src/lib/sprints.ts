@@ -932,14 +932,8 @@ export async function startSprint(
   const status = taskStatus(task);
   if (status === '5') throw new SprintError('SPRINT_COMPLETED', 'Спринт уже завершён', 409);
   if (status === '3') return { sprintId, status: 'active' as const, alreadyActive: true };
-  const active = (await listProjectTasks(call, target.projectId, '3')).find(
-    (item) =>
-      taskIdOf(item) !== sprintId && isSprintService(bitrixTaskTags(item.tags ?? item.TAGS)),
-  );
-  if (active)
-    throw new SprintError('SPRINT_ALREADY_ACTIVE', 'Уже есть активный спринт', 409, {
-      activeSprintId: taskIdOf(active),
-    });
+  // Параллельные спринты разрешены: у команды бывает две недели одновременно
+  // (например, разные потоки). Экран переключается между активными вкладками.
   const result = await call('tasks.task.start', { taskId: Number(sprintId) }, true);
   if (result === false)
     throw new SprintError('SPRINT_START_FAILED', 'Не удалось запустить спринт', 502);

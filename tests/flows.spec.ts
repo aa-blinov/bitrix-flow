@@ -4217,6 +4217,31 @@ test('спринты: переключатель недель показывае
   );
 });
 
+test('спринты: второй спринт запускается, пока первый активен, и вкладки ведут на обе доски', async ({
+  page,
+}) => {
+  const first = sprintFixture('201', 'Текущая неделя', 'active', []);
+  const second = sprintFixture('202', 'Следующая неделя', 'planned', []);
+  const api = await mockSprintBoard(page, boardFixture([first, second], []));
+  await page.goto('/sprints');
+
+  const tabs = page.getByRole('tablist', { name: 'Переключение спринтов' });
+  await tabs.getByRole('tab', { name: /Следующая неделя/ }).click();
+  await page.getByRole('button', { name: 'Запустить' }).click();
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({ action: 'startSprint', sprintId: '202' });
+
+  // Оба спринта активны, переключатель остался и ведёт на каждую доску.
+  await expect(tabs.getByRole('tab')).toHaveCount(2);
+  await expect(page.getByRole('region', { name: 'Следующая неделя' })).toBeVisible();
+  await tabs.getByRole('tab', { name: /Текущая неделя/ }).click();
+  await expect(page.getByRole('region', { name: 'Текущая неделя' })).toBeVisible();
+  await expect(tabs.getByRole('tab', { name: /Текущая неделя/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
 test('мои задачи: страницы списка листаются вперёд, а не возвращаются на первую', async ({
   page,
 }) => {

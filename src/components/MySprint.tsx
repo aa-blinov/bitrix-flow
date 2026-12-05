@@ -33,7 +33,15 @@ export default function MySprint({
     const controller = new AbortController();
     fetch('/api/sprints', { signal: controller.signal })
       .then((response) => (response.ok ? (response.json() as Promise<SprintBoard>) : null))
-      .then((board) => setSprint(board?.sprints.find((item) => item.status === 'active') ?? null))
+      // Активных спринтов бывает несколько: блок показывает тот, что заканчивается
+      // раньше, то есть текущую неделю, а не случайный из параллельных.
+      .then((board) =>
+        setSprint(
+          (board?.sprints || [])
+            .filter((item) => item.status === 'active')
+            .sort((a, b) => (a.dateEnd || '').localeCompare(b.dateEnd || ''))[0] ?? null,
+        ),
+      )
       .catch(() => {});
     return () => controller.abort();
   }, [tasksVersion]);

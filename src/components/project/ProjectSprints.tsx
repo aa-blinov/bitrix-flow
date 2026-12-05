@@ -987,15 +987,18 @@ export default function ProjectSprints() {
     : [];
   // Часы размеров приходят вместе с доской: админ меняет их в настройках.
   const sizeHours = board?.sizeHours || SIZE_HOURS;
-  const active = board?.sprints.find((sprint) => sprint.status === 'active');
+  // Активных спринтов может быть несколько: экран переключается между ними вкладками.
+  const activeSprints = (board?.sprints || [])
+    .filter((sprint) => sprint.status === 'active')
+    .sort((a, b) => (a.dateStart || '').localeCompare(b.dateStart || ''));
   const planned = (board?.sprints || [])
     .filter((sprint) => sprint.status === 'planned')
     .sort((a, b) => (a.dateStart || '').localeCompare(b.dateStart || ''));
   const completed = (board?.sprints || [])
     .filter((sprint) => sprint.status === 'completed')
     .sort((a, b) => (b.dateEnd || '').localeCompare(a.dateEnd || ''));
-  // Спринты, между которыми можно переключаться: активный и все запланированные.
-  const liveSprints = [...(active ? [active] : []), ...planned];
+  // Спринты, между которыми можно переключаться: все активные и запланированные.
+  const liveSprints = [...activeSprints, ...planned];
   const shown = liveSprints.find((sprint) => sprint.id === shownId) || liveSprints[0] || null;
   const targets = (board?.sprints || []).filter((sprint) => sprint.status !== 'completed');
   const projectOptions = [
@@ -1487,8 +1490,10 @@ export default function ProjectSprints() {
   const moveStatus = useCallback(
     async (task: SprintTask, status: string) => {
       const currentStatus = taskStatus(task.status);
-      const active = boardRef.current?.sprints.find((sprint) => sprint.status === 'active');
-      if (!active || task.sprintId !== active.id || currentStatus === status) return;
+      // Статус меняется только в активном спринте, и это должен быть спринт самой задачи:
+      // активных спринтов бывает несколько.
+      const sprint = boardRef.current?.sprints.find((item) => item.id === task.sprintId);
+      if (!sprint || sprint.status !== 'active' || currentStatus === status) return;
       const remembered = toBxTask(task);
       // Карточка переезжает в колонку сразу: портал выбирает метод по текущему статусу
       // (start / complete / pause), и ответ идёт дольше, чем человек готов ждать после броска.
@@ -1596,6 +1601,12 @@ export default function ProjectSprints() {
     }
   }
 
+  // Незавершённые задачи можно отдать в любой незавершённый спринт, кроме самого
+  // завершаемого: активных спринтов бывает несколько.
+  const completionTargets = (board?.sprints || []).filter(
+    (sprint) => sprint.status !== 'completed' && sprint.id !== completing?.id,
+  );
+
   function openComplete(sprint: Sprint) {
     setDestinations(
       Object.fromEntries(
@@ -1611,7 +1622,8 @@ export default function ProjectSprints() {
       .filter((task) => !task.done)
       .map((task) => ({ taskId: task.id, to: destinations[task.id] || 'backlog' }));
     const overloaded: string[] = [];
-    for (const sprint of planned) {
+    // Проверяем перегруз по любому незавершённому спринту, включая параллельный активный.
+    for (const sprint of completionTargets) {
       if (!moves.some((move) => move.to === sprint.id)) continue;
       const people = new Map(
         sprint.stats.people.map((person) => [
@@ -1716,7 +1728,7 @@ export default function ProjectSprints() {
       sprints={targets}
       users={users}
       sizeHours={sizeHours}
-      activeSprintId={active?.id}
+      activeSprintId={shown?.status === 'active' ? shown.id : undefined}
       busy={busy || pending.has(task.id)}
       dragging={dragId === task.id}
       onOpen={openTask}
@@ -1881,16 +1893,10 @@ export default function ProjectSprints() {
                       </>
                     ) : (
                       <>
-                        {active && (
-                          <span className="self-center text-xs text-ink-faint">
-                            {t('Сначала завершите текущий спринт')}
-                          </span>
-                        )}
                         <Button
                           size="sm"
                           variant="secondary"
-                          disabled={busy || Boolean(active)}
-                          title={active ? t('Сначала завершите текущий спринт') : undefined}
+                          disabled={busy}
                           onClick={() =>
                             void act(
                               { action: 'startSprint', sprintId: shown.id },
@@ -2398,13 +2404,13 @@ export default function ProjectSprints() {
                   <Button
                     size="sm"
                     variant="secondary"
-                    disabled={!planned.length}
+                    disabled={!completionTargets.length}
                     onClick={() =>
                       setDestinations(
                         Object.fromEntries(
                           completing.tasks
                             .filter((task) => !task.done)
-                            .map((task) => [task.id, planned[0].id]),
+                            .map((task) => [task.id, completionTargets[0].id]),
                         ),
                       )
                     }
@@ -2428,7 +2434,10 @@ export default function ProjectSprints() {
                           value={destinations[task.id] || 'backlog'}
                           options={[
                             { value: 'backlog', label: t('Бэклог') },
-                            ...planned.map((sprint) => ({ value: sprint.id, label: sprint.name })),
+                            ...completionTargets.map((sprint) => ({
+                              value: sprint.id,
+                              label: sprint.name,
+                            })),
                           ]}
                           onChange={(event) =>
                             setDestinations((current) => ({
