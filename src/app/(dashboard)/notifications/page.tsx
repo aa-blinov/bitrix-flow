@@ -12,6 +12,7 @@ import PageHeader from '@/components/PageHeader';
 import PortalNotifications from '@/components/PortalNotifications';
 import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { toolbarSelect } from '@/components/monos/toolbar';
+import { unreadBadge } from '@/lib/utils';
 import { SelectField } from '@/components/monos/SelectField';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { useKanbanStore } from '@/store/kanban';
@@ -222,7 +223,9 @@ export default function NotificationsPage() {
               { value: 'events', label: t('События задач') },
               {
                 value: 'portal',
-                label: portalUnread ? t('Битрикс24 ({0})', portalUnread) : t('Битрикс24'),
+                label: portalUnread
+                  ? t('Битрикс24 ({0})', unreadBadge(portalUnread))
+                  : t('Битрикс24'),
               },
             ]}
             value={source}

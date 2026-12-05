@@ -9,6 +9,7 @@ import { Separator } from '@/components/monos/Separator';
 import Link from 'next/link';
 import { useSSE } from '@/hooks/useSSE';
 import { useKanbanStore } from '@/store/kanban';
+import { unreadBadge } from '@/lib/utils';
 import { t, dateFormat, relativeFormat } from '@/lib/i18n';
 
 type Notice = {
@@ -134,7 +135,7 @@ export default function Notifications({
     setUnreadCount(0);
   }, [memberId]);
 
-  const unreadBadge = unreadCount > 99 ? '99+' : String(unreadCount);
+  const badge = unreadBadge(unreadCount);
 
   const onEvent = useCallback(
     (event: Notice) => {
@@ -187,7 +188,7 @@ export default function Notifications({
         // Видимый счётчик входит в имя кнопки: иначе голосом «нажми 2» её не найти, и axe
         // (label-content-name-mismatch) считает это ошибкой.
         <IconButton
-          label={unreadCount > 0 ? t('Уведомления: {0}', unreadBadge) : t('Уведомления')}
+          label={unreadCount > 0 ? t('Уведомления: {0}', badge) : t('Уведомления')}
           variant="ghost"
           size="sm"
           className="relative"
@@ -195,7 +196,7 @@ export default function Notifications({
           <Bell size={16} strokeWidth={1.7} />
           {unreadCount > 0 ? (
             <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-whisper font-bold text-canvas">
-              {unreadBadge}
+              {badge}
             </span>
           ) : null}
         </IconButton>

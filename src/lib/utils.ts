@@ -44,6 +44,12 @@ export function usableAvatar(url: unknown): string | undefined {
   return url;
 }
 
+// Счётчик для значка: после 99 место в плашке кончается, и «100» её распирает.
+// Одно правило на колокольчик, нижнее меню и вкладку Битрикса в уведомлениях.
+export function unreadBadge(count: number): string {
+  return count > 99 ? '99+' : String(count);
+}
+
 const RU_PLURAL = new Intl.PluralRules('ru');
 
 // «1 задача, 3 задачи, 5 задач»: forms — [one, few, many].

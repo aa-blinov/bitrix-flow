@@ -39,7 +39,7 @@ import { getProjectInitials, usableAvatar } from '@/lib/utils';
 import LoadingState from '@/components/LoadingState';
 import SortableNav, { useNavOrder, useWideScreen } from '@/components/SortableNav';
 import { useChatAlerts } from '@/components/messenger/useChatAlerts';
-import { cn } from '@/lib/utils';
+import { cn, unreadBadge } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { fetchTaskCounters } from '@/lib/bitrix24';
 
@@ -592,7 +592,7 @@ export default function Sidebar({
                     aria-hidden
                     className="absolute right-2.5 top-0 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-bold leading-4 text-canvas"
                   >
-                    {badge > 99 ? '99+' : badge}
+                    {unreadBadge(badge)}
                   </span>
                 )}
               </span>
