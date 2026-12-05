@@ -343,11 +343,15 @@ function PlanLine({ sprint, backlogHours }: { sprint: Sprint; backlogHours: numb
   const capacity = people.length * SPRINT_CAPACITY_HOURS;
   const planned = sprint.stats.plannedHours;
   const over = planned > capacity;
+  // Пустая неделя без людей: считать нечего, строка плана только шумит.
+  if (!planned && !capacity) return null;
   return (
     <p className={`text-xs ${over ? 'text-warning-text' : 'text-ink-soft'}`}>
-      {over
-        ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
-        : t('План {0} из {1} ч ёмкости, свободно {2} ч', planned, capacity, capacity - planned)}
+      {!capacity
+        ? t('План {0} ч: назначьте исполнителя, чтобы посчитать ёмкость', planned)
+        : over
+          ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
+          : t('План {0} из {1} ч ёмкости, свободно {2} ч', planned, capacity, capacity - planned)}
       {backlogHours > 0 ? ` · ${t('в бэклоге ещё {0} ч', backlogHours)}` : ''}
     </p>
   );
@@ -1834,7 +1838,7 @@ export default function ProjectSprints() {
       {/* Одна полоса на весь экран: сначала что смотрим (неделя), потом чем сужаем (фильтры),
           потом действие. Фильтры действуют и на доску спринта, и на бэклог, поэтому стоят
           над обоими, а не внутри бэклога. */}
-      <div className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-canvas px-4 py-3 lg:px-6">
+      <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-canvas px-4 py-3 lg:px-6">
         {liveSprints.length > 1 && (
           <div
             role="tablist"

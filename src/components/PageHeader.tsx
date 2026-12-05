@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { FONT } from '@/components/monos/scale';
 
@@ -10,8 +12,30 @@ type PageHeaderProps = {
 };
 
 export default function PageHeader({ title, description, actions, className }: PageHeaderProps) {
+  const ref = useRef<HTMLElement>(null);
+
+  // Липкие панели внутри страницы должны вставать под шапкой, а не уходить под неё:
+  // высота шапки разная на телефоне и на компьютере, поэтому меряем её, а не угадываем.
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const apply = () =>
+      document.documentElement.style.setProperty(
+        '--page-header-h',
+        `${Math.round(element.getBoundingClientRect().height)}px`,
+      );
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty('--page-header-h');
+    };
+  }, []);
+
   return (
     <header
+      ref={ref}
       className={cn(
         'sticky top-0 z-menu border-b border-line bg-canvas/95 backdrop-blur',
         // Компактная шапка: она липнет к верху, и каждая лишняя строка съедает экран.

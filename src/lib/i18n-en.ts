@@ -765,6 +765,8 @@ export const EN: Record<string, string> = {
   'Приоритет и тип меняются полями задачи.': 'Priority and type are set by the task fields.',
   'Задача в бэклоге': 'Task is in the backlog',
   'План {0} ч при ёмкости {1} ч: не влезает': 'Plan {0} h against capacity {1} h: does not fit',
+  'План {0} ч: назначьте исполнителя, чтобы посчитать ёмкость':
+    'Plan {0} h: assign someone to compute capacity',
   'План {0} из {1} ч ёмкости, свободно {2} ч': 'Plan {0} of {1} h of capacity, {2} h free',
   'в бэклоге ещё {0} ч': 'backlog has {0} h more',
   'Портал не вернул созданную задачу': 'The portal did not return the created task',

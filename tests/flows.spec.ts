@@ -4194,7 +4194,10 @@ test('спринты: активный спринт можно останови�
 test('спринты: переключатель недель показывает выбранный спринт, а не все сразу', async ({
   page,
 }) => {
-  const active = sprintFixture('201', 'Текущая неделя', 'active', []);
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('901', 'Собрать отчёт', { size: 'M' }),
+    sprintTask('902', 'Починить выгрузку', { size: 'M' }),
+  ]);
   const planned = sprintFixture('202', 'Следующая неделя', 'planned', []);
   await mockSprintBoard(page, boardFixture([active, planned], []));
   await page.goto('/sprints');
@@ -4205,6 +4208,16 @@ test('спринты: переключатель недель показывае
     'aria-selected',
     'true',
   );
+  // Во вкладке видно, что неделя несёт: две задачи по 18 ч.
+  await expect(tabs.getByRole('tab', { name: /Текущая неделя/ })).toContainText('2 задач, 36 ч');
+  // План больше ёмкости одного человека: строка плана говорит об этом прямо.
+  await expect(page.getByText('План 36 ч при ёмкости 30 ч: не влезает')).toBeVisible();
+  // Полоса недель липкая и встаёт ровно под шапкой страницы, а не уходит под неё.
+  const headerHeight = (await page.locator('main header').first().boundingBox())?.height || 0;
+  const barTop = await tabs.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element.parentElement as HTMLElement).top),
+  );
+  expect(Math.abs(barTop - headerHeight)).toBeLessThanOrEqual(1);
   await expect(page.getByRole('region', { name: 'Текущая неделя' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Следующая неделя' })).toHaveCount(0);
 
