@@ -33,6 +33,7 @@ import {
   type SizeHours,
 } from './sprint-shared';
 import { sizeHoursSettings } from './size-settings';
+import { freezeSprintHours, frozenSprintHours } from './sprint-history';
 
 export type Call = (
   method: string,
@@ -198,6 +199,7 @@ export function buildSprintBoard(
   rows: SprintMirrorRow[],
   scope: SprintBoard['scope'] = 'project',
   hours: SizeHours = SIZE_HOURS,
+  frozen: Map<string, SizeHours> = new Map(),
 ): SprintBoard {
   const serviceRows = rows.filter(
     (row) =>
@@ -217,7 +219,13 @@ export function buildSprintBoard(
         (tag) => !tag.startsWith('#') && tag.toLowerCase().startsWith('sprint:'),
       ),
   );
-  const tasks = visibleRegular.map((row) => toSprintTask(row, hours));
+  // Завершённые спринты считаются по карте, замороженной при завершении: иначе
+  // правка часов в настройках переписывала бы уже прожитые недели.
+  const tasks = visibleRegular.map((row) => {
+    const tags = Array.isArray(row.bitrixTags) ? row.bitrixTags : [];
+    const sprintId = sprintIdFromTags(tags);
+    return toSprintTask(row, (sprintId && frozen.get(sprintId)) || hours);
+  });
   const bySprint = new Map<string, SprintTask[]>();
   for (const task of tasks) {
     if (!task.sprintId) continue;
@@ -545,10 +553,24 @@ export async function loadSprintBoard(
     rows = await projectRows(memberId, boardProjectId, globalGroupId || undefined);
   }
   const hours = await sizeHoursSettings();
-  return {
-    ...buildSprintBoard(boardProjectId, rows, global ? 'global' : 'project', hours),
+  const completedIds = rows
+    .filter(
+      (row) =>
+        (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+        sprintStatus(String(row.rawStatus || '1')) === 'completed',
+    )
+    .map((row) => String(row.taskId));
+  const frozen = await frozenSprintHours(memberId, completedIds);
+  const board = {
+    ...buildSprintBoard(boardProjectId, rows, global ? 'global' : 'project', hours, frozen),
     sizeHours: hours,
   };
+  // Старые завершённые спринты замораживаем при первом показе: их цифры больше не
+  // поедут от правки настроек. Сегодняшние настройки и есть то, что видели.
+  const missing = completedIds.filter((id) => !frozen.has(id));
+  if (missing.length)
+    await Promise.all(missing.map((id) => freezeSprintHours(memberId, id, hours)));
+  return board;
 }
 
 async function readTask(call: SprintReadCall, taskId: string) {
@@ -1281,5 +1303,7 @@ export async function completeSprint(
     );
   }
   await saveMirror(memberId, sprintId, { ...task, status: '5' }, tags);
+  // История спринта фиксируется здесь: часы размеров дальше могут поменяться.
+  await freezeSprintHours(memberId, sprintId, await sizeHoursSettings());
   return { sprintId, status: 'completed' as const, moved, historySaved };
 }

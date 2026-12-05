@@ -36,6 +36,11 @@ vi.mock('./server-cache', () => ({
   // Настройки часов размера читаются из Mongo; в тестах берём значения по умолчанию.
   serverCache: (_key: string, fetcher: () => Promise<unknown>) => fetcher(),
 }));
+// Заморозка часов живёт в Mongo; её семантику проверяем отдельным тестом buildSprintBoard.
+vi.mock('./sprint-history', () => ({
+  frozenSprintHours: async () => new Map(),
+  freezeSprintHours: async () => {},
+}));
 vi.mock('./size-settings', () => ({
   sizeHoursSettings: async () => ({ XXS: 1, XS: 3, S: 6, M: 18, L: 30 }),
 }));
@@ -113,6 +118,27 @@ describe('buildSprintBoard', () => {
       estimateHours: 5,
     });
     expect(board.backlog.map((task) => task.id)).toEqual(['2']);
+  });
+
+  it('считает завершённый спринт по замороженной карте часов, а не по текущей', () => {
+    const board = buildSprintBoard(
+      '10',
+      [
+        row({
+          taskId: '100',
+          isSprintTask: true,
+          rawStatus: '5',
+          bitrixTags: ['bitrixflow:sprint'],
+        }),
+        row({ taskId: '1', rawStatus: '5', bitrixTags: ['sprint:100', 'L'] }),
+      ],
+      'project',
+      { XXS: 1, XS: 3, S: 6, M: 18, L: 30 },
+      new Map([['100', { XXS: 1, XS: 2, S: 4, M: 8, L: 12 }]]),
+    );
+
+    expect(board.sprints[0].stats).toMatchObject({ tasks: 1, plannedHours: 12 });
+    expect(board.sprints[0].tasks[0].sizeHours).toBe(12);
   });
 
   it('surfaces open tasks with a deleted sprint in backlog and drops their completed history', () => {
