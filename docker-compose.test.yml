@@ -11,6 +11,8 @@ services:
     restart: 'no'
     command: ['--quiet']
     ports:
-      - '27018:27017'
+      # Только localhost: тестовая Mongo без пароля иначе оказывается в интернете
+      # (Docker публикует порты в обход UFW).
+      - '127.0.0.1:27018:27017'
     tmpfs:
       - /data/db
