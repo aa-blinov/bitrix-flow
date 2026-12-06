@@ -957,7 +957,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         />
         <SelectField
           size="sm"
-          className="min-w-0 flex-[2_1_50%]"
+          className="min-w-0 flex-[2_1_100%]"
           label={showFieldLabels ? t('Куда перенести') : undefined}
           aria-label={t('Куда перенести {0}', task.title)}
           value={place}
@@ -2467,7 +2467,7 @@ export default function ProjectSprints() {
                         <col className="w-24" />
                         <col className="w-40" />
                         <col className="w-34" />
-                        <col className="w-24" />
+                        <col className="w-28" />
                         <col className="w-36" />
                       </colgroup>
                       <thead>
