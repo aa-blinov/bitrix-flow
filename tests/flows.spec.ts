@@ -4290,7 +4290,7 @@ test('спринты: активный спринт можно останови�
   const done = sprintFixture('199', 'Прошлая неделя', 'completed', []);
   const api = await mockSprintBoard(page, boardFixture([active, done], []));
   await page.goto('/sprints');
-  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
+  await page.getByRole('button', { name: 'Стоп', exact: true }).click();
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Остановить', exact: true })
@@ -4319,7 +4319,7 @@ test('спринты: чужой неделей не управляют, но з
 
   const week = page.getByRole('region', { name: 'Чужая неделя' });
   await expect(week.getByText('Управляет ответственный недели')).toBeVisible();
-  await expect(week.getByRole('button', { name: 'Остановить' })).toBeDisabled();
+  await expect(week.getByRole('button', { name: 'Стоп' })).toBeDisabled();
   await expect(week.getByRole('button', { name: 'Завершить' })).toBeDisabled();
   await expect(week.getByRole('button', { name: 'Изменить неделю' })).toBeDisabled();
   // Состав недели это работа команды, её не запираем.

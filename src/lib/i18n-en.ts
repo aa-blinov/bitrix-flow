@@ -1118,6 +1118,7 @@ export const EN: Record<string, string> = {
   Неделя: 'Week',
   Недели: 'Weeks',
   Долг: 'Debt',
+  Стоп: 'Stop',
   'Цель не задана · Задать': 'No goal · Set one',
   'Служебные теги спринтов редактируются в разделе «Недели».':
     'Service sprint tags are edited in the "Weeks" section.',

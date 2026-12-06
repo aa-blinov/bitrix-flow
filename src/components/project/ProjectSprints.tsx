@@ -2200,7 +2200,7 @@ export default function ProjectSprints() {
                           title={!canManage ? t('Управляет ответственный недели') : undefined}
                           onClick={() => void stopActive(shown)}
                         >
-                          {t('Остановить')}
+                          {t('Стоп')}
                         </Button>
                         <Button
                           size="sm"
