@@ -8,6 +8,8 @@ import type { FieldSize, FieldVariant } from './TextField';
 export type SelectOption = {
   value: string;
   label?: string;
+  /** Короткая подпись для узкого поля: полное имя остаётся в списке. */
+  display?: string;
   disabled?: boolean;
 };
 
@@ -102,7 +104,9 @@ export function SelectField({
     [placeholder, required, options],
   );
   const selected = all.find((option) => option.value === currentValue);
-  const display = selected ? (selected.label ?? selected.value) : (placeholder ?? '');
+  const display = selected
+    ? (selected.display ?? selected.label ?? selected.value)
+    : (placeholder ?? '');
   const empty = !selected || (placeholder !== undefined && currentValue === '');
 
   const place = React.useCallback(() => {
@@ -282,7 +286,7 @@ export function SelectField({
         // Кнопка, открывающая список, по WAI-ARIA это select-only combobox.
         role="combobox"
         data-value={currentValue}
-        title={title}
+        title={title ?? (selected?.display ? selected.label : undefined)}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}

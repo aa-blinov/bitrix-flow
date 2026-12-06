@@ -701,6 +701,12 @@ function sameTaskCard(prev: SprintTaskCardProps, next: SprintTaskCardProps) {
 // Карточка мемоизируется: при перетаскивании и переключении размера перерисовывается только
 // она одна, а не весь бэклог на пару сотен строк. Поэтому обработчики приходят снаружи
 // стабильными функциями, задача передаётся им аргументом, а не замыканием.
+// В узком поле карточки помещается «Фамилия И.», а полное имя остаётся в списке и в title.
+function shortPersonName(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[parts.length - 1]} ${parts[0][0]}.` : name;
+}
+
 const SprintTaskCard = memo(function SprintTaskCard({
   task,
   place,
@@ -929,7 +935,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         <TaskTypePriority prio={task.prio} kind={task.kind} />
         <span>{task.deadline ? portalDay(task.deadline) : t('Без срока')}</span>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2">
         <SelectField
           size="sm"
           className="min-w-0"
@@ -946,11 +952,16 @@ const SprintTaskCard = memo(function SprintTaskCard({
           className="min-w-0"
           label={showFieldLabels ? t('Исполнитель') : undefined}
           aria-label={t('Исполнитель задачи {0}', task.title)}
+          title={task.responsibleName}
           value={task.responsibleId}
           disabled={busy}
           options={[
             { value: '', label: t('Не назначен') },
-            ...users.map((user) => ({ value: user.id, label: user.name })),
+            ...users.map((user) => ({
+              value: user.id,
+              label: user.name,
+              display: shortPersonName(user.name),
+            })),
           ]}
           onChange={(event) => onAssignee(task, event.target.value)}
         />
