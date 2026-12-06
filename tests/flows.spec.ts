@@ -3546,6 +3546,15 @@ test('спринты: размер ставится пачкой, «только
   active.dateEnd = '2020-01-07T23:59:59+03:00';
   const mine = sprintTask('301', 'Моя задача', { size: 'M', sprintId: '201' });
   active.tasks.push(mine);
+  // Две задачи, иначе неделя считается слишком маленькой для оценки темпа.
+  active.tasks.push(
+    sprintTask('305', 'Задача Дмитрия', {
+      size: 'S',
+      sprintId: '201',
+      responsibleId: '2',
+      responsibleName: 'Дмитрий Соколов',
+    }),
+  );
   const backlog = [
     sprintTask('302', 'Первая без размера'),
     sprintTask('303', 'Вторая без размера'),
@@ -3572,6 +3581,32 @@ test('спринты: размер ставится пачкой, «только
     { action: 'setSize', taskId: '303', size: 'S' },
   ]);
   await expect(page.getByText(/Выбрано:/)).toHaveCount(0);
+});
+
+test('спринты: одна задача не даёт зелёный темп на пустой неделе', async ({ page }) => {
+  const active = sprintFixture('201', 'Неделя API', 'active', [
+    sprintTask('301', 'Одна задача', { size: 'S', sprintId: '201' }),
+  ]);
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+  // Плашка темпа хвалила неделю из одной задачи; теперь честно говорит, что данных мало.
+  await expect(page.getByText('Мало данных')).toBeVisible();
+  await expect(page.getByText('Задач: 1, план 6 ч')).toBeVisible();
+  await expect(page.getByText('Идём впереди графика')).toHaveCount(0);
+});
+
+test('спринты: новая неделя наследует ответственного прошлой', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active');
+  active.ownerId = '2';
+  active.ownerName = 'Дмитрий Соколов';
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: 'Новый спринт' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новый спринт' });
+  // Следующую неделю обычно ведёт тот же человек, а не тот, кто нажал кнопку.
+  await expect(dialog.getByRole('combobox', { name: 'Ответственный' })).toContainText(
+    'Дмитрий Соколов',
+  );
 });
 
 test('спринты: поиск и сортировка бэклога, пачкой в спринт и пачкой исполнитель', async ({
