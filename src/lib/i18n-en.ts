@@ -777,6 +777,9 @@ export const EN: Record<string, string> = {
   'Фильтры сужают неделю и бэклог сразу': 'Filters narrow the week and the backlog at once',
   'Мало данных': 'Too little data',
   'Вне недели: {0} чел.': 'Outside the week: {0} people',
+  'Вне недели: {0} чел. по {1} ч': 'Outside the week: {0} people, {1} h each',
+  'Ёмкость {0} ч по людям с задачами, свободно {1} ч':
+    'Capacity {0} h for people with tasks, {1} h free',
   'и ещё {0}': 'and {0} more',
   'Неделя задачи {0}': 'Week of task {0}',
   'Итог: {0}': 'Result: {0}',
@@ -786,6 +789,41 @@ export const EN: Record<string, string> = {
   'бэклог {0} ч': 'backlog {0} h',
   'задач без размера: {0}, часы неполные': 'tasks without size: {0}, hours are incomplete',
   Ёмкость: 'Capacity',
+  'Ёмкость недели': 'Week capacity',
+  'Слишком большая: разбейте задачу, в неделю она не попадёт.':
+    'Too big: split the task, it will not go into the week.',
+  'XL в неделю не попадает: сначала разбейте задачу':
+    'XL does not go into the week: split the task first',
+  'XL в неделю не попадает: разбейте задачу или поставьте размер меньше.':
+    'XL does not go into the week: split the task or set a smaller size.',
+  'XL нельзя поставить задаче из недели: верните её в бэклог и разбейте.':
+    'XL cannot be set for a task in the week: move it back to the backlog and split it.',
+  'XL в неделю не попадает, снимите выбор: {0}': 'XL does not go into the week, deselect: {0}',
+  'Неделя остановлена': 'Week stopped',
+  'Введите название недели.': 'Enter the week name.',
+  'Перегрузка при завершении недели': 'Overload while completing the week',
+  'После завершения недели будет перегрузка. Всё равно завершить?':
+    'Completing the week will cause an overload. Complete anyway?',
+  'Неделя завершена': 'Week completed',
+  'Переключение недель': 'Week switcher',
+  'Новая неделя': 'New week',
+  'Не удалось загрузить недели.': 'Could not load the weeks.',
+  'Изменить неделю': 'Edit week',
+  'Сначала завершите текущую неделю': 'Complete the current week first',
+  'Неделя запущена': 'Week started',
+  'В неделе пока нет задач. Перенесите их из бэклога.':
+    'No tasks in the week yet. Move them from the backlog.',
+  'Перенести в неделю': 'Move to a week',
+  'История недель': 'Week history',
+  'Задача в неделю': 'Task into a week',
+  'Название, цель и даты можно менять до завершения недели.':
+    'Name, goal and dates can be changed until the week is completed.',
+  'Неделя появится в плане. Запустить её можно, когда задачи собраны.':
+    'The week appears in the plan. Start it when the tasks are collected.',
+  'Например, неделя 12': 'For example, week 12',
+  'Цель недели': 'Week goal',
+  'Завершить неделю': 'Complete week',
+  'Все в следующую неделю': 'All into the next week',
   'Ёмкость считается по людям, у которых есть задачи в неделе':
     'Capacity counts only people who have tasks in the week',
   'Ёмкость {0} ч, свободно {1} ч': 'Capacity {0} h, {1} h free',

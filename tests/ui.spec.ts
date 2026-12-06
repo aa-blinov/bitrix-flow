@@ -135,8 +135,8 @@ for (const mode of MODES) {
     await expect(page.getByText('Общий план команды на неделю')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
     expect(await audit(page)).toEqual([]);
-    await page.getByRole('button', { name: 'Новый спринт' }).click();
-    await expect(page.getByRole('dialog', { name: 'Новый спринт' })).toBeVisible();
+    await page.getByRole('button', { name: 'Новая неделя' }).click();
+    await expect(page.getByRole('dialog', { name: 'Новая неделя' })).toBeVisible();
     expect(await audit(page)).toEqual([]);
     expect(problems, problems.join('\n')).toHaveLength(0);
   });

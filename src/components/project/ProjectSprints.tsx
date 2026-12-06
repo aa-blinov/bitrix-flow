@@ -501,7 +501,7 @@ function Capacity({
   const [open, setOpen] = useState(false);
   return (
     <section
-      aria-label={t('Ёмкость спринта')}
+      aria-label={t('Ёмкость недели')}
       className={`space-y-2 rounded-ui border border-line bg-surface p-3 ${
         open ? '' : 'max-lg:border-0 max-lg:bg-transparent max-lg:p-0'
       }`}
@@ -520,24 +520,26 @@ function Capacity({
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          {overloaded
-            ? t('Перегруз: {0}', overloaded)
-            : assigned.length === 1
-              ? t(
-                  '{0}: свободно {1} ч',
-                  nameOf(assigned[0]),
-                  round(Math.max(0, SPRINT_CAPACITY_HOURS - assigned[0].hours)),
-                )
-              : t(
-                  '{0} чел., свободно {1} ч',
-                  assigned.length,
-                  round(
-                    assigned.reduce(
-                      (sum, person) => sum + Math.max(0, SPRINT_CAPACITY_HOURS - person.hours),
-                      0,
+          {open
+            ? t('Свернуть')
+            : overloaded
+              ? t('Перегруз: {0}', overloaded)
+              : assigned.length === 1
+                ? t(
+                    '{0}: свободно {1} ч',
+                    nameOf(assigned[0]),
+                    round(Math.max(0, SPRINT_CAPACITY_HOURS - assigned[0].hours)),
+                  )
+                : t(
+                    '{0} чел., свободно {1} ч',
+                    assigned.length,
+                    round(
+                      assigned.reduce(
+                        (sum, person) => sum + Math.max(0, SPRINT_CAPACITY_HOURS - person.hours),
+                        0,
+                      ),
                     ),
-                  ),
-                )}
+                  )}
         </Button>
       </div>
       <div className={`space-y-2 ${open ? '' : 'max-lg:hidden'}`}>
@@ -591,7 +593,7 @@ function Capacity({
         {outside.length > 0 && (
           <details className="text-xs">
             <summary className="cursor-pointer text-ink-soft">
-              {t('Вне недели: {0} чел.', outside.length)}
+              {t('Вне недели: {0} чел. по {1} ч', outside.length, SPRINT_CAPACITY_HOURS)}
             </summary>
             <p className="mt-1 text-ink-faint">
               {outside
@@ -787,7 +789,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
           </p>
           {task.size === 'XL' && (
             <p className="text-xs text-warning-text">
-              {t('Слишком большая: разбейте задачу, в спринт она не попадёт.')}
+              {t('Слишком большая: разбейте задачу, в неделю она не попадёт.')}
             </p>
           )}
         </td>
@@ -827,7 +829,11 @@ const SprintTaskCard = memo(function SprintTaskCard({
                 disabled={busy}
                 options={[
                   { value: '', label: t('Не назначен') },
-                  ...users.map((user) => ({ value: user.id, label: user.name })),
+                  ...users.map((user) => ({
+                    value: user.id,
+                    label: user.name,
+                    display: shortPersonName(user.name),
+                  })),
                 ]}
                 onChange={(event) => onAssignee(task, event.target.value)}
               />
@@ -869,7 +875,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
             value={place}
             disabled={busy || task.size === 'XL'}
             title={
-              task.size === 'XL' ? t('XL в спринт не попадает: сначала разбейте задачу') : undefined
+              task.size === 'XL' ? t('XL в неделю не попадает: сначала разбейте задачу') : undefined
             }
             options={targets}
             onChange={(event) => onMove(task, event.target.value)}
@@ -944,7 +950,10 @@ const SprintTaskCard = memo(function SprintTaskCard({
           value={task.size || ''}
           disabled={busy}
           // XL в спринте нет: это пометка «разбейте», её ставят только в бэклоге.
-          options={sizeOptions(place === 'backlog' ? TASK_SIZES : SPRINT_SIZES, sizeHours)}
+          // Часы размера уже стоят чипом в заголовке, в узком поле оставляем букву.
+          options={sizeOptions(place === 'backlog' ? TASK_SIZES : SPRINT_SIZES, sizeHours).map(
+            (option) => ({ ...option, display: option.value || '—' }),
+          )}
           onChange={(event) => onSize(task, event.target.value as TaskSize | '')}
         />
         <SelectField
@@ -985,7 +994,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
           value={place}
           disabled={busy || task.size === 'XL'}
           title={
-            task.size === 'XL' ? t('XL в спринт не попадает: сначала разбейте задачу') : undefined
+            task.size === 'XL' ? t('XL в неделю не попадает: сначала разбейте задачу') : undefined
           }
           options={targets}
           onChange={(event) => onMove(task, event.target.value)}
@@ -993,7 +1002,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
       </div>
       {task.size === 'XL' && (
         <p className="text-xs text-warning-text">
-          {t('Слишком большая: разбейте задачу, в спринт она не попадёт.')}
+          {t('Слишком большая: разбейте задачу, в неделю она не попадёт.')}
         </p>
       )}
     </article>
@@ -1364,7 +1373,7 @@ export default function ProjectSprints() {
       if (!board || to === (task.sprintId || 'backlog')) return;
       const target = board.sprints.find((sprint) => sprint.id === to);
       if (target && task.size === 'XL') {
-        toasts.failed(t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.'));
+        toasts.failed(t('XL в неделю не попадает: разбейте задачу или поставьте размер меньше.'));
         return;
       }
       if (target && task.responsibleId) {
@@ -1415,7 +1424,7 @@ export default function ProjectSprints() {
       const board = boardRef.current;
       if (!board || (task.size || '') === size) return;
       if (size === 'XL' && task.sprintId) {
-        toasts.failed(t('XL нельзя поставить задаче из спринта: верните её в бэклог и разбейте.'));
+        toasts.failed(t('XL нельзя поставить задаче из недели: верните её в бэклог и разбейте.'));
         return;
       }
       const sprint = board.sprints.find((item) => item.id === task.sprintId);
@@ -1509,7 +1518,7 @@ export default function ProjectSprints() {
     if (oversized.length) {
       toasts.failed(
         t(
-          'XL в спринт не попадает, снимите выбор: {0}',
+          'XL в неделю не попадает, снимите выбор: {0}',
           oversized.map((task) => `«${task.title}»`).join(', '),
         ),
       );
@@ -1693,7 +1702,7 @@ export default function ProjectSprints() {
         },
       )
     )
-      toasts.saved(t('Спринт остановлен'));
+      toasts.saved(t('Неделя остановлена'));
   }
 
   async function reopenCompleted(sprint: Sprint) {
@@ -1822,7 +1831,7 @@ export default function ProjectSprints() {
 
   async function saveSprint() {
     if (!name.trim()) {
-      setCreateError(t('Введите название спринта.'));
+      setCreateError(t('Введите название недели.'));
       return;
     }
     if (!dateStart || !dateEnd || dateEnd < dateStart) {
@@ -1860,12 +1869,12 @@ export default function ProjectSprints() {
               ),
             }),
           }
-        : // Новый спринт получает id в портале: его проще перечитать, чем угадать.
+        : // Новая неделя получает id в портале: его проще перечитать, чем угадать.
           { lock: true, reload: true },
     );
     if (saved) {
       setCreateOpen(false);
-      // Новый спринт показываем сразу: он встаёт в конец списка по датам, и без этого
+      // Новая неделя показываем сразу: он встаёт в конец списка по датам, и без этого
       // человек оставался на прошлой неделе и не понимал, куда делось созданное.
       if (!editing && saved.sprintId) setShownId(String(saved.sprintId));
       toasts.saved(editing ? t('Спринт обновлён') : t('Спринт создан'));
@@ -1928,9 +1937,9 @@ export default function ProjectSprints() {
     }
     if (overloaded.length) {
       const agreed = await confirm({
-        title: t('Перегрузка при завершении спринта'),
+        title: t('Перегрузка при завершении недели'),
         description: `${t(
-          'После завершения спринта будет перегрузка. Всё равно завершить?',
+          'После завершения недели будет перегрузка. Всё равно завершить?',
         )} ${overloaded.join('; ')}`,
         confirmLabel: t('Всё равно завершить'),
       });
@@ -1948,7 +1957,7 @@ export default function ProjectSprints() {
       )
     ) {
       setCompleting(null);
-      toasts.saved(t('Спринт завершён'));
+      toasts.saved(t('Неделя завершена'));
     }
   }
 
@@ -2052,7 +2061,7 @@ export default function ProjectSprints() {
         {liveSprints.length > 1 && (
           <div
             role="tablist"
-            aria-label={t('Переключение спринтов')}
+            aria-label={t('Переключение недель')}
             className="flex min-w-0 max-w-full gap-2 overflow-x-auto"
           >
             {liveSprints.map((sprint) => (
@@ -2099,19 +2108,19 @@ export default function ProjectSprints() {
             disabled={busy || !board}
             onClick={openCreate}
           >
-            {t('Новый спринт')}
+            {t('Новая неделя')}
           </Button>
         </div>
       </div>
       <div className="space-y-4 px-4 pb-8 lg:px-6">
         {allTasks.some((task) => task.size === 'XL') && (
           <p className="text-xs text-ink-soft">
-            {t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.')}
+            {t('XL в неделю не попадает: разбейте задачу или поставьте размер меньше.')}
           </p>
         )}
         {failed ? (
           <Notice tone="danger">
-            {t('Не удалось загрузить спринты.')}{' '}
+            {t('Не удалось загрузить недели.')}{' '}
             <Button
               size="sm"
               variant="text"
@@ -2175,7 +2184,7 @@ export default function ProjectSprints() {
                       onClick={() => openEdit(shown)}
                     >
                       <span className="sm:hidden">{t('Изменить')}</span>
-                      <span className="hidden sm:inline">{t('Изменить спринт')}</span>
+                      <span className="hidden sm:inline">{t('Изменить неделю')}</span>
                     </Button>
                     {shown.status === 'active' ? (
                       <>
@@ -2204,7 +2213,7 @@ export default function ProjectSprints() {
                       <>
                         {active && (
                           <span className="self-center text-xs text-ink-faint">
-                            {t('Сначала завершите текущий спринт')}
+                            {t('Сначала завершите текущую неделю')}
                           </span>
                         )}
                         <Button
@@ -2216,7 +2225,7 @@ export default function ProjectSprints() {
                             !canManage
                               ? t('Управляет ответственный недели')
                               : active
-                                ? t('Сначала завершите текущий спринт')
+                                ? t('Сначала завершите текущую неделю')
                                 : undefined
                           }
                           onClick={() =>
@@ -2236,7 +2245,7 @@ export default function ProjectSprints() {
                             ).then((ok) => {
                               if (!ok) return;
                               setShownId(shown.id);
-                              toasts.saved(t('Спринт запущен'));
+                              toasts.saved(t('Неделя запущена'));
                             })
                           }
                         >
@@ -2318,7 +2327,7 @@ export default function ProjectSprints() {
                   </div>
                 ) : (
                   <p className="text-sm text-ink-soft">
-                    {t('В спринте пока нет задач. Перенесите их из бэклога.')}
+                    {t('В неделе пока нет задач. Перенесите их из бэклога.')}
                   </p>
                 )}
               </section>
@@ -2422,7 +2431,7 @@ export default function ProjectSprints() {
                       className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
                       aria-label={t('Перенести выбранные')}
                       value=""
-                      placeholder={t('Перенести в спринт')}
+                      placeholder={t('Перенести в неделю')}
                       disabled={busy}
                       options={targets.map((sprint) => ({ value: sprint.id, label: sprint.name }))}
                       onChange={(event) => void moveBulk(event.target.value)}
@@ -2493,8 +2502,8 @@ export default function ProjectSprints() {
                         <col className="w-12" />
                         <col />
                         <col className="w-20" />
-                        <col className="w-24" />
-                        <col className="w-40" />
+                        <col className="w-28" />
+                        <col className="w-44" />
                         <col className="w-34" />
                         <col className="w-28" />
                         <col className="w-36" />
@@ -2556,7 +2565,7 @@ export default function ProjectSprints() {
                             scope="col"
                             className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
                           >
-                            {t('Спринт')}
+                            {t('Неделя')}
                           </th>
                         </tr>
                       </thead>
@@ -2593,8 +2602,8 @@ export default function ProjectSprints() {
             </section>
 
             {completed.length > 0 && (
-              <section aria-label={t('История спринтов')} className="space-y-2">
-                <h2 className="text-lg font-bold text-ink">{t('История спринтов')}</h2>
+              <section aria-label={t('История недель')} className="space-y-2">
+                <h2 className="text-lg font-bold text-ink">{t('История недель')}</h2>
                 <SprintCompare sprints={board?.sprints || []} />
                 {completed.map((sprint) => (
                   <details key={sprint.id} className="rounded-ui border border-line bg-surface p-3">
@@ -2649,7 +2658,7 @@ export default function ProjectSprints() {
       <Modal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        title={t('Задача в спринт')}
+        title={t('Задача в неделю')}
         description={shown ? t('Задача сразу попадёт в «{0}»', shown.name) : ''}
         footer={
           <>
@@ -2713,11 +2722,11 @@ export default function ProjectSprints() {
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title={editing ? t('Изменить спринт') : t('Новый спринт')}
+        title={editing ? t('Изменить неделю') : t('Новая неделя')}
         description={
           editing
-            ? t('Название, цель и даты можно менять до завершения спринта.')
-            : t('Спринт появится в плане. Запустить его можно, когда задачи собраны.')
+            ? t('Название, цель и даты можно менять до завершения недели.')
+            : t('Неделя появится в плане. Запустить её можно, когда задачи собраны.')
         }
         footer={
           <>
@@ -2735,7 +2744,7 @@ export default function ProjectSprints() {
             label={t('Название')}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder={t('Например, спринт 12')}
+            placeholder={t('Например, неделя 12')}
             // Имя подставлено по датам: сразу выделено, чтобы переписать одним набором.
             autoFocus
             onFocus={(event) => event.currentTarget.select()}
@@ -2744,7 +2753,7 @@ export default function ProjectSprints() {
             }}
           />
           <TextArea
-            label={t('Цель спринта')}
+            label={t('Цель недели')}
             value={goal}
             onChange={(event) => setGoal(event.target.value)}
             placeholder={t('Что должно измениться к концу недели')}
@@ -2814,7 +2823,7 @@ export default function ProjectSprints() {
               {t('Отмена')}
             </Button>
             <Button disabled={busy} onClick={() => void completeSprint()}>
-              {t('Завершить спринт')}
+              {t('Завершить неделю')}
             </Button>
           </>
         }
@@ -2856,7 +2865,7 @@ export default function ProjectSprints() {
                 return (
                   <p className="mt-1 text-ink-soft">
                     {t(
-                      'Ёмкость {0} ч, свободно {1} ч',
+                      'Ёмкость {0} ч по людям с задачами, свободно {1} ч',
                       capacity,
                       Math.max(0, capacity - completing.stats.plannedHours),
                     )}
@@ -2896,7 +2905,7 @@ export default function ProjectSprints() {
                       )
                     }
                   >
-                    {t('Все в следующий спринт')}
+                    {t('Все в следующую неделю')}
                   </Button>
                 </div>
                 <ul className="space-y-2">

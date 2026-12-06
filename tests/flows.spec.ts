@@ -3320,8 +3320,8 @@ test('спринты: общий экран, создание недели бе�
   await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
   expect(api.scrumRequests).toBe(0);
 
-  await page.getByRole('button', { name: 'Новый спринт' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Новый спринт' });
+  await page.getByRole('button', { name: 'Новая неделя' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
   const start = await dialog.getByLabel('Дата начала').inputValue();
   const end = await dialog.getByLabel('Дата окончания').inputValue();
   const weekday = (value: string) => {
@@ -3333,7 +3333,7 @@ test('спринты: общий экран, создание недели бе�
   // Имя подставлено по датам и сразу в фокусе: печатаешь поверх, Enter создаёт.
   await expect(dialog.getByLabel('Название')).toBeFocused();
   await page.keyboard.type('Неделя API');
-  await dialog.getByLabel('Цель спринта').fill('Закрыть интеграцию');
+  await dialog.getByLabel('Цель недели').fill('Закрыть интеграцию');
   await dialog.getByLabel('Название').press('Enter');
   await expect(dialog).toBeHidden();
   await expect.poll(() => api.posts.length).toBe(1);
@@ -3349,10 +3349,10 @@ test('спринты: общий экран, создание недели бе�
   await expect(page.getByText('Ответственный: Анна Кузнецова')).toBeVisible();
   await expect(page.getByText('Спринт создан')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Изменить спринт' }).click();
-  const edit = page.getByRole('dialog', { name: 'Изменить спринт' });
+  await page.getByRole('button', { name: 'Изменить неделю' }).click();
+  const edit = page.getByRole('dialog', { name: 'Изменить неделю' });
   await edit.getByLabel('Название').fill('Неделя API 2');
-  await edit.getByLabel('Цель спринта').fill('Обновлённая цель');
+  await edit.getByLabel('Цель недели').fill('Обновлённая цель');
   await edit.getByRole('button', { name: 'Сохранить' }).click();
   await expect.poll(() => api.posts.length).toBe(2);
   expect(api.posts[1]).toMatchObject({
@@ -3605,8 +3605,8 @@ test('спринты: новая неделя наследует ответст�
   active.ownerName = 'Дмитрий Соколов';
   await mockSprintBoard(page, boardFixture([active], []));
   await page.goto('/sprints');
-  await page.getByRole('button', { name: 'Новый спринт' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Новый спринт' });
+  await page.getByRole('button', { name: 'Новая неделя' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
   // Следующую неделю обычно ведёт тот же человек, а не тот, кто нажал кнопку.
   await expect(dialog.getByRole('combobox', { name: 'Ответственный' })).toContainText(
     'Дмитрий Соколов',
@@ -3635,7 +3635,7 @@ test('спринты: размер и спринт видны в бэклоге 
   await page.goto('/sprints');
   const backlog = page.getByRole('region', { name: 'Бэклог' });
   await expect(backlog.getByRole('columnheader', { name: /Размер/ })).toBeVisible();
-  await expect(backlog.getByRole('columnheader', { name: /Спринт/ })).toBeVisible();
+  await expect(backlog.getByRole('columnheader', { name: /Неделя/ })).toBeVisible();
   // Таблица не должна требовать прокрутки вправо: иначе имя задачи уезжает.
   const overflow = await backlog
     .locator('.overflow-x-auto')
@@ -3756,10 +3756,10 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'setSize', taskId: '702', size: 'XL' });
   await expect(
-    page.getByText('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.'),
+    page.getByText('XL в неделю не попадает: разбейте задачу или поставьте размер меньше.'),
   ).toBeVisible();
   await expect(
-    page.getByText('Слишком большая: разбейте задачу, в спринт она не попадёт.'),
+    page.getByText('Слишком большая: разбейте задачу, в неделю она не попадёт.'),
   ).toBeVisible();
   // Перенос в спринт закрыт для XL.
   await expect(
@@ -3769,7 +3769,7 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   // Пачкой тоже не пройдёт, и ни одной записи не уйдёт.
   await page.getByRole('checkbox', { name: 'Выбрать задачу Огромная задача' }).check();
   await choose(page, page.getByRole('combobox', { name: 'Перенести выбранные' }), '201');
-  await expect(page.getByText(/XL в спринт не попадает, снимите выбор/)).toBeVisible();
+  await expect(page.getByText(/XL в неделю не попадает, снимите выбор/)).toBeVisible();
   expect(api.posts).toHaveLength(1);
 
   // Размер меньше снимает запрет.
@@ -4003,13 +4003,13 @@ test('спринты: завершение с выбором судьбы нез
   await expect(dialog.getByText('Первая незавершённая')).toBeVisible();
   await expect(dialog.getByText('Вторая незавершённая')).toBeVisible();
   await expect(dialog.getByText('Готовая')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Все в следующий спринт' }).click();
+  await dialog.getByRole('button', { name: 'Все в следующую неделю' }).click();
   await choose(
     page,
     dialog.getByRole('combobox', { name: 'Куда перенести Вторая незавершённая после завершения' }),
     'backlog',
   );
-  await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+  await dialog.getByRole('button', { name: 'Завершить неделю' }).click();
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({
     action: 'completeSprint',
@@ -4040,13 +4040,13 @@ test('спринты: перегрузка при завершении подт�
     dialog.getByRole('combobox', { name: 'Куда перенести Переносимая задача после завершения' }),
     '202',
   );
-  await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+  await dialog.getByRole('button', { name: 'Завершить неделю' }).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('36 ч');
   await ask.getByRole('button', { name: 'Отмена' }).click();
   expect(api.posts).toEqual([]);
 
-  await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+  await dialog.getByRole('button', { name: 'Завершить неделю' }).click();
   await ask.getByRole('button', { name: 'Всё равно завершить' }).click();
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({
@@ -4297,10 +4297,10 @@ test('спринты: активный спринт можно останови�
     .click();
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'stopSprint', sprintId: '201' });
-  await expect(page.getByText('Спринт остановлен')).toBeVisible();
+  await expect(page.getByText('Неделя остановлена')).toBeVisible();
 
   await page
-    .getByRole('region', { name: 'История спринтов' })
+    .getByRole('region', { name: 'История недель' })
     .locator('summary')
     .filter({ hasText: 'Прошлая неделя' })
     .click();
@@ -4321,7 +4321,7 @@ test('спринты: чужой неделей не управляют, но з
   await expect(week.getByText('Управляет ответственный недели')).toBeVisible();
   await expect(week.getByRole('button', { name: 'Остановить' })).toBeDisabled();
   await expect(week.getByRole('button', { name: 'Завершить' })).toBeDisabled();
-  await expect(week.getByRole('button', { name: 'Изменить спринт' })).toBeDisabled();
+  await expect(week.getByRole('button', { name: 'Изменить неделю' })).toBeDisabled();
   // Состав недели это работа команды, её не запираем.
   await expect(week.getByRole('button', { name: 'Добавить задачу' })).toBeEnabled();
 });
@@ -4337,7 +4337,7 @@ test('спринты: переключатель недель показывае
   await mockSprintBoard(page, boardFixture([active, planned], []));
   await page.goto('/sprints');
 
-  const tabs = page.getByRole('tablist', { name: 'Переключение спринтов' });
+  const tabs = page.getByRole('tablist', { name: 'Переключение недель' });
   await expect(tabs.getByRole('tab')).toHaveCount(2);
   await expect(tabs.getByRole('tab', { name: /Текущая неделя/ })).toHaveAttribute(
     'aria-selected',
@@ -4379,7 +4379,7 @@ test('спринты: история показывает часы недели 
   await mockSprintBoard(page, boardFixture([newer, older], []));
   await page.goto('/sprints');
 
-  const history = page.getByRole('region', { name: 'История спринтов' });
+  const history = page.getByRole('region', { name: 'История недель' });
   // В свёрнутой строке уже видно, сколько сделано из плана.
   await expect(history).toContainText('Задач: 2 из 2, часов: 24 из 24');
 
@@ -4417,7 +4417,7 @@ test('спринты: задачу можно создать сразу в не�
   await page.goto('/sprints');
 
   await page.getByRole('button', { name: 'Добавить задачу' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Задача в спринт' });
+  const dialog = page.getByRole('dialog', { name: 'Задача в неделю' });
   await dialog.getByLabel('Название').fill('Новая задача недели');
   await dialog.getByRole('button', { name: 'Добавить' }).click();
 
@@ -4436,13 +4436,13 @@ test('спринты: вторую неделю планируют заране�
   await page.goto('/sprints');
 
   // Запланированная неделя открывается вкладкой: её видно и можно наполнять заранее.
-  const tabs = page.getByRole('tablist', { name: 'Переключение спринтов' });
+  const tabs = page.getByRole('tablist', { name: 'Переключение недель' });
   await tabs.getByRole('tab', { name: /Следующая неделя/ }).click();
   await expect(page.getByRole('region', { name: 'Следующая неделя' })).toBeVisible();
 
   // Пока идёт текущая, запуск заблокирован: у команды один пул часов.
   await expect(page.getByRole('button', { name: 'Запустить' })).toBeDisabled();
-  await expect(page.getByText('Сначала завершите текущий спринт')).toBeVisible();
+  await expect(page.getByText('Сначала завершите текущую неделю')).toBeVisible();
   expect(api.posts).toEqual([]);
 
   // Текущая неделя по-прежнему открывается вкладкой и остаётся активной.
