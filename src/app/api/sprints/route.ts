@@ -149,8 +149,18 @@ export async function POST(req: NextRequest) {
             seen.add(taskId);
             moves.push({ taskId, to });
           }
+          const summary = optionalText(body.summary).slice(0, 2000);
           return NextResponse.json(
-            await completeSprint(call, memberId, projectId, sprintId, moves, userId, admin),
+            await completeSprint(
+              call,
+              memberId,
+              projectId,
+              sprintId,
+              moves,
+              userId,
+              admin,
+              summary,
+            ),
           );
         }
         case 'moveTask': {

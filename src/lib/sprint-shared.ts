@@ -87,6 +87,8 @@ export type Sprint = {
   stats: SprintStats;
   /** Ответственный недели или админ. Клиент гасит кнопки, сервер проверяет то же самое. */
   canManage?: boolean;
+  /** Итог недели, который ПМ написал при завершении. */
+  result?: string;
 };
 
 export type SprintBoard = {

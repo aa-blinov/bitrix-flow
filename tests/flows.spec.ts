@@ -3518,7 +3518,7 @@ test(
 
     await choose(
       page,
-      page.getByRole('combobox', { name: 'Куда перенести Собрать контракт' }),
+      page.getByRole('combobox', { name: 'Неделя задачи Собрать контракт' }),
       '201',
     );
     await expect.poll(() => api.posts.length).toBe(3);
@@ -3763,7 +3763,7 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   ).toBeVisible();
   // Перенос в спринт закрыт для XL.
   await expect(
-    page.getByRole('combobox', { name: 'Куда перенести Огромная задача' }),
+    page.getByRole('combobox', { name: 'Неделя задачи Огромная задача' }),
   ).toBeDisabled();
 
   // Пачкой тоже не пройдёт, и ни одной записи не уйдёт.
@@ -3775,9 +3775,7 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   // Размер меньше снимает запрет.
   await choose(page, page.getByRole('combobox', { name: 'Размер задачи Огромная задача' }), 'S');
   await expect.poll(() => api.posts.length).toBe(2);
-  await expect(
-    page.getByRole('combobox', { name: 'Куда перенести Огромная задача' }),
-  ).toBeEnabled();
+  await expect(page.getByRole('combobox', { name: 'Неделя задачи Огромная задача' })).toBeEnabled();
 });
 
 test('спринты: плашка человека в ёмкости показывает только его задачи', async ({ page }) => {
@@ -3884,7 +3882,7 @@ test('спринты: перегрузка подтверждается, отм�
   await page.goto('/sprints');
   await expect(page.getByText(/Без исполнителя: задач 1, часов 3/)).toBeVisible();
 
-  const move = page.getByRole('combobox', { name: 'Куда перенести Ещё задача' });
+  const move = page.getByRole('combobox', { name: 'Неделя задачи Ещё задача' });
   await choose(page, move, '201');
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('36 ч');
@@ -3965,7 +3963,7 @@ test('спринты: перенос между спринтами и в бэк�
 
   await choose(
     page,
-    page.getByRole('combobox', { name: 'Куда перенести Переносимая задача' }),
+    page.getByRole('combobox', { name: 'Неделя задачи Переносимая задача' }),
     '202',
   );
   await expect.poll(() => api.posts.length).toBe(1);
@@ -3978,7 +3976,7 @@ test('спринты: перенос между спринтами и в бэк�
   await page.getByRole('tab', { name: /Следующая неделя/ }).click();
   await choose(
     page,
-    page.getByRole('combobox', { name: 'Куда перенести Переносимая задача' }),
+    page.getByRole('combobox', { name: 'Неделя задачи Переносимая задача' }),
     'backlog',
   );
   await expect.poll(() => api.posts.length).toBe(2);
@@ -3997,6 +3995,7 @@ test('спринты: завершение с выбором судьбы нез
   await page.goto('/sprints');
   await page.getByRole('button', { name: 'Завершить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Завершить «Текущая неделя»?' });
+  await dialog.getByLabel('Итог недели').fill('Закрыли главное, переносим хвосты');
   // Перед закрытием видно, что именно закрываем: задачи, план и факт.
   await expect(dialog.getByText('Задач: 1 из 3')).toBeVisible();
   await expect(dialog.getByText('план 27 ч')).toBeVisible();
@@ -4015,6 +4014,7 @@ test('спринты: завершение с выбором судьбы нез
   expect(api.posts[0]).toMatchObject({
     action: 'completeSprint',
     sprintId: '201',
+    summary: 'Закрыли главное, переносим хвосты',
     moves: [
       { taskId: '301', to: '202' },
       { taskId: '302', to: 'backlog' },
@@ -4375,6 +4375,7 @@ test('спринты: история показывает часы недели 
     sprintTask('912', 'Закрыть отчёт', { size: 'M', done: true, status: '5' }),
     sprintTask('913', 'Починить ленту', { size: 'S', done: true, status: '5' }),
   ]);
+  newer.result = 'Закрыли отчёт и ленту';
   await mockSprintBoard(page, boardFixture([newer, older], []));
   await page.goto('/sprints');
 
@@ -4382,6 +4383,8 @@ test('спринты: история показывает часы недели 
   // В свёрнутой строке уже видно, сколько сделано из плана.
   await expect(history).toContainText('Задач: 2 из 2, часов: 24 из 24');
 
+  await history.locator('summary').filter({ hasText: 'Неделя 01.12' }).click();
+  await expect(history).toContainText('Итог: Закрыли отчёт и ленту');
   await history.getByText('Сравнить недели').click();
   const table = history.getByRole('table');
   await expect(table).toBeVisible();

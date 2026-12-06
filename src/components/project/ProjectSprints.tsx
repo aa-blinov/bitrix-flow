@@ -488,12 +488,14 @@ function Capacity({
   /** Имя человека из справочника: в зеркале его может не быть, и тогда было «#12». */
   users: Array<{ id: string; name: string }>;
 }) {
+  // Имя берём из справочника портала: в зеркале фамилия могла остаться старой,
+  // и тогда один человек был «Максим Максищев» в строке и «Мясищев» в итоге.
   const nameOf = (person: SprintStats['people'][number]) =>
-    person.name.startsWith('#')
-      ? users.find((user) => user.id === person.id)?.name || person.name
-      : person.name;
+    users.find((user) => user.id === person.id)?.name || person.name;
   const unassigned = stats.people.find((person) => person.id === 'unassigned');
   const assigned = stats.people.filter((person) => person.id !== 'unassigned');
+  const assignedIds = new Set(assigned.map((person) => person.id));
+  const outside = users.filter((user) => !assignedIds.has(user.id));
   const overloaded = assigned.filter((person) => person.overloaded).length;
   // На телефоне ёмкость по умолчанию свёрнута: доска должна начинаться на первом экране.
   const [open, setOpen] = useState(false);
@@ -586,6 +588,20 @@ function Capacity({
         <p className="text-xs text-ink-faint">
           {t('Ёмкость считается по людям, у которых есть задачи в неделе')}
         </p>
+        {outside.length > 0 && (
+          <details className="text-xs">
+            <summary className="cursor-pointer text-ink-soft">
+              {t('Вне недели: {0} чел.', outside.length)}
+            </summary>
+            <p className="mt-1 text-ink-faint">
+              {outside
+                .slice(0, 12)
+                .map((user) => user.name)
+                .join(', ')}
+              {outside.length > 12 ? ` ${t('и ещё {0}', outside.length - 12)}` : ''}
+            </p>
+          </details>
+        )}
         {assigned.length > 0 && (
           <p className="text-xs text-ink-soft">
             {t(
@@ -843,7 +859,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
           <SelectField
             size="sm"
             variant="underline"
-            aria-label={t('Куда перенести {0}', task.title)}
+            aria-label={t('Неделя задачи {0}', task.title)}
             value={place}
             disabled={busy || task.size === 'XL'}
             title={
@@ -900,17 +916,23 @@ const SprintTaskCard = memo(function SprintTaskCard({
           </Badge>
         )}
       </div>
-      <p className="truncate text-xs font-medium text-ink-soft" title={task.projectName}>
+      <p
+        className="truncate text-xs font-medium text-ink-soft max-lg:hidden"
+        title={task.projectName}
+      >
         {task.projectName || t('Без проекта')}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+        <span className="max-w-40 truncate font-medium lg:hidden" title={task.projectName}>
+          {task.projectName || t('Без проекта')}
+        </span>
         <TaskTypePriority prio={task.prio} kind={task.kind} />
         <span>{task.deadline ? portalDay(task.deadline) : t('Без срока')}</span>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <SelectField
           size="sm"
-          className="min-w-0 flex-[1_1_45%]"
+          className="min-w-0"
           label={showFieldLabels ? t('Размер') : undefined}
           aria-label={t('Размер задачи {0}', task.title)}
           value={task.size || ''}
@@ -921,7 +943,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         />
         <SelectField
           size="sm"
-          className="min-w-0 flex-[2_1_50%]"
+          className="min-w-0"
           label={showFieldLabels ? t('Исполнитель') : undefined}
           aria-label={t('Исполнитель задачи {0}', task.title)}
           value={task.responsibleId}
@@ -935,7 +957,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         {activeSprintId === place && (
           <SelectField
             size="sm"
-            className="min-w-0 flex-[1_1_45%]"
+            className="min-w-0"
             label={showFieldLabels ? t('Статус') : undefined}
             aria-label={t('Статус задачи {0}', task.title)}
             value={taskStatus(task.status)}
@@ -946,9 +968,9 @@ const SprintTaskCard = memo(function SprintTaskCard({
         )}
         <SelectField
           size="sm"
-          className="min-w-0 flex-[2_1_100%]"
-          label={showFieldLabels ? t('Куда перенести') : undefined}
-          aria-label={t('Куда перенести {0}', task.title)}
+          className={activeSprintId === place ? 'min-w-0' : 'col-span-2 min-w-0'}
+          label={showFieldLabels ? t('Неделя') : undefined}
+          aria-label={t('Неделя задачи {0}', task.title)}
           value={place}
           disabled={busy || task.size === 'XL'}
           title={
@@ -1035,6 +1057,7 @@ export default function ProjectSprints() {
   const [dateStart, setDateStart] = useState('');
   const [dateEnd, setDateEnd] = useState('');
   const [completing, setCompleting] = useState<Sprint | null>(null);
+  const [completionResult, setCompletionResult] = useState('');
   // Новая задача сразу в неделю: создаём в проекте и переносим в показанный спринт.
   const [addOpen, setAddOpen] = useState(false);
   const [addTitle, setAddTitle] = useState('');
@@ -1850,6 +1873,7 @@ export default function ProjectSprints() {
         sprint.tasks.filter((task) => !task.done).map((task) => [task.id, 'backlog']),
       ),
     );
+    setCompletionResult('');
     setCompleting(sprint);
   }
 
@@ -1903,7 +1927,12 @@ export default function ProjectSprints() {
     }
     if (
       await act(
-        { action: 'completeSprint', sprintId: completing.id, moves },
+        {
+          action: 'completeSprint',
+          sprintId: completing.id,
+          moves,
+          summary: completionResult.trim(),
+        },
         { lock: true, reload: true },
       )
     ) {
@@ -2008,7 +2037,7 @@ export default function ProjectSprints() {
       {/* Одна полоса на весь экран: сначала что смотрим (неделя), потом чем сужаем (фильтры),
           потом действие. Фильтры действуют и на доску спринта, и на бэклог, поэтому стоят
           над обоими, а не внутри бэклога. */}
-      <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-canvas px-4 py-3 lg:px-6">
+      <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-canvas px-4 py-3 max-lg:static lg:px-6">
         {liveSprints.length > 1 && (
           <div
             role="tablist"
@@ -2050,7 +2079,7 @@ export default function ProjectSprints() {
         />
         {/* На телефоне подсказка и кнопка делят одну строку, на компьютере идут как раньше. */}
         <div className="flex w-full items-center gap-2 sm:contents">
-          <span className="min-w-0 flex-1 text-[11px] text-ink-faint sm:flex-none">
+          <span className="min-w-0 flex-1 text-[11px] text-ink-faint max-sm:hidden sm:flex-none">
             {t('Фильтры сужают неделю и бэклог сразу')}
           </span>
           <Button
@@ -2123,7 +2152,7 @@ export default function ProjectSprints() {
                   )}
                   {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
                   <div className="flex w-full flex-nowrap gap-2 overflow-x-auto [&>*]:shrink-0 sm:ml-auto sm:w-auto sm:flex-wrap">
-                    <Button size="sm" variant="quiet" disabled={busy} onClick={openAdd}>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={openAdd}>
                       <span className="sm:hidden">{t('Добавить')}</span>
                       <span className="hidden sm:inline">{t('Добавить задачу')}</span>
                     </Button>
@@ -2151,7 +2180,7 @@ export default function ProjectSprints() {
                         </Button>
                         <Button
                           size="sm"
-                          variant="secondary"
+                          variant="quiet"
                           className="max-sm:order-first"
                           disabled={busy || !canManage}
                           title={!canManage ? t('Управляет ответственный недели') : undefined}
@@ -2569,6 +2598,9 @@ export default function ProjectSprints() {
                       )}
                     </summary>
                     {sprint.goal && <p className="mt-2 text-sm text-ink-soft">{sprint.goal}</p>}
+                    {sprint.result && (
+                      <p className="mt-2 text-sm text-ink">{t('Итог: {0}', sprint.result)}</p>
+                    )}
                     <div className="mt-2">
                       <Button
                         size="sm"
@@ -2778,6 +2810,12 @@ export default function ProjectSprints() {
       >
         {completing && (
           <div className="space-y-4">
+            <TextArea
+              label={t('Итог недели')}
+              value={completionResult}
+              onChange={(event) => setCompletionResult(event.target.value)}
+              placeholder={t('Что сделали, что не сделали и почему')}
+            />
             <div className="rounded-ui border border-line bg-surface p-3 text-sm">
               <p className="text-ink-soft">
                 {completing.goal ? t('Цель: {0}', completing.goal) : t('Цель не задана')}
@@ -2882,9 +2920,7 @@ export default function ProjectSprints() {
                     ))}
                 </ul>
               </>
-            ) : (
-              <p className="text-sm text-ink-soft">{t('Незавершённых задач нет.')}</p>
-            )}
+            ) : null}
           </div>
         )}
       </Modal>

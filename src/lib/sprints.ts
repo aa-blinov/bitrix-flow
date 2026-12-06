@@ -34,6 +34,7 @@ import {
 } from './sprint-shared';
 import { sizeHoursSettings } from './size-settings';
 import { freezeSprintHours, frozenSprintHours } from './sprint-history';
+import { saveSprintResult, sprintResults } from './sprint-results';
 
 export type Call = (
   method: string,
@@ -584,11 +585,16 @@ export async function loadSprintBoard(
     hours,
     frozen,
   );
+  const results = await sprintResults(
+    memberId,
+    built.sprints.map((sprint) => sprint.id),
+  );
   const board = {
     ...built,
     sprints: built.sprints.map((sprint) => ({
       ...sprint,
       canManage: admin || sprint.ownerId === String(userId),
+      result: results.get(sprint.id) || '',
     })),
     sizeHours: hours,
   };
@@ -1265,6 +1271,7 @@ export async function completeSprint(
   moves: SprintMove[],
   userId = memberId,
   admin = false,
+  summary = '',
 ) {
   const target = await sprintProject(call, memberId, userId, projectId);
   const { task, tags } = await readTask(call, sprintId);
@@ -1342,6 +1349,16 @@ export async function completeSprint(
     );
   }
   await saveMirror(memberId, sprintId, { ...task, status: '5' }, tags);
+  // Итог недели остаётся и в истории, и комментарием к служебной задаче:
+  // история читает его из Mongo, команда видит в портале.
+  if (summary.trim()) {
+    await saveSprintResult(memberId, sprintId, summary);
+    await call(
+      'task.commentitem.add',
+      { TASKID: Number(sprintId), FIELDS: { POST_MESSAGE: summary.trim().slice(0, 2000) } },
+      true,
+    ).catch(() => {});
+  }
   // История спринта фиксируется здесь: часы размеров дальше могут поменяться.
   await freezeSprintHours(memberId, sprintId, await sizeHoursSettings());
   return { sprintId, status: 'completed' as const, moved, historySaved };
