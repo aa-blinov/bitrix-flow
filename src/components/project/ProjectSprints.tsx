@@ -1027,6 +1027,10 @@ function useNarrowScreen() {
   return narrow;
 }
 
+// Страница бэклога: 256 задач по 50 строк давали 3000 узлов DOM и 350-мс длинные задачи
+// гидратации на телефоне. Остальное открывает «Показать ещё».
+const BACKLOG_PAGE = 20;
+
 // Доска нужна сразу: запрос стартует при загрузке чанка, а не после гидратации.
 // Так холодный вход не ждёт, пока React смонтирует компонент и эффекты.
 let boardPrefetch: Promise<SprintBoard | null> | null = null;
@@ -1075,7 +1079,7 @@ export default function ProjectSprints() {
   const [editing, setEditing] = useState<Sprint | null>(null);
   const [createError, setCreateError] = useState('');
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
-  const [backlogLimit, setBacklogLimit] = useState(50);
+  const [backlogLimit, setBacklogLimit] = useState(BACKLOG_PAGE);
   const [search, setSearch] = useState('');
   const [groupBy, setGroupBy] = useState<'none' | 'project' | 'assignee'>('none');
   const [sort, setSort] = useState<BacklogSort>(savedSort);
@@ -1274,7 +1278,7 @@ export default function ProjectSprints() {
     .sort((a, b) => a.label.localeCompare(b.label, 'ru'));
   const setFilter = (key: FilterFieldKey, value: string) => {
     setFilters((current) => ({ ...current, [key]: value }));
-    setBacklogLimit(50);
+    setBacklogLimit(BACKLOG_PAGE);
   };
   const chosen = (key: FilterFieldKey) => splitValues(filters[key], 'all');
   // Плашка человека в ёмкости и фильтр «Исполнитель» это одно условие.
@@ -2117,7 +2121,7 @@ export default function ProjectSprints() {
           onChange={setFilter}
           onApplyPreset={(preset) => {
             setFilters({ ...EMPTY_FILTERS, ...preset.values });
-            setBacklogLimit(50);
+            setBacklogLimit(BACKLOG_PAGE);
           }}
           onReset={() => setFilters(EMPTY_FILTERS)}
         />
@@ -2484,7 +2488,7 @@ export default function ProjectSprints() {
                   value={search}
                   onChange={(value) => {
                     setSearch(value);
-                    setBacklogLimit(50);
+                    setBacklogLimit(BACKLOG_PAGE);
                   }}
                 />
                 <SelectField
@@ -2628,7 +2632,10 @@ export default function ProjectSprints() {
                 </p>
               )}
               {listedBacklog.length > visibleBacklogTasks.length && (
-                <Button variant="secondary" onClick={() => setBacklogLimit((limit) => limit + 50)}>
+                <Button
+                  variant="secondary"
+                  onClick={() => setBacklogLimit((limit) => limit + BACKLOG_PAGE)}
+                >
                   {t('Показать ещё')}
                 </Button>
               )}

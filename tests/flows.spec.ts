@@ -3428,8 +3428,10 @@ test('спринты: большой бэклог показывает зада�
   await page.goto('/sprints');
   const region = page.getByRole('region', { name: 'Бэклог' });
   const cards = region.locator('[data-task-id]');
-  await expect(cards).toHaveCount(50);
+  await expect(cards).toHaveCount(20);
   await expect(region).toContainText('Задач: 56');
+  await region.getByRole('button', { name: 'Показать ещё' }).click();
+  await expect(cards).toHaveCount(40);
   await region.getByRole('button', { name: 'Показать ещё' }).click();
   await expect(cards).toHaveCount(56);
 
@@ -3439,7 +3441,7 @@ test('спринты: большой бэклог показывает зада�
   await pickFilter(page, 'Проект', 'Маркетинг Q4');
   await expect(cards).toHaveCount(1);
   await page.getByRole('button', { name: /^Сбросить \d/ }).click();
-  await expect(cards).toHaveCount(50);
+  await expect(cards).toHaveCount(20);
 });
 
 test('спринты: статус задачи меняется через действие Битрикса', async ({ page }) => {
