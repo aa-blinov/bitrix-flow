@@ -19,6 +19,7 @@ import { TextField } from '@/components/monos/TextField';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { useTaskToasts } from '@/components/monos/toast';
 import { mapBxPriority } from '@/lib/bitrix24';
+import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { dateFormat, t } from '@/lib/i18n';
 import { mapBitrixTaskStatus } from '@/lib/task-status';
 import type { BxTask } from '@/types/bitrix';
@@ -100,6 +101,9 @@ const portalDay = (value: string) => DAY.format(new Date(`${value.slice(0, 10)}T
 // 13.12 23:59 в поясе +05 портал отдаёт как 14.12 01:59, и срез даты показывал
 // «7–14» при названии «07.12–13.12». Форматируем в поясе браузера.
 const sprintDay = (value: string) => DAY.format(new Date(value));
+// В названии задачи из портала встречается BBCode ([USER=83]…[/USER]). В списке
+// он выглядел сырой разметкой; показываем текст, который прочитает человек.
+const taskTitle = (task: SprintTask) => bitrixPlainText(task.title) || task.title;
 const range = (sprint: Sprint) =>
   sprint.dateStart && sprint.dateEnd
     ? `${sprintDay(sprint.dateStart)} – ${sprintDay(sprint.dateEnd)}`
@@ -704,9 +708,9 @@ const SprintTaskCard = memo(function SprintTaskCard({
               onPointerEnter={prefetchTaskModal}
               onFocus={prefetchTaskModal}
               className="min-w-0 truncate text-left text-sm text-ink hover:underline"
-              title={task.title}
+              title={taskTitle(task)}
             >
-              {task.title}
+              {taskTitle(task)}
             </button>
             {task.size && !asRow && (
               <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
@@ -846,7 +850,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
             task.done ? 'line-through' : ''
           }`}
         >
-          {task.title}
+          {taskTitle(task)}
         </button>
         {task.size && (
           <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
@@ -2558,7 +2562,7 @@ export default function ProjectSprints() {
                             onClick={() => void open(task.id)}
                             className="text-left hover:underline"
                           >
-                            {task.title}
+                            {taskTitle(task)}
                           </button>
                           {task.size
                             ? ` · ${task.size === 'XL' ? 'XL' : `${task.size} (${hours(hoursOfSize(task.size, sizeHours))})`}`
@@ -2805,7 +2809,7 @@ export default function ProjectSprints() {
                         key={task.id}
                         className="flex flex-wrap items-center gap-3 rounded-ui border border-line p-2"
                       >
-                        <span className="min-w-0 flex-1 text-sm text-ink">{task.title}</span>
+                        <span className="min-w-0 flex-1 text-sm text-ink">{taskTitle(task)}</span>
                         <SelectField
                           size="sm"
                           className="w-52"
