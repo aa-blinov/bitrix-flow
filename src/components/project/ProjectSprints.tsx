@@ -96,7 +96,11 @@ const sizeOptions = (sizes: readonly TaskSize[], hours: SizeHours = SIZE_HOURS) 
 ];
 const kindOptions = () => [
   { value: '', label: '—' },
-  ...TASK_KINDS.map((value) => ({ value, label: t(KIND_LABELS[value]) })),
+  ...TASK_KINDS.map((value) => ({
+    value,
+    label: t(KIND_LABELS[value]),
+    display: value === 'debt' ? t('Долг') : t(KIND_LABELS[value]),
+  })),
 ];
 
 const portalDay = (value: string) => DAY.format(new Date(`${value.slice(0, 10)}T12:00:00`));
@@ -111,6 +115,7 @@ const range = (sprint: Sprint) =>
   sprint.dateStart && sprint.dateEnd
     ? `${sprintDay(sprint.dateStart)} – ${sprintDay(sprint.dateEnd)}`
     : '';
+
 const statusLabel = () => ({
   active: t('Идёт'),
   planned: t('Запланирован'),
@@ -2195,8 +2200,7 @@ export default function ProjectSprints() {
                           title={!canManage ? t('Управляет ответственный недели') : undefined}
                           onClick={() => void stopActive(shown)}
                         >
-                          <span className="sm:hidden">{t('Пауза')}</span>
-                          <span className="hidden sm:inline">{t('Остановить')}</span>
+                          {t('Остановить')}
                         </Button>
                         <Button
                           size="sm"
@@ -2255,9 +2259,19 @@ export default function ProjectSprints() {
                     )}
                   </div>
                 </div>
-                <p className="text-sm text-ink-soft max-sm:line-clamp-2">
-                  {shown.goal || t('Цель не задана')}
-                </p>
+                {shown.goal ? (
+                  <p className="text-sm text-ink-soft max-sm:line-clamp-2">{shown.goal}</p>
+                ) : canManage ? (
+                  <button
+                    type="button"
+                    onClick={() => openEdit(shown)}
+                    className="text-left text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
+                  >
+                    {t('Цель не задана · Задать')}
+                  </button>
+                ) : (
+                  <p className="text-sm text-ink-soft">{t('Цель не задана')}</p>
+                )}
                 <PlanLine sprint={shown} backlog={backlogStats} />
                 {shown.status === 'active' ? (
                   <SprintSummary sprint={shown} userId={currentUser.id} />
