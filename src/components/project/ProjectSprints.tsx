@@ -1031,21 +1031,12 @@ function useNarrowScreen() {
 // гидратации на телефоне. Остальное открывает «Показать ещё».
 const BACKLOG_PAGE = 20;
 
-// Доска нужна сразу: запрос стартует при загрузке чанка, а не после гидратации.
-// Так холодный вход не ждёт, пока React смонтирует компонент и эффекты.
-let boardPrefetch: Promise<SprintBoard | null> | null = null;
-function prefetchBoard() {
-  if (!boardPrefetch && typeof window !== 'undefined') {
-    boardPrefetch = fetch('/api/sprints')
-      .then((response) => (response.ok ? (response.json() as Promise<SprintBoard>) : null))
-      .catch(() => null);
-  }
-  return boardPrefetch;
-}
-if (typeof window !== 'undefined') void prefetchBoard();
-
 /** Недельные спринты на тегах Битрикса: активная доска, план, история и бэклог. */
-export default function ProjectSprints() {
+export default function ProjectSprints({
+  initialBoard = null,
+}: {
+  initialBoard?: SprintBoard | null;
+}) {
   const toasts = useTaskToasts();
   const isMobile = useNarrowScreen();
   const confirm = useConfirm();
@@ -1060,10 +1051,11 @@ export default function ProjectSprints() {
     [storeProjects],
   );
   const currentUser = useKanbanStore((state) => state.currentUser);
-  const [board, setBoard] = useState<SprintBoard | null>(null);
+  const [board, setBoard] = useState<SprintBoard | null>(initialBoard);
   // Обработчики карточек стабильны (иначе memo не работает), поэтому доску они читают из ref,
   // а не из замыкания рендера. commit держит ref и состояние в одном шаге.
-  const boardRef = useRef<SprintBoard | null>(null);
+  const boardRef = useRef<SprintBoard | null>(initialBoard);
+  const lastInitialBoard = useRef(initialBoard);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const commit = useCallback((next: SprintBoard | null) => {
     boardRef.current = next;
@@ -1125,15 +1117,9 @@ export default function ProjectSprints() {
     const controller = new AbortController();
     request.current = controller;
     try {
-      // Первый запрос уже мог уйти на загрузке чанка. Если он не удался,
-      // повторяем обычным fetch, чтобы экран не показывал ошибку из-за гонки.
-      let data = boardPrefetch ? await boardPrefetch : null;
-      boardPrefetch = null;
-      if (!data) {
-        const response = await fetch('/api/sprints', { signal: controller.signal });
-        if (!response.ok) throw new Error(`HTTP_${response.status}`);
-        data = (await response.json()) as SprintBoard;
-      }
+      const response = await fetch('/api/sprints', { signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP_${response.status}`);
+      const data = (await response.json()) as SprintBoard;
       if (!controller.signal.aborted) {
         commit(data);
         setFailed(false);
@@ -1161,9 +1147,18 @@ export default function ProjectSprints() {
   }, [armSkipReload]);
 
   useEffect(() => {
+    // Прод отдаёт первую доску в HTML. В мок-режиме и при ошибке сервера
+    // остаётся клиентский fetch, чтобы экран не зависел от одного пути загрузки.
+    if (initialBoard) {
+      if (lastInitialBoard.current !== initialBoard) {
+        lastInitialBoard.current = initialBoard;
+        commit(initialBoard);
+      }
+      return;
+    }
     void load();
     return () => request.current?.abort();
-  }, [load]);
+  }, [initialBoard, load, commit]);
 
   useEffect(() => {
     if (tasksVersion === lastVersion.current) return;

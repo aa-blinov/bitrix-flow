@@ -108,7 +108,7 @@ export const NAV_ITEMS = [
     icon: CalendarSync,
     section: 'tasks',
     get label() {
-      return t('Недели');
+      return t('Спринты');
     },
   },
   {

@@ -18,6 +18,28 @@ export function isTransportFailure(error: unknown) {
   return /^BITRIX24_/.test(message) || Boolean((error as NodeJS.ErrnoException)?.code);
 }
 
+// Один и тот же вызов портала нужен и роутам, и серверному рендеру первой доски.
+export function createPersonCall(
+  person: Person,
+): (
+  method: string,
+  params?: Record<string, unknown> | unknown[],
+  mutation?: boolean,
+  json?: boolean,
+  v3?: boolean,
+) => Promise<any> {
+  return async (method, params = {}, mutation = false, json = false, v3 = false) => {
+    if (isMockEnabled()) return mockHandle(method, params as Record<string, string>);
+    // Повтор POST отправил бы сообщение дважды, поэтому гонка адресов только на чтении.
+    return bx24OAuth(person.memberId, method, params, {
+      parallel: !mutation,
+      json,
+      v3,
+      asUser: person.userId,
+    });
+  };
+}
+
 export async function withMessenger(
   req: NextRequest,
   run: (
@@ -38,23 +60,7 @@ export async function withMessenger(
   if (!person) return NextResponse.json({ error: 'MEMBER_ID_REQUIRED' }, { status: 401 });
   const { memberId } = person;
 
-  const call = async (
-    method: string,
-    params: Record<string, unknown> | unknown[] = {},
-    mutation = false,
-    json = false,
-    v3 = false,
-  ) => {
-    if (isMockEnabled()) return mockHandle(method, params as Record<string, string>);
-    // Повтор POST отправил бы сообщение дважды, поэтому гонка адресов только на чтении.
-    // json нужен методам im.v2.*: вложенные fields форма передать не может.
-    return bx24OAuth(memberId, method, params, {
-      parallel: !mutation,
-      json,
-      v3,
-      asUser: person.userId,
-    });
-  };
+  const call = createPersonCall(person);
 
   try {
     return await run(call, memberId, person.userId, person);
