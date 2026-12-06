@@ -96,9 +96,13 @@ const kindOptions = () => [
 ];
 
 const portalDay = (value: string) => DAY.format(new Date(`${value.slice(0, 10)}T12:00:00`));
+// Границы спринта это моменты времени, а не календарные даты портала: конец недели
+// 13.12 23:59 в поясе +05 портал отдаёт как 14.12 01:59, и срез даты показывал
+// «7–14» при названии «07.12–13.12». Форматируем в поясе браузера.
+const sprintDay = (value: string) => DAY.format(new Date(value));
 const range = (sprint: Sprint) =>
   sprint.dateStart && sprint.dateEnd
-    ? `${portalDay(sprint.dateStart)} – ${portalDay(sprint.dateEnd)}`
+    ? `${sprintDay(sprint.dateStart)} – ${sprintDay(sprint.dateEnd)}`
     : '';
 const statusLabel = () => ({
   active: t('Идёт'),

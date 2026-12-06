@@ -4319,6 +4319,19 @@ test('спринты: история показывает часы недели 
   await expect(table).toContainText('24');
 });
 
+test('спринты: конец недели показывается в поясе команды, а не сдвигом портала', async ({
+  page,
+}) => {
+  const planned = sprintFixture('201', 'Неделя 07.12–13.12', 'planned');
+  // Портал в +05 отдаёт конец воскресенья как понедельник 01:59; раньше это
+  // превращалось в «7 дек. – 14 дек.» при названии 07.12–13.12.
+  planned.dateStart = '2026-12-07T02:00:00+05:00';
+  planned.dateEnd = '2026-12-14T01:59:00+05:00';
+  await mockSprintBoard(page, boardFixture([planned], []));
+  await page.goto('/sprints');
+  await expect(page.getByText('7 дек. – 13 дек.')).toBeVisible();
+});
+
 test('спринты: задачу можно создать сразу в неделе', async ({ page }) => {
   const planned = sprintFixture('201', 'Неделя API', 'planned');
   const api = await mockSprintBoard(page, boardFixture([planned], []));

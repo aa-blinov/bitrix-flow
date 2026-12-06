@@ -81,6 +81,7 @@ import {
   type TaskSize,
 } from '@/lib/sprint-shared';
 import { orderTasksAsTree } from '@/lib/task-tree';
+import { withUniqueGroupLabels } from '@/lib/group-labels';
 import { fetchProjectStages } from '@/lib/bitrix24';
 import { downloadCsv } from '@/lib/csv';
 import { cn, getBitrixTaskUrl, toLocalInputValue } from '@/lib/utils';
@@ -1560,7 +1561,7 @@ export default function TaskGrid({
           continued: (startOf.get(key) ?? pageStart) < pageStart,
         });
       }
-      return result;
+      return withUniqueGroupLabels(result);
     }
     const labels =
       groupBy === 'stage'
