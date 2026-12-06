@@ -776,6 +776,13 @@ export const EN: Record<string, string> = {
   'Задача в спринт': 'Task into the sprint',
   'Фильтры сужают неделю и бэклог сразу': 'Filters narrow the week and the backlog at once',
   'Мало данных': 'Too little data',
+  '{0} из {1} задач · {2} из {3} ч': '{0} of {1} tasks · {2} of {3} h',
+  'бэклог {0} ч': 'backlog {0} h',
+  'задач без размера: {0}, часы неполные': 'tasks without size: {0}, hours are incomplete',
+  Ёмкость: 'Capacity',
+  'Ёмкость считается по людям, у которых есть задачи в неделе':
+    'Capacity counts only people who have tasks in the week',
+  'Ёмкость {0} ч, свободно {1} ч': 'Capacity {0} h, {1} h free',
   'Осталось работы': 'Work left',
   'Осталось работы: {0} ч': 'Work left: {0} h',
   '{0}: свободно {1} ч': '{0}: {1} h free',

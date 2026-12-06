@@ -302,6 +302,7 @@ function Stat({
 
 // Четыре числа, которые ПМ ищет первым делом: сколько сделано, сколько осталось и успеваем ли.
 function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
+  const narrow = useNarrowScreen();
   const pace = sprintPace(sprint);
   const mine = sprint.stats.people.find((person) => person.id === userId);
   const { done, tasks, doneHours, plannedHours } = sprint.stats;
@@ -310,6 +311,14 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
     on: t('Идём по графику'),
     behind: t('Отстаём от графика'),
   };
+  if (narrow)
+    return (
+      <p className="text-xs text-ink-soft">
+        {t('{0} из {1} задач · {2} из {3} ч', done, tasks, doneHours, plannedHours)}
+        {' · '}
+        {pace && tasks >= 2 ? text[pace.state] : t('Мало данных')}
+      </p>
+    );
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-3 gap-2 lg:grid-cols-4">
@@ -380,14 +389,10 @@ function PlanLine({ sprint, backlog }: { sprint: Sprint; backlog: SprintStats })
           ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
           : t('План {0} из {1} ч, свободно {2} ч', planned, capacity, capacity - planned)}
       {sprint.stats.unsized > 0 ? ` · ${t('в неделе {0} без размера', sprint.stats.unsized)}` : ''}
-      {backlog.plannedHours > 0
-        ? ` · ${t(
-            'бэклог {0} ч у {1}',
-            backlog.plannedHours,
-            Math.max(0, backlog.tasks - backlog.unsized),
-          )}`
+      {backlog.plannedHours > 0 ? ` · ${t('бэклог {0} ч', backlog.plannedHours)}` : ''}
+      {backlog.unsized > 0
+        ? ` · ${t('задач без размера: {0}, часы неполные', backlog.unsized)}`
         : ''}
-      {backlog.unsized > 0 ? ` · ${t('{0} без размера, часы неполные', backlog.unsized)}` : ''}
     </p>
   );
 }
@@ -499,8 +504,8 @@ function Capacity({
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className={`text-sm font-bold text-ink ${open ? '' : 'max-lg:hidden'}`}>
-          {t('Ёмкость по людям')}
+        <h3 className="text-sm font-bold text-ink">
+          {open ? t('Ёмкость по людям') : t('Ёмкость')}
         </h3>
         <span className="text-xs text-ink-soft max-sm:hidden">
           {t('Лимит: {0} ч на человека', SPRINT_CAPACITY_HOURS)}
@@ -508,7 +513,7 @@ function Capacity({
         <Button
           size="sm"
           variant="quiet"
-          className="max-lg:ml-0 max-lg:w-full lg:ml-auto lg:hidden"
+          className="max-lg:ml-auto lg:ml-auto lg:hidden"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
@@ -577,6 +582,9 @@ function Capacity({
             )}
           </ul>
         ) : null}
+        <p className="text-xs text-ink-faint">
+          {t('Ёмкость считается по людям, у которых есть задачи в неделе')}
+        </p>
         {assigned.length > 0 && (
           <p className="text-xs text-ink-soft">
             {t(
@@ -895,7 +903,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         {task.projectName || t('Без проекта')}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-        {!showFieldLabels && <TaskTypePriority prio={task.prio} kind={task.kind} />}
+        <TaskTypePriority prio={task.prio} kind={task.kind} />
         <span>{task.deadline ? portalDay(task.deadline) : t('Без срока')}</span>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -935,26 +943,6 @@ const SprintTaskCard = memo(function SprintTaskCard({
             onChange={(event) => onStatus(task, event.target.value)}
           />
         )}
-        <SelectField
-          size="sm"
-          className="min-w-0 flex-[1_1_45%]"
-          label={showFieldLabels ? t('Приоритет') : undefined}
-          aria-label={t('Приоритет задачи {0}', task.title)}
-          value={task.prio || ''}
-          disabled={busy}
-          options={prioOptions()}
-          onChange={(event) => onMeta(task, 'prio', event.target.value)}
-        />
-        <SelectField
-          size="sm"
-          className="min-w-0 flex-[1_1_45%]"
-          label={showFieldLabels ? t('Тип') : undefined}
-          aria-label={t('Тип задачи {0}', task.title)}
-          value={task.kind || ''}
-          disabled={busy}
-          options={kindOptions()}
-          onChange={(event) => onMeta(task, 'type', event.target.value)}
-        />
         <SelectField
           size="sm"
           className="min-w-0 flex-[2_1_100%]"
@@ -2810,6 +2798,21 @@ export default function ProjectSprints() {
                   {t('сделано {0} ч', completing.stats.doneHours)}
                 </span>
               </div>
+              {(() => {
+                const people = completing.stats.people.filter(
+                  (person) => person.id !== 'unassigned',
+                ).length;
+                const capacity = people * SPRINT_CAPACITY_HOURS;
+                return (
+                  <p className="mt-1 text-ink-soft">
+                    {t(
+                      'Ёмкость {0} ч, свободно {1} ч',
+                      capacity,
+                      Math.max(0, capacity - completing.stats.plannedHours),
+                    )}
+                  </p>
+                );
+              })()}
             </div>
             {completing.tasks.some((task) => !task.done) ? (
               <>
