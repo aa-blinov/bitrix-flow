@@ -91,11 +91,16 @@ export type Sprint = {
   result?: string;
 };
 
+// Первая серверная порция и шаг «Показать ещё» одинаковые, чтобы счётчик не врал.
+export const SPRINT_BACKLOG_PAGE = 20;
+
 export type SprintBoard = {
   scope: 'global' | 'project';
   projectId: string;
   sprints: Sprint[];
   backlog: SprintTask[];
+  /** В первой серверной порции только 20 задач, полный бэклог догрузит клиент. */
+  backlogPartial?: boolean;
   backlogStats: SprintStats;
   /** Часы размеров из настроек: экран считает ёмкость ими же, без второго запроса. */
   sizeHours: SizeHours;

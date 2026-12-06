@@ -32,6 +32,7 @@ import {
   hoursOfSize,
   sprintPace,
   SPRINT_CAPACITY_HOURS,
+  SPRINT_BACKLOG_PAGE,
   SPRINT_SIZES,
   nextSprintDates,
   sprintStats,
@@ -1027,9 +1028,8 @@ function useNarrowScreen() {
   return narrow;
 }
 
-// Страница бэклога: 256 задач по 50 строк давали 3000 узлов DOM и 350-мс длинные задачи
-// гидратации на телефоне. Остальное открывает «Показать ещё».
-const BACKLOG_PAGE = 20;
+// Первая порция и шаг «Показать ещё» общие с серверным рендером.
+const BACKLOG_PAGE = SPRINT_BACKLOG_PAGE;
 
 /** Недельные спринты на тегах Битрикса: активная доска, план, история и бэклог. */
 export default function ProjectSprints({
@@ -1129,6 +1129,12 @@ export default function ProjectSprints({
     }
   }, [commit]);
 
+  // Сервер отдал первые 20 строк. Полный бэклог нужен для поиска, сортировки и «Показать ещё»,
+  // но первый экран не должен ждать его гидратацию.
+  const ensureFullBacklog = useCallback(() => {
+    if (boardRef.current?.backlogPartial) void load();
+  }, [load]);
+
   // Свой bump после действия не должен перечитывать доску: правку мы уже применили локально.
   // Чужие события (карточка задачи, синк, другой экран) по-прежнему приводят к перечитыванию.
   const lastVersion = useRef(tasksVersion);
@@ -1153,6 +1159,13 @@ export default function ProjectSprints({
       if (lastInitialBoard.current !== initialBoard) {
         lastInitialBoard.current = initialBoard;
         commit(initialBoard);
+      }
+      if (initialBoard.backlogPartial) {
+        const timer = window.setTimeout(() => void load(), 1200);
+        return () => {
+          window.clearTimeout(timer);
+          request.current?.abort();
+        };
       }
       return;
     }
@@ -1272,6 +1285,7 @@ export default function ProjectSprints({
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => a.label.localeCompare(b.label, 'ru'));
   const setFilter = (key: FilterFieldKey, value: string) => {
+    ensureFullBacklog();
     setFilters((current) => ({ ...current, [key]: value }));
     setBacklogLimit(BACKLOG_PAGE);
   };
@@ -1388,7 +1402,11 @@ export default function ProjectSprints({
             }, new Map<string, { key: string; label: string; tasks: SprintTask[] }>())
             .values(),
         ].sort((a, b) => a.label.localeCompare(b.label, 'ru'));
-  const backlogStats = sprintStats(backlogTasks);
+  const hasFilters = (Object.keys(filters) as FilterFieldKey[]).some(
+    (key) => filters[key] !== EMPTY_FILTERS[key],
+  );
+  const backlogStats =
+    board?.backlogPartial && !hasFilters && !query ? board.backlogStats : sprintStats(backlogTasks);
 
   const moveTask = useCallback(
     async (task: SprintTask, to: string) => {
@@ -1492,6 +1510,7 @@ export default function ProjectSprints({
   // Доску не перечитываем вовсе: каждая запись уже применила свою правку локально.
   // При сбое остаются выбранными только не дошедшие задачи.
   function chooseSort(value: BacklogSort) {
+    ensureFullBacklog();
     setSort(value);
     try {
       localStorage.setItem(SORT_KEY, value);
@@ -2115,6 +2134,7 @@ export default function ProjectSprints({
           activePreset={activePreset}
           onChange={setFilter}
           onApplyPreset={(preset) => {
+            ensureFullBacklog();
             setFilters({ ...EMPTY_FILTERS, ...preset.values });
             setBacklogLimit(BACKLOG_PAGE);
           }}
@@ -2482,6 +2502,7 @@ export default function ProjectSprints({
                   placeholder={t('Поиск в бэклоге')}
                   value={search}
                   onChange={(value) => {
+                    ensureFullBacklog();
                     setSearch(value);
                     setBacklogLimit(BACKLOG_PAGE);
                   }}
@@ -2510,7 +2531,10 @@ export default function ProjectSprints({
                     { value: 'project', label: t('По проекту') },
                     { value: 'assignee', label: t('По исполнителю') },
                   ]}
-                  onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
+                  onChange={(event) => {
+                    ensureFullBacklog();
+                    setGroupBy(event.target.value as typeof groupBy);
+                  }}
                 />
               </div>
               {visibleBacklogTasks.length ? (
@@ -2626,10 +2650,13 @@ export default function ProjectSprints({
                   {query ? t('Ничего не найдено.') : t('Бэклог пуст.')}
                 </p>
               )}
-              {listedBacklog.length > visibleBacklogTasks.length && (
+              {(board?.backlogPartial || listedBacklog.length > visibleBacklogTasks.length) && (
                 <Button
                   variant="secondary"
-                  onClick={() => setBacklogLimit((limit) => limit + BACKLOG_PAGE)}
+                  onClick={() => {
+                    ensureFullBacklog();
+                    setBacklogLimit((limit) => limit + BACKLOG_PAGE);
+                  }}
                 >
                   {t('Показать ещё')}
                 </Button>

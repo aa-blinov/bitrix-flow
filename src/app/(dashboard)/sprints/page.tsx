@@ -8,7 +8,7 @@ import { isMockEnabled } from '@/lib/mock-b24';
 import { getSessionPerson } from '@/lib/people';
 import { sessionCookie } from '@/lib/session';
 import { loadSprintBoard } from '@/lib/sprints';
-import type { SprintBoard } from '@/lib/sprint-shared';
+import { SPRINT_BACKLOG_PAGE, type SprintBoard } from '@/lib/sprint-shared';
 
 async function SprintBoardData() {
   let initialBoard: SprintBoard | null = null;
@@ -26,6 +26,14 @@ async function SprintBoardData() {
           person.userId,
           person.user.role === 'admin',
         );
+        // В HTML отправляем только первую порцию: полный бэклог на 256 задач
+        // делал hydration телефона длинной задачей почти в секунду.
+        const backlog = initialBoard.backlog;
+        initialBoard = {
+          ...initialBoard,
+          backlog: backlog.slice(0, SPRINT_BACKLOG_PAGE),
+          backlogPartial: backlog.length > SPRINT_BACKLOG_PAGE,
+        };
       } catch (error) {
         // Клиент повторит обычный GET и покажет свою ошибку, если сервер не смог собрать доску.
         console.error('[sprints] initial board failed', error);
