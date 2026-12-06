@@ -1027,6 +1027,19 @@ function useNarrowScreen() {
   return narrow;
 }
 
+// Доска нужна сразу: запрос стартует при загрузке чанка, а не после гидратации.
+// Так холодный вход не ждёт, пока React смонтирует компонент и эффекты.
+let boardPrefetch: Promise<SprintBoard | null> | null = null;
+function prefetchBoard() {
+  if (!boardPrefetch && typeof window !== 'undefined') {
+    boardPrefetch = fetch('/api/sprints')
+      .then((response) => (response.ok ? (response.json() as Promise<SprintBoard>) : null))
+      .catch(() => null);
+  }
+  return boardPrefetch;
+}
+if (typeof window !== 'undefined') void prefetchBoard();
+
 /** Недельные спринты на тегах Битрикса: активная доска, план, история и бэклог. */
 export default function ProjectSprints() {
   const toasts = useTaskToasts();
@@ -1108,9 +1121,15 @@ export default function ProjectSprints() {
     const controller = new AbortController();
     request.current = controller;
     try {
-      const response = await fetch('/api/sprints', { signal: controller.signal });
-      if (!response.ok) throw new Error(`HTTP_${response.status}`);
-      const data = (await response.json()) as SprintBoard;
+      // Первый запрос уже мог уйти на загрузке чанка. Если он не удался,
+      // повторяем обычным fetch, чтобы экран не показывал ошибку из-за гонки.
+      let data = boardPrefetch ? await boardPrefetch : null;
+      boardPrefetch = null;
+      if (!data) {
+        const response = await fetch('/api/sprints', { signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP_${response.status}`);
+        data = (await response.json()) as SprintBoard;
+      }
       if (!controller.signal.aborted) {
         commit(data);
         setFailed(false);
