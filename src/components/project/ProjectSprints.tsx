@@ -494,17 +494,21 @@ function Capacity({
   return (
     <section
       aria-label={t('Ёмкость спринта')}
-      className="space-y-2 rounded-ui border border-line bg-surface p-3"
+      className={`space-y-2 rounded-ui border border-line bg-surface p-3 ${
+        open ? '' : 'max-lg:border-0 max-lg:bg-transparent max-lg:p-0'
+      }`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-bold text-ink">{t('Ёмкость по людям')}</h3>
+        <h3 className={`text-sm font-bold text-ink ${open ? '' : 'max-lg:hidden'}`}>
+          {t('Ёмкость по людям')}
+        </h3>
         <span className="text-xs text-ink-soft max-sm:hidden">
           {t('Лимит: {0} ч на человека', SPRINT_CAPACITY_HOURS)}
         </span>
         <Button
           size="sm"
           variant="quiet"
-          className="ml-auto lg:hidden"
+          className="max-lg:ml-0 max-lg:w-full lg:ml-auto lg:hidden"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
@@ -897,7 +901,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
       <div className="flex flex-wrap gap-2">
         <SelectField
           size="sm"
-          className="min-w-0 flex-[1_1_30%]"
+          className="min-w-0 flex-[1_1_45%]"
           label={showFieldLabels ? t('Размер') : undefined}
           aria-label={t('Размер задачи {0}', task.title)}
           value={task.size || ''}
@@ -908,7 +912,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         />
         <SelectField
           size="sm"
-          className="min-w-0 flex-[2_1_40%]"
+          className="min-w-0 flex-[2_1_50%]"
           label={showFieldLabels ? t('Исполнитель') : undefined}
           aria-label={t('Исполнитель задачи {0}', task.title)}
           value={task.responsibleId}
@@ -933,7 +937,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         )}
         <SelectField
           size="sm"
-          className="min-w-0 flex-[1_1_20%]"
+          className="min-w-0 flex-[1_1_45%]"
           label={showFieldLabels ? t('Приоритет') : undefined}
           aria-label={t('Приоритет задачи {0}', task.title)}
           value={task.prio || ''}
@@ -943,7 +947,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         />
         <SelectField
           size="sm"
-          className="min-w-0 flex-[1_1_30%]"
+          className="min-w-0 flex-[1_1_45%]"
           label={showFieldLabels ? t('Тип') : undefined}
           aria-label={t('Тип задачи {0}', task.title)}
           value={task.kind || ''}
@@ -953,7 +957,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         />
         <SelectField
           size="sm"
-          className="min-w-0 flex-[1_1_30%]"
+          className="min-w-0 flex-[2_1_50%]"
           label={showFieldLabels ? t('Куда перенести') : undefined}
           aria-label={t('Куда перенести {0}', task.title)}
           value={place}
@@ -2463,7 +2467,7 @@ export default function ProjectSprints() {
                         <col className="w-24" />
                         <col className="w-40" />
                         <col className="w-34" />
-                        <col className="w-20" />
+                        <col className="w-24" />
                         <col className="w-36" />
                       </colgroup>
                       <thead>
