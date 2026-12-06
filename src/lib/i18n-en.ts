@@ -776,6 +776,10 @@ export const EN: Record<string, string> = {
   'Задача в спринт': 'Task into the sprint',
   'Фильтры сужают неделю и бэклог сразу': 'Filters narrow the week and the backlog at once',
   'Мало данных': 'Too little data',
+  'Куда перенести': 'Where to move',
+  'Выбрать на странице ({0})': 'Select on page ({0})',
+  'Все задачи недели завершены. Неделя уйдёт в историю.':
+    'All tasks in the week are done. The week will move to history.',
   'Задач: {0}, план {1} ч': 'Tasks: {0}, plan {1} h',
   'в бэклоге {0} ч у {1} задач': 'backlog has {0} h across {1} tasks',
   '{0} без размера, часы неполные': '{0} without size, hours are incomplete',

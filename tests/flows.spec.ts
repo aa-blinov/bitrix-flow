@@ -3531,8 +3531,9 @@ test(
     await expect(active.getByRole('list', { name: 'Ёмкость по людям' })).toContainText(
       'готово 0 ч',
     );
-    // На карточке спринта приоритет теперь тег P2, а не стандартный «Высокий».
-    await expect(active.getByTitle('Приоритет задачи')).toHaveText('P2');
+    // На карточке спринта приоритет теперь P2, а не стандартный «Высокий».
+    // На телефоне это подписанный селект, на компьютере ещё и чип.
+    await expect(active.getByText('P2').first()).toBeVisible();
 
     await choose(page, page.getByRole('combobox', { name: 'Размер задачи Собрать контракт' }), '');
     await expect.poll(() => api.posts.length).toBe(4);
@@ -3607,6 +3608,19 @@ test('спринты: новая неделя наследует ответст�
   await expect(dialog.getByRole('combobox', { name: 'Ответственный' })).toContainText(
     'Дмитрий Соколов',
   );
+});
+
+test('спринты: размер и спринт видны в бэклоге без горизонтальной прокрутки', async ({ page }) => {
+  await mockSprintBoard(page, boardFixture([], [sprintTask('301', 'Задача без размера')]));
+  await page.goto('/sprints');
+  const backlog = page.getByRole('region', { name: 'Бэклог' });
+  await expect(backlog.getByRole('columnheader', { name: /Размер/ })).toBeVisible();
+  await expect(backlog.getByRole('columnheader', { name: /Спринт/ })).toBeVisible();
+  // Таблица не должна требовать прокрутки вправо: иначе имя задачи уезжает.
+  const overflow = await backlog
+    .locator('.overflow-x-auto')
+    .evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
 });
 
 test('спринты: поиск и сортировка бэклога, пачкой в спринт и пачкой исполнитель', async ({

@@ -588,6 +588,8 @@ type SprintTaskCardProps = {
   onSelect?: (task: SprintTask, checked: boolean) => void;
   /** Строка таблицы бэклога; на телефоне таблица не помещается, там карточка. */
   asRow?: boolean;
+  /** На узком экране у селектов нет шапки таблицы: подписываем поля. */
+  showFieldLabels?: boolean;
 };
 
 const CARD_HANDLERS: Array<keyof SprintTaskCardProps> = [
@@ -614,6 +616,7 @@ function sameTaskCard(prev: SprintTaskCardProps, next: SprintTaskCardProps) {
     prev.dragging !== next.dragging ||
     prev.selected !== next.selected ||
     prev.activeSprintId !== next.activeSprintId ||
+    prev.showFieldLabels !== next.showFieldLabels ||
     prev.users !== next.users ||
     prev.projects !== next.projects
   )
@@ -653,6 +656,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
   selected,
   onSelect,
   asRow = false,
+  showFieldLabels = false,
 }: SprintTaskCardProps) {
   const targets = [
     { value: 'backlog', label: t('Бэклог') },
@@ -703,32 +707,14 @@ const SprintTaskCard = memo(function SprintTaskCard({
               </Badge>
             )}
           </div>
+          <p className="truncate text-xs text-ink-soft" title={task.projectName}>
+            {task.projectName || t('Без проекта')}
+          </p>
           {task.size === 'XL' && (
             <p className="text-xs text-warning-text">
               {t('Слишком большая: разбейте задачу, в спринт она не попадёт.')}
             </p>
           )}
-        </td>
-        <td className={cell}>
-          <SelectField
-            size="sm"
-            variant="underline"
-            aria-label={t('Проект задачи {0}', task.title)}
-            value={task.projectId && task.projectId !== '0' ? task.projectId : ''}
-            disabled={busy}
-            options={[
-              { value: '', label: t('Без проекта') },
-              ...projects.map((p) => ({ value: p.id, label: p.name })),
-              // Проект задачи может не попасть в список стора (архивный, чужой): без пункта
-              // поле показывало бы пустое место вместо его названия.
-              ...(task.projectId &&
-              task.projectId !== '0' &&
-              !projects.some((p) => p.id === task.projectId)
-                ? [{ value: task.projectId, label: task.projectName }]
-                : []),
-            ]}
-            onChange={(event) => onProject(task, event.target.value)}
-          />
         </td>
         <td className={cell}>
           <SelectField
@@ -864,13 +850,14 @@ const SprintTaskCard = memo(function SprintTaskCard({
         {task.projectName || t('Без проекта')}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-        <TaskTypePriority prio={task.prio} kind={task.kind} />
+        {!showFieldLabels && <TaskTypePriority prio={task.prio} kind={task.kind} />}
         <span>{task.deadline ? portalDay(task.deadline) : t('Без срока')}</span>
       </div>
       <div className="flex flex-wrap gap-2">
         <SelectField
           size="sm"
           className="min-w-0 flex-[1_1_30%]"
+          label={showFieldLabels ? t('Размер') : undefined}
           aria-label={t('Размер задачи {0}', task.title)}
           value={task.size || ''}
           disabled={busy}
@@ -881,6 +868,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         <SelectField
           size="sm"
           className="min-w-0 flex-[2_1_40%]"
+          label={showFieldLabels ? t('Исполнитель') : undefined}
           aria-label={t('Исполнитель задачи {0}', task.title)}
           value={task.responsibleId}
           disabled={busy}
@@ -894,6 +882,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
           <SelectField
             size="sm"
             className="min-w-0 flex-[1_1_45%]"
+            label={showFieldLabels ? t('Статус') : undefined}
             aria-label={t('Статус задачи {0}', task.title)}
             value={taskStatus(task.status)}
             disabled={busy}
@@ -904,6 +893,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         <SelectField
           size="sm"
           className="min-w-0 flex-[1_1_20%]"
+          label={showFieldLabels ? t('Приоритет') : undefined}
           aria-label={t('Приоритет задачи {0}', task.title)}
           value={task.prio || ''}
           disabled={busy}
@@ -913,6 +903,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         <SelectField
           size="sm"
           className="min-w-0 flex-[1_1_30%]"
+          label={showFieldLabels ? t('Тип') : undefined}
           aria-label={t('Тип задачи {0}', task.title)}
           value={task.kind || ''}
           disabled={busy}
@@ -922,6 +913,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         <SelectField
           size="sm"
           className="min-w-0 flex-[1_1_30%]"
+          label={showFieldLabels ? t('Куда перенести') : undefined}
           aria-label={t('Куда перенести {0}', task.title)}
           value={place}
           disabled={busy || task.size === 'XL'}
@@ -1936,6 +1928,7 @@ export default function ProjectSprints() {
       onDragStart={dragStart}
       onDragEnd={endDrag}
       asRow={place === 'backlog' && !isMobile}
+      showFieldLabels={isMobile}
       selected={selected.has(task.id)}
       onSelect={place === 'backlog' ? toggleSelect : undefined}
     />
@@ -2276,7 +2269,7 @@ export default function ProjectSprints() {
                   >
                     {selected.size === visibleBacklogTasks.length
                       ? t('Снять выбор')
-                      : t('Выбрать все')}
+                      : t('Выбрать на странице ({0})', visibleBacklogTasks.length)}
                   </Button>
                 )}
                 <span className="text-xs text-ink-soft">
@@ -2400,14 +2393,13 @@ export default function ProjectSprints() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[72rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
+                    <table className="w-full min-w-[70rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
                       <colgroup>
                         <col className="w-12" />
                         <col />
-                        <col className="w-32" />
-                        <col className="w-18" />
+                        <col className="w-20" />
                         <col className="w-24" />
-                        <col className="w-32" />
+                        <col className="w-36" />
                         <col className="w-34" />
                         <col className="w-20" />
                         <col className="w-36" />
@@ -2428,12 +2420,6 @@ export default function ProjectSprints() {
                             >
                               {t('Задача')}
                             </button>
-                          </th>
-                          <th
-                            scope="col"
-                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                          >
-                            {t('Проект')}
                           </th>
                           <th
                             scope="col"
@@ -2485,7 +2471,7 @@ export default function ProjectSprints() {
                             {groupBy !== 'none' && (
                               <tr className="bg-surface-2">
                                 <td
-                                  colSpan={7}
+                                  colSpan={8}
                                   className="border-b border-line py-1 pl-6 pr-2 text-sm font-medium text-ink"
                                 >
                                   {group.label} · {group.tasks.length}
@@ -2717,9 +2703,11 @@ export default function ProjectSprints() {
         open={Boolean(completing)}
         onClose={() => setCompleting(null)}
         title={t('Завершить «{0}»?', completing?.name || '')}
-        description={t(
-          'Выберите, куда перейти незавершённым задачам. Завершённые останутся в истории.',
-        )}
+        description={
+          completing?.tasks.some((task) => !task.done)
+            ? t('Выберите, куда перейти незавершённым задачам. Завершённые останутся в истории.')
+            : t('Все задачи недели завершены. Неделя уйдёт в историю.')
+        }
         size="lg"
         footer={
           <>
