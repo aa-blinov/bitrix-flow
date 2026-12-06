@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GripVertical } from 'lucide-react';
+import { Copy, GripVertical } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
@@ -87,9 +87,12 @@ const prioOptions = () => [
   ...TASK_PRIOS.map((value) => ({ value, label: value })),
 ];
 // Размер это тег задачи: выпадашка с пустым значением вместо крестика «убрать».
-const sizeOptions = (sizes: readonly TaskSize[]) => [
+const sizeOptions = (sizes: readonly TaskSize[], hours: SizeHours = SIZE_HOURS) => [
   { value: '', label: '—' },
-  ...sizes.map((size) => ({ value: size, label: size })),
+  ...sizes.map((size) => ({
+    value: size,
+    label: size === 'XL' ? 'XL' : `${size} (${hoursOfSize(size, hours)} ${t('ч')})`,
+  })),
 ];
 const kindOptions = () => [
   { value: '', label: '—' },
@@ -320,7 +323,7 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
         </Stat>
         <Stat
           className="max-lg:hidden"
-          label={t('Осталось')}
+          label={t('Осталось работы')}
           value={`${round(Math.max(0, plannedHours - doneHours))} ${t('ч')}`}
           hint={t('по размерам задач')}
         />
@@ -344,7 +347,7 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
         )}
       </div>
       <p className="text-xs text-ink-soft lg:hidden">
-        {t('Осталось: {0} ч', round(Math.max(0, plannedHours - doneHours)))}
+        {t('Осталось работы: {0} ч', round(Math.max(0, plannedHours - doneHours)))}
       </p>
       {mine && (
         <p className="text-xs text-ink-soft">
@@ -507,7 +510,22 @@ function Capacity({
         >
           {overloaded
             ? t('Перегруз: {0}', overloaded)
-            : t('{0} чел., {1} ч', assigned.length, stats.plannedHours)}
+            : assigned.length === 1
+              ? t(
+                  '{0}: свободно {1} ч',
+                  nameOf(assigned[0]),
+                  round(Math.max(0, SPRINT_CAPACITY_HOURS - assigned[0].hours)),
+                )
+              : t(
+                  '{0} чел., свободно {1} ч',
+                  assigned.length,
+                  round(
+                    assigned.reduce(
+                      (sum, person) => sum + Math.max(0, SPRINT_CAPACITY_HOURS - person.hours),
+                      0,
+                    ),
+                  ),
+                )}
         </Button>
       </div>
       <div className={`space-y-2 ${open ? '' : 'max-lg:hidden'}`}>
@@ -683,7 +701,8 @@ const SprintTaskCard = memo(function SprintTaskCard({
     { value: 'backlog', label: t('Бэклог') },
     ...sprints
       .filter((sprint) => sprint.status !== 'completed')
-      .map((sprint) => ({ value: sprint.id, label: sprint.name })),
+      // «Неделя 07.12–13.12» не влезает в узкий селект карточки; даты остаются.
+      .map((sprint) => ({ value: sprint.id, label: sprint.name.replace(/^Неделя\s+/i, '') })),
   ];
   if (place === 'backlog' && asRow) {
     // Бэклог это таблица, как «Все задачи»: те же ячейки, границы и шапка.
@@ -803,7 +822,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
             value={task.size || ''}
             disabled={busy}
             // XL это пометка «слишком большая»: ставить её можно, пока задача в бэклоге.
-            options={sizeOptions(TASK_SIZES)}
+            options={sizeOptions(TASK_SIZES, sizeHours)}
             onChange={(event) => onSize(task, event.target.value as TaskSize | '')}
           />
         </td>
@@ -884,7 +903,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
           value={task.size || ''}
           disabled={busy}
           // XL в спринте нет: это пометка «разбейте», её ставят только в бэклоге.
-          options={sizeOptions(place === 'backlog' ? TASK_SIZES : SPRINT_SIZES)}
+          options={sizeOptions(place === 'backlog' ? TASK_SIZES : SPRINT_SIZES, sizeHours)}
           onChange={(event) => onSize(task, event.target.value as TaskSize | '')}
         />
         <SelectField
@@ -2194,9 +2213,9 @@ export default function ProjectSprints() {
                     )}
                   </div>
                 </div>
-                {shown.goal && (
-                  <p className="text-sm text-ink-soft max-sm:line-clamp-2">{shown.goal}</p>
-                )}
+                <p className="text-sm text-ink-soft max-sm:line-clamp-2">
+                  {shown.goal || t('Цель не задана')}
+                </p>
                 <PlanLine sprint={shown} backlog={backlogStats} />
                 {shown.status === 'active' ? (
                   <SprintSummary sprint={shown} userId={currentUser.id} />
@@ -2649,7 +2668,7 @@ export default function ProjectSprints() {
               variant="boxed"
               value={addSize}
               onChange={(event) => setAddSize(event.target.value)}
-              options={sizeOptions(SPRINT_SIZES)}
+              options={sizeOptions(SPRINT_SIZES, sizeHours)}
             />
           </div>
         </div>
@@ -2697,8 +2716,9 @@ export default function ProjectSprints() {
           {!editing && previousSprint && (
             <Button
               size="sm"
-              variant="text"
+              variant="secondary"
               className="-mt-2 self-start"
+              icon={<Copy size={14} strokeWidth={1.7} />}
               onClick={() => {
                 setGoal(previousSprint.goal);
                 if (previousSprint.ownerId) setResponsibleId(previousSprint.ownerId);
@@ -2766,15 +2786,21 @@ export default function ProjectSprints() {
         {completing && (
           <div className="space-y-4">
             <div className="rounded-ui border border-line bg-surface p-3 text-sm">
-              {completing.goal && (
-                <p className="text-ink-soft">{t('Цель: {0}', completing.goal)}</p>
-              )}
+              <p className="text-ink-soft">
+                {completing.goal ? t('Цель: {0}', completing.goal) : t('Цель не задана')}
+              </p>
               <div className="flex flex-wrap gap-x-2 text-ink-soft">
                 <span className="whitespace-nowrap">
                   {t('Задач: {0} из {1}', completing.stats.done, completing.stats.tasks)}
                 </span>
+                <span aria-hidden className="text-ink-faint">
+                  ·
+                </span>
                 <span className="whitespace-nowrap">
                   {t('план {0} ч', completing.stats.plannedHours)}
+                </span>
+                <span aria-hidden className="text-ink-faint">
+                  ·
                 </span>
                 <span className="whitespace-nowrap">
                   {t('сделано {0} ч', completing.stats.doneHours)}

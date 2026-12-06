@@ -3500,11 +3500,11 @@ test(
     await size.click();
     await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
       '—',
-      'XXS',
-      'XS',
-      'S',
-      'M',
-      'L',
+      'XXS (1 ч)',
+      'XS (3 ч)',
+      'S (6 ч)',
+      'M (18 ч)',
+      'L (30 ч)',
       'XL',
     ]);
     await page.getByRole('listbox').locator('[role="option"][data-value="M"]').click();
@@ -3526,7 +3526,7 @@ test(
     const active = page.getByRole('region', { name: 'Неделя API' });
     await expect(active.getByText('Собрать контракт')).toBeVisible();
     // На телефоне ёмкость свёрнута, чтобы доска начиналась на первом экране.
-    const capacityToggle = active.getByRole('button', { name: /чел\./ });
+    const capacityToggle = active.getByRole('button', { name: /свободно/ });
     if (await capacityToggle.isVisible().catch(() => false)) await capacityToggle.click();
     await expect(active.getByRole('list', { name: 'Ёмкость по людям' })).toContainText(
       '18 ч / 30 ч',
@@ -3611,6 +3611,23 @@ test('спринты: новая неделя наследует ответст�
   await expect(dialog.getByRole('combobox', { name: 'Ответственный' })).toContainText(
     'Дмитрий Соколов',
   );
+});
+
+test('спринты: задачу перетаскивают из бэклога в неделю', async ({ page }) => {
+  const planned = sprintFixture('201', 'Неделя API', 'planned');
+  const task = sprintTask('301', 'Тянуть в неделю', { size: 'S' });
+  const api = await mockSprintBoard(page, boardFixture([planned], [task]));
+  await page.goto('/sprints');
+  const row = page
+    .getByRole('region', { name: 'Бэклог' })
+    .locator('tbody tr')
+    .filter({ hasText: 'Тянуть в неделю' });
+  await row.dragTo(page.getByRole('region', { name: 'Неделя API' }));
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({ action: 'moveTask', taskId: '301', to: '201' });
+  await expect(
+    page.getByRole('region', { name: 'Неделя API' }).getByText('Тянуть в неделю'),
+  ).toBeVisible();
 });
 
 test('спринты: размер и спринт видны в бэклоге без горизонтальной прокрутки', async ({ page }) => {
@@ -3727,11 +3744,11 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   await page.getByRole('combobox', { name: 'Размер задачи Уже в спринте' }).click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
     '—',
-    'XXS',
-    'XS',
-    'S',
-    'M',
-    'L',
+    'XXS (1 ч)',
+    'XS (3 ч)',
+    'S (6 ч)',
+    'M (18 ч)',
+    'L (30 ч)',
   ]);
   await page.keyboard.press('Escape');
 
