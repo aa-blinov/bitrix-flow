@@ -3315,7 +3315,7 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
 test('спринты: общий экран, создание недели без скрама', async ({ page }) => {
   const api = await mockSprintBoard(page, boardFixture([], []));
   await page.goto('/sprints');
-  await expect(page.getByRole('heading', { name: 'Спринты', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Недели', level: 1 })).toBeVisible();
   await expect(page.getByText('Общий план команды на неделю')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
   expect(api.scrumRequests).toBe(0);
@@ -4153,7 +4153,7 @@ test('карточка: смена проекта задачи из спринт
     .getByRole('option', { name: 'Маркетинг Q4', exact: true })
     .click();
   await expect(
-    dialog.getByText('Сначала перенесите задачу в бэклог в разделе «Спринты».'),
+    dialog.getByText('Сначала перенесите задачу в бэклог в разделе «Недели».'),
   ).toBeVisible();
   expect(updates).toEqual([]);
   await expect(dialog.getByRole('combobox', { name: 'Проект', exact: true })).toContainText(

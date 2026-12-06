@@ -131,7 +131,7 @@ for (const mode of MODES) {
     const problems = trackConsole(page);
     await page.goto('/sprints');
     await settle(page);
-    await expect(page.getByRole('heading', { name: 'Спринты', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Недели', level: 1 })).toBeVisible();
     await expect(page.getByText('Общий план команды на неделю')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
     expect(await audit(page)).toEqual([]);

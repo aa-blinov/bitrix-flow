@@ -1116,6 +1116,18 @@ export const EN: Record<string, string> = {
   'Медиана до закрытия, дн': 'Median time to close, days',
   'По неделям': 'By week',
   Неделя: 'Week',
+  Недели: 'Weeks',
+  'Служебные теги спринтов редактируются в разделе «Недели».':
+    'Service sprint tags are edited in the "Weeks" section.',
+  'Служебную задачу спринта редактируют в разделе «Недели».':
+    'A service sprint task is edited in the "Weeks" section.',
+  'Сначала перенесите задачу в бэклог в разделе «Недели».':
+    'Move the task to the backlog in the "Weeks" section first.',
+  'Это служебная задача спринта. Её теги и удаление управляются в разделе «Недели».':
+    'This is a service sprint task. Its tags and deletion are managed in the "Weeks" section.',
+  'Вне недели: {0} чел., до {1} ч у каждого': 'Outside the week: {0} people, up to {1} h each',
+  'Итог сохранится в истории недели и уйдёт комментарием в задачу недели в Битриксе.':
+    'The result is kept in week history and posted as a comment to the week task in Bitrix24.',
   'Открыто на конец недели': 'Open at week end',
   'Задач за период нет': 'No tasks in the period',
   'Доля брака в оплачиваемой работе по проектам и месяцам':

@@ -593,7 +593,7 @@ function Capacity({
         {outside.length > 0 && (
           <details className="text-xs">
             <summary className="cursor-pointer text-ink-soft">
-              {t('Вне недели: {0} чел. по {1} ч', outside.length, SPRINT_CAPACITY_HOURS)}
+              {t('Вне недели: {0} чел., до {1} ч у каждого', outside.length, SPRINT_CAPACITY_HOURS)}
             </summary>
             <p className="mt-1 text-ink-faint">
               {outside
@@ -2502,8 +2502,8 @@ export default function ProjectSprints() {
                         <col className="w-12" />
                         <col />
                         <col className="w-20" />
-                        <col className="w-28" />
-                        <col className="w-44" />
+                        <col className="w-24" />
+                        <col className="w-40" />
                         <col className="w-34" />
                         <col className="w-28" />
                         <col className="w-36" />
@@ -2835,6 +2835,9 @@ export default function ProjectSprints() {
               value={completionResult}
               onChange={(event) => setCompletionResult(event.target.value)}
               placeholder={t('Что сделали, что не сделали и почему')}
+              hint={t(
+                'Итог сохранится в истории недели и уйдёт комментарием в задачу недели в Битриксе.',
+              )}
             />
             <div className="rounded-ui border border-line bg-surface p-3 text-sm">
               <p className="text-ink-soft">
