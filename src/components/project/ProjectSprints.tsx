@@ -1255,7 +1255,11 @@ export default function ProjectSprints() {
     { id: 'mine', label: t('Мои'), values: { assignee: currentUser.id || 'all' } },
     { id: 'unassigned', label: t('Без исполнителя'), values: { assignee: 'none' } },
     { id: 'unsized', label: t('Без размера'), values: { size: 'none' } },
-    { id: 'no-deadline', label: t('Без срока'), values: { deadline: 'none' } },
+    // На телефоне четыре пресета и фильтр занимают три ряда и съедают первый
+    // экран; «Без срока» там доступен полем «Срок» в фильтре.
+    ...(isMobile
+      ? []
+      : [{ id: 'no-deadline', label: t('Без срока'), values: { deadline: 'none' } }]),
   ];
   const activePreset = filterPresets.find((preset) => {
     const changed = (Object.keys(filters) as FilterFieldKey[]).filter(
