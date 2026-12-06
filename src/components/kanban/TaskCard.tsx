@@ -192,14 +192,12 @@ export function TaskCard({
             <Calendar size={12} strokeWidth={1.7} className="shrink-0" />
             <span className="truncate">{dueDate || t('Без срока')}</span>
           </span>
-          {(task.estimate > 0 || task.actualTime > 0) && (
+          {/* План в карточке не показываем: планируем размером (M, L), а оценка
+              Битрикса это старое число в часах. Два разных плана рядом путали. */}
+          {task.actualTime > 0 && (
             <span className="flex items-center gap-1">
               <Timer size={12} strokeWidth={1.7} className="shrink-0" />
-              <span className="truncate">
-                {task.estimate > 0 && t('План {0} ч', task.estimate)}
-                {task.estimate > 0 && task.actualTime > 0 && ', '}
-                {task.actualTime > 0 && t('Факт {0} ч', task.actualTime)}
-              </span>
+              <span className="truncate">{t('Факт {0} ч', task.actualTime)}</span>
             </span>
           )}
           {totalSubtasks > 0 && (

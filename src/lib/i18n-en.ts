@@ -1076,8 +1076,8 @@ export const EN: Record<string, string> = {
   'Учёт часов': 'Time tracking',
   'Кого не считать в часах и какая норма в отчёте «Списание часов»':
     'Who is left out of hours and what the norm is in the Time logging report',
-  'Служебные учётки сейчас берутся из .env на сервере. После сохранения здесь они перестанут учитываться.':
-    'Service accounts now come from the server .env. Once you save here, it stops being used.',
+  'Служебные учётки сейчас берутся из .env на сервере. Сохранение перенесёт этот список в настройки, состав не изменится.':
+    'Service accounts currently come from the server .env. Saving moves this list into settings; the membership stays the same.',
   'Служебные учётки': 'Service accounts',
   'Их списания не входят ни в аналитику часов, ни в отчёты, ни в дашборды: например, бот или общий аккаунт.':
     'Their time is left out of hours analytics, reports and dashboards: a bot or a shared account, for example.',

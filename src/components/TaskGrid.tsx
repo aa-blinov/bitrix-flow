@@ -811,7 +811,11 @@ const FieldControls = memo(function FieldControls({
   };
   const assignee = () => (
     <InlineSelect
-      label={task.assigneeName || t('Не назначен')}
+      label={
+        task.assigneeName ||
+        users.find((user) => user.id === task.assigneeId)?.name ||
+        t('Не назначен')
+      }
       value={task.assigneeId || 'unassigned'}
       options={[
         { value: 'unassigned', label: t('Не назначен') },
@@ -1524,7 +1528,11 @@ export default function TaskGrid({
         const name =
           stages.find((stage) => String(stage.id) === stageId)?.name || stageNames[stageId];
         const stageText = stageId === '0' || !stageId ? t('Без фазы') : name || t('Фаза');
-        return showProject ? `${projectLabel} · ${stageText}` : stageText;
+        // У только что созданной задачи в зеркале ещё нет имени проекта: берём его
+        // из справочника, иначе заголовок начинался с пустоты и точки.
+        const projectName =
+          projectLabel || projectById[key.split('|')[0]]?.name || t('Без проекта');
+        return showProject ? `${projectName} · ${stageText}` : stageText;
       };
       const result: Array<{
         key: string;
@@ -1541,7 +1549,9 @@ export default function TaskGrid({
           continue;
         }
         const group = byKey.get(key);
-        const label = group?.label || '—';
+        // Для фаз пустую подпись проекта дорисует stageLabel по id из ключа.
+        const label =
+          group?.label || (groupBy === 'project' ? projectById[key]?.name || t('Без проекта') : '');
         result.push({
           key,
           label: groupBy === 'stage' ? stageLabel(key, label) : label,
@@ -1576,6 +1586,7 @@ export default function TaskGrid({
     pageStart,
     serverGroups,
     showProject,
+    projectById,
     stageNames,
     stages,
     users,
@@ -1956,8 +1967,12 @@ export default function TaskGrid({
       if (column === 'title') return task.title;
       if (column === 'project') return projectById[task.projectId]?.name || '';
       if (column === 'stage') return stages.find((stage) => stage.id === task.stageId)?.name || '';
-      if (column === 'assignee') return task.assigneeName || '';
-      if (column === 'creator') return task.creatorName || '';
+      // Имя может не прийти в строке зеркала: в CSV оно не должно пропадать,
+      // если в интерфейсе человек виден по справочнику.
+      if (column === 'assignee')
+        return task.assigneeName || users.find((user) => user.id === task.assigneeId)?.name || '';
+      if (column === 'creator')
+        return task.creatorName || users.find((user) => user.id === task.creatorId)?.name || '';
       if (column === 'sprint') return task.sprintName || '';
       if (column === 'deadline') return task.dueDate || '';
       if (column === 'size') return sizeFromTags(task.tags || []) || '';

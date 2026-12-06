@@ -2,27 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthorizedPerson } from '@/lib/authorized-member';
 import { sessionCookie } from '@/lib/session';
 import { getDb } from '@/lib/mongo';
-
-const COLUMN_KEYS = new Set([
-  'title',
-  'project',
-  'stage',
-  'assignee',
-  'priority',
-  'deadline',
-  'estimate',
-  'actual',
-  'updated',
-  'description',
-  'created',
-  'comments',
-  'parent',
-  'storyPoints',
-  'size',
-  'prio',
-  'taskType',
-  'tags',
-]);
+import {
+  normalizeGridColumns,
+  normalizeGridSorts,
+  normalizeGridWidths,
+} from '@/lib/task-grid-layout';
 
 // Раскладка своя у каждого человека: общая на портал запись давала любому, кто включил
 // колонку, менять таблицу всем остальным. Старые записи без userId просто не читаются.
@@ -55,38 +39,12 @@ export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const scope = normalizeScope(body?.scope);
   const config = body?.config;
-  const visibleColumns = Array.isArray(config?.visibleColumns)
-    ? [
-        ...new Set(
-          config.visibleColumns.filter(
-            (column: unknown) => typeof column === 'string' && COLUMN_KEYS.has(column),
-          ),
-        ),
-      ]
-    : [];
-  if (!visibleColumns.includes('title')) visibleColumns.unshift('title');
+  const visibleColumns = normalizeGridColumns(config?.visibleColumns);
   if (visibleColumns.length === 0)
     return NextResponse.json({ error: 'INVALID_COLUMNS' }, { status: 400 });
 
-  const columnWidths: Record<string, number> = {};
-  if (config?.columnWidths && typeof config.columnWidths === 'object') {
-    for (const [column, width] of Object.entries(config.columnWidths)) {
-      if (COLUMN_KEYS.has(column) && typeof width === 'number' && Number.isFinite(width)) {
-        columnWidths[column] = Math.min(800, Math.max(80, Math.round(width)));
-      }
-    }
-  }
-
-  const sorts = (Array.isArray(config?.sorts) ? config.sorts : [])
-    .filter(
-      (sort: { key?: unknown; direction?: unknown }) =>
-        COLUMN_KEYS.has(String(sort?.key)) && ['asc', 'desc'].includes(String(sort?.direction)),
-    )
-    .slice(0, 3)
-    .map((sort: { key: string; direction: string }) => ({
-      key: sort.key,
-      direction: sort.direction,
-    }));
+  const columnWidths = normalizeGridWidths(config?.columnWidths);
+  const sorts = normalizeGridSorts(config?.sorts);
 
   // Версия раскладки едет вместе с ней: без сохранения клиент на каждом открытии
   // считал бы раскладку старой, добавлял колонки заново и слал лишний PUT.

@@ -599,6 +599,19 @@ export async function GET(req: NextRequest) {
           ? [{ $addFields: { noDeadline: { $cond: [{ $eq: ['$deadlineDate', null] }, 1, 0] } } }]
           : []),
         ...(grouping ? [{ $addFields: grouping.fields }] : []),
+        // Одна задача без имени проекта иначе рвала группу на две: пустая подпись
+        // сортировалась раньше имени, и та же группа возвращалась ниже. Выравниваем
+        // подпись по всей группе до сортировки.
+        ...(grouping
+          ? [
+              {
+                $setWindowFields: {
+                  partitionBy: '$groupKey',
+                  output: { groupLabel: { $max: '$groupLabel' } },
+                },
+              },
+            ]
+          : []),
         { $sort: grouping ? { groupOrder: 1, groupLabel: 1, groupKey: 1, ...sort } : sort },
         {
           $facet: {
@@ -614,7 +627,9 @@ export async function GET(req: NextRequest) {
                     {
                       $group: {
                         _id: '$groupKey',
-                        label: { $first: '$groupLabel' },
+                        // Не $first: пустой groupName у одной задачи (бывает у только что
+                        // созданной) перебивал имя проекта у всей группы.
+                        label: { $max: '$groupLabel' },
                         order: { $first: '$groupOrder' },
                         count: { $sum: 1 },
                       },

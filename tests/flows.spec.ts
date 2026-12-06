@@ -472,6 +472,8 @@ test('доска проекта раскладывает задачи по ко�
   await expect(
     page.getByRole('heading', { name: 'Перевести справочники на GraphQL', level: 3 }),
   ).toBeVisible();
+  // Планируем размером: старая оценка «План 8 ч» на карточке больше не показывается.
+  await expect(page.getByText(/^План \d/)).toHaveCount(0);
   await expect(page).toHaveScreenshot('board.png', { mask: [page.locator('time')] });
 });
 
@@ -4126,6 +4128,43 @@ test('вход возвращает на страницу, с которой в�
   await page.getByRole('button', { name: 'Войти' }).click();
   await expect(page).toHaveURL(/\/analytics\?from=2026-11-01&to=2026-11-30$/);
   await context.close();
+});
+
+test('все задачи: группировка по проекту не двоит группу и не оставляет пустую подпись', async ({
+  page,
+}) => {
+  await page.goto('/all-tasks');
+  await settle(page);
+  await page.getByRole('combobox', { name: 'Группировка' }).click();
+  await page.getByRole('option', { name: 'По проекту' }).click();
+  await expect(page.locator('tbody tr td[colspan]').first()).toBeVisible();
+  await settle(page);
+  const headers = await page.locator('tbody tr td[colspan] button').allInnerTexts();
+  expect(headers.length).toBeGreaterThan(1);
+  const labels = headers.map((header) => header.replace(/\s+\d+$/g, '').trim());
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(labels.every((label) => label && label !== '—')).toBe(true);
+});
+
+test('все задачи: колонки «Спринт» и «Постановщик» переживают перезагрузку', async ({ page }) => {
+  await page.goto('/all-tasks');
+  await settle(page);
+  await page.getByRole('button', { name: 'Поля', exact: true }).click();
+  const sprint = page.getByRole('checkbox', { name: 'Спринт', exact: true });
+  const creator = page.getByRole('checkbox', { name: 'Постановщик', exact: true });
+  // Сервер хранит раскладку по allow-листу: раньше эти два ключа из него выпадали,
+  // и колонки исчезали после любого сохранения раскладки.
+  if (await sprint.isChecked()) await sprint.uncheck();
+  await sprint.check();
+  if (await creator.isChecked()) await creator.uncheck();
+  await creator.check();
+  await page.keyboard.press('Escape');
+  // Раскладка сохраняется с задержкой 400 мс: без ожидания перезагрузка
+  // успевает прочитать прежнюю запись.
+  await page.waitForTimeout(800);
+  await page.reload();
+  await expect(page.getByRole('columnheader', { name: /Спринт/ })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /Постановщик/ })).toBeVisible();
 });
 
 test('все задачи: колонка «Размер» ставит размер прямо в строке', async ({ page }) => {
