@@ -1153,19 +1153,12 @@ export default function ProjectSprints({
   }, [armSkipReload]);
 
   useEffect(() => {
-    // Прод отдаёт первую доску в HTML. В мок-режиме и при ошибке сервера
-    // остаётся клиентский fetch, чтобы экран не зависел от одного пути загрузки.
+    // Компьютер получает первую доску в HTML. Телефон, мок-режим и ошибка сервера
+    // остаются на клиентском fetch, чтобы экран не зависел от одного пути загрузки.
     if (initialBoard) {
       if (lastInitialBoard.current !== initialBoard) {
         lastInitialBoard.current = initialBoard;
         commit(initialBoard);
-      }
-      if (initialBoard.backlogPartial) {
-        const timer = window.setTimeout(() => void load(), 1200);
-        return () => {
-          window.clearTimeout(timer);
-          request.current?.abort();
-        };
       }
       return;
     }

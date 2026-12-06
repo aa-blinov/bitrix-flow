@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import LoadingState from '@/components/LoadingState';
 import ProjectSprints from '@/components/project/ProjectSprints';
 import SprintsPageClient from '@/components/project/SprintsPageClient';
@@ -14,7 +14,15 @@ async function SprintBoardData() {
   let initialBoard: SprintBoard | null = null;
   // UI-тесты мокают /api/sprints на клиенте: серверный мок не знает их фикстур.
   // В проде первую доску собираем рядом с источником и отдаём её в HTML.
+  // На телефоне SSR проигрывал клиентскому пути: hydration 2700 узлов на 4x CPU
+  // занимал около секунды, поэтому там остаётся прежний fetch после монтирования.
   if (!isMockEnabled()) {
+    const requestHeaders = await headers();
+    const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(
+      requestHeaders.get('user-agent') || '',
+    );
+    if (mobileUa || requestHeaders.get('sec-ch-ua-mobile') === '?1')
+      return <ProjectSprints initialBoard={null} />;
     const cookie = (await cookies()).get(sessionCookie.name)?.value;
     const person = await getSessionPerson(cookie).catch(() => null);
     if (person) {
