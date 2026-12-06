@@ -776,6 +776,12 @@ export const EN: Record<string, string> = {
   'Задача в спринт': 'Task into the sprint',
   'Фильтры сужают неделю и бэклог сразу': 'Filters narrow the week and the backlog at once',
   'Мало данных': 'Too little data',
+  'План {0} из {1} ч, свободно {2} ч': 'Plan {0} of {1} h, {2} h free',
+  'бэклог {0} ч у {1}': 'backlog {0} h across {1}',
+  'Свободно: {0}': 'Free: {0}',
+  'Задач: {0} из {1}': 'Tasks: {0} of {1}',
+  'план {0} ч': 'plan {0} h',
+  'сделано {0} ч': 'done {0} h',
   'Осталось: {0} ч': 'Remaining: {0} h',
   'План {0} из {1} ч ёмкости, свободно {2} ч по размерам':
     'Plan {0} of {1} h of capacity, {2} h free by sizes',

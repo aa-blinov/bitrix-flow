@@ -375,16 +375,11 @@ function PlanLine({ sprint, backlog }: { sprint: Sprint; backlog: SprintStats })
         ? t('План {0} ч: назначьте исполнителя, чтобы посчитать ёмкость', planned)
         : over
           ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
-          : t(
-              'План {0} из {1} ч ёмкости, свободно {2} ч по размерам',
-              planned,
-              capacity,
-              capacity - planned,
-            )}
+          : t('План {0} из {1} ч, свободно {2} ч', planned, capacity, capacity - planned)}
       {sprint.stats.unsized > 0 ? ` · ${t('в неделе {0} без размера', sprint.stats.unsized)}` : ''}
       {backlog.plannedHours > 0
         ? ` · ${t(
-            'в бэклоге {0} ч у {1} задач',
+            'бэклог {0} ч у {1}',
             backlog.plannedHours,
             Math.max(0, backlog.tasks - backlog.unsized),
           )}`
@@ -560,6 +555,19 @@ function Capacity({
             )}
           </ul>
         ) : null}
+        {assigned.length > 0 && (
+          <p className="text-xs text-ink-soft">
+            {t(
+              'Свободно: {0}',
+              assigned
+                .map(
+                  (person) =>
+                    `${nameOf(person)} ${round(Math.max(0, SPRINT_CAPACITY_HOURS - person.hours))} ${t('ч')}`,
+                )
+                .join(', '),
+            )}
+          </p>
+        )}
         {unassigned && (
           <p role="status" className="rounded-ui bg-warning/10 px-2 py-1 text-xs text-warning-text">
             {t(
@@ -707,7 +715,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
               onClick={() => onOpen(task)}
               onPointerEnter={prefetchTaskModal}
               onFocus={prefetchTaskModal}
-              className="min-w-0 truncate text-left text-sm text-ink hover:underline"
+              className="line-clamp-2 min-w-0 text-left text-sm text-ink hover:underline"
               title={taskTitle(task)}
             >
               {taskTitle(task)}
@@ -1247,6 +1255,7 @@ export default function ProjectSprints() {
     { id: 'mine', label: t('Мои'), values: { assignee: currentUser.id || 'all' } },
     { id: 'unassigned', label: t('Без исполнителя'), values: { assignee: 'none' } },
     { id: 'unsized', label: t('Без размера'), values: { size: 'none' } },
+    { id: 'no-deadline', label: t('Без срока'), values: { deadline: 'none' } },
   ];
   const activePreset = filterPresets.find((preset) => {
     const changed = (Object.keys(filters) as FilterFieldKey[]).filter(
@@ -1955,7 +1964,7 @@ export default function ProjectSprints() {
       onDragStart={dragStart}
       onDragEnd={endDrag}
       asRow={place === 'backlog' && !isMobile}
-      showFieldLabels={isMobile}
+      showFieldLabels
       selected={selected.has(task.id)}
       onSelect={place === 'backlog' ? toggleSelect : undefined}
     />
@@ -2429,7 +2438,7 @@ export default function ProjectSprints() {
                         <col />
                         <col className="w-20" />
                         <col className="w-24" />
-                        <col className="w-36" />
+                        <col className="w-40" />
                         <col className="w-34" />
                         <col className="w-20" />
                         <col className="w-36" />
@@ -2756,15 +2765,17 @@ export default function ProjectSprints() {
               {completing.goal && (
                 <p className="text-ink-soft">{t('Цель: {0}', completing.goal)}</p>
               )}
-              <p className="text-ink-soft">
-                {t(
-                  'Задач: {0} из {1} · план {2} ч · сделано {3} ч',
-                  completing.stats.done,
-                  completing.stats.tasks,
-                  completing.stats.plannedHours,
-                  completing.stats.doneHours,
-                )}
-              </p>
+              <div className="flex flex-wrap gap-x-2 text-ink-soft">
+                <span className="whitespace-nowrap">
+                  {t('Задач: {0} из {1}', completing.stats.done, completing.stats.tasks)}
+                </span>
+                <span className="whitespace-nowrap">
+                  {t('план {0} ч', completing.stats.plannedHours)}
+                </span>
+                <span className="whitespace-nowrap">
+                  {t('сделано {0} ч', completing.stats.doneHours)}
+                </span>
+              </div>
             </div>
             {completing.tasks.some((task) => !task.done) ? (
               <>

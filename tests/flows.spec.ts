@@ -3981,7 +3981,9 @@ test('спринты: завершение с выбором судьбы нез
   await page.getByRole('button', { name: 'Завершить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Завершить «Текущая неделя»?' });
   // Перед закрытием видно, что именно закрываем: задачи, план и факт.
-  await expect(dialog.getByText('Задач: 1 из 3 · план 27 ч · сделано 3 ч')).toBeVisible();
+  await expect(dialog.getByText('Задач: 1 из 3')).toBeVisible();
+  await expect(dialog.getByText('план 27 ч')).toBeVisible();
+  await expect(dialog.getByText('сделано 3 ч')).toBeVisible();
   await expect(dialog.getByText('Первая незавершённая')).toBeVisible();
   await expect(dialog.getByText('Вторая незавершённая')).toBeVisible();
   await expect(dialog.getByText('Готовая')).toHaveCount(0);
