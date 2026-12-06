@@ -776,6 +776,13 @@ export const EN: Record<string, string> = {
   'Задача в спринт': 'Task into the sprint',
   'Фильтры сужают неделю и бэклог сразу': 'Filters narrow the week and the backlog at once',
   'Мало данных': 'Too little data',
+  'Осталось: {0} ч': 'Remaining: {0} h',
+  'План {0} из {1} ч ёмкости, свободно {2} ч по размерам':
+    'Plan {0} of {1} h of capacity, {2} h free by sizes',
+  'в неделе {0} без размера': '{0} in the week without size',
+  'Скопировать цель и ответственного из «{0}»': 'Copy the goal and owner from "{0}"',
+  'Цель: {0}': 'Goal: {0}',
+  'Задач: {0} из {1} · план {2} ч · сделано {3} ч': 'Tasks: {0} of {1} · plan {2} h · done {3} h',
   'Куда перенести': 'Where to move',
   'Выбрать на странице ({0})': 'Select on page ({0})',
   'Все задачи недели завершены. Неделя уйдёт в историю.':

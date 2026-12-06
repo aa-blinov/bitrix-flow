@@ -3510,7 +3510,10 @@ test(
     await page.getByRole('listbox').locator('[role="option"][data-value="M"]').click();
     await expect.poll(() => api.posts.length).toBe(2);
     expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '301', size: 'M' });
-    await expect(page.getByText('M (18 ч)').first()).toBeVisible();
+    // В таблице размер живёт колонкой, чипа с часами рядом с названием больше нет.
+    await expect(
+      page.getByRole('combobox', { name: 'Размер задачи Собрать контракт' }),
+    ).toContainText('M');
     await expect(page.getByText('Оценка Битрикс')).toHaveCount(0);
 
     await choose(
@@ -3977,6 +3980,8 @@ test('спринты: завершение с выбором судьбы нез
   await page.goto('/sprints');
   await page.getByRole('button', { name: 'Завершить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Завершить «Текущая неделя»?' });
+  // Перед закрытием видно, что именно закрываем: задачи, план и факт.
+  await expect(dialog.getByText('Задач: 1 из 3 · план 27 ч · сделано 3 ч')).toBeVisible();
   await expect(dialog.getByText('Первая незавершённая')).toBeVisible();
   await expect(dialog.getByText('Вторая незавершённая')).toBeVisible();
   await expect(dialog.getByText('Готовая')).toHaveCount(0);

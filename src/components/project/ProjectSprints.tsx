@@ -339,6 +339,9 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
           <Stat label={t('Темп')} value="—" hint={t('Появится, когда будут размеры и даты')} />
         )}
       </div>
+      <p className="text-xs text-ink-soft lg:hidden">
+        {t('Осталось: {0} ч', round(Math.max(0, plannedHours - doneHours)))}
+      </p>
       {mine && (
         <p className="text-xs text-ink-soft">
           {t(
@@ -368,7 +371,13 @@ function PlanLine({ sprint, backlog }: { sprint: Sprint; backlog: SprintStats })
         ? t('План {0} ч: назначьте исполнителя, чтобы посчитать ёмкость', planned)
         : over
           ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
-          : t('План {0} из {1} ч ёмкости, свободно {2} ч', planned, capacity, capacity - planned)}
+          : t(
+              'План {0} из {1} ч ёмкости, свободно {2} ч по размерам',
+              planned,
+              capacity,
+              capacity - planned,
+            )}
+      {sprint.stats.unsized > 0 ? ` · ${t('в неделе {0} без размера', sprint.stats.unsized)}` : ''}
       {backlog.plannedHours > 0
         ? ` · ${t(
             'в бэклоге {0} ч у {1} задач',
@@ -699,7 +708,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
             >
               {task.title}
             </button>
-            {task.size && (
+            {task.size && !asRow && (
               <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
                 {task.size === 'XL'
                   ? t('XL: разбейте')
@@ -740,13 +749,14 @@ const SprintTaskCard = memo(function SprintTaskCard({
         </td>
         <td className={cell}>
           <div className="flex min-w-0 items-center gap-2">
-            {task.responsibleName && <Avatar name={task.responsibleName} size="xs" />}
+            {!asRow && task.responsibleName && <Avatar name={task.responsibleName} size="xs" />}
             {/* min-w-0: длинное имя иначе растягивало селект поверх колонки «Срок». */}
             <div className="min-w-0 flex-1">
               <SelectField
                 size="sm"
                 variant="underline"
                 aria-label={t('Исполнитель задачи {0}', task.title)}
+                title={task.responsibleName}
                 value={task.responsibleId}
                 disabled={busy}
                 options={[
@@ -966,6 +976,7 @@ export default function ProjectSprints() {
   // Обработчики карточек стабильны (иначе memo не работает), поэтому доску они читают из ref,
   // а не из замыкания рендера. commit держит ref и состояние в одном шаге.
   const boardRef = useRef<SprintBoard | null>(null);
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const commit = useCallback((next: SprintBoard | null) => {
     boardRef.current = next;
     setBoard(next);
@@ -1005,7 +1016,7 @@ export default function ProjectSprints() {
   const [addTitle, setAddTitle] = useState('');
   const [addProject, setAddProject] = useState('');
   const [addAssignee, setAddAssignee] = useState('');
-  const [addSize, setAddSize] = useState('');
+  const [addSize, setAddSize] = useState('S');
   const [adding, setAdding] = useState(false);
   const [destinations, setDestinations] = useState<Record<string, string>>({});
   // Без списка известных задач карточка при первом открытии ждала задачу из портала: отсюда
@@ -1147,6 +1158,16 @@ export default function ProjectSprints() {
   const canManage = shown
     ? (shown.canManage ?? (!shown.ownerId || shown.ownerId === currentUser.id))
     : false;
+  // На телефоне первая колонка «Новая» часто пустая, а работа стоит в «Готово»
+  // за краем экрана. Показываем первую колонку, где реально есть задачи.
+  useEffect(() => {
+    if (!shown || !window.matchMedia('(max-width: 639px)').matches) return;
+    const container = boardScrollRef.current;
+    if (!container) return;
+    const columns = [...container.querySelectorAll<HTMLElement>('[data-sprint-status]')];
+    const target = columns.find((column) => column.querySelector('[data-task-id]')) || columns[0];
+    if (target) container.scrollLeft = target.offsetLeft - container.offsetLeft - 8;
+  }, [shown?.id, shown?.tasks.length]);
   const targets = (board?.sprints || []).filter((sprint) => sprint.status !== 'completed');
   // Самая поздняя неделя: с неё удобно взять цель и ответственного, а не писать заново.
   const previousSprint = [...(board?.sprints || [])].sort((a, b) =>
@@ -1679,12 +1700,14 @@ export default function ProjectSprints() {
     setAddTitle('');
     setAddProject(shown.tasks[0]?.projectId || projectChoices[0]?.id || '');
     setAddAssignee(currentUser.id || '');
-    setAddSize('');
+    // Задача, созданная прямо в неделю, должна сразу занимать часы: без размера
+    // она выпадала из ёмкости, как те 193 задачи в бэклоге.
+    setAddSize('S');
     setAddOpen(true);
   }
 
   async function createInSprint() {
-    if (!shown || !addTitle.trim() || !addProject) return;
+    if (!shown || !addTitle.trim() || !addProject || !addSize) return;
     setAdding(true);
     try {
       const id = await useKanbanStore.getState().createTask({
@@ -2060,7 +2083,7 @@ export default function ProjectSprints() {
                   </Badge>
                   <span className="text-xs text-ink-soft">{range(shown)}</span>
                   {shown.ownerName && (
-                    <span className="text-xs text-ink-soft max-sm:hidden">
+                    <span className="text-xs text-ink-soft">
                       {t('Ответственный: {0}', shown.ownerName)}
                     </span>
                   )}
@@ -2177,7 +2200,10 @@ export default function ProjectSprints() {
                     <p className="text-xs text-ink-faint sm:hidden">
                       {t('Колонки листаются вбок')} →
                     </p>
-                    <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+                    <div
+                      ref={boardScrollRef}
+                      className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
+                    >
                       {boardStatusColumns(shown.tasks).map((column) => {
                         const key = `status:${column.value}`;
                         const tasks = shown.tasks.filter(
@@ -2559,7 +2585,7 @@ export default function ProjectSprints() {
               {t('Отмена')}
             </Button>
             <Button
-              disabled={adding || !addTitle.trim() || !addProject}
+              disabled={adding || !addTitle.trim() || !addProject || !addSize}
               loading={adding}
               onClick={() => void createInSprint()}
             >
@@ -2606,7 +2632,7 @@ export default function ProjectSprints() {
               variant="boxed"
               value={addSize}
               onChange={(event) => setAddSize(event.target.value)}
-              options={sizeOptions(TASK_SIZES)}
+              options={sizeOptions(SPRINT_SIZES)}
             />
           </div>
         </div>
@@ -2661,7 +2687,7 @@ export default function ProjectSprints() {
                 if (previousSprint.ownerId) setResponsibleId(previousSprint.ownerId);
               }}
             >
-              {t('Цель и ответственный как в «{0}»', previousSprint.name)}
+              {t('Скопировать цель и ответственного из «{0}»', previousSprint.name)}
             </Button>
           )}
           <SelectField
@@ -2722,6 +2748,20 @@ export default function ProjectSprints() {
       >
         {completing && (
           <div className="space-y-4">
+            <div className="rounded-ui border border-line bg-surface p-3 text-sm">
+              {completing.goal && (
+                <p className="text-ink-soft">{t('Цель: {0}', completing.goal)}</p>
+              )}
+              <p className="text-ink-soft">
+                {t(
+                  'Задач: {0} из {1} · план {2} ч · сделано {3} ч',
+                  completing.stats.done,
+                  completing.stats.tasks,
+                  completing.stats.plannedHours,
+                  completing.stats.doneHours,
+                )}
+              </p>
+            </div>
             {completing.tasks.some((task) => !task.done) ? (
               <>
                 <div className="flex flex-wrap gap-2">
