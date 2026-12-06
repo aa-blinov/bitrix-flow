@@ -314,9 +314,13 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
   if (narrow)
     return (
       <p className="text-xs text-ink-soft">
-        {t('{0} из {1} задач · {2} из {3} ч', done, tasks, doneHours, plannedHours)}
+        {t('Задачи: {0} из {1}', done, tasks)}
         {' · '}
-        {pace && tasks >= 2 ? text[pace.state] : t('Мало данных')}
+        {t('Часы: {0} из {1} ч', doneHours, plannedHours)}
+        {' · '}
+        {t('Осталось: {0} ч', round(Math.max(0, plannedHours - doneHours)))}
+        {' · '}
+        {t('Темп: {0}', pace && tasks >= 2 ? text[pace.state] : t('Мало данных'))}
       </p>
     );
   return (
@@ -355,9 +359,6 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
           <Stat label={t('Темп')} value="—" hint={t('Появится, когда будут размеры и даты')} />
         )}
       </div>
-      <p className="text-xs text-ink-soft lg:hidden">
-        {t('Осталось работы: {0} ч', round(Math.max(0, plannedHours - doneHours)))}
-      </p>
       {mine && (
         <p className="text-xs text-ink-soft">
           {t(
@@ -2716,7 +2717,7 @@ export default function ProjectSprints() {
                 if (previousSprint.ownerId) setResponsibleId(previousSprint.ownerId);
               }}
             >
-              {t('Скопировать цель и ответственного из «{0}»', previousSprint.name)}
+              {t('Скопировать из «{0}»', previousSprint.name)}
             </Button>
           )}
           <SelectField
