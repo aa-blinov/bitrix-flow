@@ -2369,11 +2369,13 @@ export default function ProjectSprints({
       </div>
       <div
         className={`px-4 pb-8 lg:px-6 ${
-          tab === 'plan' ? 'xl:grid xl:grid-cols-2 xl:gap-4 xl:space-y-0' : 'space-y-4'
+          tab === 'plan'
+            ? 'xl:grid xl:grid-cols-2 xl:items-start xl:gap-4 xl:space-y-0'
+            : 'space-y-4'
         }`}
       >
         {tab !== 'history' && allTasks.some((task) => task.size === 'XL') && (
-          <p className="text-xs text-ink-soft">
+          <p className="text-xs text-ink-soft xl:col-span-2">
             {t('XL в неделю не попадает: разбейте задачу или поставьте размер меньше.')}
           </p>
         )}
@@ -2398,7 +2400,7 @@ export default function ProjectSprints({
             {tab === 'plan' && (
               <section
                 aria-label={t('Планирование недели')}
-                className="min-w-0 rounded-ui border border-line bg-surface p-3"
+                className="min-w-0 rounded-ui border border-line bg-surface p-3 xl:col-start-1 xl:row-start-1"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="min-w-0 flex-1 truncate text-lg font-bold text-ink">
@@ -2746,7 +2748,9 @@ export default function ProjectSprints({
             )}
 
             {(tab === 'backlog' || tab === 'plan') && (
-              <>
+              <div
+                className={tab === 'plan' ? 'min-w-0 xl:col-start-2 xl:row-start-1' : 'contents'}
+              >
                 {returnToWeek && shown && (
                   <Notice>
                     <div className="flex flex-wrap items-center gap-2">
@@ -3137,7 +3141,7 @@ export default function ProjectSprints({
                     </Button>
                   )}
                 </section>
-              </>
+              </div>
             )}
 
             {tab === 'history' && (

@@ -3719,7 +3719,9 @@ test('спринты: размер можно отменить одним дей
   await expect(select).toContainText('XS');
 });
 
-test('спринты: режим планирования показывает неделю и бэклог вместе', async ({ page }) => {
+test('спринты: режим планирования показывает неделю и бэклог вместе', async ({
+  page,
+}, testInfo) => {
   const active = sprintFixture('201', 'Текущая неделя', 'active', [
     sprintTask('301', 'Задача в неделе', { size: 'S', sprintId: '201' }),
   ]);
@@ -3728,11 +3730,23 @@ test('спринты: режим планирования показывает �
   await page.goto('/sprints?tab=plan');
 
   const planning = page.getByRole('region', { name: 'Планирование недели' });
+  const target = page.getByRole('region', { name: 'Текущая неделя', exact: true });
   await expect(planning.getByText('Текущая неделя')).toBeVisible();
   await expect(planning.getByText('Задача в неделе')).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Бэклог' }).getByText('Задача в бэклоге'),
   ).toBeVisible();
+
+  const planBox = await planning.boundingBox();
+  const targetBox = await target.boundingBox();
+  expect(planBox).not.toBeNull();
+  expect(targetBox).not.toBeNull();
+  if (testInfo.project.name === 'desktop') {
+    expect(targetBox!.x).toBeGreaterThan(planBox!.x);
+    expect(targetBox!.y).toBeCloseTo(planBox!.y, 0);
+  } else {
+    expect(targetBox!.y).toBeGreaterThan(planBox!.y + planBox!.height - 1);
+  }
 });
 
 test('спринты: общий экран, создание недели без скрама', async ({ page }) => {
