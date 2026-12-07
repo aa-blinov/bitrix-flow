@@ -1639,7 +1639,7 @@ export default function TaskGrid({
     assigneeFilter !== 'all' ||
     (showProject && projectFilter !== 'all');
   const tableHeightClass =
-    hasNarrowingFilter && orderedTasks.length < pageSize
+    layoutScope === 'my' || (hasNarrowingFilter && orderedTasks.length < pageSize)
       ? 'max-h-none'
       : showProject || layoutScope === 'projects'
         ? 'max-h-[calc(100dvh-17rem)]'

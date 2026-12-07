@@ -4578,6 +4578,28 @@ test('мои задачи: страницы списка листаются вп
   await expect(page.getByText('Задача страницы 101', { exact: true })).toBeVisible();
 });
 
+test('мои задачи: таблица не создаёт второй вертикальный скролл', async ({ page }) => {
+  await page.route('**/api/tasks/all**', (route) => {
+    const tasks = Array.from({ length: 50 }, (_, index) => ({
+      id: String(index + 1),
+      title: `Задача ${index + 1}`,
+      status: '2',
+      stageId: '0',
+    }));
+    return route.fulfill({ json: { tasks, total: 50, page: 1, nextOffset: null } });
+  });
+  await page.goto('/my-tasks');
+  await expect(page.getByText('Задача 1', { exact: true })).toBeVisible();
+  const overflow = await page
+    .locator('table')
+    .first()
+    .evaluate((table) => {
+      const scroller = table.parentElement;
+      return scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
+    });
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
 test('проект: пагинация списка всегда в видимой части окна и листает страницы', async ({
   page,
 }) => {
