@@ -614,12 +614,44 @@ export async function loadMySprint(
   userId = memberId,
   admin = false,
 ): Promise<{ sprint: Sprint | null }> {
-  const board = await loadSprintBoard(call, memberId, '', userId, admin);
-  const active = board.sprints.find((sprint) => sprint.status === 'active');
-  const tasks = active?.tasks.filter((task) => task.responsibleId === userId) ?? [];
-  if (!active || !tasks.length) return { sprint: null };
-  const stats = sprintStats(tasks);
-  return { sprint: { ...active, tasks, stats } };
+  const groupId = await ensureGlobalSprintGroup(call, userId, memberId);
+  let rows = await projectRows(memberId, groupId, groupId);
+  if (!rows.length) {
+    await fetchProjectMirror(call, memberId);
+    rows = await projectRows(memberId, groupId, groupId);
+  }
+  const active = rows.find(
+    (row) =>
+      (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+      sprintStatus(String(row.rawStatus || '1')) === 'active',
+  );
+  if (!active) return { sprint: null };
+  const id = String(active.taskId);
+  const hours = await sizeHoursSettings();
+  const tasks = rows
+    .filter(
+      (row) =>
+        !(row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+        sprintIdFromTags(row.bitrixTags || []) === id &&
+        personId(row.responsibleId) === userId,
+    )
+    .map((row) => toSprintTask(row, hours));
+  if (!tasks.length) return { sprint: null };
+  return {
+    sprint: {
+      id,
+      name: String(active.title || ''),
+      goal: String(active.description || ''),
+      status: 'active',
+      dateStart: active.planStart ? String(active.planStart) : null,
+      dateEnd: active.planEnd ? String(active.planEnd) : null,
+      ownerId: personId(active.responsibleId),
+      ownerName: String(active.responsibleName || ''),
+      tasks,
+      stats: sprintStats(tasks),
+      canManage: admin || personId(active.responsibleId) === userId,
+    },
+  };
 }
 
 async function readTask(call: SprintReadCall, taskId: string) {
