@@ -1399,15 +1399,19 @@ export async function completeSprint(
   await saveMirror(memberId, sprintId, { ...task, status: '5' }, tags);
   // Итог недели остаётся и в истории, и комментарием к служебной задаче:
   // история читает его из Mongo, команда видит в портале.
+  let commentSaved = true;
   if (summary.trim()) {
     await saveSprintResult(memberId, sprintId, summary);
-    await call(
+    commentSaved = await call(
       'task.commentitem.add',
       { TASKID: Number(sprintId), FIELDS: { POST_MESSAGE: summary.trim().slice(0, 2000) } },
       true,
-    ).catch(() => {});
+    ).then(
+      (result) => result !== false,
+      () => false,
+    );
   }
   // История спринта фиксируется здесь: часы размеров дальше могут поменяться.
   await freezeSprintHours(memberId, sprintId, await sizeHoursSettings());
-  return { sprintId, status: 'completed' as const, moved, historySaved };
+  return { sprintId, status: 'completed' as const, moved, historySaved, commentSaved };
 }

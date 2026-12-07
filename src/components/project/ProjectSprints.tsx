@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Copy, GripVertical } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
@@ -16,6 +17,7 @@ import { SearchField } from '@/components/monos/SearchField';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
+import { Tabs } from '@/components/monos/Tabs';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { useTaskToasts } from '@/components/monos/toast';
 import { mapBxPriority } from '@/lib/bitrix24';
@@ -784,9 +786,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
             </button>
             {task.size && !asRow && (
               <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
-                {task.size === 'XL'
-                  ? t('XL: разбейте')
-                  : `${task.size} (${hours(hoursOfSize(task.size, sizeHours))})`}
+                {task.size === 'XL' ? t('XL: разбейте') : `${task.size} (${hours(task.sizeHours)})`}
               </Badge>
             )}
           </div>
@@ -928,9 +928,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
         </button>
         {task.size && (
           <Badge tone={task.size === 'XL' ? 'warning' : 'neutral'} className="shrink-0">
-            {task.size === 'XL'
-              ? t('XL: разбейте')
-              : `${task.size} (${hours(hoursOfSize(task.size, sizeHours))})`}
+            {task.size === 'XL' ? t('XL: разбейте') : `${task.size} (${hours(task.sizeHours)})`}
           </Badge>
         )}
       </div>
@@ -1031,6 +1029,15 @@ function useNarrowScreen() {
 // Первая порция и шаг «Показать ещё» общие с серверным рендером.
 const BACKLOG_PAGE = SPRINT_BACKLOG_PAGE;
 
+type SprintTab = 'week' | 'backlog' | 'history';
+const SPRINT_TABS: Array<{ id: SprintTab; label: string }> = [
+  { id: 'week', label: t('Неделя') },
+  { id: 'backlog', label: t('Бэклог') },
+  { id: 'history', label: t('История') },
+];
+const sprintTabFromUrl = (value: string | null): SprintTab =>
+  value === 'backlog' || value === 'history' ? value : 'week';
+
 /** Недельные спринты на тегах Битрикса: активная доска, план, история и бэклог. */
 export default function ProjectSprints({
   initialBoard = null,
@@ -1038,6 +1045,10 @@ export default function ProjectSprints({
   initialBoard?: SprintBoard | null;
 }) {
   const toasts = useTaskToasts();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const urlWeek = searchParams.get('week');
+  const tab = sprintTabFromUrl(urlTab);
   const isMobile = useNarrowScreen();
   const confirm = useConfirm();
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
@@ -1070,7 +1081,8 @@ export default function ProjectSprints({
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Sprint | null>(null);
   const [createError, setCreateError] = useState('');
-  const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
+  const [weekFilters, setWeekFilters] = useState<FilterValues>(EMPTY_FILTERS);
+  const [backlogFilters, setBacklogFilters] = useState<FilterValues>(EMPTY_FILTERS);
   const [backlogLimit, setBacklogLimit] = useState(BACKLOG_PAGE);
   const [search, setSearch] = useState('');
   const [groupBy, setGroupBy] = useState<'none' | 'project' | 'assignee'>('none');
@@ -1084,7 +1096,7 @@ export default function ProjectSprints({
       ? selectedRaw
       : new Set([...selectedRaw].filter((id) => ids.has(id)));
   }, [board, selectedRaw]);
-  const [shownId, setShownId] = useState<string | null>(null);
+  const shownId = urlWeek;
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
   const [responsibleId, setResponsibleId] = useState('');
@@ -1092,6 +1104,8 @@ export default function ProjectSprints({
   const [dateEnd, setDateEnd] = useState('');
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [completionResult, setCompletionResult] = useState('');
+  const [completionError, setCompletionError] = useState('');
+  const [returnToWeek, setReturnToWeek] = useState(false);
   // Новая задача сразу в неделю: создаём в проекте и переносим в показанный спринт.
   const [addOpen, setAddOpen] = useState(false);
   const [addTitle, setAddTitle] = useState('');
@@ -1269,6 +1283,22 @@ export default function ProjectSprints({
   const previousSprint = [...(board?.sprints || [])].sort((a, b) =>
     (b.dateEnd || '').localeCompare(a.dateEnd || ''),
   )[0];
+  const selectTab = useCallback((next: string) => {
+    const value = sprintTabFromUrl(next);
+    if (value !== 'backlog') setReturnToWeek(false);
+    const params = new URLSearchParams(window.location.search);
+    if (value === 'week') params.delete('tab');
+    else params.set('tab', value);
+    const query = params.toString();
+    window.history.pushState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+  }, []);
+  const selectWeek = useCallback((id: string) => {
+    const params = new URLSearchParams(window.location.search);
+    params.set('week', id);
+    const query = params.toString();
+    window.history.pushState(null, '', `${window.location.pathname}?${query}`);
+  }, []);
+
   const projectOptions = [
     ...allTasks.reduce((map, task) => {
       if (task.projectId) map.set(task.projectId, task.projectName || t('Без проекта'));
@@ -1277,17 +1307,20 @@ export default function ProjectSprints({
   ]
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => a.label.localeCompare(b.label, 'ru'));
-  const setFilter = (key: FilterFieldKey, value: string) => {
+  const setWeekFilter = (key: FilterFieldKey, value: string) => {
+    setWeekFilters((current) => ({ ...current, [key]: value }));
+  };
+  const setBacklogFilter = (key: FilterFieldKey, value: string) => {
     ensureFullBacklog();
-    setFilters((current) => ({ ...current, [key]: value }));
+    setBacklogFilters((current) => ({ ...current, [key]: value }));
     setBacklogLimit(BACKLOG_PAGE);
   };
-  const chosen = (key: FilterFieldKey) => splitValues(filters[key], 'all');
+  const chosen = (values: FilterValues, key: FilterFieldKey) => splitValues(values[key], 'all');
   // Плашка человека в ёмкости и фильтр «Исполнитель» это одно условие.
-  const assigneeChoice = chosen('assignee');
+  const assigneeChoice = chosen(weekFilters, 'assignee');
   const personFilter =
     assigneeChoice.length === 1 && assigneeChoice[0] !== 'none' ? assigneeChoice[0] : null;
-  const setPersonFilter = (id: string | null) => setFilter('assignee', id || 'all');
+  const setPersonFilter = (id: string | null) => setWeekFilter('assignee', id || 'all');
   const filterFields: FilterField[] = [
     {
       key: 'assignee',
@@ -1346,19 +1379,24 @@ export default function ProjectSprints({
       ? []
       : [{ id: 'no-deadline', label: t('Без срока'), values: { deadline: 'none' } }]),
   ];
-  const activePreset = filterPresets.find((preset) => {
-    const changed = (Object.keys(filters) as FilterFieldKey[]).filter(
-      (key) => filters[key] !== EMPTY_FILTERS[key],
-    );
-    return (
-      changed.length === Object.keys(preset.values).length &&
-      changed.every((key) => preset.values[key] === filters[key])
-    );
-  })?.id;
-  const matchesProject = (task: SprintTask) => {
-    const pick = (key: FilterFieldKey, value: string) =>
-      chosen(key).length === 0 || chosen(key).includes(value);
-    const deadline = filters.deadline;
+  const presetFor = (values: FilterValues) =>
+    filterPresets.find((preset) => {
+      const changed = (Object.keys(values) as FilterFieldKey[]).filter(
+        (key) => values[key] !== EMPTY_FILTERS[key],
+      );
+      return (
+        changed.length === Object.keys(preset.values).length &&
+        changed.every((key) => preset.values[key] === values[key])
+      );
+    })?.id;
+  const weekPreset = presetFor(weekFilters);
+  const backlogPreset = presetFor(backlogFilters);
+  const matches = (task: SprintTask, values: FilterValues) => {
+    const pick = (key: FilterFieldKey, value: string) => {
+      const selected = chosen(values, key);
+      return selected.length === 0 || selected.includes(value);
+    };
+    const deadline = values.deadline;
     return (
       pick('project', task.projectId) &&
       pick('assignee', task.responsibleId || 'none') &&
@@ -1367,7 +1405,9 @@ export default function ProjectSprints({
       (deadline === 'all' || (deadline === 'has') === Boolean(task.deadline))
     );
   };
-  const backlogTasks = (board?.backlog || []).filter(matchesProject);
+  const matchesWeek = (task: SprintTask) => matches(task, weekFilters);
+  const matchesBacklog = (task: SprintTask) => matches(task, backlogFilters);
+  const backlogTasks = (board?.backlog || []).filter(matchesBacklog);
   const query = search.trim().toLowerCase();
   const listedBacklog = backlogTasks
     .filter(
@@ -1395,11 +1435,14 @@ export default function ProjectSprints({
             }, new Map<string, { key: string; label: string; tasks: SprintTask[] }>())
             .values(),
         ].sort((a, b) => a.label.localeCompare(b.label, 'ru'));
-  const hasFilters = (Object.keys(filters) as FilterFieldKey[]).some(
-    (key) => filters[key] !== EMPTY_FILTERS[key],
+  const hasFilters = (Object.keys(backlogFilters) as FilterFieldKey[]).some(
+    (key) => backlogFilters[key] !== EMPTY_FILTERS[key],
   );
   const backlogStats =
     board?.backlogPartial && !hasFilters && !query ? board.backlogStats : sprintStats(backlogTasks);
+  const totalBacklogStats = board?.backlogPartial
+    ? board.backlogStats
+    : sprintStats(board?.backlog || []);
 
   const moveTask = useCallback(
     async (task: SprintTask, to: string) => {
@@ -1518,22 +1561,29 @@ export default function ProjectSprints({
     optimistic: (current: SprintBoard, taskId: string) => SprintBoard,
     done: (count: number) => string,
   ) {
-    const finished: string[] = [];
-    for (const taskId of ids) {
-      const ok = await act(body(taskId), {
-        optimistic: (current) => optimistic(current, taskId),
-        bump: false,
-      });
-      if (!ok) break;
-      finished.push(taskId);
+    if (busy || !ids.length) return false;
+    setBusy(true);
+    try {
+      const finished: string[] = [];
+      for (const taskId of ids) {
+        const ok = await act(body(taskId), {
+          optimistic: (current) => optimistic(current, taskId),
+          bump: false,
+        });
+        if (!ok) break;
+        finished.push(taskId);
+      }
+      bumpSelf();
+      setSelected((current) => new Set([...current].filter((id) => !finished.includes(id))));
+      if (finished.length === ids.length) toasts.saved(done(finished.length));
+      else
+        toasts.failed(
+          t('Готово {0} из {1}, остальные остались выбранными.', finished.length, ids.length),
+        );
+      return finished.length === ids.length;
+    } finally {
+      setBusy(false);
     }
-    bumpSelf();
-    setSelected((current) => new Set([...current].filter((id) => !finished.includes(id))));
-    if (finished.length === ids.length) toasts.saved(done(finished.length));
-    else
-      toasts.failed(
-        t('Готово {0} из {1}, остальные остались выбранными.', finished.length, ids.length),
-      );
   }
 
   async function setSizeBulk(size: TaskSize | '') {
@@ -1548,7 +1598,7 @@ export default function ProjectSprints({
   async function moveBulk(to: string) {
     const target = board?.sprints.find((sprint) => sprint.id === to);
     const picked = [...selected].map(findTask).filter((task): task is SprintTask => Boolean(task));
-    if (!target || !picked.length) return;
+    if (!target || !picked.length) return false;
     const oversized = picked.filter((task) => task.size === 'XL');
     if (oversized.length) {
       toasts.failed(
@@ -1557,7 +1607,7 @@ export default function ProjectSprints({
           oversized.map((task) => `«${task.title}»`).join(', '),
         ),
       );
-      return;
+      return false;
     }
     // Один вопрос на всю пачку, а не по диалогу на задачу: десять подтверждений подряд
     // никто не читает. Проверка та же, что у одиночного переноса.
@@ -1586,9 +1636,9 @@ export default function ProjectSprints({
           .join(' '),
         confirmLabel: t('Всё равно перенести'),
       });
-      if (!agreed) return;
+      if (!agreed) return false;
     }
-    await runBulk(
+    return runBulk(
       picked.map((task) => task.id),
       (taskId) => ({ action: 'moveTask', taskId, to }),
       (current, taskId) => moveBoardTask(current, taskId, to === 'backlog' ? null : to),
@@ -1825,11 +1875,16 @@ export default function ProjectSprints({
       });
       if (!id) throw new Error(t('Портал не вернул созданную задачу'));
       const moved = await act({ action: 'moveTask', taskId: id, to: shown.id }, { lock: true });
-      if (!moved) return;
+      // Задача уже создана в бэклоге. Закрываем диалог, чтобы повтор не создал дубликат.
       setAddOpen(false);
+      if (!moved) {
+        void load();
+        return;
+      }
       toasts.saved(t('Задача добавлена в «{0}»', shown.name));
       void load();
     } catch (error) {
+      void load();
       toasts.failed(t('Не удалось добавить задачу'), error);
     } finally {
       setAdding(false);
@@ -1911,7 +1966,7 @@ export default function ProjectSprints({
       setCreateOpen(false);
       // Новая неделя показываем сразу: он встаёт в конец списка по датам, и без этого
       // человек оставался на прошлой неделе и не понимал, куда делось созданное.
-      if (!editing && saved.sprintId) setShownId(String(saved.sprintId));
+      if (!editing && saved.sprintId) selectWeek(String(saved.sprintId));
       toasts.saved(editing ? t('Спринт обновлён') : t('Спринт создан'));
     }
   }
@@ -1929,6 +1984,7 @@ export default function ProjectSprints({
       ),
     );
     setCompletionResult('');
+    setCompletionError('');
     setCompleting(sprint);
   }
 
@@ -1980,20 +2036,57 @@ export default function ProjectSprints({
       });
       if (!agreed) return;
     }
-    if (
-      await act(
-        {
-          action: 'completeSprint',
-          sprintId: completing.id,
-          moves,
-          summary: completionResult.trim(),
-        },
-        { lock: true, reload: true },
-      )
-    ) {
+    const result = await act(
+      {
+        action: 'completeSprint',
+        sprintId: completing.id,
+        moves,
+        summary: completionResult.trim(),
+      },
+      { lock: true, reload: true },
+    );
+    if (result) {
       setCompleting(null);
-      toasts.saved(t('Неделя завершена'));
+      if (result.commentSaved === false)
+        toasts.failed(
+          t('Неделя завершена, итог сохранён'),
+          new Error(
+            t(
+              'Комментарий в Битрикс не отправлен. Повторная отправка в этой версии не предусмотрена.',
+            ),
+          ),
+        );
+      else toasts.saved(t('Неделя завершена'));
+      return;
     }
+    // После частичного сбоя локальный откат не доказывает состояние портала.
+    // Перечитываем факт и просим повторить только оставшиеся переносы.
+    await load();
+    const fresh = boardRef.current?.sprints.find((sprint) => sprint.id === completing.id);
+    if (!fresh) {
+      setCompleting(null);
+      return;
+    }
+    if (fresh.status === 'completed') {
+      if (fresh.result) {
+        setCompleting(null);
+        toasts.saved(t('Неделя завершена'));
+      } else {
+        setCompleting(fresh);
+        setCompletionError(
+          t('Неделя завершена, но итог не сохранился. Скопируйте текст и закройте диалог.'),
+        );
+      }
+      return;
+    }
+    setCompleting(fresh);
+    setDestinations((current) =>
+      Object.fromEntries(
+        fresh.tasks
+          .filter((task) => !task.done)
+          .map((task) => [task.id, current[task.id] || 'backlog']),
+      ),
+    );
   }
 
   const dragStart = useCallback((event: React.DragEvent, taskId: string) => {
@@ -2089,67 +2182,25 @@ export default function ProjectSprints({
 
   return (
     <div>
-      {/* Одна полоса на весь экран: сначала что смотрим (неделя), потом чем сужаем (фильтры),
-          потом действие. Фильтры действуют и на доску спринта, и на бэклог, поэтому стоят
-          над обоими, а не внутри бэклога. */}
-      <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-canvas px-4 py-3 max-lg:static lg:px-6">
-        {liveSprints.length > 1 && (
-          <div
-            role="tablist"
-            aria-label={t('Переключение недель')}
-            className="flex min-w-0 max-w-full gap-2 overflow-x-auto"
-          >
-            {liveSprints.map((sprint) => (
-              <Button
-                key={sprint.id}
-                size="sm"
-                role="tab"
-                aria-selected={shown?.id === sprint.id}
-                variant={shown?.id === sprint.id ? 'primary' : 'secondary'}
-                className="shrink-0"
-                onClick={() => setShownId(sprint.id)}
-              >
-                {sprint.name}
-                {sprint.status === 'active' ? ` · ${t('Идёт')}` : ''}
-                <span className="font-normal opacity-70">
-                  {t('{0} задач, {1} ч', sprint.stats.tasks, sprint.stats.plannedHours)}
-                </span>
-              </Button>
-            ))}
-          </div>
-        )}
-        <TaskFilterBar
-          fields={filterFields}
-          values={filters}
-          presets={filterPresets}
-          presetVariant="secondary"
-          scrollOnMobile
-          activePreset={activePreset}
-          onChange={setFilter}
-          onApplyPreset={(preset) => {
-            ensureFullBacklog();
-            setFilters({ ...EMPTY_FILTERS, ...preset.values });
-            setBacklogLimit(BACKLOG_PAGE);
-          }}
-          onReset={() => setFilters(EMPTY_FILTERS)}
+      <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 max-lg:static lg:px-6">
+        <Tabs
+          items={SPRINT_TABS}
+          value={tab}
+          onChange={selectTab}
+          label={t('Раздел спринтов')}
+          className="min-w-0 flex-1"
         />
-        {/* На телефоне подсказка и кнопка делят одну строку, на компьютере идут как раньше. */}
-        <div className="flex w-full items-center gap-2 sm:contents">
-          <span className="min-w-0 flex-1 text-[11px] text-ink-faint max-sm:hidden sm:flex-none">
-            {t('Фильтры сужают неделю и бэклог сразу')}
-          </span>
-          <Button
-            size="sm"
-            className="shrink-0 sm:ml-auto"
-            disabled={busy || !board}
-            onClick={openCreate}
-          >
-            {t('Новая неделя')}
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          className="shrink-0 sm:ml-auto"
+          disabled={busy || !board}
+          onClick={openCreate}
+        >
+          {t('Новая неделя')}
+        </Button>
       </div>
       <div className="space-y-4 px-4 pb-8 lg:px-6">
-        {allTasks.some((task) => task.size === 'XL') && (
+        {tab !== 'history' && allTasks.some((task) => task.size === 'XL') && (
           <p className="text-xs text-ink-soft">
             {t('XL в неделю не попадает: разбейте задачу или поставьте размер меньше.')}
           </p>
@@ -2172,538 +2223,718 @@ export default function ProjectSprints({
           <LoadingState />
         ) : (
           <>
-            {shown ? (
-              <section
-                id={`sprint-${shown.id}`}
-                aria-label={shown.name}
-                {...dropProps(`sprint:${shown.id}`, true)}
-                onDrop={(event) =>
-                  drop(event, (task) => {
-                    if (task.sprintId !== shown.id) void moveTask(task, shown.id);
-                  })
-                }
-                className={`space-y-3 rounded-ui border p-3 ${
-                  over === `sprint:${shown.id}`
-                    ? 'border-accent bg-accent/5'
-                    : shown.status === 'active'
-                      ? 'border-line bg-canvas'
-                      : 'border-line bg-surface'
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-bold text-ink">{shown.name}</h2>
-                  <Badge tone={shown.status === 'active' ? 'accent' : 'neutral'}>
-                    {shown.status === 'active' ? statusLabel().active : statusLabel().planned}
-                  </Badge>
-                  <span className="text-xs text-ink-soft">{range(shown)}</span>
-                  {shown.ownerName && (
-                    <span className="text-xs text-ink-soft">
-                      {t('Ответственный: {0}', shown.ownerName)}
-                    </span>
-                  )}
-                  {!canManage && (
-                    <span className="text-xs text-ink-faint">
-                      {t('Управляет ответственный недели')}
-                    </span>
-                  )}
-                  {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
-                  <div className="flex w-full flex-nowrap gap-2 overflow-x-auto [&>*]:shrink-0 sm:ml-auto sm:w-auto sm:flex-wrap">
-                    <Button size="sm" variant="secondary" disabled={busy} onClick={openAdd}>
-                      <span className="sm:hidden">{t('Добавить')}</span>
-                      <span className="hidden sm:inline">{t('Добавить задачу')}</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      disabled={busy || !canManage}
-                      title={!canManage ? t('Управляет ответственный недели') : undefined}
-                      onClick={() => openEdit(shown)}
-                    >
-                      <span className="sm:hidden">{t('Изменить')}</span>
-                      <span className="hidden sm:inline">{t('Изменить неделю')}</span>
-                    </Button>
+            {tab === 'week' && (
+              <>
+                {liveSprints.length > 1 && (
+                  <Tabs
+                    items={liveSprints.map((sprint) => ({
+                      id: sprint.id,
+                      label: `${sprint.name}${sprint.status === 'active' ? ` · ${t('Идёт')}` : ''} · ${t(
+                        '{0} задач, {1} ч',
+                        sprint.stats.tasks,
+                        sprint.stats.plannedHours,
+                      )}`,
+                    }))}
+                    value={shown?.id || liveSprints[0]?.id}
+                    onChange={selectWeek}
+                    label={t('Переключение недель')}
+                    variant="pill"
+                  />
+                )}
+                <TaskFilterBar
+                  fields={filterFields}
+                  values={weekFilters}
+                  presets={filterPresets}
+                  presetVariant="secondary"
+                  scrollOnMobile
+                  activePreset={weekPreset}
+                  onChange={setWeekFilter}
+                  onApplyPreset={(preset) => setWeekFilters({ ...EMPTY_FILTERS, ...preset.values })}
+                  onReset={() => setWeekFilters(EMPTY_FILTERS)}
+                />
+                {shown ? (
+                  <section
+                    id={`sprint-${shown.id}`}
+                    aria-label={shown.name}
+                    {...dropProps(`sprint:${shown.id}`, true)}
+                    onDrop={(event) =>
+                      drop(event, (task) => {
+                        if (task.sprintId !== shown.id) void moveTask(task, shown.id);
+                      })
+                    }
+                    className={`space-y-3 rounded-ui border p-3 ${
+                      over === `sprint:${shown.id}`
+                        ? 'border-accent bg-accent/5'
+                        : shown.status === 'active'
+                          ? 'border-line bg-canvas'
+                          : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg font-bold text-ink">{shown.name}</h2>
+                      <Badge tone={shown.status === 'active' ? 'accent' : 'neutral'}>
+                        {shown.status === 'active' ? statusLabel().active : statusLabel().planned}
+                      </Badge>
+                      <span className="text-xs text-ink-soft">{range(shown)}</span>
+                      {shown.ownerName && (
+                        <span className="text-xs text-ink-soft">
+                          {t('Ответственный: {0}', shown.ownerName)}
+                        </span>
+                      )}
+                      {!canManage && (
+                        <span className="text-xs text-ink-faint">
+                          {t('Управляет ответственный недели')}
+                        </span>
+                      )}
+                      {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
+                      <div className="flex w-full flex-nowrap gap-2 overflow-x-auto [&>*]:shrink-0 sm:ml-auto sm:w-auto sm:flex-wrap">
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={openAdd}>
+                          <span className="sm:hidden">{t('Добавить')}</span>
+                          <span className="hidden sm:inline">{t('Добавить задачу')}</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="quiet"
+                          disabled={busy || !board}
+                          onClick={() => {
+                            ensureFullBacklog();
+                            setReturnToWeek(true);
+                            selectTab('backlog');
+                          }}
+                        >
+                          <span className="sm:hidden">{t('Из бэклога')}</span>
+                          <span className="hidden sm:inline">{t('Добавить из бэклога')}</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="quiet"
+                          disabled={busy || !canManage}
+                          title={!canManage ? t('Управляет ответственный недели') : undefined}
+                          onClick={() => openEdit(shown)}
+                        >
+                          <span className="sm:hidden">{t('Изменить')}</span>
+                          <span className="hidden sm:inline">{t('Изменить неделю')}</span>
+                        </Button>
+                        {shown.status === 'active' ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="quiet"
+                              disabled={busy || !canManage}
+                              title={!canManage ? t('Управляет ответственный недели') : undefined}
+                              onClick={() => void stopActive(shown)}
+                            >
+                              {t('Стоп')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="quiet"
+                              className="max-sm:order-first"
+                              disabled={busy || !canManage}
+                              title={!canManage ? t('Управляет ответственный недели') : undefined}
+                              onClick={() => openComplete(shown)}
+                            >
+                              {t('Завершить')}
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            {active && (
+                              <span className="self-center text-xs text-ink-faint">
+                                {t('Сначала завершите текущую неделю')}
+                              </span>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="max-sm:order-first"
+                              disabled={busy || !canManage || Boolean(active)}
+                              title={
+                                !canManage
+                                  ? t('Управляет ответственный недели')
+                                  : active
+                                    ? t('Сначала завершите текущую неделю')
+                                    : undefined
+                              }
+                              onClick={() =>
+                                void act(
+                                  { action: 'startSprint', sprintId: shown.id },
+                                  {
+                                    lock: true,
+                                    optimistic: (current) => ({
+                                      ...current,
+                                      sprints: current.sprints.map((sprint) =>
+                                        sprint.id === shown.id
+                                          ? { ...sprint, status: 'active' }
+                                          : sprint,
+                                      ),
+                                    }),
+                                  },
+                                ).then((ok) => {
+                                  if (!ok) return;
+                                  selectWeek(shown.id);
+                                  toasts.saved(t('Неделя запущена'));
+                                })
+                              }
+                            >
+                              {t('Запустить')}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {shown.goal ? (
+                      <p className="text-sm text-ink-soft max-sm:line-clamp-2">{shown.goal}</p>
+                    ) : canManage ? (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(shown)}
+                        className="text-left text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
+                      >
+                        {t('Цель не задана · Задать')}
+                      </button>
+                    ) : (
+                      <p className="text-sm text-ink-soft">{t('Цель не задана')}</p>
+                    )}
+                    <PlanLine sprint={shown} backlog={totalBacklogStats} />
+                    {shown.status === 'active' ? (
+                      <SprintSummary sprint={shown} userId={currentUser.id} />
+                    ) : (
+                      <p className="text-xs text-ink-soft">
+                        {t('Задач: {0}, часов: {1}', shown.stats.tasks, shown.stats.plannedHours)}
+                      </p>
+                    )}
+                    <Capacity
+                      stats={shown.stats}
+                      started={shown.status === 'active'}
+                      selectedId={personFilter}
+                      onSelect={setPersonFilter}
+                      users={users}
+                    />
                     {shown.status === 'active' ? (
                       <>
-                        <Button
-                          size="sm"
-                          variant="quiet"
-                          disabled={busy || !canManage}
-                          title={!canManage ? t('Управляет ответственный недели') : undefined}
-                          onClick={() => void stopActive(shown)}
+                        <p className="text-xs text-ink-faint sm:hidden">
+                          {t('Колонки листаются вбок')} →
+                        </p>
+                        <div
+                          ref={boardScrollRef}
+                          className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
                         >
-                          {t('Стоп')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="quiet"
-                          className="max-sm:order-first"
-                          disabled={busy || !canManage}
-                          title={!canManage ? t('Управляет ответственный недели') : undefined}
-                          onClick={() => openComplete(shown)}
-                        >
-                          {t('Завершить')}
-                        </Button>
+                          {boardStatusColumns(shown.tasks).map((column) => {
+                            const key = `status:${column.value}`;
+                            const tasks = shown.tasks.filter(
+                              (task) =>
+                                matchesWeek(task) && taskStatus(task.status) === column.value,
+                            );
+                            return (
+                              <section
+                                key={column.value}
+                                aria-label={column.label}
+                                data-sprint-status={column.value}
+                                {...dropProps(key, true)}
+                                onDrop={(event) =>
+                                  drop(event, (task) => {
+                                    if (task.sprintId === shown.id)
+                                      void moveStatus(task, column.value);
+                                    else void moveTask(task, shown.id);
+                                  })
+                                }
+                                className={`min-h-24 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
+                                  over === key
+                                    ? 'border-accent bg-accent/5'
+                                    : 'border-line bg-canvas'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 px-1">
+                                  <h3 className="truncate text-sm font-bold text-ink">
+                                    {column.label}
+                                  </h3>
+                                  <span className="text-xs text-ink-faint">{tasks.length}</span>
+                                </div>
+                                {tasks.length ? (
+                                  tasks.map((task) => taskCard(task, shown.id))
+                                ) : (
+                                  <p className="px-1 py-3 text-xs text-ink-faint">
+                                    {t('Перетащите задачу сюда')}
+                                  </p>
+                                )}
+                              </section>
+                            );
+                          })}
+                        </div>
                       </>
+                    ) : shown.tasks.some(matchesWeek) ? (
+                      <div className="grid gap-2 lg:grid-cols-2">
+                        {shown.tasks.filter(matchesWeek).map((task) => taskCard(task, shown.id))}
+                      </div>
                     ) : (
-                      <>
-                        {active && (
-                          <span className="self-center text-xs text-ink-faint">
-                            {t('Сначала завершите текущую неделю')}
-                          </span>
-                        )}
+                      <p className="text-sm text-ink-soft">
+                        {shown.tasks.length
+                          ? t('Нет задач по фильтру')
+                          : t('В неделе пока нет задач. Перенесите их из бэклога.')}
+                      </p>
+                    )}
+                  </section>
+                ) : (
+                  <Notice>
+                    {t(
+                      'Активного спринта нет. Создайте и запустите спринт, чтобы собрать план недели.',
+                    )}
+                  </Notice>
+                )}
+              </>
+            )}
+
+            {tab === 'backlog' && (
+              <>
+                {returnToWeek && shown && (
+                  <Notice>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1">
+                        {t('Выберите задачи для «{0}»', shown.name)}
+                      </span>
+                      <Button size="sm" variant="text" onClick={() => setReturnToWeek(false)}>
+                        {t('Отмена')}
+                      </Button>
+                    </div>
+                  </Notice>
+                )}
+                {shown ? (
+                  <section
+                    aria-label={t('Текущая неделя')}
+                    data-sprint-drop="week"
+                    {...dropProps(`sprint:${shown.id}`, true)}
+                    onDrop={(event) =>
+                      drop(event, (task) => {
+                        if (task.sprintId !== shown.id) void moveTask(task, shown.id);
+                      })
+                    }
+                    style={{
+                      top: isMobile
+                        ? 'var(--page-header-h,0px)'
+                        : 'calc(var(--page-header-h,0px) + 3.5rem)',
+                    }}
+                    className={`sticky z-20 space-y-2 rounded-ui border bg-surface p-3 shadow-rest ${
+                      over === `sprint:${shown.id}` ? 'border-accent bg-accent/5' : 'border-line'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="text-base font-bold text-ink">{shown.name}</h2>
+                        <p className="text-xs text-ink-soft">
+                          {range(shown)} ·{' '}
+                          {t(
+                            '{0} из {1} ч',
+                            shown.stats.plannedHours,
+                            shown.stats.people.filter((person) => person.id !== 'unassigned')
+                              .length * SPRINT_CAPACITY_HOURS,
+                          )}
+                        </p>
+                      </div>
+                      <SelectField
+                        size="sm"
+                        className="w-56 max-w-full"
+                        aria-label={t('Неделя для бэклога')}
+                        value={shown.id}
+                        options={liveSprints.map((sprint) => ({
+                          value: sprint.id,
+                          label: sprint.name,
+                        }))}
+                        onChange={(event) => selectWeek(event.target.value)}
+                      />
+                    </div>
+                    <p className="text-xs text-ink-soft">
+                      {over === `sprint:${shown.id}`
+                        ? t('Отпустите, чтобы добавить в неделю')
+                        : isMobile
+                          ? t('Отметьте задачи и нажмите «В неделю»')
+                          : t('Перетащите задачу сюда')}
+                    </p>
+                  </section>
+                ) : (
+                  <section className="flex flex-wrap items-center gap-3 rounded-ui border border-line bg-surface p-3">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-base font-bold text-ink">
+                        {t('Текущая неделя не выбрана')}
+                      </h2>
+                      <p className="text-xs text-ink-soft">
+                        {t('Создайте неделю, чтобы переносить в неё задачи.')}
+                      </p>
+                    </div>
+                    <Button size="sm" onClick={openCreate}>
+                      {t('Создать неделю')}
+                    </Button>
+                  </section>
+                )}
+                <TaskFilterBar
+                  fields={filterFields}
+                  values={backlogFilters}
+                  presets={filterPresets}
+                  presetVariant="secondary"
+                  scrollOnMobile
+                  activePreset={backlogPreset}
+                  onChange={setBacklogFilter}
+                  onApplyPreset={(preset) => {
+                    ensureFullBacklog();
+                    setBacklogFilters({ ...EMPTY_FILTERS, ...preset.values });
+                    setBacklogLimit(BACKLOG_PAGE);
+                  }}
+                  onReset={() => setBacklogFilters(EMPTY_FILTERS)}
+                />
+                <section
+                  id="sprint-backlog"
+                  aria-label={t('Бэклог')}
+                  {...dropProps('backlog', true)}
+                  onDrop={(event) =>
+                    drop(event, (task) => {
+                      if (task.sprintId) void moveTask(task, 'backlog');
+                    })
+                  }
+                  className={`space-y-3 rounded-ui border ${
+                    over === 'backlog' ? 'border-accent bg-accent/5' : 'border-transparent'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg font-bold text-ink">{t('Бэклог')}</h2>
+                    {over === 'backlog' && (
+                      <span role="status" className="text-xs text-accent-text">
+                        {t('Отпустите, чтобы вернуть в бэклог')}
+                      </span>
+                    )}
+                    {backlogTasks.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="text"
+                        onClick={() =>
+                          setSelected(
+                            selected.size === visibleBacklogTasks.length
+                              ? new Set()
+                              : new Set(visibleBacklogTasks.map((task) => task.id)),
+                          )
+                        }
+                      >
+                        {selected.size === visibleBacklogTasks.length
+                          ? t('Снять выбор')
+                          : t('Выбрать на странице ({0})', visibleBacklogTasks.length)}
+                      </Button>
+                    )}
+                    <span className="text-xs text-ink-soft">
+                      {t('Задач: {0}', backlogStats.tasks)}
+                      {backlogStats.unsized > 0 && (
+                        <span className="text-warning-text">
+                          {' · '}
+                          {t('{0} без размера', backlogStats.unsized)}
+                        </span>
+                      )}
+                      {backlogStats.plannedHours > 0 && (
+                        <>
+                          {' · '}
+                          {t(
+                            '{0} ч у {1} задач',
+                            backlogStats.plannedHours,
+                            Math.max(0, backlogStats.tasks - backlogStats.unsized),
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  {selected.size > 0 && (
+                    <div className="sticky top-24 z-10 flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 shadow-lift">
+                      <span className="text-sm text-ink">{t('Выбрано: {0}', selected.size)}</span>
+                      {shown && (
                         <Button
                           size="sm"
                           variant="secondary"
-                          className="max-sm:order-first"
-                          disabled={busy || !canManage || Boolean(active)}
-                          title={
-                            !canManage
-                              ? t('Управляет ответственный недели')
-                              : active
-                                ? t('Сначала завершите текущую неделю')
-                                : undefined
-                          }
-                          onClick={() =>
-                            void act(
-                              { action: 'startSprint', sprintId: shown.id },
-                              {
-                                lock: true,
-                                optimistic: (current) => ({
-                                  ...current,
-                                  sprints: current.sprints.map((sprint) =>
-                                    sprint.id === shown.id
-                                      ? { ...sprint, status: 'active' }
-                                      : sprint,
-                                  ),
-                                }),
-                              },
-                            ).then((ok) => {
-                              if (!ok) return;
-                              setShownId(shown.id);
-                              toasts.saved(t('Неделя запущена'));
-                            })
-                          }
-                        >
-                          {t('Запустить')}
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-                {shown.goal ? (
-                  <p className="text-sm text-ink-soft max-sm:line-clamp-2">{shown.goal}</p>
-                ) : canManage ? (
-                  <button
-                    type="button"
-                    onClick={() => openEdit(shown)}
-                    className="text-left text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
-                  >
-                    {t('Цель не задана · Задать')}
-                  </button>
-                ) : (
-                  <p className="text-sm text-ink-soft">{t('Цель не задана')}</p>
-                )}
-                <PlanLine sprint={shown} backlog={backlogStats} />
-                {shown.status === 'active' ? (
-                  <SprintSummary sprint={shown} userId={currentUser.id} />
-                ) : (
-                  <p className="text-xs text-ink-soft">
-                    {t('Задач: {0}, часов: {1}', shown.stats.tasks, shown.stats.plannedHours)}
-                  </p>
-                )}
-                <Capacity
-                  stats={shown.stats}
-                  started={shown.status === 'active'}
-                  selectedId={personFilter}
-                  onSelect={setPersonFilter}
-                  users={users}
-                />
-                {shown.status === 'active' ? (
-                  <>
-                    <p className="text-xs text-ink-faint sm:hidden">
-                      {t('Колонки листаются вбок')} →
-                    </p>
-                    <div
-                      ref={boardScrollRef}
-                      className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
-                    >
-                      {boardStatusColumns(shown.tasks).map((column) => {
-                        const key = `status:${column.value}`;
-                        const tasks = shown.tasks.filter(
-                          (task) =>
-                            matchesProject(task) && taskStatus(task.status) === column.value,
-                        );
-                        return (
-                          <section
-                            key={column.value}
-                            aria-label={column.label}
-                            data-sprint-status={column.value}
-                            {...dropProps(key, true)}
-                            onDrop={(event) =>
-                              drop(event, (task) => {
-                                if (task.sprintId === shown.id) void moveStatus(task, column.value);
-                              })
+                          disabled={busy}
+                          onClick={async () => {
+                            if ((await moveBulk(shown.id)) && returnToWeek) {
+                              setReturnToWeek(false);
+                              selectTab('week');
                             }
-                            className={`min-h-24 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
-                              over === key ? 'border-accent bg-accent/5' : 'border-line bg-canvas'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 px-1">
-                              <h3 className="truncate text-sm font-bold text-ink">
-                                {column.label}
-                              </h3>
-                              <span className="text-xs text-ink-faint">{tasks.length}</span>
-                            </div>
-                            {tasks.length ? (
-                              tasks.map((task) => taskCard(task, shown.id))
-                            ) : (
-                              <p className="px-1 py-3 text-xs text-ink-faint">
-                                {t('Перетащите задачу сюда')}
-                              </p>
-                            )}
-                          </section>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : shown.tasks.some(matchesProject) ? (
-                  <div className="grid gap-2 lg:grid-cols-2">
-                    {shown.tasks.filter(matchesProject).map((task) => taskCard(task, shown.id))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-ink-soft">
-                    {t('В неделе пока нет задач. Перенесите их из бэклога.')}
-                  </p>
-                )}
-              </section>
-            ) : (
-              <Notice>
-                {t(
-                  'Активного спринта нет. Создайте и запустите спринт, чтобы собрать план недели.',
-                )}
-              </Notice>
-            )}
-
-            <section
-              id="sprint-backlog"
-              aria-label={t('Бэклог')}
-              {...dropProps('backlog', true)}
-              onDrop={(event) =>
-                drop(event, (task) => {
-                  if (task.sprintId) void moveTask(task, 'backlog');
-                })
-              }
-              className={`space-y-3 rounded-ui border ${
-                over === 'backlog' ? 'border-accent bg-accent/5' : 'border-transparent'
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-bold text-ink">{t('Бэклог')}</h2>
-                {over === 'backlog' && (
-                  <span role="status" className="text-xs text-accent-text">
-                    {t('Отпустите, чтобы вернуть в бэклог')}
-                  </span>
-                )}
-                {backlogTasks.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="text"
-                    onClick={() =>
-                      setSelected(
-                        selected.size === visibleBacklogTasks.length
-                          ? new Set()
-                          : new Set(visibleBacklogTasks.map((task) => task.id)),
-                      )
-                    }
-                  >
-                    {selected.size === visibleBacklogTasks.length
-                      ? t('Снять выбор')
-                      : t('Выбрать на странице ({0})', visibleBacklogTasks.length)}
-                  </Button>
-                )}
-                <span className="text-xs text-ink-soft">
-                  {t('Задач: {0}', backlogStats.tasks)}
-                  {backlogStats.unsized > 0 && (
-                    <span className="text-warning-text">
-                      {' · '}
-                      {t('{0} без размера', backlogStats.unsized)}
-                    </span>
-                  )}
-                  {backlogStats.plannedHours > 0 && (
-                    <>
-                      {' · '}
-                      {t(
-                        '{0} ч у {1} задач',
-                        backlogStats.plannedHours,
-                        Math.max(0, backlogStats.tasks - backlogStats.unsized),
+                          }}
+                        >
+                          {t('В текущую неделю')}
+                        </Button>
                       )}
-                    </>
+                      <SelectField
+                        size="sm"
+                        className="min-w-0 flex-[1_1_9rem] sm:w-40 sm:flex-none"
+                        aria-label={t('Размер выбранных')}
+                        value=""
+                        placeholder={t('Поставить размер')}
+                        disabled={busy}
+                        options={TASK_SIZES.map((size) => ({
+                          value: size,
+                          label:
+                            size === 'XL'
+                              ? t('XL (разбить)')
+                              : `${size} (${sizeHours[size]} ${t('ч')})`,
+                        }))}
+                        onChange={(event) => void setSizeBulk(event.target.value as TaskSize)}
+                      />
+                      <SelectField
+                        size="sm"
+                        className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
+                        aria-label={t('Исполнитель выбранных')}
+                        value=""
+                        placeholder={t('Назначить')}
+                        disabled={busy}
+                        options={users.map((user) => ({ value: user.id, label: user.name }))}
+                        onChange={(event) => void assignBulk(event.target.value)}
+                      />
+                      {targets.length > 0 && (
+                        <SelectField
+                          size="sm"
+                          className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
+                          aria-label={t('Перенести выбранные')}
+                          value=""
+                          placeholder={t('Перенести в неделю')}
+                          disabled={busy}
+                          options={targets.map((sprint) => ({
+                            value: sprint.id,
+                            label: sprint.name,
+                          }))}
+                          onChange={(event) => void moveBulk(event.target.value)}
+                        />
+                      )}
+                      <Button size="sm" variant="text" onClick={() => setSelected(new Set())}>
+                        {t('Сбросить выбор')}
+                      </Button>
+                    </div>
                   )}
-                </span>
-              </div>
-              {selected.size > 0 && (
-                <div className="sticky top-24 z-10 flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 shadow-lift">
-                  <span className="text-sm text-ink">{t('Выбрано: {0}', selected.size)}</span>
-                  <SelectField
-                    size="sm"
-                    className="min-w-0 flex-[1_1_9rem] sm:w-40 sm:flex-none"
-                    aria-label={t('Размер выбранных')}
-                    value=""
-                    placeholder={t('Поставить размер')}
-                    disabled={busy}
-                    options={TASK_SIZES.map((size) => ({
-                      value: size,
-                      label:
-                        size === 'XL'
-                          ? t('XL (разбить)')
-                          : `${size} (${sizeHours[size]} ${t('ч')})`,
-                    }))}
-                    onChange={(event) => void setSizeBulk(event.target.value as TaskSize)}
-                  />
-                  <SelectField
-                    size="sm"
-                    className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
-                    aria-label={t('Исполнитель выбранных')}
-                    value=""
-                    placeholder={t('Назначить')}
-                    disabled={busy}
-                    options={users.map((user) => ({ value: user.id, label: user.name }))}
-                    onChange={(event) => void assignBulk(event.target.value)}
-                  />
-                  {targets.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SearchField
+                      size="sm"
+                      className="min-w-48 flex-1"
+                      label={t('Поиск в бэклоге')}
+                      placeholder={t('Поиск в бэклоге')}
+                      value={search}
+                      onChange={(value) => {
+                        ensureFullBacklog();
+                        setSearch(value);
+                        setBacklogLimit(BACKLOG_PAGE);
+                      }}
+                    />
                     <SelectField
                       size="sm"
-                      className="min-w-0 flex-[1_1_9rem] sm:w-44 sm:flex-none"
-                      aria-label={t('Перенести выбранные')}
-                      value=""
-                      placeholder={t('Перенести в неделю')}
-                      disabled={busy}
-                      options={targets.map((sprint) => ({ value: sprint.id, label: sprint.name }))}
-                      onChange={(event) => void moveBulk(event.target.value)}
+                      className="w-48"
+                      aria-label={t('Сортировка бэклога')}
+                      value={sort}
+                      options={[
+                        { value: 'priority', label: t('По приоритету') },
+                        { value: 'deadline', label: t('По сроку') },
+                        { value: 'unsized', label: t('Без размера сначала') },
+                        { value: 'size', label: t('Сначала крупные') },
+                        { value: 'title', label: t('По названию') },
+                      ]}
+                      onChange={(event) => chooseSort(event.target.value as BacklogSort)}
                     />
-                  )}
-                  <Button size="sm" variant="text" onClick={() => setSelected(new Set())}>
-                    {t('Сбросить выбор')}
-                  </Button>
-                </div>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                <SearchField
-                  size="sm"
-                  className="min-w-48 flex-1"
-                  label={t('Поиск в бэклоге')}
-                  placeholder={t('Поиск в бэклоге')}
-                  value={search}
-                  onChange={(value) => {
-                    ensureFullBacklog();
-                    setSearch(value);
-                    setBacklogLimit(BACKLOG_PAGE);
-                  }}
-                />
-                <SelectField
-                  size="sm"
-                  className="w-48"
-                  aria-label={t('Сортировка бэклога')}
-                  value={sort}
-                  options={[
-                    { value: 'priority', label: t('По приоритету') },
-                    { value: 'deadline', label: t('По сроку') },
-                    { value: 'unsized', label: t('Без размера сначала') },
-                    { value: 'size', label: t('Сначала крупные') },
-                    { value: 'title', label: t('По названию') },
-                  ]}
-                  onChange={(event) => chooseSort(event.target.value as BacklogSort)}
-                />
-                <SelectField
-                  size="sm"
-                  className="w-48"
-                  aria-label={t('Группировка бэклога')}
-                  value={groupBy}
-                  options={[
-                    { value: 'none', label: t('Без группировки') },
-                    { value: 'project', label: t('По проекту') },
-                    { value: 'assignee', label: t('По исполнителю') },
-                  ]}
-                  onChange={(event) => {
-                    ensureFullBacklog();
-                    setGroupBy(event.target.value as typeof groupBy);
-                  }}
-                />
-              </div>
-              {visibleBacklogTasks.length ? (
-                isMobile ? (
-                  <div className="space-y-2">
-                    {backlogGroups.map((group) => (
-                      <Fragment key={group.key || 'all'}>
-                        {groupBy !== 'none' && (
-                          <h3 className="pt-2 text-sm font-medium text-ink">
-                            {group.label} · {group.tasks.length}
-                          </h3>
-                        )}
-                        {group.tasks.map((task) => taskCard(task, 'backlog'))}
-                      </Fragment>
-                    ))}
+                    <SelectField
+                      size="sm"
+                      className="w-48"
+                      aria-label={t('Группировка бэклога')}
+                      value={groupBy}
+                      options={[
+                        { value: 'none', label: t('Без группировки') },
+                        { value: 'project', label: t('По проекту') },
+                        { value: 'assignee', label: t('По исполнителю') },
+                      ]}
+                      onChange={(event) => {
+                        ensureFullBacklog();
+                        setGroupBy(event.target.value as typeof groupBy);
+                      }}
+                    />
                   </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[70rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
-                      <colgroup>
-                        <col className="w-12" />
-                        <col />
-                        <col className="w-20" />
-                        <col className="w-24" />
-                        <col className="w-40" />
-                        <col className="w-34" />
-                        <col className="w-28" />
-                        <col className="w-36" />
-                      </colgroup>
-                      <thead>
-                        <tr className="border-b border-line">
-                          <th scope="col" className="sticky left-0 z-20 w-12 bg-canvas">
-                            <span className="sr-only">{t('Выбор')}</span>
-                          </th>
-                          <th
-                            scope="col"
-                            className="sticky left-12 z-20 border-r border-line bg-canvas p-0 text-left"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => chooseSort('title')}
-                              className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
-                            >
-                              {t('Задача')}
-                            </button>
-                          </th>
-                          <th
-                            scope="col"
-                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                          >
-                            {t('Приоритет')}
-                          </th>
-                          <th
-                            scope="col"
-                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                          >
-                            {t('Тип')}
-                          </th>
-                          <th
-                            scope="col"
-                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                          >
-                            {t('Исполнитель')}
-                          </th>
-                          <th scope="col" className="p-0 text-left">
-                            <button
-                              type="button"
-                              onClick={() => chooseSort('deadline')}
-                              className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
-                            >
-                              {t('Срок')}
-                            </button>
-                          </th>
-                          <th scope="col" className="p-0 text-left">
-                            <button
-                              type="button"
-                              onClick={() => chooseSort('size')}
-                              className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
-                            >
-                              {t('Размер')}
-                            </button>
-                          </th>
-                          <th
-                            scope="col"
-                            className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
-                          >
-                            {t('Неделя')}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
+                  {visibleBacklogTasks.length ? (
+                    isMobile ? (
+                      <div className="space-y-2">
                         {backlogGroups.map((group) => (
                           <Fragment key={group.key || 'all'}>
                             {groupBy !== 'none' && (
-                              <tr className="bg-surface-2">
-                                <td
-                                  colSpan={8}
-                                  className="border-b border-line py-1 pl-6 pr-2 text-sm font-medium text-ink"
-                                >
-                                  {group.label} · {group.tasks.length}
-                                </td>
-                              </tr>
+                              <h3 className="pt-2 text-sm font-medium text-ink">
+                                {group.label} · {group.tasks.length}
+                              </h3>
                             )}
                             {group.tasks.map((task) => taskCard(task, 'backlog'))}
                           </Fragment>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              ) : (
-                <p className="text-sm text-ink-soft">
-                  {query ? t('Ничего не найдено.') : t('Бэклог пуст.')}
-                </p>
-              )}
-              {(board?.backlogPartial || listedBacklog.length > visibleBacklogTasks.length) && (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    ensureFullBacklog();
-                    setBacklogLimit((limit) => limit + BACKLOG_PAGE);
-                  }}
-                >
-                  {t('Показать ещё')}
-                </Button>
-              )}
-            </section>
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[70rem] table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
+                          <colgroup>
+                            <col className="w-12" />
+                            <col />
+                            <col className="w-20" />
+                            <col className="w-24" />
+                            <col className="w-40" />
+                            <col className="w-34" />
+                            <col className="w-28" />
+                            <col className="w-36" />
+                          </colgroup>
+                          <thead>
+                            <tr className="border-b border-line">
+                              <th scope="col" className="sticky left-0 z-20 w-12 bg-canvas">
+                                <span className="sr-only">{t('Выбор')}</span>
+                              </th>
+                              <th
+                                scope="col"
+                                className="sticky left-12 z-20 border-r border-line bg-canvas p-0 text-left"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => chooseSort('title')}
+                                  className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                                >
+                                  {t('Задача')}
+                                </button>
+                              </th>
+                              <th
+                                scope="col"
+                                className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                              >
+                                {t('Приоритет')}
+                              </th>
+                              <th
+                                scope="col"
+                                className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                              >
+                                {t('Тип')}
+                              </th>
+                              <th
+                                scope="col"
+                                className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                              >
+                                {t('Исполнитель')}
+                              </th>
+                              <th scope="col" className="p-0 text-left">
+                                <button
+                                  type="button"
+                                  onClick={() => chooseSort('deadline')}
+                                  className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                                >
+                                  {t('Срок')}
+                                </button>
+                              </th>
+                              <th scope="col" className="p-0 text-left">
+                                <button
+                                  type="button"
+                                  onClick={() => chooseSort('size')}
+                                  className="flex h-8 w-full items-center px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint transition-colors duration-fast hover:text-ink"
+                                >
+                                  {t('Размер')}
+                                </button>
+                              </th>
+                              <th
+                                scope="col"
+                                className="h-8 px-2 text-left text-whisper font-bold uppercase tracking-widest text-ink-faint"
+                              >
+                                {t('Неделя')}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {backlogGroups.map((group) => (
+                              <Fragment key={group.key || 'all'}>
+                                {groupBy !== 'none' && (
+                                  <tr className="bg-surface-2">
+                                    <td
+                                      colSpan={8}
+                                      className="border-b border-line py-1 pl-6 pr-2 text-sm font-medium text-ink"
+                                    >
+                                      {group.label} · {group.tasks.length}
+                                    </td>
+                                  </tr>
+                                )}
+                                {group.tasks.map((task) => taskCard(task, 'backlog'))}
+                              </Fragment>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  ) : (
+                    <p className="text-sm text-ink-soft">
+                      {query || hasFilters ? t('Ничего не найдено по фильтру') : t('Бэклог пуст.')}
+                    </p>
+                  )}
+                  {(board?.backlogPartial || listedBacklog.length > visibleBacklogTasks.length) && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        ensureFullBacklog();
+                        setBacklogLimit((limit) => limit + BACKLOG_PAGE);
+                      }}
+                    >
+                      {t('Показать ещё')}
+                    </Button>
+                  )}
+                </section>
+              </>
+            )}
 
-            {completed.length > 0 && (
+            {tab === 'history' && (
               <section aria-label={t('История недель')} className="space-y-2">
                 <h2 className="text-lg font-bold text-ink">{t('История недель')}</h2>
-                <SprintCompare sprints={board?.sprints || []} />
-                {completed.map((sprint) => (
-                  <details key={sprint.id} className="rounded-ui border border-line bg-surface p-3">
-                    <summary className="cursor-pointer text-sm font-medium text-ink">
-                      {sprint.name} · {range(sprint)} ·{' '}
-                      {t(
-                        'Задач: {0} из {1}, часов: {2} из {3}',
-                        sprint.stats.done,
-                        sprint.stats.tasks,
-                        sprint.stats.doneHours,
-                        sprint.stats.plannedHours,
-                      )}
-                    </summary>
-                    {sprint.goal && <p className="mt-2 text-sm text-ink-soft">{sprint.goal}</p>}
-                    {sprint.result && (
-                      <p className="mt-2 text-sm text-ink">{t('Итог: {0}', sprint.result)}</p>
-                    )}
-                    <div className="mt-2">
-                      <Button
-                        size="sm"
-                        variant="quiet"
-                        disabled={busy}
-                        onClick={() => void reopenCompleted(sprint)}
+                {completed.length ? (
+                  <>
+                    <SprintCompare sprints={completed} />
+                    {completed.map((sprint) => (
+                      <details
+                        key={sprint.id}
+                        className="rounded-ui border border-line bg-surface p-3"
                       >
-                        {t('Вернуть из завершённых')}
-                      </Button>
-                    </div>
-                    <ul className="mt-2 space-y-1 text-sm text-ink-soft">
-                      {sprint.tasks.filter(matchesProject).map((task) => (
-                        <li key={task.id}>
-                          <button
-                            type="button"
-                            onClick={() => void open(task.id)}
-                            className="text-left hover:underline"
+                        <summary className="cursor-pointer text-sm font-medium text-ink">
+                          {sprint.name} · {range(sprint)} ·{' '}
+                          {t(
+                            'Задач: {0} из {1}, часов: {2} из {3}',
+                            sprint.stats.done,
+                            sprint.stats.tasks,
+                            sprint.stats.doneHours,
+                            sprint.stats.plannedHours,
+                          )}
+                        </summary>
+                        {sprint.goal && <p className="mt-2 text-sm text-ink-soft">{sprint.goal}</p>}
+                        {sprint.result && (
+                          <p className="mt-2 text-sm text-ink">{t('Итог: {0}', sprint.result)}</p>
+                        )}
+                        <div className="mt-2">
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            disabled={busy || sprint.canManage === false}
+                            title={
+                              sprint.canManage === false
+                                ? t('Управляет ответственный недели')
+                                : undefined
+                            }
+                            onClick={() => void reopenCompleted(sprint)}
                           >
-                            {taskTitle(task)}
-                          </button>
-                          {task.size
-                            ? ` · ${task.size === 'XL' ? 'XL' : `${task.size} (${hours(hoursOfSize(task.size, sizeHours))})`}`
-                            : ''}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ))}
+                            {t('Вернуть из завершённых')}
+                          </Button>
+                        </div>
+                        <ul className="mt-2 space-y-1 text-sm text-ink-soft">
+                          {sprint.tasks.map((task) => (
+                            <li key={task.id}>
+                              <button
+                                type="button"
+                                onClick={() => void open(task.id)}
+                                className="text-left hover:underline"
+                              >
+                                {taskTitle(task)}
+                              </button>
+                              {task.size
+                                ? ` · ${task.size === 'XL' ? 'XL' : `${task.size} (${hours(task.sizeHours)})`}`
+                                : ''}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ))}
+                  </>
+                ) : (
+                  <Notice>{t('Завершённых недель пока нет')}</Notice>
+                )}
               </section>
             )}
           </>
@@ -2877,7 +3108,10 @@ export default function ProjectSprints({
             <Button variant="secondary" onClick={() => setCompleting(null)}>
               {t('Отмена')}
             </Button>
-            <Button disabled={busy} onClick={() => void completeSprint()}>
+            <Button
+              disabled={busy || completing?.status !== 'active'}
+              onClick={() => void completeSprint()}
+            >
               {t('Завершить неделю')}
             </Button>
           </>
@@ -2885,6 +3119,7 @@ export default function ProjectSprints({
       >
         {completing && (
           <div className="space-y-4">
+            {completionError && <Notice tone="warning">{completionError}</Notice>}
             <TextArea
               label={t('Итог недели')}
               value={completionResult}

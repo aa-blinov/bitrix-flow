@@ -133,8 +133,10 @@ for (const mode of MODES) {
     await settle(page);
     await expect(page.getByRole('heading', { name: 'Спринты', level: 1 })).toBeVisible();
     await expect(page.getByText('Общий план команды на неделю')).toBeVisible();
+    await page.getByRole('tab', { name: 'Бэклог', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
     expect(await audit(page)).toEqual([]);
+    await page.getByRole('tab', { name: 'Неделя', exact: true }).click();
     await page.getByRole('button', { name: 'Новая неделя' }).click();
     await expect(page.getByRole('dialog', { name: 'Новая неделя' })).toBeVisible();
     expect(await audit(page)).toEqual([]);

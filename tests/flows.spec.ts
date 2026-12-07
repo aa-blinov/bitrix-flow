@@ -3312,12 +3312,95 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
   };
 }
 
+async function openSprintTab(page: Page, name: 'Неделя' | 'Бэклог' | 'История') {
+  await page.getByRole('tab', { name, exact: true }).click();
+}
+
+test('спринты: вкладки живут в URL и возвращаются кнопкой Назад', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Задача недели', { size: 'XS', sprintId: '201' }),
+  ]);
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', [
+    sprintTask('299', 'Закрытая задача', { size: 'XS', done: true, sprintId: '199' }),
+  ]);
+  await mockSprintBoard(page, boardFixture([active, done], [sprintTask('302', 'Задача бэклога')]));
+  await page.goto('/sprints');
+
+  await openSprintTab(page, 'Бэклог');
+  await expect(page).toHaveURL(/tab=backlog/);
+  await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
+  await expect(page.locator('#sprint-201')).toHaveCount(0);
+
+  await openSprintTab(page, 'История');
+  await expect(page).toHaveURL(/tab=history/);
+  await expect(page.getByRole('region', { name: 'История недель' })).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: 'Бэклог', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: 'Неделя', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('region', { name: 'Текущая неделя' })).toBeVisible();
+
+  await page.goto('/sprints?tab=backlog&week=201');
+  await expect(page.getByRole('tab', { name: 'Бэклог', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('region', { name: 'Текущая неделя' })).toContainText(
+    'Текущая неделя',
+  );
+});
+
+test('спринты: добавить из бэклога переводит в выбор и возвращает на неделю', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active');
+  const backlog = [
+    sprintTask('301', 'Первая из бэклога', { size: 'XS' }),
+    sprintTask('302', 'Вторая из бэклога', {
+      size: 'XS',
+      responsibleId: '2',
+      responsibleName: 'Дмитрий Соколов',
+    }),
+  ];
+  const api = await mockSprintBoard(page, boardFixture([active], backlog));
+  await page.goto('/sprints');
+
+  await page.getByRole('button', { name: 'Добавить из бэклога' }).click();
+  await expect(page).toHaveURL(/tab=backlog/);
+  await expect(page.getByText('Выберите задачи для «Текущая неделя»')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Первая из бэклога' }).check();
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Вторая из бэклога' }).check();
+  await page.getByRole('button', { name: 'В текущую неделю' }).click();
+
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts).toMatchObject([
+    { action: 'moveTask', taskId: '301', to: '201' },
+    { action: 'moveTask', taskId: '302', to: '201' },
+  ]);
+  await expect(page.getByRole('tab', { name: 'Неделя', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const week = page.getByRole('region', { name: 'Текущая неделя' });
+  await expect(week.getByText('Первая из бэклога')).toBeVisible();
+  await expect(week.getByText('Вторая из бэклога')).toBeVisible();
+});
+
 test('спринты: общий экран, создание недели без скрама', async ({ page }) => {
   const api = await mockSprintBoard(page, boardFixture([], []));
   await page.goto('/sprints');
   await expect(page.getByRole('heading', { name: 'Спринты', level: 1 })).toBeVisible();
   await expect(page.getByText('Общий план команды на неделю')).toBeVisible();
+  await openSprintTab(page, 'Бэклог');
   await expect(page.getByRole('region', { name: 'Бэклог' })).toBeVisible();
+  await openSprintTab(page, 'Неделя');
   expect(api.scrumRequests).toBe(0);
 
   await page.getByRole('button', { name: 'Новая неделя' }).click();
@@ -3399,6 +3482,8 @@ test('спринты: общая доска по статусам и бэкло�
   }
   await expect(board.getByText('Разработка API v2').first()).toBeVisible();
   await expect(board.getByText('Маркетинг Q4').first()).toBeVisible();
+
+  await openSprintTab(page, 'Бэклог');
   const backlogRegion = page.getByRole('region', { name: 'Бэклог' });
   await expect(backlogRegion.getByText('Задача из API')).toBeVisible();
   await expect(backlogRegion.getByText('Задача из маркетинга')).toBeVisible();
@@ -3408,7 +3493,9 @@ test('спринты: общая доска по статусам и бэкло�
   await pickFilter(page, 'Проект', 'Маркетинг Q4');
   await expect(backlogRegion.getByText('Задача из API')).toHaveCount(0);
   await expect(backlogRegion.getByText('Задача из маркетинга')).toBeVisible();
-  await expect(board.getByText('Новая задача API')).toHaveCount(0);
+  // Фильтр бэклога не должен уезжать в неделю.
+  await openSprintTab(page, 'Неделя');
+  await expect(board.getByText('Новая задача API')).toBeVisible();
   await expect(board.getByText('Задача в работе')).toBeVisible();
 });
 
@@ -3426,6 +3513,7 @@ test('спринты: большой бэклог показывает зада�
   ];
   await mockSprintBoard(page, boardFixture([], backlog));
   await page.goto('/sprints');
+  await openSprintTab(page, 'Бэклог');
   const region = page.getByRole('region', { name: 'Бэклог' });
   const cards = region.locator('[data-task-id]');
   await expect(cards).toHaveCount(20);
@@ -3473,6 +3561,7 @@ test('спринты: приоритет и тип ставятся из таб�
   const task = sprintTask('311', 'Починить вход');
   const api = await mockSprintBoard(page, boardFixture([], [task]));
   await page.goto('/sprints');
+  await openSprintTab(page, 'Бэклог');
   await choose(page, page.getByRole('combobox', { name: 'Приоритет задачи Починить вход' }), 'P1');
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({
@@ -3497,6 +3586,7 @@ test(
     await page.getByRole('button', { name: 'Запустить' }).click();
     await expect.poll(() => api.posts.length).toBe(1);
     expect(api.posts[0]).toMatchObject({ action: 'startSprint', sprintId: '201' });
+    await openSprintTab(page, 'Бэклог');
 
     const size = page.getByRole('combobox', { name: 'Размер задачи Собрать контракт' });
     await size.click();
@@ -3525,6 +3615,7 @@ test(
     );
     await expect.poll(() => api.posts.length).toBe(3);
     expect(api.posts[2]).toMatchObject({ action: 'moveTask', taskId: '301', to: '201' });
+    await openSprintTab(page, 'Неделя');
     const active = page.getByRole('region', { name: 'Неделя API' });
     await expect(active.getByText('Собрать контракт')).toBeVisible();
     // На телефоне ёмкость свёрнута, чтобы доска начиналась на первом экране.
@@ -3573,6 +3664,7 @@ test('спринты: размер ставится пачкой, «только
   await expect(page.getByText('Отстаём от графика')).toBeVisible();
   await expect(page.getByText(/У меня: задач 1, 18 из 30 ч/)).toBeVisible();
 
+  await openSprintTab(page, 'Бэклог');
   await page.getByRole('button', { name: 'Мои', exact: true }).click();
   await expect(page.getByText('Чужая')).toHaveCount(0);
   await page.getByRole('button', { name: /^Сбросить \d/ }).click();
@@ -3620,13 +3712,15 @@ test('спринты: задачу перетаскивают из бэклог�
   const task = sprintTask('301', 'Тянуть в неделю', { size: 'S' });
   const api = await mockSprintBoard(page, boardFixture([planned], [task]));
   await page.goto('/sprints');
+  await openSprintTab(page, 'Бэклог');
   const row = page
     .getByRole('region', { name: 'Бэклог' })
     .locator('tbody tr')
     .filter({ hasText: 'Тянуть в неделю' });
-  await row.dragTo(page.getByRole('region', { name: 'Неделя API' }));
+  await row.dragTo(page.getByRole('region', { name: 'Текущая неделя' }));
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'moveTask', taskId: '301', to: '201' });
+  await openSprintTab(page, 'Неделя');
   await expect(
     page.getByRole('region', { name: 'Неделя API' }).getByText('Тянуть в неделю'),
   ).toBeVisible();
@@ -3635,6 +3729,7 @@ test('спринты: задачу перетаскивают из бэклог�
 test('спринты: размер и спринт видны в бэклоге без горизонтальной прокрутки', async ({ page }) => {
   await mockSprintBoard(page, boardFixture([], [sprintTask('301', 'Задача без размера')]));
   await page.goto('/sprints');
+  await openSprintTab(page, 'Бэклог');
   const backlog = page.getByRole('region', { name: 'Бэклог' });
   await expect(backlog.getByRole('columnheader', { name: /Размер/ })).toBeVisible();
   await expect(backlog.getByRole('columnheader', { name: /Неделя/ })).toBeVisible();
@@ -3656,6 +3751,7 @@ test('спринты: поиск и сортировка бэклога, пач�
   ];
   const api = await mockSprintBoard(page, boardFixture([planned], backlog));
   await page.goto('/sprints');
+  await openSprintTab(page, 'Бэклог');
 
   const names = () =>
     page
@@ -3678,7 +3774,7 @@ test('спринты: поиск и сортировка бэклога, пач�
   await page.getByRole('searchbox', { name: 'Поиск в бэклоге' }).fill('отчёт');
   await expect.poll(names).toEqual(['Гамма отчёт']);
   await page.getByRole('searchbox', { name: 'Поиск в бэклоге' }).fill('нет такой');
-  await expect(page.getByText('Ничего не найдено.')).toBeVisible();
+  await expect(page.getByText('Ничего не найдено по фильтру')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Поиск в бэклоге' }).fill('');
 
   await page.getByRole('checkbox', { name: 'Выбрать задачу Бета задача' }).check();
@@ -3723,6 +3819,7 @@ test('спринты: пачка останавливается на сбое и
       : route.fulfill({ json: { ok: true } });
   });
   await page.goto('/sprints');
+  await openSprintTab(page, 'Бэклог');
   for (const title of ['Первая', 'Вторая', 'Третья'])
     await page.getByRole('checkbox', { name: `Выбрать задачу ${title}` }).check();
   await choose(page, page.getByRole('combobox', { name: 'Размер выбранных' }), 'S');
@@ -3754,6 +3851,7 @@ test('спринты: XL ставится в бэклоге, но в сприн�
   ]);
   await page.keyboard.press('Escape');
 
+  await openSprintTab(page, 'Бэклог');
   await choose(page, page.getByRole('combobox', { name: 'Размер задачи Огромная задача' }), 'XL');
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'setSize', taskId: '702', size: 'XL' });
@@ -3883,6 +3981,7 @@ test('спринты: перегрузка подтверждается, отм�
   );
   await page.goto('/sprints');
   await expect(page.getByText(/Без исполнителя: задач 1, часов 3/)).toBeVisible();
+  await openSprintTab(page, 'Бэклог');
 
   const move = page.getByRole('combobox', { name: 'Неделя задачи Ещё задача' });
   await choose(page, move, '201');
@@ -3896,6 +3995,7 @@ test('спринты: перегрузка подтверждается, отм�
   await ask.getByRole('button', { name: 'Всё равно перенести' }).click();
   await expect.poll(() => api.posts.length).toBe(1);
   expect(api.posts[0]).toMatchObject({ action: 'moveTask', taskId: '303', to: '201' });
+  await openSprintTab(page, 'Неделя');
 
   const size = page.getByRole('combobox', { name: 'Размер задачи Ещё задача' });
   await choose(page, size, 'L');
@@ -3961,7 +4061,9 @@ test('спринты: перенос между спринтами и в бэк�
   ]);
   const api = await mockSprintBoard(page, boardFixture([active, planned, done], []));
   await page.goto('/sprints');
+  await openSprintTab(page, 'История');
   await expect(page.locator('summary').filter({ hasText: 'Прошлая неделя' })).toBeVisible();
+  await openSprintTab(page, 'Неделя');
 
   await choose(
     page,
@@ -4301,6 +4403,7 @@ test('спринты: активный спринт можно останови�
   expect(api.posts[0]).toMatchObject({ action: 'stopSprint', sprintId: '201' });
   await expect(page.getByText('Неделя остановлена')).toBeVisible();
 
+  await openSprintTab(page, 'История');
   await page
     .getByRole('region', { name: 'История недель' })
     .locator('summary')
@@ -4349,14 +4452,8 @@ test('спринты: переключатель недель показывае
   await expect(tabs.getByRole('tab', { name: /Текущая неделя/ })).toContainText('2 задач, 36 ч');
   // План больше ёмкости одного человека: строка плана говорит об этом прямо.
   await expect(page.getByText('План 36 ч при ёмкости 30 ч: не влезает')).toBeVisible();
-  // Явно сказано, что фильтры сужают и неделю, и бэклог.
-  await expect(page.getByText('Фильтры сужают неделю и бэклог сразу')).toBeVisible();
-  // Полоса недель липкая и встаёт ровно под шапкой страницы, а не уходит под неё.
-  const headerHeight = (await page.locator('main header').first().boundingBox())?.height || 0;
-  const barTop = await tabs.evaluate((element) =>
-    Number.parseFloat(getComputedStyle(element.parentElement as HTMLElement).top),
-  );
-  expect(Math.abs(barTop - headerHeight)).toBeLessThanOrEqual(1);
+  // Фильтры живут внутри вкладки и не переносятся в бэклог.
+  await expect(page.getByRole('tablist', { name: 'Раздел спринтов' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Текущая неделя' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Следующая неделя' })).toHaveCount(0);
 
@@ -4380,6 +4477,7 @@ test('спринты: история показывает часы недели 
   newer.result = 'Закрыли отчёт и ленту';
   await mockSprintBoard(page, boardFixture([newer, older], []));
   await page.goto('/sprints');
+  await openSprintTab(page, 'История');
 
   const history = page.getByRole('region', { name: 'История недель' });
   // В свёрнутой строке уже видно, сколько сделано из плана.

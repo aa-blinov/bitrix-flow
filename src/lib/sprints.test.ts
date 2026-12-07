@@ -22,14 +22,21 @@ import {
   type SprintMirrorRow,
 } from './sprints';
 
-const { updateOne, bulkWrite, invalidateByPrefix, invalidateTaskMirrorVersion, taskMirrorStages } =
-  vi.hoisted(() => ({
-    updateOne: vi.fn(),
-    bulkWrite: vi.fn(),
-    invalidateByPrefix: vi.fn(),
-    invalidateTaskMirrorVersion: vi.fn(),
-    taskMirrorStages: vi.fn(),
-  }));
+const {
+  updateOne,
+  bulkWrite,
+  invalidateByPrefix,
+  invalidateTaskMirrorVersion,
+  taskMirrorStages,
+  saveSprintResult,
+} = vi.hoisted(() => ({
+  updateOne: vi.fn(),
+  bulkWrite: vi.fn(),
+  invalidateByPrefix: vi.fn(),
+  invalidateTaskMirrorVersion: vi.fn(),
+  taskMirrorStages: vi.fn(),
+  saveSprintResult: vi.fn(),
+}));
 vi.mock('./mongo', () => ({
   getDb: async () => ({ collection: () => ({ updateOne, bulkWrite }) }),
 }));
@@ -47,7 +54,7 @@ vi.mock('./size-settings', () => ({
   sizeHoursSettings: async () => ({ XXS: 1, XS: 3, S: 6, M: 18, L: 30 }),
 }));
 vi.mock('./sprint-results', () => ({
-  saveSprintResult: vi.fn(),
+  saveSprintResult,
   sprintResults: async () => new Map(),
 }));
 vi.mock('./task-mirror-query', () => ({ invalidateTaskMirrorVersion, taskMirrorStages }));
@@ -533,6 +540,46 @@ describe('global sprint scope', () => {
     ).resolves.toMatchObject({ status: 'completed', moved: 1 });
     expect(call.mock.calls.filter(([method]) => method === 'sonet_group.user.get')).toHaveLength(1);
     expect(call.mock.calls.some(([method]) => method === 'sonet_group.user.add')).toBe(false);
+  });
+
+  it('сообщает о сбое комментария, но сохраняет итог недели', async () => {
+    const call = vi.fn(async (method: string, params: any) => {
+      if (method === 'sonet_group.get') return [{ ID: '99', KEYWORDS: 'bitrixflow:sprints' }];
+      if (method === 'sonet_group.user.get') return [{ USER_ID: '707' }];
+      if (method === 'tasks.task.get') {
+        const id = String(params.taskId);
+        if (params['select[0]'])
+          return { task: { id, tags: id === '100' ? ['bitrixflow:sprint'] : ['sprint:100'] } };
+        return {
+          task: {
+            id,
+            groupId: id === '100' ? '99' : '11',
+            title: id === '100' ? 'Спринт' : 'Задача',
+            status: id === '100' ? '3' : '2',
+          },
+        };
+      }
+      if (method === 'tasks.task.list')
+        return { tasks: [{ id: '1', groupId: '11', status: '2', tags: ['sprint:100'] }] };
+      if (method === 'tasks.task.update') return { task: { id: '1' } };
+      if (method === 'tasks.task.complete') return true;
+      if (method === 'task.commentitem.add') return false;
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    await expect(
+      completeSprint(
+        call as unknown as Call,
+        'installation',
+        '',
+        '100',
+        [{ taskId: '1', to: 'backlog' }],
+        '707',
+        false,
+        'Итог недели',
+      ),
+    ).resolves.toMatchObject({ status: 'completed', moved: 1, commentSaved: false });
+    expect(saveSprintResult).toHaveBeenCalledWith('installation', '100', 'Итог недели');
   });
 
   it('sets size and assignee on regular tasks from any project in global scope', async () => {
