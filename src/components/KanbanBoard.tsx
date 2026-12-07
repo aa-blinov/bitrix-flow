@@ -44,7 +44,7 @@ import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import LoadingState from '@/components/LoadingState';
-import { type KanbanSort } from '@/lib/kanban-sort';
+import { kanbanSortParams, type KanbanSort } from '@/lib/kanban-sort';
 import { t } from '@/lib/i18n';
 import { pluralRu } from '@/lib/utils';
 import { TaskCard } from '@/components/kanban/TaskCard';
@@ -425,8 +425,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         projectId: selectedProjectId,
         stageId: stageParam,
         query: deferredSearch,
-        sortKey: kanbanSort === 'urgency' ? 'deadline' : kanbanSort,
-        sortDirection: 'asc',
+        ...kanbanSortParams(kanbanSort),
       });
       // Колонка «Без фазы» спрашивает всё, чего нет в известных фазах, поэтому
       // фильтр по конкретной фазе ей не нужен.
@@ -512,8 +511,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         limit: KANBAN_OFFSET_STEP,
         projectId: selectedProjectId,
         query: deferredSearch,
-        sortKey: kanbanSort === 'urgency' ? 'deadline' : kanbanSort,
-        sortDirection: 'asc',
+        ...kanbanSortParams(kanbanSort),
         board: '1',
         ...(bootstrap ? { bootstrap: '1' } : {}),
       });
@@ -984,6 +982,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               onChange={(event) => setKanbanSort(event.target.value as KanbanSort)}
               options={[
                 { value: 'urgency', label: t('По срочности') },
+                { value: 'prio', label: t('По приоритету') },
                 { value: 'updated', label: t('По обновлению') },
                 { value: 'deadline', label: t('По дедлайну') },
                 { value: 'title', label: t('По названию') },

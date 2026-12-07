@@ -479,21 +479,30 @@ export async function GET(req: NextRequest) {
     tags: 'bitrixTags',
     storyPoints: 'storyPoints',
   };
-  // Задачи без срока — в конце при любом направлении: Mongo ставит null
-  // первым при сортировке по возрастанию, и «ближайшие дедлайны» начинались
-  // с пустых строк.
-  const sortsByDeadline = (
-    requestedSorts.length ? requestedSorts.map(([key]) => key) : [sortKey]
-  ).includes('deadline');
+  // Задачи без срока и без приоритета — в конце при любом направлении: Mongo
+  // ставит null первым при сортировке по возрастанию, и «ближайшие дедлайны»
+  // начинались с пустых строк, а сортировка по приоритету выводила наверх
+  // задачи без тега P1..P3, которых большинство.
+  const emptyLastFlags: Record<string, string> = { deadlineDate: 'noDeadline', prio: 'noPrio' };
+  const sortEntries: Array<[string, number]> = requestedSorts.length
+    ? requestedSorts.map(([key, direction]) => [
+        sortField[key] || 'changedDate',
+        direction === 'asc' ? 1 : -1,
+      ])
+    : [[sortField[sortKey] || 'changedDate', sortDirection]];
+  const emptyLastFields = Object.fromEntries(
+    sortEntries
+      .filter(([field]) => emptyLastFlags[field])
+      .map(([field]) => [emptyLastFlags[field], { $cond: [{ $eq: [`$${field}`, null] }, 1, 0] }]),
+  );
+  const emptyLastStages = Object.keys(emptyLastFields).length
+    ? [{ $addFields: emptyLastFields }]
+    : [];
   const sort = Object.fromEntries(
-    (requestedSorts.length
-      ? requestedSorts.map(([key, direction]) => [
-          sortField[key] || 'changedDate',
-          direction === 'asc' ? 1 : -1,
-        ])
-      : [[sortField[sortKey] || 'changedDate', sortDirection]]
-    )
-      .flatMap((entry) => (entry[0] === 'deadlineDate' ? [['noDeadline', 1], entry] : [entry]))
+    sortEntries
+      .flatMap((entry) =>
+        emptyLastFlags[entry[0]] ? [[emptyLastFlags[entry[0]], 1], entry] : [entry],
+      )
       .concat([['taskId', -1]]),
   );
 
@@ -536,9 +545,7 @@ export async function GET(req: NextRequest) {
       const matched = [{ $match: columnFilter }];
       facet[`c${index}_tasks`] = [
         ...matched,
-        ...(sortsByDeadline
-          ? [{ $addFields: { noDeadline: { $cond: [{ $eq: ['$deadlineDate', null] }, 1, 0] } } }]
-          : []),
+        ...emptyLastStages,
         { $sort: sort },
         { $limit: limit },
         taskWithExtras(),
@@ -599,9 +606,7 @@ export async function GET(req: NextRequest) {
         ...stages,
         { $match: filter },
         ...sprintStages(memberId),
-        ...(sortsByDeadline
-          ? [{ $addFields: { noDeadline: { $cond: [{ $eq: ['$deadlineDate', null] }, 1, 0] } } }]
-          : []),
+        ...emptyLastStages,
         ...(grouping ? [{ $addFields: grouping.fields }] : []),
         // Одна задача без имени проекта иначе рвала группу на две: пустая подпись
         // сортировалась раньше имени, и та же группа возвращалась ниже. Выравниваем

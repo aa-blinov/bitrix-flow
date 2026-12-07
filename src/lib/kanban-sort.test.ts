@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sortKanbanTasks } from './kanban-sort';
+import { kanbanSortParams, sortKanbanTasks } from './kanban-sort';
 
 const task = (id: string, status: string, dueDate?: string) => ({
   id,
@@ -20,5 +20,16 @@ describe('sortKanbanTasks', () => {
       'urgency',
     );
     expect(sorted.map((item) => item.id)).toEqual(['soon', 'later', 'done']);
+  });
+});
+
+describe('kanbanSortParams', () => {
+  it('asks for priority first, then nearest deadline', () => {
+    expect(kanbanSortParams('prio')).toEqual({ sorts: 'prio:asc,deadline:asc' });
+  });
+
+  it('keeps urgency as ascending deadline', () => {
+    expect(kanbanSortParams('urgency')).toEqual({ sortKey: 'deadline', sortDirection: 'asc' });
+    expect(kanbanSortParams('title')).toEqual({ sortKey: 'title', sortDirection: 'asc' });
   });
 });
