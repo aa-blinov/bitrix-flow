@@ -1,6 +1,13 @@
 import type { BxTask } from '@/types/bitrix';
 
-export type KanbanSort = 'urgency' | 'updated' | 'deadline' | 'title';
+export type KanbanSort = 'urgency' | 'prio' | 'updated' | 'deadline' | 'title';
+
+// Сортирует сервер. Внутри одного приоритета ближний срок выше, иначе P1 шли
+// в порядке номеров задач.
+export function kanbanSortParams(sort: KanbanSort): Record<string, string> {
+  if (sort === 'prio') return { sorts: 'prio:asc,deadline:asc' };
+  return { sortKey: sort === 'urgency' ? 'deadline' : sort, sortDirection: 'asc' };
+}
 
 const dateValue = (value?: string) => {
   const time = value ? new Date(value).getTime() : NaN;

@@ -241,4 +241,23 @@ describe('list sort', () => {
       ['taskId', -1],
     ]);
   });
+
+  // Доска «По приоритету» внутри одного приоритета ставит ближние сроки выше.
+  it('keeps empty values last for priority then deadline', async () => {
+    await GET(new NextRequest('http://localhost/api/tasks/all?sorts=prio:asc,deadline:asc'));
+
+    expect(pipeline).toContainEqual({
+      $addFields: {
+        noPrio: { $cond: [{ $eq: ['$prio', null] }, 1, 0] },
+        noDeadline: { $cond: [{ $eq: ['$deadlineDate', null] }, 1, 0] },
+      },
+    });
+    expect(Object.entries(sortStage() ?? {})).toEqual([
+      ['noPrio', 1],
+      ['prio', 1],
+      ['noDeadline', 1],
+      ['deadlineDate', 1],
+      ['taskId', -1],
+    ]);
+  });
 });
