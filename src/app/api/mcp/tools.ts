@@ -959,6 +959,57 @@ export const TOOLS: Tool[] = [
   },
 
   {
+    name: 'create_sprint',
+    description:
+      'Создать общий недельный спринт. Доступно только администратору. responsible_id берётся из ' +
+      'find_user; даты необязательны, если не заданы, платформа выберет следующую неделю. ' +
+      'project_id необязателен и оставляет проектный режим.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project_id: { type: 'string', description: 'Необязательный ID проекта' },
+        name: { type: 'string', minLength: 1, maxLength: 255, description: 'Название недели' },
+        goal: { type: 'string', description: 'Цель недели' },
+        responsible_id: { type: 'string', description: 'ID ответственного' },
+        date_start: { type: 'string', format: 'date-time', description: 'Начало, ISO 8601' },
+        date_end: { type: 'string', format: 'date-time', description: 'Конец, ISO 8601' },
+      },
+      required: ['name', 'responsible_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(args, cookie) {
+      const projectId = args.project_id === undefined ? '' : id(args.project_id);
+      const name = String(args.name ?? '').trim();
+      const responsibleId = id(args.responsible_id);
+      const goal = String(args.goal ?? '').trim();
+      const dateStart = typeof args.date_start === 'string' ? args.date_start : '';
+      const dateEnd = typeof args.date_end === 'string' ? args.date_end : '';
+      if ((args.project_id !== undefined && !projectId) || !name || !responsibleId)
+        throw new ToolError('name, responsible_id и project_id должны быть заполнены');
+      if (Boolean(dateStart) !== Boolean(dateEnd))
+        throw new ToolError('date_start и date_end задаются вместе');
+      return callRoute(
+        sprintsPost,
+        '/api/sprints',
+        cookie,
+        {},
+        {
+          method: 'POST',
+          body: {
+            action: 'createSprint',
+            ...(projectId ? { projectId } : {}),
+            name,
+            goal,
+            responsibleId,
+            ...(dateStart ? { dateStart, dateEnd } : {}),
+          },
+        },
+      );
+    },
+  },
+
+  {
     name: 'sprint_board',
     description:
       'Общие недельные спринты команды BitrixFlow из задач всех проектов: активный и запланированные ' +

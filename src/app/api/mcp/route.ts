@@ -59,8 +59,8 @@ export async function POST(req: NextRequest) {
           'Состояние работы в Bitrix24 через BitrixFlow: задачи и личный план, реестр проектов со ' +
           'статусами и метриками, часы (hours), нагрузка (workload) и отчёты ПМ (report). Людей ' +
           'по имени находит find_user, себя whoami. Записи только в реестр: update_project_status ' +
-          'и delete_project_status; недельные спринты любого проекта: sprint_board, ' +
-          'move_task_to_sprint, set_task_size. Ответы несут ссылку url в BitrixFlow.',
+          'и delete_project_status; недельные спринты любого проекта: create_sprint (только админ), ' +
+          'sprint_board, move_task_to_sprint, set_task_size. Ответы несут ссылку url в BitrixFlow.',
       });
     }
     case 'ping':

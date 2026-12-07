@@ -36,6 +36,23 @@ describe('MCP sprint tools', () => {
     });
   });
 
+  it('создаёт спринт через общий роут и возвращает результат', async () => {
+    sprintsPost.mockResolvedValue(
+      Response.json({ sprintId: '9', name: 'Неделя', status: 'planned' }),
+    );
+    const tool = TOOLS.find((item) => item.name === 'create_sprint')!;
+
+    await expect(
+      tool.run({ name: 'Неделя', goal: 'Цель', responsible_id: '1' }, 'cookie'),
+    ).resolves.toEqual({ sprintId: '9', name: 'Неделя', status: 'planned' });
+    expect(await sprintsPost.mock.calls[0][0].json()).toMatchObject({
+      action: 'createSprint',
+      name: 'Неделя',
+      goal: 'Цель',
+      responsibleId: '1',
+    });
+  });
+
   it('возвращает фактический перенос, а не задача-как-булево', async () => {
     sprintsPost.mockResolvedValue(
       Response.json({ taskId: '1', sprintId: '2', historySaved: true, moved: false }),
