@@ -47,6 +47,11 @@ export type SprintTask = {
   creatorName?: string;
   accompliceIds?: string[];
   auditorIds?: string[];
+  /** Полный список тегов портала: редактор не должен терять произвольные теги. */
+  tags?: string[];
+  createdDate?: string;
+  updatedDate?: string;
+  actualTime?: number;
   deadline: string | null;
   estimateHours: number;
   size: TaskSize | null;

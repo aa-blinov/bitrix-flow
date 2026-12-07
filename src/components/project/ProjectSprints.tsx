@@ -71,7 +71,7 @@ function toBxTask(task: SprintTask): BxTask {
   // Без этого размер, приоритет и тип показывались пустыми, а правка одного
   // поля отправляла в портал неполный список и стирала остальные.
   const tags = withSprintTag(
-    withKindTag(withPrioTag(withSizeTag([], task.size), task.prio), task.kind),
+    withKindTag(withPrioTag(withSizeTag(task.tags || [], task.size), task.prio), task.kind),
     task.sprintId,
   );
   return {
@@ -87,11 +87,11 @@ function toBxTask(task: SprintTask): BxTask {
     creatorName: task.creatorName,
     accompliceIds: task.accompliceIds || [],
     auditorIds: task.auditorIds || [],
-    createdDate: '',
-    updatedDate: '',
+    createdDate: task.createdDate || '',
+    updatedDate: task.updatedDate || '',
     dueDate: task.deadline || undefined,
     estimate: task.estimateHours,
-    actualTime: 0,
+    actualTime: task.actualTime || 0,
     comments: [],
     timeEntries: [],
     subtasks: [],

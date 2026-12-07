@@ -3403,6 +3403,7 @@ test('спринты: карточка задачи показывает мет�
     prio: 'P2',
     kind: 'feature',
     sprintId: '201',
+    tags: ['P2', 'Фича', 'sprint:201', 'XS', 'часы-внутреннее'],
   });
   const active = sprintFixture('201', 'Текущая неделя', 'active', [task]);
   await mockSprintBoard(page, boardFixture([active], []));
@@ -3425,7 +3426,9 @@ test('спринты: карточка задачи показывает мет�
   await dialog.getByRole('combobox', { name: 'Размер задачи' }).click();
   await page.getByRole('option', { name: 'M', exact: true }).click();
   await expect.poll(() => savedTags.length).toBeGreaterThan(0);
-  expect(savedTags).toEqual(expect.arrayContaining(['M', 'P2', 'Фича', 'sprint:201']));
+  expect(savedTags).toEqual(
+    expect.arrayContaining(['M', 'P2', 'Фича', 'sprint:201', 'часы-внутреннее']),
+  );
   expect(savedTags).not.toContain('XS');
 });
 
