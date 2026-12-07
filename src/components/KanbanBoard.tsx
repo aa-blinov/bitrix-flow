@@ -186,10 +186,10 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   const pendingTaskRef = useRef<string | null>(null);
 
   const openTask = useCallback(
-    (taskId: string) => {
+    (taskId: string, options?: { replace?: boolean }) => {
       pendingTaskRef.current = taskId;
       setSelectedTask(taskId);
-      setTaskInUrl(taskId);
+      setTaskInUrl(taskId, options);
     },
     [setSelectedTask],
   );
@@ -729,6 +729,18 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- displayedStageId зависит только от newStageId
   }, [filteredTasks, newStageId]);
   const orphanTasks = filteredTasks.filter((task) => !knownStageIds.has(displayedStageId(task)));
+  const panelTaskIds = useMemo(
+    () => [
+      ...allStages.flatMap((stage) => (tasksByStage.get(stage.id) || []).map((task) => task.id)),
+      ...orphanTasks.map((task) => task.id),
+    ],
+    [allStages, orphanTasks, tasksByStage],
+  );
+  useEffect(() => {
+    if (!selectedTaskId) return;
+    const card = document.querySelector<HTMLElement>(`[data-task-id="${selectedTaskId}"]`);
+    card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedTaskId]);
   if (orphanTasks.length > 0 && process.env.NODE_ENV !== 'production') {
     // ponytail: dev-only — silent in prod, noisy when something is misconfigured.
     console.warn(
@@ -1567,7 +1579,17 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         </div>
       </Modal>
 
-      <LazyTaskModal task={selectedTask} onClose={closeTask} />
+      <LazyTaskModal
+        task={selectedTask}
+        onClose={closeTask}
+        presentation={isMobile ? 'modal' : 'panel'}
+        taskIds={panelTaskIds}
+        onNavigate={(id) => {
+          const task = filteredTasks.find((item) => item.id === id);
+          if (task) useKanbanStore.getState().rememberTask(task);
+          openTask(id, { replace: true });
+        }}
+      />
     </div>
   );
 }

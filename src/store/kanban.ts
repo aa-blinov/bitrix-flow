@@ -1,8 +1,16 @@
 import { create } from 'zustand';
 import { useMemo } from 'react';
 import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from '@/lib/task-tags';
-import { BxTask, BxComment, BxTaskResult, TimeEntry, TaskStatus, Bx24User } from '@/types/bitrix';
-import type { Bx24TimeEntry, ProjectFields } from '@/lib/bitrix24';
+import {
+  BxTask,
+  BxComment,
+  BxTaskResult,
+  BxChecklistItem,
+  TimeEntry,
+  TaskStatus,
+  Bx24User,
+} from '@/types/bitrix';
+import type { ProjectFields } from '@/lib/bitrix24';
 import * as persist from './persist';
 import { trimSubtaskCache, trimTaskCache } from './task-cache';
 import {
@@ -14,7 +22,6 @@ import {
   fetchTaskComments,
   fetchTaskById,
   fetchTaskTimeLog,
-  fetchTaskTimeLog as bxFetchTimeLog,
   fetchProjectMembers,
   fetchChecklist,
   addChecklistItem as bxAddChecklistItem,
@@ -57,6 +64,16 @@ import {
   type FilterValues,
 } from '@/lib/task-filters';
 import { t } from '@/lib/i18n';
+import {
+  canUndoTaskField,
+  reapplyTaskFieldIfCurrent,
+  restoreTaskField,
+  taskFieldValue,
+  type TaskEntityUndo,
+  type TaskFieldUndo,
+  type TaskProjectUndo,
+  type TaskStageUndo,
+} from '@/lib/task-undo';
 
 // Битрикс принимает одного исполнителя, поэтому мультивыбор сужаем до первого:
 // остальное отфильтрует /api/tasks/all, откуда доска и список и берут данные.
@@ -175,28 +192,52 @@ interface KanbanStore {
     field: string,
     value: any,
     currentStatus?: TaskStatus,
-  ) => Promise<void>;
-  moveTask: (taskId: string, newStatus: TaskStatus) => Promise<void>;
-  moveTaskToStage: (taskId: string, stageId: string) => Promise<void>;
-  moveTaskToProject: (taskId: string, projectId: string) => Promise<void>;
-  addComment: (taskId: string, text: string) => Promise<void>;
-  addTaskResult: (taskId: string, text: string) => Promise<void>;
-  updateTaskResult: (taskId: string, resultId: string, text: string) => Promise<void>;
-  deleteTaskResult: (taskId: string, resultId: string) => Promise<void>;
+  ) => Promise<TaskFieldUndo | null>;
+  moveTask: (taskId: string, newStatus: TaskStatus) => Promise<TaskFieldUndo | null>;
+  moveTaskToStage: (taskId: string, stageId: string) => Promise<TaskStageUndo | null>;
+  moveTaskToProject: (taskId: string, projectId: string) => Promise<TaskProjectUndo | null>;
+  undoTaskField: (taskId: string, undo: TaskFieldUndo) => Promise<void>;
+  undoTaskStage: (taskId: string, undo: TaskStageUndo) => Promise<void>;
+  undoTaskProject: (taskId: string, undo: TaskProjectUndo) => Promise<void>;
+  addComment: (taskId: string, text: string) => Promise<{ id: string } | null>;
+  deleteComment: (taskId: string, commentId: string) => Promise<void>;
+  addTaskResult: (taskId: string, text: string) => Promise<TaskEntityUndo<BxTaskResult>>;
+  updateTaskResult: (
+    taskId: string,
+    resultId: string,
+    text: string,
+  ) => Promise<TaskEntityUndo<BxTaskResult>>;
+  deleteTaskResult: (taskId: string, resultId: string) => Promise<TaskEntityUndo<BxTaskResult>>;
   deleteTask: (taskId: string) => Promise<void>;
-  addTimeEntry: (taskId: string, hours: number, description: string) => void;
+  addTimeEntry: (
+    taskId: string,
+    hours: number,
+    description: string,
+  ) => Promise<TaskEntityUndo<TimeEntry> | null>;
   attachFile: (taskId: string, file: File) => Promise<void>;
   updateTimeEntry: (
     taskId: string,
     entryId: string,
     hours: number,
     description: string,
-  ) => Promise<void>;
-  deleteTimeEntry: (taskId: string, entryId: string) => Promise<void>;
-  addChecklistItem: (taskId: string, title: string, parentId?: string) => Promise<void>;
-  updateChecklistItem: (taskId: string, itemId: string, title: string) => Promise<void>;
-  setChecklistItemCompleted: (taskId: string, itemId: string, completed: boolean) => Promise<void>;
-  deleteChecklistItem: (taskId: string, itemId: string) => Promise<void>;
+  ) => Promise<TaskEntityUndo<TimeEntry>>;
+  deleteTimeEntry: (taskId: string, entryId: string) => Promise<TaskEntityUndo<TimeEntry>>;
+  addChecklistItem: (
+    taskId: string,
+    title: string,
+    parentId?: string,
+  ) => Promise<TaskEntityUndo<BxChecklistItem> | null>;
+  updateChecklistItem: (
+    taskId: string,
+    itemId: string,
+    title: string,
+  ) => Promise<TaskEntityUndo<BxChecklistItem>>;
+  setChecklistItemCompleted: (
+    taskId: string,
+    itemId: string,
+    completed: boolean,
+  ) => Promise<TaskEntityUndo<BxChecklistItem>>;
+  deleteChecklistItem: (taskId: string, itemId: string) => Promise<TaskEntityUndo<BxChecklistItem>>;
   createTask: (data: {
     title: string;
     description?: string;
@@ -229,6 +270,48 @@ function mapBoth(state: { tasks: BxTask[]; allTasks: BxTask[] }, fn: (task: BxTa
   return { tasks: state.tasks.map(fn), allTasks: state.allTasks.map(fn) };
 }
 
+// Версия поля не даёт старому успеху или откату перезаписать более новую правку.
+const taskMutationVersions = new Map<string, number>();
+const activeTaskMutations = new Map<string, number>();
+const nextTaskMutation = (key: string) => {
+  const version = (taskMutationVersions.get(key) || 0) + 1;
+  taskMutationVersions.set(key, version);
+  activeTaskMutations.set(key, version);
+  return version;
+};
+const isCurrentTaskMutation = (key: string, version: number) =>
+  taskMutationVersions.get(key) === version;
+const finishTaskMutation = (key: string, version: number) => {
+  if (activeTaskMutations.get(key) === version) activeTaskMutations.delete(key);
+};
+const TASK_MUTATION_FIELDS: Record<string, string[]> = {
+  title: ['title'],
+  description: ['description'],
+  status: ['status'],
+  priority: ['priority'],
+  estimate: ['estimate'],
+  parentId: ['parentId'],
+  tags: ['tags'],
+  projectId: ['projectId'],
+  deadline: ['dueDate'],
+  assigneeId: ['assigneeId', 'assigneeName'],
+  creatorId: ['creatorId', 'creatorName'],
+  accompliceIds: ['accompliceIds'],
+  auditorIds: ['auditorIds'],
+  stage: ['stageId'],
+  project: ['projectId', 'stageId'],
+};
+const activeTaskFieldKeys = (taskId: string) => {
+  const keys = new Set<string>();
+  for (const [mutation, version] of activeTaskMutations) {
+    if (!mutation.startsWith(`${taskId}:`) || taskMutationVersions.get(mutation) !== version)
+      continue;
+    const field = mutation.slice(taskId.length + 1);
+    for (const key of TASK_MUTATION_FIELDS[field] || []) keys.add(key);
+  }
+  return keys;
+};
+
 // Поля, от которых зависят другие экраны: доска, «Мой спринт», сортировка и поиск.
 const CROSS_VIEW_TASK_FIELDS = new Set([
   'title',
@@ -253,17 +336,6 @@ const FILTER_FIELD_BY_TASK_FIELD: Record<string, FilterFieldKey | undefined> = {
   projectId: 'project',
   estimate: 'overrun',
 };
-
-// Журнал времени в карточке живёт в форме { id, hours }, а портал отдаёт
-// { id, seconds }. После любой правки перечитываем журнал: у оптимистичной
-// записи id временный («temp-…»), и правка по нему уходила бы в пустоту.
-function toTimeEntries(log: Bx24TimeEntry[], taskId: string) {
-  return log.map((entry) => ({
-    ...entry,
-    taskId,
-    hours: secondsToHours(entry.seconds),
-  }));
-}
 
 // Детали задачи (комментарии, чек-лист, время, подзадачи, результаты) лежат
 // не в списке, а в отдельных запросах, и convertBxTask их всегда пустыми.
@@ -506,9 +578,10 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
         if (!previous) return task;
         const fresh = task as any;
         const cached = previous as any;
+        const activeFields = activeTaskFieldKeys(task.id);
         const core = Object.fromEntries(
           Object.entries(fresh).filter(
-            ([key, value]) => !detailKeys.has(key) && value !== undefined,
+            ([key, value]) => !detailKeys.has(key) && !activeFields.has(key) && value !== undefined,
           ),
         );
         const coreChanged = Object.entries(core).some(([key, value]) => cached[key] !== value);
@@ -939,7 +1012,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     const { tasks, allTasks, users } = get();
     const previous =
       tasks.find((task) => task.id === id) || allTasks.find((task) => task.id === id);
-    if (!previous) return;
+    if (!previous) return null;
+    const beforeValue = taskFieldValue(previous, field);
 
     if (['assigneeId', 'accompliceIds', 'auditorIds'].includes(field)) {
       const members = await fetchProjectMembers(previous.projectId);
@@ -976,6 +1050,9 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       update.projectId = value;
     }
 
+    const mutationKey = `${id}:${field}`;
+    const mutationVersion = nextTaskMutation(mutationKey);
+    const afterValue = taskFieldValue({ ...previous, ...update } as BxTask, field);
     set((state) => ({
       tasks: state.tasks.map((t) =>
         t.id === id ? { ...t, ...update, updatedDate: new Date().toISOString() } : t,
@@ -1026,9 +1103,12 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       }
       // Пока шло сохранение, список мог перезапросить страницу по событию синка
       // и положить в стор задачу из зеркала ещё со старым значением.
-      set((state) => ({
-        allTasks: state.allTasks.map((task) => (task.id === id ? { ...task, ...update } : task)),
-      }));
+      if (isCurrentTaskMutation(mutationKey, mutationVersion))
+        set((state) => ({
+          allTasks: state.allTasks.map((task) =>
+            task.id === id ? reapplyTaskFieldIfCurrent(task, field, afterValue, update) : task,
+          ),
+        }));
       // Серверные списки отфильтрованы на бэкенде: после правки задача может
       // выпасть из выборки. Перечитываем только когда меняется поле активного
       // фильтра, иначе каждая правка тегов или описания дала бы лишний запрос.
@@ -1043,12 +1123,29 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
         get().bumpTasksVersion();
     } catch (error) {
       console.error('Task field update failed:', error);
-      set((state) => ({
-        tasks: state.tasks.map((task) => (task.id === id ? previous : task)),
-        allTasks: state.allTasks.map((task) => (task.id === id ? previous : task)),
-      }));
+      if (isCurrentTaskMutation(mutationKey, mutationVersion))
+        set((state) => ({
+          tasks: state.tasks.map((task) =>
+            task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
+          ),
+          allTasks: state.allTasks.map((task) =>
+            task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
+          ),
+        }));
       throw error;
+    } finally {
+      finishTaskMutation(mutationKey, mutationVersion);
     }
+    return { taskId: id, field, before: beforeValue, after: afterValue };
+  },
+
+  undoTaskField: async (taskId, undo) => {
+    const current =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    if (!current || !canUndoTaskField(current, undo.field, undo.after))
+      throw new Error(t('Задача изменилась, отмена не применена'));
+    await get().updateTaskField(taskId, undo.field, undo.before);
   },
 
   moveTask: (taskId, newStatus) => get().updateTaskField(taskId, 'status', newStatus),
@@ -1057,7 +1154,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     const { tasks, allTasks, selectedProjectId } = get();
     const previous =
       tasks.find((task) => task.id === taskId) || allTasks.find((task) => task.id === taskId);
-    if (!previous || previous.projectId === projectId) return;
+    if (!previous || previous.projectId === projectId) return null;
+    const previousIndex = tasks.findIndex((task) => task.id === taskId);
     // Вне проекта фаз нет: задача просто остаётся без группы (GROUP_ID = 0),
     // поэтому список стадий проекта тут не нужен.
     const withoutProject = projectId === 'none' || projectId === NO_PROJECT_ID;
@@ -1069,6 +1167,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           .catch(() => undefined);
     if (!stageId) throw new Error(t('В проекте нет этапов для переноса задачи'));
 
+    const mutationKey = `${taskId}:project`;
+    const mutationVersion = nextTaskMutation(mutationKey);
     set((state) => {
       // Держим задачу в allTasks и тогда, когда её там не было (открыли из
       // списка «Без проекта»): по нему открытая карточка находит задачу после
@@ -1099,23 +1199,53 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       // Стадию новой группы портал и сам ставит первой: сбой здесь перенос не отменяет.
       if (!withoutProject) await bxUpdateTaskFull(taskId, { stageId }).catch(() => undefined);
       get().bumpTasksVersion();
+      return {
+        taskId,
+        before: { projectId: previous.projectId, stageId: previous.stageId },
+        after: { projectId: groupId, stageId },
+      };
     } catch (error) {
-      set((state) => ({
-        tasks:
-          selectedProjectId === previous.projectId
-            ? [...state.tasks, previous]
-            : state.tasks.map((task) => (task.id === taskId ? previous : task)),
-        allTasks: state.allTasks.map((task) => (task.id === taskId ? previous : task)),
-      }));
+      if (isCurrentTaskMutation(mutationKey, mutationVersion))
+        set((state) => {
+          const restore = (task: BxTask) =>
+            task.id === taskId && task.projectId === groupId && task.stageId === stageId
+              ? { ...task, projectId: previous.projectId, stageId: previous.stageId }
+              : task;
+          const allTasks = state.allTasks.map(restore);
+          if (selectedProjectId !== previous.projectId)
+            return { tasks: state.tasks.map(restore), allTasks };
+          const restored = allTasks.find((task) => task.id === taskId);
+          if (!restored) return { tasks: state.tasks, allTasks };
+          const tasks = state.tasks.filter((task) => task.id !== taskId);
+          tasks.splice(Math.max(previousIndex, 0), 0, restored);
+          return { tasks, allTasks };
+        });
       throw error;
+    } finally {
+      finishTaskMutation(mutationKey, mutationVersion);
     }
+  },
+
+  undoTaskProject: async (taskId, undo) => {
+    const current =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    if (
+      !current ||
+      current.projectId !== undo.after.projectId ||
+      current.stageId !== undo.after.stageId
+    )
+      throw new Error(t('Задача изменилась, отмена не применена'));
+    await get().moveTaskToProject(taskId, undo.before.projectId);
+    if (undo.before.stageId && undo.before.stageId !== '0')
+      await get().moveTaskToStage(taskId, undo.before.stageId);
   },
 
   moveTaskToStage: async (taskId, stageId) => {
     const previous =
       get().tasks.find((task) => task.id === taskId) ||
       get().allTasks.find((task) => task.id === taskId);
-    if (!previous || previous.stageId === stageId) return;
+    if (!previous || previous.stageId === stageId) return null;
     if (!previous.projectId || previous.projectId === NO_PROJECT_ID)
       throw new Error(t('Фаза не относится к проекту задачи'));
 
@@ -1139,6 +1269,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     if (!current || current.projectId !== previous.projectId)
       throw new Error(t('Фаза не относится к проекту задачи'));
 
+    const mutationKey = `${taskId}:stage`;
+    const mutationVersion = nextTaskMutation(mutationKey);
     const updateStage = (task: BxTask) => (task.id === taskId ? { ...task, stageId } : task);
     set((state) => ({
       tasks: state.tasks.map(updateStage),
@@ -1147,15 +1279,41 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     try {
       await bxUpdateTaskFull(taskId, { stageId });
       get().bumpTasksVersion();
+      return { taskId, before: previous.stageId, after: stageId };
     } catch (error) {
-      const restore = (task: BxTask) => (task.id === taskId ? previous : task);
-      set((state) => ({ tasks: state.tasks.map(restore), allTasks: state.allTasks.map(restore) }));
+      if (isCurrentTaskMutation(mutationKey, mutationVersion))
+        set((state) => ({
+          tasks: state.tasks.map((task) =>
+            task.id === taskId && task.stageId === stageId
+              ? { ...task, stageId: previous.stageId }
+              : task,
+          ),
+          allTasks: state.allTasks.map((task) =>
+            task.id === taskId && task.stageId === stageId
+              ? { ...task, stageId: previous.stageId }
+              : task,
+          ),
+        }));
       throw error;
+    } finally {
+      finishTaskMutation(mutationKey, mutationVersion);
     }
   },
 
+  undoTaskStage: async (taskId, undo) => {
+    const current =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    if (!current || current.stageId !== undo.after)
+      throw new Error(t('Задача изменилась, отмена не применена'));
+    await get().moveTaskToStage(taskId, undo.before);
+  },
+
   addComment: async (taskId, text) => {
-    const { currentUser } = get();
+    const { currentUser, tasks, allTasks } = get();
+    const previousTask =
+      tasks.find((task) => task.id === taskId) || allTasks.find((task) => task.id === taskId);
+    const previousIds = new Set((previousTask?.comments || []).map((comment) => comment.id));
     const tempId = `temp-${Date.now()}`;
     const optimisticComment = {
       id: tempId,
@@ -1176,17 +1334,32 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     try {
       await bxAddComment(taskId, text);
       const comments = await fetchTaskComments(taskId);
-      if (comments.some((comment) => comment.text === text)) {
-        set((state) => {
-          const normalized = normalizeComments(comments, taskId, state.users);
-          const replaceComments = (task: BxTask) =>
-            task.id === taskId ? { ...task, comments: normalized } : task;
+      const normalized = normalizeComments(comments, taskId, get().users);
+      const candidates = normalized.filter(
+        (comment) =>
+          comment.text === text &&
+          comment.authorId === currentUser.id &&
+          !previousIds.has(comment.id),
+      );
+      const saved = candidates.length === 1 ? candidates[0] : null;
+      set((state) => {
+        const mergeComments = (task: BxTask) => {
+          if (task.id !== taskId) return task;
+          const merged = saved
+            ? task.comments.map((comment) => (comment.id === tempId ? saved : comment))
+            : task.comments.filter((comment) => comment.id !== tempId);
+          const known = new Set(merged.map((comment) => comment.id));
           return {
-            tasks: state.tasks.map(replaceComments),
-            allTasks: state.allTasks.map(replaceComments),
+            ...task,
+            comments: [...merged, ...normalized.filter((comment) => !known.has(comment.id))],
           };
-        });
-      }
+        };
+        return {
+          tasks: state.tasks.map(mergeComments),
+          allTasks: state.allTasks.map(mergeComments),
+        };
+      });
+      return saved ? { id: saved.id } : null;
     } catch (error) {
       const removeComment = (task: BxTask) =>
         task.id === taskId
@@ -1198,6 +1371,24 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       }));
       throw error;
     }
+  },
+
+  deleteComment: async (taskId, commentId) => {
+    const messageId = commentId.replace(/^chat-/, '');
+    if (!/^\d+$/.test(messageId)) throw new Error(t('Не удалось удалить комментарий'));
+    const response = await fetch('/api/messenger/message', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ messageId }),
+    });
+    if (!response.ok) throw new Error(t('Не удалось удалить комментарий'));
+    set((state) =>
+      mapBoth(state, (task) =>
+        task.id === taskId
+          ? { ...task, comments: task.comments.filter((comment) => comment.id !== commentId) }
+          : task,
+      ),
+    );
   },
 
   addTaskResult: async (taskId, text) => {
@@ -1219,18 +1410,18 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       // tasks.task.result.list не читается (см. комментарий в bitrix24.ts), поэтому
       // подменяем временную запись реальной прямо из ответа add, без рефетча списка.
       const saved = await bxAddTaskResult(taskId, text);
+      const result = { ...saved, taskId, authorName: currentUser.name };
       set((state) =>
         mapBoth(state, (task) =>
           task.id === taskId
             ? {
                 ...task,
-                results: (task.results || []).map((r) =>
-                  r.id === tempId ? { ...saved, taskId, authorName: currentUser.name } : r,
-                ),
+                results: (task.results || []).map((r) => (r.id === tempId ? result : r)),
               }
             : task,
         ),
       );
+      return { taskId, entityId: result.id, before: null, after: result };
     } catch (error) {
       const remove = (task: BxTask) =>
         task.id === taskId
@@ -1242,35 +1433,37 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   },
 
   updateTaskResult: async (taskId, resultId, text) => {
-    const previousText = get()
-      .tasks.find((task) => task.id === taskId)
-      ?.results?.find((r) => r.id === resultId)?.text;
+    const previousTask =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    const previous = previousTask?.results?.find((result) => result.id === resultId);
+    if (!previous) throw new Error(t('Результат задачи не найден'));
+    const after = { ...previous, text };
     const replace = (task: BxTask) =>
       task.id === taskId
         ? {
             ...task,
-            results: (task.results || []).map((r) => (r.id === resultId ? { ...r, text } : r)),
+            results: (task.results || []).map((result) =>
+              result.id === resultId ? after : result,
+            ),
           }
         : task;
     set((state) => mapBoth(state, replace));
 
     try {
       await bxUpdateTaskResult(resultId, text);
+      return { taskId, entityId: resultId, before: previous, after };
     } catch (error) {
-      // Список не читается, поэтому откатываемся к тексту, который был до
-      // правки, а не к серверу.
-      if (previousText !== undefined) {
-        const revert = (task: BxTask) =>
-          task.id === taskId
-            ? {
-                ...task,
-                results: (task.results || []).map((r) =>
-                  r.id === resultId ? { ...r, text: previousText } : r,
-                ),
-              }
-            : task;
-        set((state) => mapBoth(state, revert));
-      }
+      const revert = (task: BxTask) =>
+        task.id === taskId
+          ? {
+              ...task,
+              results: (task.results || []).map((result) =>
+                result.id === resultId && result.text === text ? previous : result,
+              ),
+            }
+          : task;
+      set((state) => mapBoth(state, revert));
       throw error;
     }
   },
@@ -1287,78 +1480,117 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   },
 
   deleteTaskResult: async (taskId, resultId) => {
-    const removed = get()
-      .tasks.find((task) => task.id === taskId)
-      ?.results?.find((r) => r.id === resultId);
+    const previousTask =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    const index = previousTask?.results?.findIndex((result) => result.id === resultId) ?? -1;
+    const removed = previousTask?.results?.[index];
+    if (!removed) throw new Error(t('Результат задачи не найден'));
     const remove = (task: BxTask) =>
       task.id === taskId
-        ? { ...task, results: (task.results || []).filter((r) => r.id !== resultId) }
+        ? { ...task, results: (task.results || []).filter((result) => result.id !== resultId) }
         : task;
     set((state) => mapBoth(state, remove));
 
     try {
       await bxDeleteTaskResult(resultId);
+      return { taskId, entityId: resultId, before: removed, after: null };
     } catch (error) {
-      // Список не читается, поэтому возвращаем ту же запись, которую убрали
-      // оптимистично, а не тянем сервер за подтверждением.
-      if (removed) {
-        const restore = (task: BxTask) =>
-          task.id === taskId ? { ...task, results: [...(task.results || []), removed] } : task;
-        set((state) => mapBoth(state, restore));
-      }
+      const restore = (task: BxTask) => {
+        if (task.id !== taskId || task.results?.some((result) => result.id === resultId))
+          return task;
+        const results = [...(task.results || [])];
+        results.splice(Math.max(index, 0), 0, removed);
+        return { ...task, results };
+      };
+      set((state) => mapBoth(state, restore));
       throw error;
     }
   },
 
   addChecklistItem: async (taskId, title, parentId) => {
-    await bxAddChecklistItem(taskId, title, parentId);
-    const checklist = await fetchChecklist(taskId);
-    set((state) => ({
-      ...mapBoth(state, (task) => (task.id === taskId ? { ...task, checklist } : task)),
-    }));
+    const raw = await bxAddChecklistItem(taskId, title, parentId);
+    const id = String(
+      typeof raw === 'object' && raw !== null ? (raw.ID ?? raw.id ?? '') : (raw ?? ''),
+    );
+    if (!id) {
+      const checklist = await fetchChecklist(taskId);
+      set((state) =>
+        mapBoth(state, (task) => (task.id === taskId ? { ...task, checklist } : task)),
+      );
+      return null;
+    }
+    const item: BxChecklistItem = {
+      id,
+      parentId: String(raw?.PARENT_ID ?? parentId ?? '0'),
+      title: String(raw?.TITLE ?? title),
+      completed: raw?.IS_COMPLETE === 'Y',
+    };
+    set((state) =>
+      mapBoth(state, (task) =>
+        task.id === taskId ? { ...task, checklist: [...(task.checklist || []), item] } : task,
+      ),
+    );
+    return { taskId, entityId: id, before: null, after: item };
   },
 
   updateChecklistItem: async (taskId, itemId, title) => {
+    const previousTask =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    const previous = previousTask?.checklist?.find((item) => item.id === itemId);
+    if (!previous) throw new Error(t('Пункт чек-листа не найден'));
     await bxUpdateChecklistItem(taskId, itemId, title);
-    set((state) => ({
-      ...mapBoth(state, (task) =>
+    const after = { ...previous, title };
+    set((state) =>
+      mapBoth(state, (task) =>
         task.id === taskId
           ? {
               ...task,
-              checklist: task.checklist?.map((item) =>
-                item.id === itemId ? { ...item, title } : item,
-              ),
+              checklist: task.checklist?.map((item) => (item.id === itemId ? after : item)),
             }
           : task,
       ),
-    }));
+    );
+    return { taskId, entityId: itemId, before: previous, after };
   },
 
   setChecklistItemCompleted: async (taskId, itemId, completed) => {
+    const previousTask =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    const previous = previousTask?.checklist?.find((item) => item.id === itemId);
+    if (!previous) throw new Error(t('Пункт чек-листа не найден'));
     await bxSetChecklistItemCompleted(taskId, itemId, completed);
-    set((state) => ({
-      ...mapBoth(state, (task) =>
+    const after = { ...previous, completed };
+    set((state) =>
+      mapBoth(state, (task) =>
         task.id === taskId
           ? {
               ...task,
-              checklist: task.checklist?.map((item) =>
-                item.id === itemId ? { ...item, completed } : item,
-              ),
+              checklist: task.checklist?.map((item) => (item.id === itemId ? after : item)),
             }
           : task,
       ),
-    }));
+    );
+    return { taskId, entityId: itemId, before: previous, after };
   },
 
   deleteChecklistItem: async (taskId, itemId) => {
+    const previousTask =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    const previous = previousTask?.checklist?.find((item) => item.id === itemId);
+    if (!previous) throw new Error(t('Пункт чек-листа не найден'));
     await bxDeleteChecklistItem(taskId, itemId);
-    set((state) => ({
-      ...mapBoth(state, (task) =>
+    set((state) =>
+      mapBoth(state, (task) =>
         task.id === taskId
           ? { ...task, checklist: task.checklist?.filter((item) => item.id !== itemId) }
           : task,
       ),
-    }));
+    );
+    return { taskId, entityId: itemId, before: previous, after: null };
   },
 
   addTimeEntry: async (taskId, hours, description) => {
@@ -1389,27 +1621,40 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     }));
 
     try {
-      await bxAddTime(taskId, hoursToSeconds(hours), description);
-      const log = await bxFetchTimeLog(taskId).catch(() => null);
-      if (log) {
-        set((state) => ({
-          ...mapBoth(state, (t) =>
-            t.id === taskId ? { ...t, timeEntries: toTimeEntries(log, taskId) } : t,
-          ),
-        }));
-      }
-    } catch {
-      set((state) => ({
-        ...mapBoth(state, (t) =>
-          t.id === taskId
+      const id = String((await bxAddTime(taskId, hoursToSeconds(hours), description)) ?? '');
+      const entry: TimeEntry = {
+        id: id || tempId,
+        taskId,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        date: new Date().toISOString().split('T')[0],
+        hours,
+        description,
+      };
+      set((state) =>
+        mapBoth(state, (task) =>
+          task.id === taskId
             ? {
-                ...t,
-                timeEntries: t.timeEntries.filter((e) => e.id !== tempId),
-                actualTime: t.actualTime - hours,
+                ...task,
+                timeEntries: task.timeEntries.map((item) => (item.id === tempId ? entry : item)),
               }
-            : t,
+            : task,
         ),
-      }));
+      );
+      return id ? { taskId, entityId: id, before: null, after: entry } : null;
+    } catch (error) {
+      set((state) =>
+        mapBoth(state, (task) =>
+          task.id === taskId
+            ? {
+                ...task,
+                timeEntries: task.timeEntries.filter((entry) => entry.id !== tempId),
+                actualTime: task.actualTime - hours,
+              }
+            : task,
+        ),
+      );
+      throw error;
     }
   },
 
@@ -1423,73 +1668,75 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   },
 
   updateTimeEntry: async (taskId, entryId, hours, description) => {
-    const previous = get()
-      .tasks.find((task) => task.id === taskId)
-      ?.timeEntries?.find((entry) => entry.id === entryId);
+    const previousTask =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    const previous = previousTask?.timeEntries?.find((entry) => entry.id === entryId);
+    if (!previous) throw new Error(t('Запись времени не найдена'));
+    const after = { ...previous, hours, description };
     const apply = (task: BxTask) =>
       task.id === taskId
         ? {
             ...task,
-            timeEntries: task.timeEntries.map((entry) =>
-              entry.id === entryId ? { ...entry, hours, description } : entry,
-            ),
-            actualTime: previous ? task.actualTime - previous.hours + hours : task.actualTime,
+            timeEntries: task.timeEntries.map((entry) => (entry.id === entryId ? after : entry)),
+            actualTime: task.actualTime - previous.hours + hours,
           }
         : task;
 
-    set((state) => ({ ...mapBoth(state, apply) }));
+    set((state) => mapBoth(state, apply));
     try {
       await bxUpdateTime(taskId, entryId, hoursToSeconds(hours), description);
-      const log = await bxFetchTimeLog(taskId).catch(() => null);
-      if (log) {
-        set((state) => ({
-          ...mapBoth(state, (t) =>
-            t.id === taskId ? { ...t, timeEntries: toTimeEntries(log, taskId) } : t,
-          ),
-        }));
-      }
+      return { taskId, entityId: entryId, before: previous, after };
     } catch (error) {
-      if (previous) set((state) => ({ ...mapBoth(state, apply) }));
+      const revert = (task: BxTask) => {
+        if (task.id !== taskId) return task;
+        let restored = false;
+        const timeEntries = task.timeEntries.map((entry) => {
+          if (entry.id !== entryId || entry.hours !== hours || entry.description !== description)
+            return entry;
+          restored = true;
+          return previous;
+        });
+        return {
+          ...task,
+          timeEntries,
+          actualTime: restored ? task.actualTime - hours + previous.hours : task.actualTime,
+        };
+      };
+      set((state) => mapBoth(state, revert));
       throw error;
     }
   },
 
   deleteTimeEntry: async (taskId, entryId) => {
-    const previous = get()
-      .tasks.find((task) => task.id === taskId)
-      ?.timeEntries?.find((entry) => entry.id === entryId);
+    const previousTask =
+      get().tasks.find((task) => task.id === taskId) ||
+      get().allTasks.find((task) => task.id === taskId);
+    const index = previousTask?.timeEntries?.findIndex((entry) => entry.id === entryId) ?? -1;
+    const previous = previousTask?.timeEntries?.[index];
+    if (!previous) throw new Error(t('Запись времени не найдена'));
     const remove = (task: BxTask) =>
       task.id === taskId
         ? {
             ...task,
             timeEntries: task.timeEntries.filter((entry) => entry.id !== entryId),
-            actualTime: previous ? task.actualTime - previous.hours : task.actualTime,
+            actualTime: task.actualTime - previous.hours,
           }
         : task;
 
-    set((state) => ({ ...mapBoth(state, remove) }));
+    set((state) => mapBoth(state, remove));
     try {
       await bxDeleteTime(taskId, entryId);
-      const log = await bxFetchTimeLog(taskId).catch(() => null);
-      if (log) {
-        set((state) => ({
-          ...mapBoth(state, (t) =>
-            t.id === taskId ? { ...t, timeEntries: toTimeEntries(log, taskId) } : t,
-          ),
-        }));
-      }
+      return { taskId, entityId: entryId, before: previous, after: null };
     } catch (error) {
-      if (previous) {
-        const restore = (task: BxTask) =>
-          task.id === taskId
-            ? {
-                ...task,
-                timeEntries: [...task.timeEntries, previous],
-                actualTime: task.actualTime + previous.hours,
-              }
-            : task;
-        set((state) => ({ ...mapBoth(state, restore) }));
-      }
+      const restore = (task: BxTask) => {
+        if (task.id !== taskId || task.timeEntries.some((entry) => entry.id === entryId))
+          return task;
+        const timeEntries = [...task.timeEntries];
+        timeEntries.splice(Math.max(index, 0), 0, previous);
+        return { ...task, timeEntries, actualTime: task.actualTime + previous.hours };
+      };
+      set((state) => mapBoth(state, restore));
       throw error;
     }
   },

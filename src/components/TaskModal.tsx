@@ -280,9 +280,12 @@ export default function TaskModal({
 }) {
   const {
     updateTaskField,
+    undoTaskField,
     currentUser,
     moveTaskToProject,
+    undoTaskProject,
     addComment,
+    deleteComment,
     addTaskResult,
     updateTaskResult,
     deleteTaskResult,
@@ -299,6 +302,7 @@ export default function TaskModal({
     createTask,
     moveTask,
     moveTaskToStage,
+    undoTaskStage,
     stages,
     addChecklistItem,
     setChecklistItemCompleted,
@@ -309,9 +313,12 @@ export default function TaskModal({
   } = useKanbanStore(
     useShallow((s) => ({
       updateTaskField: s.updateTaskField,
+      undoTaskField: s.undoTaskField,
       currentUser: s.currentUser,
       moveTaskToProject: s.moveTaskToProject,
+      undoTaskProject: s.undoTaskProject,
       addComment: s.addComment,
+      deleteComment: s.deleteComment,
       addTaskResult: s.addTaskResult,
       updateTaskResult: s.updateTaskResult,
       deleteTaskResult: s.deleteTaskResult,
@@ -328,6 +335,7 @@ export default function TaskModal({
       createTask: s.createTask,
       moveTask: s.moveTask,
       moveTaskToStage: s.moveTaskToStage,
+      undoTaskStage: s.undoTaskStage,
       stages: s.stages,
       addChecklistItem: s.addChecklistItem,
       setChecklistItemCompleted: s.setChecklistItemCompleted,
@@ -400,9 +408,9 @@ export default function TaskModal({
       const target = event.target as HTMLElement | null;
       if (
         target?.closest(
-          'input, textarea, select, [contenteditable="true"], [role="listbox"], [role="menu"]',
+          'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="menu"]',
         ) ||
-        document.querySelector('[role="alertdialog"]') ||
+        document.querySelector('[role="alertdialog"], [role="dialog"][aria-modal="true"]') ||
         mutating ||
         focusConflict
       )
@@ -674,8 +682,28 @@ export default function TaskModal({
     setMutating((count) => count + 1);
     try {
       setFieldError(null);
-      await updateTaskField(task.id, field, value);
+      const undo = await updateTaskField(task.id, field, value);
       setEditingField(null);
+      if (undo)
+        toast({
+          title: t('Изменение сохранено'),
+          tone: 'success',
+          action: {
+            label: t('Отменить'),
+            onClick: async () => {
+              try {
+                await undoTaskField(task.id, undo);
+                if (field === 'status') setActionsVersion((version) => version + 1);
+              } catch (error) {
+                toast({
+                  title: t('Не удалось отменить'),
+                  description: error instanceof Error ? error.message : undefined,
+                  tone: 'danger',
+                });
+              }
+            },
+          },
+        });
     } catch (error) {
       setFieldError(error instanceof Error ? error.message : t('Не удалось сохранить изменения'));
     } finally {
@@ -683,6 +711,35 @@ export default function TaskModal({
       setMutating((count) => count - 1);
     }
   };
+
+  const latestTask = () => {
+    const state = useKanbanStore.getState();
+    return (
+      state.tasks.find((item) => item.id === task.id) ||
+      state.allTasks.find((item) => item.id === task.id)
+    );
+  };
+  const undoFailed = (error: unknown) =>
+    toast({
+      title: t('Не удалось отменить'),
+      description: error instanceof Error ? error.message : undefined,
+      tone: 'danger',
+    });
+  const undoable = (title: string, undo: () => unknown) =>
+    toast({
+      title,
+      tone: 'success',
+      action: {
+        label: t('Отменить'),
+        onClick: () => {
+          try {
+            void Promise.resolve(undo()).catch(undoFailed);
+          } catch (error) {
+            undoFailed(error);
+          }
+        },
+      },
+    });
 
   const handleStartTask = async () => {
     // «В работе» у человека одна задача. Раньше для проверки грузился общий
@@ -756,22 +813,28 @@ export default function TaskModal({
         setFieldError(t('Сначала перенесите задачу в бэклог в разделе «Спринты».'));
         return;
       }
-      await moveTaskToProject(task.id, projectId);
+      const undo = await moveTaskToProject(task.id, targetId);
+      toast({
+        title: t('Задача перенесена в «{0}»', projectName),
+        tone: 'success',
+        action: undo
+          ? {
+              label: t('Отменить'),
+              onClick: () =>
+                undoTaskProject(task.id, undo).catch((error) =>
+                  toast({
+                    title: t('Не удалось отменить'),
+                    description: error instanceof Error ? error.message : undefined,
+                    tone: 'danger',
+                  }),
+                ),
+            }
+          : undefined,
+      });
     } catch (error) {
       setFieldError(error instanceof Error ? error.message : t('Не удалось перенести задачу'));
       return;
     }
-    toast({
-      title: t('Задача перенесена в «{0}»', projectName),
-      tone: 'success',
-      action: {
-        label: t('Открыть проект'),
-        onClick: () => {
-          onClose();
-          router.push(`/projects/${targetId}?task=${encodeURIComponent(task.id)}`);
-        },
-      },
-    });
   };
 
   const handleAddComment = async () => {
@@ -796,7 +859,23 @@ export default function TaskModal({
       return;
     }
     try {
-      await addComment(task.id, text);
+      const saved = await addComment(task.id, text);
+      if (saved)
+        toast({
+          title: t('Комментарий добавлен'),
+          tone: 'success',
+          action: {
+            label: t('Отменить'),
+            onClick: () => {
+              const current = latestTask()?.comments.find((item) => item.id === saved.id);
+              if (!current || current.text !== text) {
+                undoFailed(new Error(t('Задача изменилась, отмена не применена')));
+                return;
+              }
+              void deleteComment(task.id, saved.id).catch(undoFailed);
+            },
+          },
+        });
     } catch {
       setComment((current) => current || text);
       setCommentError(t('Не удалось отправить комментарий. Попробуйте ещё раз.'));
@@ -848,7 +927,13 @@ export default function TaskModal({
     setResultError(null);
     setIsSendingResult(true);
     try {
-      await addTaskResult(task.id, text);
+      const undo = await addTaskResult(task.id, text);
+      undoable(t('Результат добавлен'), () => {
+        const current = latestTask()?.results?.find((item) => item.id === undo.entityId);
+        if (!current || current.text !== text)
+          throw new Error(t('Задача изменилась, отмена не применена'));
+        return deleteTaskResult(task.id, undo.entityId);
+      });
     } catch {
       setTaskResultText((current) => current || text);
       setResultError(t('Не удалось сохранить результат. Попробуйте ещё раз.'));
@@ -862,7 +947,13 @@ export default function TaskModal({
     if (!text) return;
     setEditingResultId(null);
     try {
-      await updateTaskResult(task.id, resultId, text);
+      const undo = await updateTaskResult(task.id, resultId, text);
+      undoable(t('Результат изменён'), () => {
+        const current = latestTask()?.results?.find((item) => item.id === resultId);
+        if (!current || current.text !== text)
+          throw new Error(t('Задача изменилась, отмена не применена'));
+        return updateTaskResult(task.id, resultId, undo.before!.text);
+      });
     } catch {
       toast({ title: t('Не удалось изменить результат'), tone: 'danger' });
     }
@@ -871,6 +962,7 @@ export default function TaskModal({
   const handleDeleteResult = async (resultId: string) => {
     try {
       await deleteTaskResult(task.id, resultId);
+      toast({ title: t('Результат удалён'), tone: 'success' });
     } catch {
       toast({ title: t('Не удалось удалить результат'), tone: 'danger' });
     }
@@ -880,9 +972,27 @@ export default function TaskModal({
     if (timeHours <= 0) return;
     try {
       if (editingTimeEntryId) {
-        await updateTimeEntry(task.id, editingTimeEntryId, timeHours, timeDesc);
+        const undo = await updateTimeEntry(task.id, editingTimeEntryId, timeHours, timeDesc);
+        undoable(t('Время изменено'), () => {
+          const current = latestTask()?.timeEntries.find((item) => item.id === editingTimeEntryId);
+          if (!current || current.hours !== timeHours || current.description !== timeDesc)
+            throw new Error(t('Задача изменилась, отмена не применена'));
+          return updateTimeEntry(
+            task.id,
+            editingTimeEntryId,
+            undo.before!.hours,
+            undo.before!.description,
+          );
+        });
       } else {
-        await addTimeEntry(task.id, timeHours, timeDesc);
+        const undo = await addTimeEntry(task.id, timeHours, timeDesc);
+        if (undo)
+          undoable(t('Время записано'), () => {
+            const current = latestTask()?.timeEntries.find((item) => item.id === undo.entityId);
+            if (!current || current.hours !== timeHours || current.description !== timeDesc)
+              throw new Error(t('Задача изменилась, отмена не применена'));
+            return deleteTimeEntry(task.id, undo.entityId);
+          });
       }
       setEditingTimeEntryId(null);
       setTimeHours(1);
@@ -902,6 +1012,7 @@ export default function TaskModal({
   const handleDeleteTime = async (entryId: string) => {
     try {
       await deleteTimeEntry(task.id, entryId);
+      toast({ title: t('Запись времени удалена'), tone: 'success' });
     } catch (error) {
       toast({
         title: t('Не удалось удалить запись времени'),
@@ -933,7 +1044,13 @@ export default function TaskModal({
     setChecklistItemDraft('');
     if (!title) return;
     try {
-      await updateChecklistItem(task.id, itemId, title);
+      const undo = await updateChecklistItem(task.id, itemId, title);
+      undoable(t('Пункт чек-листа изменён'), () => {
+        const current = latestTask()?.checklist?.find((item) => item.id === itemId);
+        if (!current || current.title !== title)
+          throw new Error(t('Задача изменилась, отмена не применена'));
+        return updateChecklistItem(task.id, itemId, undo.before!.title);
+      });
     } catch (error) {
       toast({
         title: t('Не удалось переименовать пункт'),
@@ -944,9 +1061,56 @@ export default function TaskModal({
   };
 
   const handleAddChecklistItem = async (parentId = activeChecklistId) => {
-    if (!newChecklistItem.trim()) return;
-    await addChecklistItem(task.id, newChecklistItem.trim(), parentId || undefined);
-    setNewChecklistItem('');
+    const title = newChecklistItem.trim();
+    if (!title) return;
+    try {
+      const undo = await addChecklistItem(task.id, title, parentId || undefined);
+      setNewChecklistItem('');
+      if (undo)
+        undoable(t('Пункт чек-листа добавлен'), () => {
+          const current = latestTask()?.checklist?.find((item) => item.id === undo.entityId);
+          if (!current || current.title !== title)
+            throw new Error(t('Задача изменилась, отмена не применена'));
+          return deleteChecklistItem(task.id, undo.entityId);
+        });
+    } catch (error) {
+      toast({
+        title: t('Не удалось добавить пункт чек-листа'),
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'danger',
+      });
+    }
+  };
+
+  const handleToggleChecklistItem = async (itemId: string, completed: boolean) => {
+    try {
+      const undo = await setChecklistItemCompleted(task.id, itemId, completed);
+      undoable(t('Пункт чек-листа изменён'), () => {
+        const current = latestTask()?.checklist?.find((item) => item.id === itemId);
+        if (!current || current.completed !== completed)
+          throw new Error(t('Задача изменилась, отмена не применена'));
+        return setChecklistItemCompleted(task.id, itemId, undo.before!.completed);
+      });
+    } catch (error) {
+      toast({
+        title: t('Не удалось изменить пункт чек-листа'),
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'danger',
+      });
+    }
+  };
+
+  const handleDeleteChecklistItem = async (itemId: string) => {
+    try {
+      await deleteChecklistItem(task.id, itemId);
+      toast({ title: t('Пункт чек-листа удалён'), tone: 'success' });
+    } catch (error) {
+      toast({
+        title: t('Не удалось удалить пункт чек-листа'),
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'danger',
+      });
+    }
   };
 
   const handleAddSubtask = async () => {
@@ -1205,7 +1369,34 @@ export default function TaskModal({
               value={selectedStageId ?? ''}
               disabled={isSprintService}
               onChange={(event) => {
-                if (event.target.value) void moveTaskToStage(task.id, event.target.value);
+                const stageId = event.target.value;
+                if (!stageId) return;
+                setMutating((count) => count + 1);
+                void moveTaskToStage(task.id, stageId)
+                  .then((undo) => {
+                    if (undo)
+                      toast({
+                        title: t('Фаза изменена'),
+                        tone: 'success',
+                        action: {
+                          label: t('Отменить'),
+                          onClick: () =>
+                            undoTaskStage(task.id, undo).catch((error) =>
+                              toast({
+                                title: t('Не удалось отменить'),
+                                description: error instanceof Error ? error.message : undefined,
+                                tone: 'danger',
+                              }),
+                            ),
+                        },
+                      });
+                  })
+                  .catch((error) =>
+                    setFieldError(
+                      error instanceof Error ? error.message : t('Фаза не сохранилась'),
+                    ),
+                  )
+                  .finally(() => setMutating((count) => count - 1));
               }}
               options={projectStages.map((stage) => ({ value: stage.id, label: stage.name }))}
             />
@@ -1601,7 +1792,7 @@ export default function TaskModal({
                                   : t('Отметить выполненным')
                               }
                               onChange={() =>
-                                void setChecklistItemCompleted(task.id, item.id, !item.completed)
+                                void handleToggleChecklistItem(item.id, !item.completed)
                               }
                             />
                             {editingChecklistItemId === item.id ? (
@@ -1659,7 +1850,7 @@ export default function TaskModal({
                               label={t('Удалить пункт')}
                               variant="ghost"
                               size="sm"
-                              onClick={() => void deleteChecklistItem(task.id, item.id)}
+                              onClick={() => void handleDeleteChecklistItem(item.id)}
                             >
                               <Trash2 size={14} strokeWidth={1.7} />
                             </IconButton>

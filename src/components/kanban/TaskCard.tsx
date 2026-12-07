@@ -1,7 +1,15 @@
-import { AlignLeft, Calendar, MessageSquareText, MoveHorizontal, Timer } from 'lucide-react';
+import { useState } from 'react';
+import {
+  AlignLeft,
+  Calendar,
+  MessageSquareText,
+  MoveHorizontal,
+  Pencil,
+  Timer,
+} from 'lucide-react';
 import { BxTask } from '@/types/bitrix';
 import { Avatar } from '@/components/monos/Avatar';
-import { Badge, type Tone } from '@/components/monos/Badge';
+import { Badge } from '@/components/monos/Badge';
 import { Card } from '@/components/monos/Card';
 import { Chip } from '@/components/monos/Chip';
 import { IconButton } from '@/components/monos/IconButton';
@@ -18,6 +26,7 @@ import { TaskTypePriority } from '@/components/TaskTypePriority';
 import Link from 'next/link';
 import { dateFormat, t } from '@/lib/i18n';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
+import TaskQuickEdit from '@/components/tasks/TaskQuickEdit';
 
 // Форматтеры один раз на модуль: toLocale*String строит новый на каждый
 // вызов, а formatDeadline зовётся на каждую карточку доски.
@@ -75,10 +84,12 @@ export function TaskCard({
   const hasTypePriority = Boolean(prioFromTags(task.tags || []) || kindFromTags(task.tags || []));
   const hasChips =
     hasTypePriority || Boolean(size) || taskTags.length > 0 || Boolean(task.parentId);
+  const [quickEditOpen, setQuickEditOpen] = useState(false);
 
   return (
     <Card
       draggable
+      data-task-id={task.id}
       onDragStart={(e) => onDragStart(e, task.id)}
       // Без content-visibility: карточки за краем экрана получали высоту заглушки, а при
       // прокрутке доски вбок дорисовывались своей, колонки меняли высоту и полоса прокрутки
@@ -103,10 +114,22 @@ export function TaskCard({
       {/* Перенос карточки: HTML5 drag&drop не работает на тач-экранах, поэтому
           фазу можно выбрать и списком. */}
       <div
-        className="absolute right-2 top-2 z-10 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100"
+        className="absolute right-2 top-2 z-10 flex items-center gap-1 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100"
         // Клик по меню не должен открывать карточку.
         onClick={(event) => event.stopPropagation()}
       >
+        <IconButton
+          label={t('Быстро изменить задачу {0}', task.title)}
+          tooltipText={t('Быстро изменить')}
+          variant="ghost"
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            setQuickEditOpen((value) => !value);
+          }}
+        >
+          <Pencil className="size-4" strokeWidth={1.7} />
+        </IconButton>
         <Menu
           // Выпадашка рисуется порталом: колонка — скролл-контейнер, и обычный
           // absolute-поповер обрезался её низом, когда меню открывалось
@@ -137,7 +160,7 @@ export function TaskCard({
         />
       </div>
       {hasChips && (
-        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-1 pr-6">
+        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-1 pr-14">
           {task.sprintName && (
             <Chip title={task.sprintName} className="max-w-40">
               {task.sprintName}
@@ -164,12 +187,24 @@ export function TaskCard({
       )}
 
       <h3
-        className={`mb-2 text-sm leading-snug line-clamp-2 xl:line-clamp-3 ${hasChips ? '' : 'pr-6'} ${
+        className={`mb-2 text-sm leading-snug line-clamp-2 xl:line-clamp-3 ${hasChips ? '' : 'pr-14'} ${
           isCompleted ? 'text-ink-soft line-through' : 'text-ink'
         }`}
       >
         {task.title}
       </h3>
+      {quickEditOpen && (
+        <div
+          className="relative z-10 mb-3 rounded-ui border border-line bg-surface-2/30 p-2"
+          onClick={(event) => event.stopPropagation()}
+          onDragStart={(event) => event.stopPropagation()}
+        >
+          <TaskQuickEdit
+            task={task}
+            fields={['title', 'status', 'stage', 'assignee', 'prio', 'size', 'deadline']}
+          />
+        </div>
+      )}
       {/* Признак описания отдельной строкой под названием, как в Asana: сбоку от
           названия он отъедал у него ширину, а в строке меты терялся среди срока и часов. */}
       {task.description && (

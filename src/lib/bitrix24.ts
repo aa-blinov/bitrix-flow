@@ -1094,13 +1094,16 @@ export async function addTimeEntry(
   taskId: string,
   seconds: number,
   description: string,
-): Promise<void> {
-  await bx24('task.elapseditem.add', {
+): Promise<string> {
+  const result = await bx24('task.elapseditem.add', {
     TASKID: taskId,
     'fields[SECONDS]': seconds.toString(),
     'fields[COMMENT_TEXT]': description,
   });
   await cacheInvalidate(`time:${taskId}`);
+  return String(
+    typeof result === 'object' && result !== null ? (result.ID ?? result.id ?? '') : (result ?? ''),
+  );
 }
 
 // Правка и удаление записи времени: без них ошибочную запись было нечем

@@ -89,6 +89,8 @@ import { useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { usePathname, useSearchParams } from 'next/navigation';
 import LazyTaskModal from '@/components/LazyTaskModal';
+import InlineSelect from '@/components/tasks/InlineSelect';
+import TaskQuickEdit from '@/components/tasks/TaskQuickEdit';
 import { Badge } from '@/components/monos/Badge';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { DateField } from '@/components/monos/DateField';
@@ -132,7 +134,6 @@ import { pageNumbers as paginationNumbers } from '@/lib/pagination';
 // Поле прямо в строке таблицы: тихое до наведения, без заливки и рамки.
 const cellFieldClass = '[&_input]:border-transparent [&_input]:hover:border-line';
 // То же для списка: набор рисует выбор нативным select, а не кнопкой.
-const cellSelectClass = '[&_select]:border-transparent [&_select]:hover:border-line';
 
 // Таблица задач остаётся нативной: колонки с настраиваемой шириной, строки
 // групп и Shift-сортировка не выражаются через data-API набора. Вид —
@@ -529,6 +530,7 @@ const EditableTitle = memo(function EditableTitle({
   tree?: { depth: number; hasChildren: boolean; expanded: boolean; onToggle: () => void };
 }) {
   const updateTaskField = useKanbanStore((state) => state.updateTaskField);
+  const undoTaskField = useKanbanStore((state) => state.undoTaskField);
   const toasts = useTaskToasts();
   const { openTask } = useTaskUrl();
   const [title, setTitle] = useState(task.title);
@@ -542,13 +544,14 @@ const EditableTitle = memo(function EditableTitle({
     }
     if (next !== task.title)
       void updateTaskField(task.id, 'title', next)
-        .then(() =>
-          toasts.undoable(t('Название изменено'), () =>
-            updateTaskField(task.id, 'title', task.title).catch((error) =>
-              toasts.failed(t('Не удалось отменить'), error),
-            ),
-          ),
-        )
+        .then((undo) => {
+          if (undo)
+            toasts.undoable(t('Название изменено'), () =>
+              undoTaskField(task.id, undo).catch((error) =>
+                toasts.failed(t('Не удалось отменить'), error),
+              ),
+            );
+        })
         .catch((error) => {
           setTitle(task.title);
           toasts.failed(t('Название не сохранилось'), error);
@@ -670,41 +673,6 @@ const EditableTitle = memo(function EditableTitle({
   );
 });
 
-function InlineSelect({
-  label,
-  value,
-  options,
-  onChange,
-  ariaLabel,
-}: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-  ariaLabel: string;
-}) {
-  // Нативный список набора: значение выбирается сразу, без второго клика по
-  // кнопке, а имя поля остаётся в подписи доступности.
-  // Текущее значение добавляем в список, если его там нет (исполнитель не
-  // подгрузился, проект в архиве): раньше кнопка всё равно показывала имя.
-  const current = options.some((option) => option.value === value)
-    ? options
-    : [{ value, label }, ...options];
-  return (
-    <SelectField
-      size="sm"
-      variant="underline"
-      // aria-label обязателен: иначе скринридер читает только значение
-      // («Обычный») и не говорит, какое это поле.
-      aria-label={`${ariaLabel}: ${label}`}
-      value={value}
-      onChange={(event) => onChange(event.currentTarget.value)}
-      options={current}
-      className={`w-full min-w-0 ${cellSelectClass}`}
-    />
-  );
-}
-
 const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
   const tags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
@@ -745,85 +713,34 @@ const FieldControls = memo(function FieldControls({
   readOnly?: boolean;
   column?: EditableColumnKey;
 }) {
-  const { users, stages, updateTaskField, moveTaskToStage } = useKanbanStore(
-    useShallow((s) => ({
-      users: s.users,
-      stages: s.stages,
-      updateTaskField: s.updateTaskField,
-      moveTaskToStage: s.moveTaskToStage,
-    })),
-  );
+  const { users, stages, updateTaskField, moveTaskToStage, undoTaskField, undoTaskStage } =
+    useKanbanStore(
+      useShallow((s) => ({
+        users: s.users,
+        stages: s.stages,
+        updateTaskField: s.updateTaskField,
+        moveTaskToStage: s.moveTaskToStage,
+        undoTaskField: s.undoTaskField,
+        undoTaskStage: s.undoTaskStage,
+      })),
+    );
   const toasts = useTaskToasts();
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(task.title);
-  useEffect(() => setTitleDraft(task.title), [task.title]);
-  const commitTitle = () => {
-    const next = titleDraft.trim();
-    setEditingTitle(false);
-    if (!next || next === task.title) {
-      setTitleDraft(task.title);
-      return;
-    }
-    edit('title', next, t('Название'));
-  };
   // Правка уходит без подтверждения: молчим при успехе, но об отказе Битрикса
   // говорим — раньше значение просто прыгало обратно.
   const edit = (field: string, value: unknown, what: string) => {
-    const previous = (task as unknown as Record<string, unknown>)[field];
     void updateTaskField(task.id, field, value)
-      .then(() =>
-        toasts.undoable(t('{0}: изменено', what), () =>
-          updateTaskField(task.id, field, previous).catch((error) =>
-            toasts.failed(t('Не удалось отменить'), error),
-          ),
-        ),
-      )
+      .then((undo) => {
+        if (undo)
+          toasts.undoable(t('{0}: изменено', what), () =>
+            undoTaskField(task.id, undo).catch((error) =>
+              toasts.failed(t('Не удалось отменить'), error),
+            ),
+          );
+      })
       .catch((error) => toasts.failed(t('{0}: не сохранилось', what), error));
   };
-  const label = (name: string, child: React.ReactNode) => (
-    <label className="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 text-xs text-ink-soft">
-      <span>{name}</span>
-      {child}
-    </label>
-  );
   // В таблице приходит одна колонка. Строим только её контрол, а не все пять
   // на каждую из 50 строк. В компактной карточке по-прежнему нужны все.
-  const title = () =>
-    editingTitle ? (
-      <TextField
-        autoFocus
-        size="sm"
-        variant="underline"
-        aria-label={t('Название задачи {0}', task.id)}
-        value={titleDraft}
-        onChange={(event) => setTitleDraft(event.target.value)}
-        onBlur={commitTitle}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur();
-          if (event.key === 'Escape') {
-            setTitleDraft(task.title);
-            setEditingTitle(false);
-          }
-        }}
-      />
-    ) : (
-      <button
-        type="button"
-        onClick={() => setEditingTitle(true)}
-        className="min-w-0 truncate rounded-ui px-1 py-1 text-left text-sm text-ink hover:bg-surface hover:underline"
-      >
-        {task.title}
-      </button>
-    );
-  const status = () => (
-    <InlineSelect
-      label={STATUS_LABELS[task.status] || task.status}
-      value={task.status}
-      options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
-      onChange={(value) => edit('status', value, t('Статус'))}
-      ariaLabel={t('Статус')}
-    />
-  );
   const phase = () => {
     const projectStages = stages.filter(
       (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
@@ -837,15 +754,15 @@ const FieldControls = memo(function FieldControls({
         value={task.stageId}
         options={stageOptions.map((stage) => ({ value: stage.id, label: stage.name }))}
         onChange={(value) => {
-          const previous = task.stageId;
           void moveTaskToStage(task.id, value)
-            .then(() =>
-              toasts.undoable(t('Фаза изменена'), () =>
-                moveTaskToStage(task.id, previous).catch((error) =>
-                  toasts.failed(t('Не удалось отменить'), error),
-                ),
-              ),
-            )
+            .then((undo) => {
+              if (undo)
+                toasts.undoable(t('Фаза изменена'), () =>
+                  undoTaskStage(task.id, undo).catch((error) =>
+                    toasts.failed(t('Не удалось отменить'), error),
+                  ),
+                );
+            })
             .catch((error) => toasts.failed(t('Фаза не сохранилась'), error));
         }}
         ariaLabel={t('Фаза')}
@@ -973,28 +890,12 @@ const FieldControls = memo(function FieldControls({
   if (column) return cell(column);
   if (compact)
     return (
-      <div className="grid gap-1.5">
-        {label(t('Название'), title())}
-        {label(t('Статус'), status())}
-        {label(
-          t('Фаза'),
-          readOnly ? (
-            <span className="px-2 text-sm text-ink-faint">{STATUS_LABELS[task.status] || '—'}</span>
-          ) : (
-            phase()
-          ),
-        )}
-        {label(t('Исполнитель'), assignee())}
-        {label(t('Приоритет'), prio())}
-        {label(t('Размер'), size())}
-        {label(t('Дедлайн'), deadline())}
-        <div className="grid grid-cols-[6.5rem_1fr] items-center gap-2 text-xs text-ink-soft">
-          <span>{t('Факт, ч')}</span>
-          <span className="px-2 text-sm text-ink">
-            {task.actualTime || 0} {t('ч')}
-          </span>
-        </div>
-      </div>
+      <TaskQuickEdit
+        task={task}
+        showActual
+        stageReadOnly={readOnly}
+        fields={['title', 'status', 'stage', 'assignee', 'prio', 'size', 'deadline']}
+      />
     );
   const cells = EDITABLE_COLUMNS.map((key) => <Fragment key={key}>{cell(key)}</Fragment>);
   return <>{cells}</>;
@@ -1007,9 +908,14 @@ const ProjectField = memo(function ProjectField({
   task: BxTask;
   readOnly: boolean;
 }) {
-  const { projects, moveTaskToProject } = useKanbanStore(
-    useShallow((s) => ({ projects: s.projects, moveTaskToProject: s.moveTaskToProject })),
+  const { projects, moveTaskToProject, undoTaskProject } = useKanbanStore(
+    useShallow((s) => ({
+      projects: s.projects,
+      moveTaskToProject: s.moveTaskToProject,
+      undoTaskProject: s.undoTaskProject,
+    })),
   );
+  const toasts = useTaskToasts();
   const options = [
     { value: 'none', label: t('Без проекта') },
     ...projects
@@ -1025,7 +931,18 @@ const ProjectField = memo(function ProjectField({
       label={label}
       value={task.projectId || 'none'}
       options={options}
-      onChange={(value) => void moveTaskToProject(task.id, value)}
+      onChange={(value) => {
+        void moveTaskToProject(task.id, value)
+          .then((undo) => {
+            if (undo)
+              toasts.undoable(t('Проект изменён'), () =>
+                undoTaskProject(task.id, undo).catch((error) =>
+                  toasts.failed(t('Не удалось отменить'), error),
+                ),
+              );
+          })
+          .catch((error) => toasts.failed(t('Проект не сохранился'), error));
+      }}
       ariaLabel={t('Проект')}
     />
   );
@@ -2090,20 +2007,35 @@ export default function TaskGrid({
     const affected = [...selectedIds]
       .map((id) => tasks.find((task) => task.id === id))
       .filter((task): task is BxTask => Boolean(task))
-      .map((task) => ({
-        id: task.id,
-        previous: field === 'status' ? task.status : task.assigneeId || '',
-      }));
-    setSelectedIds(new Set());
-    void Promise.all(affected.map(({ id }) => updateTaskField(id, field, value)))
-      .then(() =>
-        gridToasts.undoable(t('Изменено задач: {0}', affected.length), () =>
-          Promise.all(
-            affected.map(({ id, previous }) => updateTaskField(id, field, previous)),
-          ).then(() => undefined),
-        ),
-      )
-      .catch((error) => gridToasts.failed(t('Массовое изменение не прошло'), error));
+      .map((task) => ({ id: task.id }));
+    void Promise.allSettled(affected.map(({ id }) => updateTaskField(id, field, value))).then(
+      (results) => {
+        const succeeded = affected.filter((_, index) => results[index].status === 'fulfilled');
+        const failed = affected.filter((_, index) => results[index].status === 'rejected');
+        setSelectedIds(new Set(failed.map(({ id }) => id)));
+        if (succeeded.length)
+          gridToasts.undoable(t('Изменено задач: {0}', succeeded.length), async () => {
+            for (const { id } of succeeded) {
+              const state = useKanbanStore.getState();
+              const current =
+                state.tasks.find((task) => task.id === id) ||
+                state.allTasks.find((task) => task.id === id);
+              const result = results[affected.findIndex((item) => item.id === id)];
+              const undo = result.status === 'fulfilled' ? result.value : null;
+              if (
+                !undo ||
+                !current ||
+                (field === 'status' ? current.status : current.assigneeId || '') !== value
+              )
+                throw new Error(t('Задача изменилась, отмена не применена'));
+              await state.undoTaskField(id, undo);
+            }
+          });
+        const rejection = results.find((item) => item.status === 'rejected');
+        if (rejection?.status === 'rejected')
+          gridToasts.failed(t('Массовое изменение не прошло'), rejection.reason);
+      },
+    );
   };
   // Клик — сортировка только по этой колонке (↑ → ↓ → снять), Shift+клик —
   // добавить её следующим уровнем. Раньше любой клик молча добавлял колонку

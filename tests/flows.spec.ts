@@ -479,6 +479,50 @@ test('доска проекта раскладывает задачи по ко�
   await expect(page).toHaveScreenshot('board.png', { mask: [page.locator('time')] });
 });
 
+test('доска: карточка открывается панелью и листается j/k', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop');
+  await page.goto('/projects/10');
+  await settle(page);
+  const cards = page.locator('[data-task-id]');
+  await expect(cards.first()).toBeVisible();
+  const firstId = await cards.nth(0).getAttribute('data-task-id');
+  const secondId = await cards.nth(1).getAttribute('data-task-id');
+  const firstTitle = await cards.nth(0).locator('h3').innerText();
+  await cards
+    .nth(0)
+    .getByRole('button', { name: `Открыть задачу ${firstTitle}` })
+    .click();
+  const panel = page.getByRole('dialog', { name: firstTitle });
+  await expect(panel).toHaveAttribute('aria-modal', 'false');
+  await expect(page).toHaveURL(new RegExp(`task=${firstId}`));
+  await page.keyboard.press('j');
+  await expect(page).toHaveURL(new RegExp(`task=${secondId}`));
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: firstTitle })).toHaveCount(0);
+});
+
+test('доска: быстрое редактирование сохраняет название без открытия карточки', async ({ page }) => {
+  const updates: Array<Record<string, unknown>> = [];
+  await page.route('**/api/bitrix/tasks.task.update**', async (route) => {
+    const fields = new URLSearchParams(route.request().postData() || '').get('fields');
+    if (fields) updates.push(JSON.parse(fields));
+    await route.fulfill({ json: { result: { task: { id: '101' } } } });
+  });
+  await page.goto('/projects/10');
+  await settle(page);
+  const card = page.locator('[data-task-id]').first();
+  const taskId = await card.getAttribute('data-task-id');
+  const title = await card.locator('h3').innerText();
+  await card.getByRole('button', { name: `Быстро изменить задачу ${title}` }).click();
+  await card.getByRole('button', { name: 'Название', exact: true }).click();
+  const input = card.getByRole('textbox', { name: `Название задачи ${taskId}` });
+  await input.fill('Новое название задачи');
+  await input.press('Enter');
+  await expect.poll(() => updates.length).toBe(1);
+  expect(updates[0].TITLE).toBe('Новое название задачи');
+  await expect(page).not.toHaveURL(/task=/);
+});
+
 test('фаза, сменённая в карточке, сразу переносит задачу на доске', async ({ page }) => {
   await page.route('**/api/bitrix/tasks.task.get**', (route) =>
     route.fulfill({
@@ -818,6 +862,72 @@ test('сохранённые виды доступны одной кнопкой
   await confirmation.getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect.poll(() => deletes).toBe(1);
   await expect(page.getByRole('button', { name: 'Мои просрочки' })).toHaveCount(0);
+});
+
+test('карточка: добавленный пункт чек-листа можно отменить', async ({ page }) => {
+  await page.route('**/api/bitrix/task.checklistitem.getlist**', (route) =>
+    route.fulfill({
+      json: { result: [{ ID: '500', TITLE: 'Список', PARENT_ID: '0', IS_COMPLETE: 'N' }] },
+    }),
+  );
+  await page.route('**/api/bitrix/task.checklistitem.add**', (route) =>
+    route.fulfill({ json: { result: 501 } }),
+  );
+  let deletes = 0;
+  await page.route('**/api/bitrix/task.checklistitem.delete**', (route) => {
+    deletes += 1;
+    return route.fulfill({ json: { result: true } });
+  });
+  await page.goto('/all-tasks');
+  await settle(page);
+  const title = 'Перевести справочники на GraphQL';
+  await page.getByRole('button', { name: title, exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: title });
+  const input = dialog.getByRole('textbox', { name: 'Добавить пункт чек-листа' }).first();
+  await input.fill('Временный пункт');
+  await input.press('Enter');
+  await expect(dialog.getByText('Временный пункт')).toBeVisible();
+  await expect(page.getByText('Пункт чек-листа добавлен')).toBeVisible();
+  await page.getByRole('button', { name: 'Отменить' }).click();
+  await expect.poll(() => deletes).toBe(1);
+  await expect(dialog.getByText('Временный пункт')).toHaveCount(0);
+});
+
+test('карточка: записанное время можно отменить', async ({ page }) => {
+  await page.route('**/api/bitrix/task.elapseditem.add**', (route) =>
+    route.fulfill({ json: { result: 777 } }),
+  );
+  await page.route('**/api/bitrix/task.elapseditem.delete**', (route) =>
+    route.fulfill({ json: { result: true } }),
+  );
+  await page.goto('/all-tasks');
+  await settle(page);
+  const title = 'Перевести справочники на GraphQL';
+  await page.getByRole('button', { name: title, exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await dialog.getByRole('button', { name: 'Время', exact: true }).click();
+  await dialog.getByRole('spinbutton', { name: 'Часы (ч)' }).fill('1.5');
+  await dialog.getByRole('textbox', { name: 'Что вы сделали?' }).fill('Временная запись');
+  await dialog.getByRole('button', { name: 'Записать время' }).click();
+  await expect(dialog.getByText('Временная запись')).toBeVisible();
+  await expect(page.getByText('Время записано')).toBeVisible();
+  await page.getByRole('button', { name: 'Отменить' }).click();
+  await expect(dialog.getByText('Временная запись')).toHaveCount(0);
+});
+
+test('карточка: сохранённое название можно отменить', async ({ page }) => {
+  await page.goto('/all-tasks');
+  await settle(page);
+  const title = 'Перевести справочники на GraphQL';
+  await page.getByRole('button', { name: title, exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await dialog.getByRole('button', { name: 'Изменить название' }).click();
+  const input = dialog.getByRole('textbox', { name: 'Название задачи' });
+  await input.fill('Временное название');
+  await input.press('Enter');
+  await expect(page.getByText('Изменение сохранено')).toBeVisible();
+  await page.getByRole('button', { name: 'Отменить' }).click();
+  await expect(page.getByRole('dialog', { name: title })).toBeVisible();
 });
 
 test('карточка задачи открывается панелью и листается j/k без мыши', async ({ page }, testInfo) => {
