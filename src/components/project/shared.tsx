@@ -23,9 +23,8 @@ export function useProjectTasks(projectId: string) {
     const controller = new AbortController();
     activeRequest.current = controller;
     const { signal } = controller;
-    setTasks(null);
+    // Прошлые задачи остаются на экране, пока идёт фоновое обновление.
     setFailed(false);
-    setTruncated(false);
     const fetchPage = (page: number) =>
       fetchTaskGridPage(
         {
@@ -44,6 +43,10 @@ export function useProjectTasks(projectId: string) {
       const first = await fetchPage(1);
       if (signal.aborted) return;
       const all = [...first.tasks];
+      // Первую страницу показываем сразу, остальные догружаем в фоне:
+      // раньше вид ждал все пять запросов и пустой экран держался до секунды.
+      setTasks(all);
+      setTruncated(all.length < first.total);
       if (first.tasks.length && all.length < first.total) {
         const remaining = Math.min(MAX_PAGES - 1, Math.ceil((first.total - all.length) / 100));
         const rest = await Promise.all(

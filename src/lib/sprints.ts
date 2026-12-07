@@ -606,6 +606,22 @@ export async function loadSprintBoard(
   return board;
 }
 
+// «Мой спринт» на главной задач нужен только активной неделей и своими задачами.
+// Полный бэклог туда не отправляем: 480 КБ на небольшой виджет дорого стоят телефону.
+export async function loadMySprint(
+  call: Call,
+  memberId: string,
+  userId = memberId,
+  admin = false,
+): Promise<{ sprint: Sprint | null }> {
+  const board = await loadSprintBoard(call, memberId, '', userId, admin);
+  const active = board.sprints.find((sprint) => sprint.status === 'active');
+  const tasks = active?.tasks.filter((task) => task.responsibleId === userId) ?? [];
+  if (!active || !tasks.length) return { sprint: null };
+  const stats = sprintStats(tasks);
+  return { sprint: { ...active, tasks, stats } };
+}
+
 async function readTask(call: SprintReadCall, taskId: string) {
   // Полный ответ не содержит TAGS, а ответ с select содержит только выбранные
   // поля. Оба чтения идут параллельно и перед любой записью тегов.

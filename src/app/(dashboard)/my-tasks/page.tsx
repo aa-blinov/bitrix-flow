@@ -20,7 +20,11 @@ function MyTasksInner() {
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get('status') || 'all';
   const taskFromUrl = searchParams.get('task');
-  const loadPage = useCallback((request: TaskGridPageQuery) => fetchTaskGridPage(request), []);
+  const loadPage = useCallback(
+    (request: TaskGridPageQuery, signal?: AbortSignal) =>
+      fetchTaskGridPage(request, undefined, signal),
+    [],
+  );
 
   useEffect(() => {
     // Без currentUser.id сетка ушла бы за задачами с assigneeId='' — сервер

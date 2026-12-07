@@ -260,7 +260,10 @@ export default function ProjectCalendar({
               </p>
             )}
             {agenda.map((day) => (
-              <section key={dayKey(day)}>
+              <section
+                key={dayKey(day)}
+                className="[content-visibility:auto] [contain-intrinsic-size:auto_120px]"
+              >
                 <h3 className="mb-1 text-xs font-medium text-ink-soft first-letter:uppercase">
                   {DAY_TITLE.format(day)}
                 </h3>

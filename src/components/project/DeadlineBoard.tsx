@@ -122,7 +122,7 @@ export default function DeadlineBoard({
                       onDragStart={() => setDragId(task.id)}
                       onDragEnd={() => setDragId(null)}
                       onClick={() => void open(task.id)}
-                      className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-left text-sm text-ink hover:border-line-strong"
+                      className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-left text-sm text-ink hover:border-line-strong [content-visibility:auto] [contain-intrinsic-size:auto_92px]"
                     >
                       <span className="line-clamp-2">{task.title}</span>
                       <TaskTypePriority tags={task.tags} className="mt-1" />

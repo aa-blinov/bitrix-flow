@@ -68,7 +68,9 @@ export function useChatAlerts() {
   }, []);
 
   useEffect(() => {
-    fetchCounters();
+    // Счётчик не нужен для первого экрана: на телефоне он отбирал main thread
+    // одновременно с гидратацией доски. Первый запрос уходит после неё.
+    const first = window.setTimeout(fetchCounters, 1500);
     // Подстраховка на случай, если событие потерялось: раз в минуту, пока вкладка видна.
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') fetchCounters();
@@ -81,6 +83,7 @@ export function useChatAlerts() {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      window.clearTimeout(first);
       window.clearInterval(timer);
       window.removeEventListener(CHAT_READ_EVENT, fetchCounters);
       document.removeEventListener('visibilitychange', onVisible);

@@ -1091,7 +1091,7 @@ export default function TaskGrid({
   onLoadMore?: () => Promise<void>;
   hasMore?: boolean;
   totalCount?: number;
-  loadPage?: (query: TaskGridPageQuery) => Promise<TaskGridPage>;
+  loadPage?: (query: TaskGridPageQuery, signal?: AbortSignal) => Promise<TaskGridPage>;
   // Список тегов на странице проекта должен быть только его: фильтра проекта
   // там нет, поэтому область берём из пропа.
   tagsProjectId?: string;
@@ -1290,6 +1290,7 @@ export default function TaskGrid({
     setSortsState(next);
   };
   const [views, setViews] = useState<SavedView[]>([]);
+  const [viewsRequested, setViewsRequested] = useState(false);
   const [activeViewId, setActiveViewId] = useState('');
   const [saveViewOpen, setSaveViewOpen] = useState(false);
   const [viewName, setViewName] = useState('');
@@ -1680,6 +1681,7 @@ export default function TaskGrid({
   // в фильтре проект, иначе все доступные задачи.
   const tagScope = tagsProjectId || (showProject ? projectFilter : 'all');
   useEffect(() => {
+    if (!showFilters) return;
     let cancelled = false;
     void fetch(`/api/tasks/tags?projectId=${encodeURIComponent(tagScope)}`)
       .then((response) => response.json())
@@ -1690,14 +1692,14 @@ export default function TaskGrid({
     return () => {
       cancelled = true;
     };
-  }, [tagScope]);
+  }, [showFilters, tagScope]);
 
   useEffect(() => {
-    if (!viewScope) return;
+    if (!viewScope || !viewsRequested) return;
     void fetch(`/api/task-views?scope=${viewScope}`)
       .then((response) => response.json())
       .then((data) => setViews(data.views || []));
-  }, [viewScope]);
+  }, [viewScope, viewsRequested]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1800,9 +1802,14 @@ export default function TaskGrid({
   // Кнопка «Обновить» ждёт, пока страница перечитана: иначе нажатие нечем подтвердить.
   const refreshWaiters = useRef<Array<{ ok: () => void; fail: () => void }>>([]);
   const pageRequestIdRef = useRef(0);
+  const activePageRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => activePageRequest.current?.abort(), []);
   useEffect(() => {
     if (!loadPageRef.current) return;
     if (requestKey === lastPageKeyRef.current) return;
+    // Отменяем только при реально новой выборке. Иначе ререндер с тем же ключом
+    // оставлял экран без запроса: новый эффект пропускал его по lastPageKeyRef.
+    activePageRequest.current?.abort();
     // Новая выборка делается до нового запроса, поэтому старый ответ уже не текущий.
     pageRequestIdRef.current += 1;
     const timer = window.setTimeout(() => {
@@ -1811,9 +1818,12 @@ export default function TaskGrid({
       lastPageKeyRef.current = requestKey;
       const requestId = ++pageRequestIdRef.current;
       const isCurrent = () => requestId === pageRequestIdRef.current;
+      const controller = new AbortController();
+      activePageRequest.current?.abort();
+      activePageRequest.current = controller;
       setIsServerPageLoading(true);
       setServerPageError(null);
-      void load(pageRequest)
+      void load(pageRequest, controller.signal)
         .then((nextPage) => {
           if (!isCurrent()) return;
           setServerPage(nextPage);
@@ -2208,6 +2218,7 @@ export default function TaskGrid({
                       size="sm"
                       className={`${toolbarControl} aria-expanded:bg-surface aria-expanded:text-ink`}
                       icon={<Bookmark size={14} strokeWidth={1.7} />}
+                      onClick={() => setViewsRequested(true)}
                     >
                       {/* Раньше тут было голое «По умолчанию» — не догадаться, что это
                         меню сохранённых видов. */}

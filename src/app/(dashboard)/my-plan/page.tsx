@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LoadingState from '@/components/LoadingState';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { useKanbanStore } from '@/store/kanban';
@@ -34,11 +34,18 @@ export default function MyPlanPage() {
   // План личный и собирает задачи из разных проектов: без названия проекта
   // одинаковые «Поправить отчёт» не различить.
   const projects = useKanbanStore((state) => state.projects);
+  const projectById = useMemo(
+    () => new Map(projects.map((project) => [String(project.id), project.name])),
+    [projects],
+  );
+  const stageOptions = useMemo(
+    () => (stages || []).map((stage) => ({ value: stage.id, label: stage.title })),
+    [stages],
+  );
   const { open, modal } = useTaskModal();
   // Граница просрочки на момент открытия: Date.now() в рендере нечист.
   const [now] = useState(() => Date.now());
-  const projectName = (groupId: string) =>
-    projects.find((project) => String(project.id) === groupId)?.name || '';
+  const projectName = (groupId: string) => projectById.get(groupId) || '';
 
   const load = useCallback(async () => {
     try {
@@ -142,7 +149,7 @@ export default function MyPlanPage() {
                 {stage.tasks.map((task) => (
                   <div
                     key={task.id}
-                    className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-sm text-ink"
+                    className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-sm text-ink [content-visibility:auto] [contain-intrinsic-size:auto_150px]"
                   >
                     <button
                       type="button"
@@ -179,7 +186,7 @@ export default function MyPlanPage() {
                       variant="underline"
                       aria-label={t('Переместить задачу {0}', task.title)}
                       value={stage.id}
-                      options={stages.map((item) => ({ value: item.id, label: item.title }))}
+                      options={stageOptions}
                       disabled={movingId !== null}
                       onChange={(event) => void move(task.id, event.currentTarget.value)}
                       className="mt-1 [&_button]:h-11 sm:[&_button]:h-9"

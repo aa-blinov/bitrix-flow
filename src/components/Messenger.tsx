@@ -1,6 +1,8 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { lastDialogs, rememberDialogs } from '@/components/messenger/dialog-cache';
+import { NewChatModal } from '@/components/messenger/Dialogs';
 import { AtSign, Bell, BellOff, CheckCheck, Ellipsis, Pin, SquarePen } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from '@/components/monos/Avatar';
@@ -13,8 +15,6 @@ import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { Skeleton } from '@/components/monos/Skeleton';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
-import Conversation from '@/components/messenger/Conversation';
-import { NewChatModal } from '@/components/messenger/Dialogs';
 import {
   chatNotifyEnabled,
   setChatNotify,
@@ -35,6 +35,19 @@ import {
 } from '@/lib/messenger';
 import { t } from '@/lib/i18n';
 import { setOwnPortal } from '@/lib/portal-links';
+
+// Список диалогов открывается сразу, а тяжёлая переписка и модалка нового чата
+// не должны задерживать первый экран мессенджера.
+function ConversationLoading() {
+  return (
+    <div aria-live="polite" className="relative min-h-0 flex-1">
+      <LoadingState compact className="absolute inset-0" />
+    </div>
+  );
+}
+const Conversation = dynamic(() => import('@/components/messenger/Conversation'), {
+  loading: () => <ConversationLoading />,
+});
 
 const TABS: ReadonlyArray<{ value: 'all' | DialogKind; label: string }> = [
   {

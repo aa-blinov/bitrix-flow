@@ -6,10 +6,9 @@ import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import KanbanBoard from '@/components/KanbanBoard';
 import { CalendarRange, ChevronRight, Ellipsis, FolderKanban, Settings, Users } from 'lucide-react';
 import { fetchTaskGridPage } from '@/lib/task-grid-page';
-import TaskGrid, { type TaskGridPageQuery } from '@/components/TaskGrid';
+import type { TaskGridPageQuery } from '@/components/TaskGrid';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { Tabs } from '@/components/monos/Tabs';
 import { Badge } from '@/components/monos/Badge';
@@ -34,6 +33,12 @@ import {
 import { Menu } from '@/components/monos/Menu';
 import { dateFormat, t } from '@/lib/i18n';
 
+const KanbanBoard = dynamic(() => import('@/components/KanbanBoard'), {
+  loading: () => <LoadingState />,
+});
+const TaskGrid = dynamic(() => import('@/components/TaskGrid'), {
+  loading: () => <LoadingState />,
+});
 const DeadlineBoard = dynamic(() => import('@/components/project/DeadlineBoard'), {
   loading: () => <LoadingState />,
 });
@@ -231,7 +236,8 @@ export default function ProjectPage() {
   }, [currentProject?.name]);
 
   const loadGridPage = useCallback(
-    (request: TaskGridPageQuery) => fetchTaskGridPage(request, { projectId }),
+    (request: TaskGridPageQuery, signal?: AbortSignal) =>
+      fetchTaskGridPage(request, { projectId }, signal),
     [projectId],
   );
   // Счётчики считает сервер по всему проекту: доска и список грузят только

@@ -5,12 +5,7 @@ import { useEffect, useState } from 'react';
 import { Progress } from '@/components/monos/Progress';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { dateFormat, t } from '@/lib/i18n';
-import {
-  SPRINT_CAPACITY_HOURS,
-  sprintPace,
-  type Sprint,
-  type SprintBoard,
-} from '@/lib/sprint-shared';
+import { SPRINT_CAPACITY_HOURS, sprintPace, type Sprint } from '@/lib/sprint-shared';
 import { mapBitrixTaskStatus } from '@/lib/task-status';
 import { useKanbanStore } from '@/store/kanban';
 
@@ -31,9 +26,16 @@ export default function MySprint({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/sprints', { signal: controller.signal })
-      .then((response) => (response.ok ? (response.json() as Promise<SprintBoard>) : null))
-      .then((board) => setSprint(board?.sprints.find((item) => item.status === 'active') ?? null))
+    fetch('/api/sprints?mine=1', { signal: controller.signal })
+      .then((response) =>
+        response.ok
+          ? (response.json() as Promise<{ sprint?: Sprint | null; sprints?: Sprint[] }>)
+          : null,
+      )
+      // Полный board остаётся совместимым для моков и старых клиентов.
+      .then((data) =>
+        setSprint(data?.sprint ?? data?.sprints?.find((item) => item.status === 'active') ?? null),
+      )
       .catch(() => {});
     return () => controller.abort();
   }, [tasksVersion]);

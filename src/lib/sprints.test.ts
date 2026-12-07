@@ -9,6 +9,7 @@ import {
   createSprint,
   ensureGlobalSprintGroup,
   loadSprintBoard,
+  loadMySprint,
   moveTask,
   setAssignee,
   setDeadline,
@@ -44,6 +45,10 @@ vi.mock('./sprint-history', () => ({
 }));
 vi.mock('./size-settings', () => ({
   sizeHoursSettings: async () => ({ XXS: 1, XS: 3, S: 6, M: 18, L: 30 }),
+}));
+vi.mock('./sprint-results', () => ({
+  saveSprintResult: vi.fn(),
+  sprintResults: async () => new Map(),
 }));
 vi.mock('./task-mirror-query', () => ({ invalidateTaskMirrorVersion, taskMirrorStages }));
 
@@ -191,6 +196,51 @@ describe('buildSprintBoard', () => {
     expect(bulkWrite).toHaveBeenCalledTimes(1);
     expect(invalidateTaskMirrorVersion).toHaveBeenCalledWith('member');
     expect(board.backlog.map((task) => task.id)).toEqual(['1']);
+  });
+});
+
+describe('loadMySprint', () => {
+  it('возвращает только активную неделю и задачи текущего человека', async () => {
+    const rows = [
+      row({
+        taskId: '100',
+        isSprintTask: true,
+        rawStatus: '3',
+        responsibleId: '2',
+        responsibleName: 'Владелец',
+        groupId: '99',
+        bitrixTags: ['bitrixflow:sprint'],
+      }),
+      row({
+        taskId: '1',
+        responsibleId: '7',
+        responsibleName: 'Я',
+        bitrixTags: ['sprint:100', 'S'],
+      }),
+      row({
+        taskId: '2',
+        responsibleId: '8',
+        responsibleName: 'Коллега',
+        bitrixTags: ['sprint:100', 'M'],
+      }),
+      row({ taskId: '3', responsibleId: '7', bitrixTags: ['project'] }),
+    ];
+    taskMirrorStages.mockResolvedValue({
+      db: { collection: () => ({ aggregate: () => ({ toArray: async () => rows }) }) },
+      stages: [],
+    });
+    const call = vi.fn(async (method: string) => {
+      if (method === 'sonet_group.get')
+        return [{ ID: '99', NAME: 'BitrixFlow: Спринты', KEYWORDS: 'bitrixflow:sprints' }];
+      if (method === 'sonet_group.user.get') return [{ USER_ID: '7' }];
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    const result = await loadMySprint(call as unknown as Call, 'member-mine', '7');
+
+    expect(result.sprint?.tasks.map((task) => task.id)).toEqual(['1']);
+    expect(result.sprint?.stats).toMatchObject({ tasks: 1, plannedHours: 6, doneHours: 0 });
+    expect(result.sprint?.stats.people.map((person) => person.id)).toEqual(['7']);
   });
 });
 

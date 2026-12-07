@@ -5,6 +5,7 @@ import {
   completeSprint,
   createSprint,
   loadSprintBoard,
+  loadMySprint,
   moveTask,
   setAssignee,
   setDeadline,
@@ -37,17 +38,16 @@ const optionalDate = (value: unknown) => {
 export function GET(req: NextRequest) {
   const scope = scopeProject(req.nextUrl.searchParams.get('projectId'));
   if (scope.error) return Promise.resolve(bad(scope.error));
-  return withMessenger(req, async (rawCall, memberId, userId, person) =>
-    NextResponse.json(
-      await loadSprintBoard(
-        rawCall as Call,
-        memberId,
-        scope.projectId,
-        userId,
-        person.user.role === 'admin',
-      ),
-    ),
-  );
+  return withMessenger(req, async (rawCall, memberId, userId, person) => {
+    const call = rawCall as Call;
+    if (req.nextUrl.searchParams.get('mine') === '1')
+      return NextResponse.json(
+        await loadMySprint(call, memberId, userId, person.user.role === 'admin'),
+      );
+    return NextResponse.json(
+      await loadSprintBoard(call, memberId, scope.projectId, userId, person.user.role === 'admin'),
+    );
+  });
 }
 
 // Одно действие за запрос: мутации портала не повторяются, повтор POST это

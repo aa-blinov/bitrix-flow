@@ -15,6 +15,7 @@ import { Table, type TableColumn } from '@/components/monos/Table';
 import { TextField } from '@/components/monos/TextField';
 import { toolbarControl } from '@/components/monos/toolbar';
 import { useSSE } from '@/hooks/useSSE';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
 import { downloadCsv } from '@/lib/csv';
@@ -48,6 +49,7 @@ const HOURS_FORMAT = numberFormat({ maximumFractionDigits: 1 });
 const hours = (value: number) => t('{0} ч', HOURS_FORMAT.format(value));
 
 export default function ProjectsSummaryPage() {
+  const isMobile = useIsMobile();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [query, setQuery] = useState('');
   // Проекты без задач на сводке только шумят: 7 нулевых строк прятали три рабочих.
@@ -490,53 +492,54 @@ export default function ProjectsSummaryPage() {
             <LoadingState />
           ) : (
             <>
-              <div className="divide-y divide-line md:hidden">
-                {shown.map((project) => (
-                  <article key={project.id} className="space-y-3 py-3">
-                    <div>
-                      <Link
-                        className="inline-block py-3 font-medium leading-snug hover:underline md:py-0"
-                        href={`/projects/${project.id}`}
-                      >
-                        {project.name}
-                      </Link>
-                      <div className="mt-1 flex gap-2 text-xs text-ink-soft">
-                        <span className="inline-flex items-center gap-1">
-                          <Users size={12} strokeWidth={1.7} />
-                          {project.membersCount}
-                        </span>
-                        {project.comments > 0 ? <span>{messages(project.comments)}</span> : null}
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 text-sm">
+              {isMobile ? (
+                <div className="divide-y divide-line">
+                  {shown.map((project) => (
+                    <article key={project.id} className="space-y-3 py-3">
                       <div>
-                        <p className="font-medium">
-                          {hours(project.plannedHours)} / {hours(project.actualHours)}
-                        </p>
-                        <p className="text-xs text-ink-soft">{t('план / факт')}</p>
+                        <Link
+                          className="inline-block py-3 font-medium leading-snug hover:underline md:py-0"
+                          href={`/projects/${project.id}`}
+                        >
+                          {project.name}
+                        </Link>
+                        <div className="mt-1 flex gap-2 text-xs text-ink-soft">
+                          <span className="inline-flex items-center gap-1">
+                            <Users size={12} strokeWidth={1.7} />
+                            {project.membersCount}
+                          </span>
+                          {project.comments > 0 ? <span>{messages(project.comments)}</span> : null}
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-medium">
-                          {project.progress}
-                          {t('% выполнено')}
-                        </p>
-                        <p className="text-xs text-ink-soft">
-                          {project.completed} {t('из')} {project.leafTaskCount}{' '}
-                          {pluralRu(project.leafTaskCount, TASK_FORMS)}
-                        </p>
+                      <div className="grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="font-medium">
+                            {hours(project.plannedHours)} / {hours(project.actualHours)}
+                          </p>
+                          <p className="text-xs text-ink-soft">{t('план / факт')}</p>
+                        </div>
+                        <div>
+                          <p className="font-medium">
+                            {project.progress}
+                            {t('% выполнено')}
+                          </p>
+                          <p className="text-xs text-ink-soft">
+                            {project.completed} {t('из')} {project.leafTaskCount}{' '}
+                            {pluralRu(project.leafTaskCount, TASK_FORMS)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1">{statusBadges(project)}</div>
-                  </article>
-                ))}
-              </div>
-              <div className="hidden md:block">
+                      <div className="flex flex-wrap gap-1">{statusBadges(project)}</div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
                 <Table
                   columns={columns}
                   rows={shown as unknown as Record<string, unknown>[]}
                   rowKey={(row) => (row as unknown as ProjectSummary).id}
                 />
-              </div>
+              )}
             </>
           )}
         </Card>
