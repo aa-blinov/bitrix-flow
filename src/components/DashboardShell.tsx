@@ -1,6 +1,7 @@
 'use client';
 import Sidebar from '@/components/Sidebar';
 import KeyboardShortcuts from '@/components/KeyboardShortcuts';
+import dynamic from 'next/dynamic';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import UpdateNotice from '@/components/UpdateNotice';
 import { useKanbanStore } from '@/store/kanban';
@@ -13,6 +14,9 @@ import { Notice } from '@/components/monos/Notice';
 import LoadingState from '@/components/LoadingState';
 import { t } from '@/lib/i18n';
 
+const CommandPalette = dynamic(() => import('@/components/CommandPalette'), { ssr: false });
+const QuickCreateTask = dynamic(() => import('@/components/QuickCreateTask'), { ssr: false });
+
 export default function DashboardShell({
   children,
   isAdmin,
@@ -23,10 +27,12 @@ export default function DashboardShell({
   const rehydrate = useKanbanStore((s) => s.rehydrateFromStorage);
   const setMemberId = useKanbanStore((s) => s.setMemberId);
   const memberId = useKanbanStore((s) => s.memberId);
+  const selectedProjectId = useKanbanStore((s) => s.selectedProjectId);
   const [connectionState, setConnectionState] = useState<'checking' | 'ready' | 'error'>(
     'checking',
   );
   const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
   // Кеш проектов и пользователя поднимаем до первой отрисовки: иначе сайдбар успевал
   // нарисовать «Нет проектов», потом крутилку и только потом список, и подвал прыгал.
@@ -165,6 +171,13 @@ export default function DashboardShell({
       {/* Кнопка меню висит над контентом: снизу оставляем место, иначе она
           перекрывает последнюю карточку списка. */}
       <KeyboardShortcuts />
+      <CommandPalette />
+      <QuickCreateTask
+        defaultProjectId={selectedProjectId || undefined}
+        open={quickCreateOpen}
+        onOpenChange={setQuickCreateOpen}
+        hideButton
+      />
       <ConnectionStatus />
       <UpdateNotice />
       <main

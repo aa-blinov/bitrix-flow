@@ -158,12 +158,13 @@ export function useTaskToasts() {
   return useMemo(
     () => ({
       saved: (what: string) => toast({ title: what, tone: 'success' }),
-      failed: (what: string, error?: unknown) =>
+      failed: (what: string, error?: unknown, action?: ToastOptions['action']) =>
         toast({
           title: what,
           description:
             error instanceof Error ? error.message.slice(0, 160) : t('Изменение не сохранилось'),
           tone: 'danger',
+          action,
         }),
       undoable: (title: string, undo: () => void | Promise<void>) =>
         toast({ title, tone: 'success', action: { label: t('Отменить'), onClick: undo } }),

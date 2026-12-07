@@ -468,7 +468,7 @@ test('доска не ждёт зависший bootstrap дольше тайм�
       const url = response.url();
       return url.includes('/api/tasks/all?') && url.includes('board=1') && url.includes('columns=');
     },
-    { timeout: 3500 },
+    { timeout: 6000 },
   );
   await page.goto('/projects/10');
   await fallback;

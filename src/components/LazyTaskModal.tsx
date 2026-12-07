@@ -14,9 +14,15 @@ export function prefetchTaskModal() {
 export default function LazyTaskModal({
   task,
   onClose,
+  presentation = 'modal',
+  taskIds,
+  onNavigate,
 }: {
   task?: BxTask | null;
   onClose: () => void;
+  presentation?: 'modal' | 'panel';
+  taskIds?: string[];
+  onNavigate?: (id: string) => void;
 }) {
   useEffect(() => {
     // Карточка открывается по клику, а её чанк не должен ждать сети в этот момент.
@@ -35,7 +41,14 @@ export default function LazyTaskModal({
   // первый раз.
   return (
     <Suspense fallback={null}>
-      <TaskModal task={task} onClose={onClose} />
+      <TaskModal
+        key={task.id}
+        task={task}
+        onClose={onClose}
+        presentation={presentation}
+        taskIds={taskIds}
+        onNavigate={onNavigate}
+      />
     </Suspense>
   );
 }

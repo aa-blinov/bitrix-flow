@@ -24,13 +24,18 @@ export async function GET(req: NextRequest) {
   if (projectId && /^\d+$/.test(projectId)) filter.projectId = projectId;
   const type = params.get('type');
   if (type && /^[a-z_]+$/.test(type)) filter.type = type;
+  if (params.get('important') === '1')
+    filter.$or = [
+      { type: { $in: ['task_added', 'task_deleted', 'sprint_overload', 'task_updated'] } },
+      { type: 'comment_added', message: { $regex: '@|\\[USER=', $options: 'i' } },
+    ];
   const collection = db.collection('notifications');
   const sinceValue = Number(params.get('since'));
   const since = Number.isFinite(sinceValue) && sinceValue > 0 ? new Date(sinceValue) : null;
   const unreadFilter = since ? { ...filter, created_at: { $gt: since } } : filter;
   const [rows, total, unread] = await Promise.all([
     collection
-      .find(filter, { projection: { raw_event: 0 } })
+      .find(filter, { projection: { raw_event: 0, groupKey: 0 } })
       .sort({ created_at: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)

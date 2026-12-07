@@ -28,10 +28,21 @@ type Props = {
   defaultProjectId?: string;
   /** Диалог открывается снаружи (задача из сообщения чата), кнопка тогда не нужна. */
   initial?: { title: string; description: string };
+  /** Управляемое открытие из командной палитры. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideButton?: boolean;
   onClose?: () => void;
 };
 
-export default function QuickCreateTask({ defaultProjectId, initial, onClose }: Props) {
+export default function QuickCreateTask({
+  defaultProjectId,
+  initial,
+  open: controlledOpen,
+  onOpenChange,
+  hideButton,
+  onClose,
+}: Props) {
   const projects = useKanbanStore((state) => state.projects);
   const users = useKanbanStore((state) => state.users);
   const currentUser = useKanbanStore((state) => state.currentUser);
@@ -40,12 +51,14 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
   const toasts = useTaskToasts();
 
   const external = Boolean(initial);
-  const [opened, setOpen] = useState(false);
-  const open = external || opened;
-  const close = () => {
-    setOpen(false);
-    onClose?.();
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = external || (controlledOpen ?? internalOpen);
+  const setOpen = (next: boolean) => {
+    setInternalOpen(next);
+    onOpenChange?.(next);
+    if (!next) onClose?.();
   };
+  const close = () => setOpen(false);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -64,6 +77,15 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
   useEffect(() => {
     if (defaultProjectId) setProjectId((current) => current || defaultProjectId);
   }, [defaultProjectId]);
+  useEffect(() => {
+    if (!hideButton) return;
+    const show = () => {
+      setInternalOpen(true);
+      onOpenChange?.(true);
+    };
+    window.addEventListener('bitrixflow:quick-create', show);
+    return () => window.removeEventListener('bitrixflow:quick-create', show);
+  }, [hideButton, onOpenChange, onClose]);
 
   const submit = async () => {
     if (!title.trim() || !projectId || !assigneeId) return;
@@ -105,7 +127,7 @@ export default function QuickCreateTask({ defaultProjectId, initial, onClose }: 
 
   return (
     <>
-      {!external && (
+      {!external && !hideButton && (
         <Button
           size="sm"
           className={toolbarControl}

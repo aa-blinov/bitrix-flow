@@ -4,11 +4,10 @@
 // interactive client model; they intentionally update local state after mount.
 /* eslint-disable react-hooks/set-state-in-effect */
 
-import { setTaskInUrl } from '@/lib/task-url';
+import { useTaskUrl } from '@/hooks/useTaskUrl';
 import {
   Fragment,
   memo,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -111,6 +110,7 @@ import QuickCreateTask from '@/components/QuickCreateTask';
 import RefreshButton from '@/components/RefreshButton';
 import { useScrollFade } from '@/hooks/useScrollFade';
 import { useTaskToasts } from '@/components/monos/toast';
+import { useConfirm } from '@/components/monos/confirm-dialog';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import TaskFilterBar from '@/components/TaskFilterBar';
 import {
@@ -219,23 +219,7 @@ function PageButton({
   );
 }
 
-// Хук навигации по задаче через URL: каждая открытая задача — это
-// /<path>?task=<id>, и back/forward браузера честно меняют состояние. Store
-// держит selectedTaskId, и страница /all-tasks зеркалит searchParam в него
-// через useEffect — этот хук просто пишет в URL, остальное делает она.
-export function useTaskUrl() {
-  // Карточку выставляем сразу, а адрес догоняет: раньше её открывал эффект страницы уже
-  // после того, как роутер перерисует весь список под новый адрес.
-  const openTask = useCallback((id: string) => {
-    useKanbanStore.getState().setSelectedTask(id);
-    setTaskInUrl(id);
-  }, []);
-  const closeTask = useCallback(() => {
-    useKanbanStore.getState().setSelectedTask(null);
-    setTaskInUrl(null);
-  }, []);
-  return { openTask, closeTask };
-}
+export { useTaskUrl } from '@/hooks/useTaskUrl';
 const inputDate = (value?: string) => toLocalInputValue(value, 'date');
 function dateWithKeptTime(day: string, previous?: string): string | null {
   if (!day) return null;
@@ -557,10 +541,18 @@ const EditableTitle = memo(function EditableTitle({
       return;
     }
     if (next !== task.title)
-      void updateTaskField(task.id, 'title', next).catch((error) => {
-        setTitle(task.title);
-        toasts.failed(t('Название не сохранилось'), error);
-      });
+      void updateTaskField(task.id, 'title', next)
+        .then(() =>
+          toasts.undoable(t('Название изменено'), () =>
+            updateTaskField(task.id, 'title', task.title).catch((error) =>
+              toasts.failed(t('Не удалось отменить'), error),
+            ),
+          ),
+        )
+        .catch((error) => {
+          setTitle(task.title);
+          toasts.failed(t('Название не сохранилось'), error);
+        });
   };
   return (
     <div
@@ -632,7 +624,7 @@ const EditableTitle = memo(function EditableTitle({
               size="sm"
               label={t('Переименовать задачу {0}', task.id)}
               tooltipText={t('Переименовать')}
-              className="opacity-0 transition-opacity duration-fast group-hover/title:opacity-100 focus-visible:opacity-100"
+              className="opacity-0 transition-opacity duration-fast group-hover/title:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
               onClick={() => setEditing(true)}
             >
               <Pencil size={14} strokeWidth={1.7} />
@@ -762,6 +754,18 @@ const FieldControls = memo(function FieldControls({
     })),
   );
   const toasts = useTaskToasts();
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(task.title);
+  useEffect(() => setTitleDraft(task.title), [task.title]);
+  const commitTitle = () => {
+    const next = titleDraft.trim();
+    setEditingTitle(false);
+    if (!next || next === task.title) {
+      setTitleDraft(task.title);
+      return;
+    }
+    edit('title', next, t('Название'));
+  };
   // Правка уходит без подтверждения: молчим при успехе, но об отказе Битрикса
   // говорим — раньше значение просто прыгало обратно.
   const edit = (field: string, value: unknown, what: string) => {
@@ -784,6 +788,42 @@ const FieldControls = memo(function FieldControls({
   );
   // В таблице приходит одна колонка. Строим только её контрол, а не все пять
   // на каждую из 50 строк. В компактной карточке по-прежнему нужны все.
+  const title = () =>
+    editingTitle ? (
+      <TextField
+        autoFocus
+        size="sm"
+        variant="underline"
+        aria-label={t('Название задачи {0}', task.id)}
+        value={titleDraft}
+        onChange={(event) => setTitleDraft(event.target.value)}
+        onBlur={commitTitle}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') {
+            setTitleDraft(task.title);
+            setEditingTitle(false);
+          }
+        }}
+      />
+    ) : (
+      <button
+        type="button"
+        onClick={() => setEditingTitle(true)}
+        className="min-w-0 truncate rounded-ui px-1 py-1 text-left text-sm text-ink hover:bg-surface hover:underline"
+      >
+        {task.title}
+      </button>
+    );
+  const status = () => (
+    <InlineSelect
+      label={STATUS_LABELS[task.status] || task.status}
+      value={task.status}
+      options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+      onChange={(value) => edit('status', value, t('Статус'))}
+      ariaLabel={t('Статус')}
+    />
+  );
   const phase = () => {
     const projectStages = stages.filter(
       (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
@@ -934,6 +974,8 @@ const FieldControls = memo(function FieldControls({
   if (compact)
     return (
       <div className="grid gap-1.5">
+        {label(t('Название'), title())}
+        {label(t('Статус'), status())}
         {label(
           t('Фаза'),
           readOnly ? (
@@ -983,7 +1025,7 @@ const ProjectField = memo(function ProjectField({
       label={label}
       value={task.projectId || 'none'}
       options={options}
-      onChange={(value) => value !== 'none' && void moveTaskToProject(task.id, value)}
+      onChange={(value) => void moveTaskToProject(task.id, value)}
       ariaLabel={t('Проект')}
     />
   );
@@ -1108,6 +1150,7 @@ export default function TaskGrid({
   const storedTasks = useKanbanStore((state) => state.allTasks);
   const updateTaskField = useKanbanStore((state) => state.updateTaskField);
   const gridToasts = useTaskToasts();
+  const confirm = useConfirm();
   const { openTask, closeTask } = useTaskUrl();
   const createTask = useKanbanStore((state) => state.createTask);
   const projects = useKanbanStore((state) => state.projects);
@@ -1292,7 +1335,7 @@ export default function TaskGrid({
     setSortsState(next);
   };
   const [views, setViews] = useState<SavedView[]>([]);
-  const [viewsRequested, setViewsRequested] = useState(false);
+  const [viewsRequested, setViewsRequested] = useState(true);
   const [activeViewId, setActiveViewId] = useState('');
   const [saveViewOpen, setSaveViewOpen] = useState(false);
   const [viewName, setViewName] = useState('');
@@ -1597,6 +1640,18 @@ export default function TaskGrid({
   ]);
   // Свёрнутые группы: заголовок — кнопка, строки прячутся.
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const panelTaskIds = useMemo(
+    () =>
+      groupedPageTasks
+        .filter((group) => !collapsedGroups.has(group.key))
+        .flatMap((group) => group.tasks.map((task) => task.id)),
+    [collapsedGroups, groupedPageTasks],
+  );
+  useEffect(() => {
+    if (!selectedTaskId) return;
+    const row = document.querySelector<HTMLElement>(`[data-task-id="${selectedTaskId}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [selectedTaskId]);
   const toggleGroup = (key: string) =>
     setCollapsedGroups((current) => {
       const next = new Set(current);
@@ -1925,6 +1980,26 @@ export default function TaskGrid({
       setViewName('');
     }
   };
+  const deleteView = async (id: string) => {
+    const view = views.find((item) => item.id === id);
+    if (!view) return;
+    const ok = await confirm({
+      title: t('Удалить вид «{0}»?', view.name),
+      confirmLabel: t('Удалить'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const response = await fetch(`/api/task-views?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      gridToasts.failed(t('Не удалось удалить вид'));
+      return;
+    }
+    setViews((items) => items.filter((item) => item.id !== id));
+    if (activeViewId === id) applyView('default');
+    gridToasts.saved(t('Вид удалён'));
+  };
   const toggleSelected = (id: string) =>
     setSelectedIds((current) => {
       const next = new Set(current);
@@ -2202,6 +2277,19 @@ export default function TaskGrid({
                 {title ?? t('Задачи проекта')}
               </h2>
             )}
+            {viewScope &&
+              views.slice(0, 3).map((view) => (
+                <Button
+                  key={view.id}
+                  variant={activeViewId === view.id ? 'secondary' : 'quiet'}
+                  size="sm"
+                  className={`${toolbarControl} max-w-40 truncate`}
+                  aria-pressed={activeViewId === view.id}
+                  onClick={() => applyView(view.id)}
+                >
+                  {view.name}
+                </Button>
+              ))}
             <div className={moreWrap}>
               {viewScope && (
                 <Menu
@@ -2215,6 +2303,15 @@ export default function TaskGrid({
                     })),
                     { label: '', separator: true },
                     { label: t('Сохранить текущий вид'), onSelect: () => setSaveViewOpen(true) },
+                    ...(activeViewId
+                      ? [
+                          {
+                            label: t('Удалить текущий вид'),
+                            danger: true,
+                            onSelect: () => void deleteView(activeViewId),
+                          },
+                        ]
+                      : []),
                   ]}
                   trigger={
                     <Button
@@ -2529,6 +2626,7 @@ export default function TaskGrid({
                   return (
                     <article
                       key={task.id}
+                      data-task-id={task.id}
                       // Уровень вложенности на телефоне — отступом: кнопки
                       // сворачивания в карточке нет, а понять глубину надо.
                       style={
@@ -2539,8 +2637,10 @@ export default function TaskGrid({
                           : undefined
                       }
                       className={`max-w-full min-w-0 overflow-hidden p-4 ${
-                        contextTaskIds.has(task.id) ? 'opacity-60' : ''
-                      } ${task.status === 'done' ? 'text-ink-faint' : ''}`}
+                        selectedTaskId === task.id ? 'bg-surface-2' : ''
+                      } ${contextTaskIds.has(task.id) ? 'opacity-60' : ''} ${
+                        task.status === 'done' ? 'text-ink-faint' : ''
+                      }`}
                     >
                       <div className="flex items-start gap-2">
                         {/* Галка обычного размера, но область касания — 40px:
@@ -2772,12 +2872,15 @@ export default function TaskGrid({
                       {(collapsedGroups.has(group.key) ? [] : group.tasks).map((task) => (
                         <tr
                           key={task.id}
+                          data-task-id={task.id}
                           // content-visibility даёт браузеру пропускать отрисовку
                           // строк за экраном: без него наведение на строку
                           // перекрашивало всю таблицу (~200мс на событие).
                           className={`group/row [content-visibility:auto] [contain-intrinsic-size:auto_44px] hover:bg-surface ${
-                            contextTaskIds.has(task.id) ? 'opacity-60' : ''
-                          } ${task.status === 'done' ? 'text-ink-faint' : ''}`}
+                            selectedTaskId === task.id ? 'bg-surface-2' : ''
+                          } ${contextTaskIds.has(task.id) ? 'opacity-60' : ''} ${
+                            task.status === 'done' ? 'text-ink-faint' : ''
+                          }`}
                         >
                           <GridCell className={cn('pl-6', pinTitle && pinBox)}>
                             <Checkbox
@@ -3092,7 +3195,13 @@ export default function TaskGrid({
           variant="boxed"
         />
       </Modal>
-      <LazyTaskModal task={selectedTask} onClose={closeTask} />
+      <LazyTaskModal
+        task={selectedTask}
+        onClose={closeTask}
+        presentation={isMobile ? 'modal' : 'panel'}
+        taskIds={panelTaskIds}
+        onNavigate={(id) => openTask(id, { replace: true })}
+      />
       {/* Фильтры на телефоне: панель занимала пол-экрана над списком.
           Только при isMobile — иначе оверлей шторки перехватывает клики по
           инлайн-панели на десктопе. */}

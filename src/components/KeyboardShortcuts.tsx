@@ -45,10 +45,9 @@ export default function KeyboardShortcuts() {
         const create = [...document.querySelectorAll<HTMLElement>('button')].find((button) =>
           /добавить задачу|новая задача/i.test(button.textContent || ''),
         );
-        if (create) {
-          event.preventDefault();
-          create.click();
-        }
+        event.preventDefault();
+        if (create) create.click();
+        else window.dispatchEvent(new CustomEvent('bitrixflow:quick-create'));
         return;
       }
       if (event.key === '?') {
@@ -56,7 +55,7 @@ export default function KeyboardShortcuts() {
         toast({
           title: t('Горячие клавиши'),
           description: t(
-            '/ — поиск, n — новая задача, g затем h/t/m/c — переходы, ? — эта подсказка',
+            'Ctrl/Cmd+K — команды, / — поиск, n — новая задача, g затем h/t/m/c — переходы, ? — эта подсказка',
           ),
           durationMs: 7000,
         });

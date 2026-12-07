@@ -19,6 +19,8 @@ import {
   Send,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   MessageSquare,
   Layers,
@@ -263,7 +265,19 @@ function statusTone(status: string): 'neutral' | 'accent' | 'danger' | 'warning'
   return 'neutral';
 }
 
-export default function TaskModal({ task, onClose }: { task: BxTask; onClose: () => void }) {
+export default function TaskModal({
+  task,
+  onClose,
+  presentation = 'modal',
+  taskIds,
+  onNavigate,
+}: {
+  task: BxTask;
+  onClose: () => void;
+  presentation?: 'modal' | 'panel';
+  taskIds?: string[];
+  onNavigate?: (id: string) => void;
+}) {
   const {
     updateTaskField,
     currentUser,
@@ -376,6 +390,32 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     task.actions || knownActions.get(task.id) || null,
   );
   const [focusConflict, setFocusConflict] = useState<BxTask | null>(null);
+  const taskIndex = taskIds?.indexOf(task.id) ?? -1;
+  const taskTotal = taskIds?.length ?? 0;
+  const canNavigate = presentation === 'panel' && taskIndex >= 0 && taskTotal > 1;
+  useEffect(() => {
+    if (!canNavigate || !onNavigate) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'input, textarea, select, [contenteditable="true"], [role="listbox"], [role="menu"]',
+        ) ||
+        document.querySelector('[role="alertdialog"]') ||
+        mutating ||
+        focusConflict
+      )
+        return;
+      if (event.key !== 'j' && event.key !== 'k') return;
+      const next = taskIndex + (event.key === 'j' ? 1 : -1);
+      if (next < 0 || next >= taskTotal) return;
+      event.preventDefault();
+      onNavigate(taskIds![next]);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canNavigate, focusConflict, mutating, onNavigate, taskIds, taskIndex, taskTotal]);
   const duplicateNames = useMemo(() => {
     const counts = new Map<string, number>();
     for (const user of users) counts.set(user.name, (counts.get(user.name) || 0) + 1);
@@ -996,8 +1036,36 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
         // Пока открыт диалог о чужой задаче в работе, Escape закрывает его,
         // а не всю карточку.
         closeOnEscape={!focusConflict && !mutating}
-        className="max-w-none lg:max-w-[60rem]"
+        presentation={presentation}
+        className={presentation === 'panel' ? 'max-w-2xl' : 'max-w-none lg:max-w-[60rem]'}
       >
+        {canNavigate && (
+          <div className="mb-3 flex items-center justify-between gap-3 border-b border-line pb-3">
+            <span className="text-xs text-ink-faint">
+              {t('{0} из {1}', taskIndex + 1, taskTotal)}
+            </span>
+            <div className="flex items-center gap-1">
+              <IconButton
+                label={t('Предыдущая задача')}
+                variant="ghost"
+                size="sm"
+                disabled={taskIndex <= 0}
+                onClick={() => onNavigate?.(taskIds![taskIndex - 1])}
+              >
+                <ChevronLeft size={16} strokeWidth={1.7} />
+              </IconButton>
+              <IconButton
+                label={t('Следующая задача')}
+                variant="ghost"
+                size="sm"
+                disabled={taskIndex >= taskTotal - 1}
+                onClick={() => onNavigate?.(taskIds![taskIndex + 1])}
+              >
+                <ChevronRight size={16} strokeWidth={1.7} />
+              </IconButton>
+            </div>
+          </div>
+        )}
         {fieldError && (
           <div className="mb-3">
             <Notice tone="danger">{fieldError}</Notice>

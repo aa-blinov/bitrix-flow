@@ -711,6 +711,165 @@ async function openDmitry(page: import('@playwright/test').Page) {
   return chat;
 }
 
+test(
+  'мои задачи: на телефоне статус и переименование доступны в карточке',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.goto('/my-tasks');
+    const card = page.locator('article[data-task-id]').first();
+    await expect(card).toBeVisible();
+    const taskId = await card.getAttribute('data-task-id');
+    await card.getByRole('button', { name: /^Изменить поля задачи/ }).click();
+    await expect(card.getByRole('combobox', { name: /^Статус:/ })).toBeVisible();
+    await card.getByRole('button', { name: 'Название', exact: true }).click();
+    const title = card.getByRole('textbox', { name: `Название задачи ${taskId}` });
+    await expect(title).toBeVisible();
+  },
+);
+
+test('уведомления группируют изменения задачи и фильтруют шум', async ({ page }) => {
+  await page.route('**/api/notifications**', (route) =>
+    route.fulfill({
+      json: {
+        total: 4,
+        unread: 4,
+        notifications: [
+          {
+            id: '3',
+            type: 'task_updated',
+            taskId: '1',
+            title: 'Изменение задачи',
+            message: 'Третье',
+            createdAt: '2026-12-07T10:04:00.000Z',
+          },
+          {
+            id: '2',
+            type: 'task_updated',
+            taskId: '1',
+            title: 'Изменение задачи',
+            message: 'Второе',
+            createdAt: '2026-12-07T10:03:00.000Z',
+          },
+          {
+            id: '1',
+            type: 'task_updated',
+            taskId: '1',
+            title: 'Изменение задачи',
+            message: 'Первое',
+            createdAt: '2026-12-07T10:02:00.000Z',
+          },
+          {
+            id: '4',
+            type: 'comment_added',
+            taskId: '2',
+            title: 'Комментарий',
+            message: 'Перенос: Бэклог → Неделя',
+            createdAt: '2026-12-07T10:05:00.000Z',
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/my-tasks');
+  await page.getByRole('button', { name: /^Уведомления/ }).click();
+  await expect(page.getByText('3 изменений')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Только важные' }).check();
+  await expect(page.getByText('Перенос: Бэклог → Неделя')).toHaveCount(0);
+});
+
+test('сохранённые виды доступны одной кнопкой и удаляются', async ({ page }) => {
+  let deletes = 0;
+  await page.route('**/api/task-grid-preferences**', (route) =>
+    route.fulfill({ json: { preference: null } }),
+  );
+  await page.route('**/api/task-views**', async (route) => {
+    if (route.request().method() === 'DELETE') {
+      deletes += 1;
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        views: [
+          {
+            id: 'view-1',
+            name: 'Мои просрочки',
+            config: {
+              filters: { status: 'overdue' },
+              groupBy: 'none',
+              sorts: [],
+              visibleColumns: ['title', 'project'],
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.goto('/all-tasks');
+  const view = page.getByRole('button', { name: 'Мои просрочки', exact: true });
+  await expect(view).toBeVisible();
+  await view.click();
+  await expect(view).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: /^Вид:/ }).click();
+  await page.getByRole('menuitem', { name: 'Удалить текущий вид' }).click();
+  const confirmation = page.getByRole('alertdialog');
+  await confirmation.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect.poll(() => deletes).toBe(1);
+  await expect(page.getByRole('button', { name: 'Мои просрочки' })).toHaveCount(0);
+});
+
+test('карточка задачи открывается панелью и листается j/k без мыши', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'панель с клавиатурой нужна на десктопе');
+  await page.goto('/all-tasks');
+  const rows = page.locator('tbody tr[data-task-id]');
+  await expect(rows.first()).toBeVisible();
+  const firstId = await rows.nth(0).getAttribute('data-task-id');
+  const secondId = await rows.nth(1).getAttribute('data-task-id');
+  const firstTitle = (await rows.nth(0).locator('button[title]').first().getAttribute('title'))!;
+  const secondTitle = (await rows.nth(1).locator('button[title]').first().getAttribute('title'))!;
+  await rows.nth(0).getByRole('button', { name: firstTitle, exact: true }).click();
+  const panel = page.getByRole('dialog', { name: firstTitle });
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute('aria-modal', 'false');
+  await expect(page).toHaveURL(new RegExp(`task=${firstId}`));
+
+  await page.keyboard.press('j');
+  await expect(page.getByRole('dialog', { name: secondTitle })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`task=${secondId}`));
+  await page.keyboard.press('k');
+  await expect(page.getByRole('dialog', { name: firstTitle })).toBeVisible();
+
+  const comment = page.getByRole('textbox', { name: 'Комментарий' });
+  await comment.fill('j');
+  await expect(page).toHaveURL(new RegExp(`task=${firstId}`));
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: firstTitle })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=/);
+});
+
+test('командная палитра открывается с клавиатуры и ведёт к действиям', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'на телефоне нет физической клавиатуры');
+  await page.goto('/my-tasks');
+  await expect(page.getByRole('heading', { name: 'Мои задачи' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox', { name: 'Поиск команд и задач' });
+  await expect(input).toBeVisible();
+  await input.fill('Спринты');
+  await expect(page.getByRole('option', { name: 'Спринты' })).toBeVisible();
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/sprints/);
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Поиск команд и задач' }).fill('Создать задачу');
+  await page.getByRole('option', { name: /Создать задачу/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Новая задача' })).toBeVisible();
+});
+
 test('вложенный список закрывается по Escape раньше модалки и возвращает фокус', async ({
   page,
 }) => {
@@ -3437,6 +3596,35 @@ test('спринты: карточка задачи показывает мет�
   expect(savedTags).not.toContain('XS');
 });
 
+test('спринты: размер можно отменить одним действием', async ({ page }) => {
+  const task = sprintTask('401', 'Задача бэклога', { size: 'XS' });
+  const api = await mockSprintBoard(page, boardFixture([], [task]));
+  await page.goto('/sprints?tab=backlog');
+  const select = page.getByRole('combobox', { name: 'Размер задачи Задача бэклога' });
+  await choose(page, select, 'M');
+  await expect(page.getByRole('button', { name: 'Отменить' })).toBeVisible();
+  await page.getByRole('button', { name: 'Отменить' }).click();
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts[1]).toMatchObject({ action: 'setSize', taskId: '401', size: 'XS' });
+  await expect(select).toContainText('XS');
+});
+
+test('спринты: режим планирования показывает неделю и бэклог вместе', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Задача в неделе', { size: 'S', sprintId: '201' }),
+  ]);
+  const backlog = sprintTask('302', 'Задача в бэклоге', { size: 'M' });
+  await mockSprintBoard(page, boardFixture([active], [backlog]));
+  await page.goto('/sprints?tab=plan');
+
+  const planning = page.getByRole('region', { name: 'Планирование недели' });
+  await expect(planning.getByText('Текущая неделя')).toBeVisible();
+  await expect(planning.getByText('Задача в неделе')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Бэклог' }).getByText('Задача в бэклоге'),
+  ).toBeVisible();
+});
+
 test('спринты: общий экран, создание недели без скрама', async ({ page }) => {
   const api = await mockSprintBoard(page, boardFixture([], []));
   await page.goto('/sprints');
@@ -4324,14 +4512,19 @@ test('карточка: служебные теги скрыты и сохран
   page,
 }) => {
   await page.route('**/api/tasks/all**', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    for (const task of body.tasks || []) {
-      if (String(task.id || task.ID) === '101') {
-        task.tags = ['регрессия', 'sprint:55', 'size:M'];
+    try {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const task of body.tasks || []) {
+        if (String(task.id || task.ID) === '101') {
+          task.tags = ['регрессия', 'sprint:55', 'size:M'];
+        }
       }
+      await route.fulfill({ json: body });
+    } catch {
+      // Новый запрос списка отменил предыдущий: его ответ уже не нужен.
+      await route.abort().catch(() => {});
     }
-    await route.fulfill({ json: body });
   });
   const updates: Record<string, unknown>[] = [];
   await page.route('**/api/bitrix/tasks.task.update**', async (route) => {
@@ -4392,14 +4585,19 @@ test('карточка: смена проекта задачи из спринт
   page,
 }) => {
   await page.route('**/api/tasks/all**', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    for (const task of body.tasks || []) {
-      if (String(task.id || task.ID) === '101') {
-        task.tags = ['регрессия', 'sprint:55', 'size:M'];
+    try {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const task of body.tasks || []) {
+        if (String(task.id || task.ID) === '101') {
+          task.tags = ['регрессия', 'sprint:55', 'size:M'];
+        }
       }
+      await route.fulfill({ json: body });
+    } catch {
+      // Новый запрос списка отменил предыдущий: его ответ уже не нужен.
+      await route.abort().catch(() => {});
     }
-    await route.fulfill({ json: body });
   });
   const updates: Record<string, unknown>[] = [];
   await page.route('**/api/bitrix/tasks.task.update**', async (route) => {

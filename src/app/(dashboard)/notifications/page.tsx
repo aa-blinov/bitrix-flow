@@ -14,20 +14,11 @@ import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { toolbarSelect } from '@/components/monos/toolbar';
 import { unreadBadge } from '@/lib/utils';
 import { SelectField } from '@/components/monos/SelectField';
+import { Checkbox } from '@/components/monos/Checkbox';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { useKanbanStore } from '@/store/kanban';
 import { dateFormat, t } from '@/lib/i18n';
-
-type Notice = {
-  id: string;
-  type: string;
-  title: string;
-  message: string;
-  taskId?: string;
-  projectId?: string;
-  created_at?: string;
-  createdAt?: string;
-};
+import { groupNotices, type Notice } from '@/lib/notifications';
 
 function noticeIcon(type: string) {
   if (type === 'comment_added')
@@ -82,16 +73,23 @@ const TYPE_OPTIONS = [
       return t('Удаления');
     },
   },
+  {
+    value: 'sprint_overload',
+    get label() {
+      return t('Перегрузка спринта');
+    },
+  },
 ];
 
 async function fetchPage(
   page: number,
-  filters: { projectId: string; type: string },
+  filters: { projectId: string; type: string; important: boolean },
   signal?: AbortSignal,
 ): Promise<{ notifications: Notice[]; total: number }> {
   const params = new URLSearchParams({ limit: String(PAGE_SIZE), page: String(page) });
   if (filters.projectId !== 'all') params.set('projectId', filters.projectId);
   if (filters.type !== 'all') params.set('type', filters.type);
+  if (filters.important) params.set('important', '1');
   const response = await fetch(`/api/notifications?${params}`, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
@@ -118,7 +116,8 @@ export default function NotificationsPage() {
   const [total, setTotal] = useState(0);
   const [projectFilter, setProjectFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
-  const requestKey = `${page}|${projectFilter}|${typeFilter}`;
+  const [importantOnly, setImportantOnly] = useState(false);
+  const requestKey = `${page}|${projectFilter}|${typeFilter}|${importantOnly}`;
   const [loadedKey, setLoadedKey] = useState('');
   const pageLoading = loadedKey !== requestKey;
   const goToPage = (next: number) => {
@@ -135,10 +134,15 @@ export default function NotificationsPage() {
   const [error, setError] = useState('');
   const projectNames = useKanbanStore((state) => state.projects);
   const projectName = (id: string) => projectNames.find((project) => project.id === id)?.name;
+  const visibleItems = groupNotices(items);
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchPage(page, { projectId: projectFilter, type: typeFilter }, controller.signal)
+    void fetchPage(
+      page,
+      { projectId: projectFilter, type: typeFilter, important: importantOnly },
+      controller.signal,
+    )
       .then((data) => {
         setItems(data.notifications);
         setTotal(data.total);
@@ -151,11 +155,11 @@ export default function NotificationsPage() {
       .finally(() => {
         if (!controller.signal.aborted) {
           setLoading(false);
-          setLoadedKey(`${page}|${projectFilter}|${typeFilter}`);
+          setLoadedKey(`${page}|${projectFilter}|${typeFilter}|${importantOnly}`);
         }
       });
     return () => controller.abort();
-  }, [page, projectFilter, typeFilter]);
+  }, [page, projectFilter, typeFilter, importantOnly]);
 
   async function clearHistory() {
     if (!total || clearing) return;
@@ -233,6 +237,15 @@ export default function NotificationsPage() {
           />
           {source === 'events' && (
             <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
+              <Checkbox
+                checked={importantOnly}
+                onChange={(event) =>
+                  changeFilter(() => setImportantOnly(event.currentTarget.checked))
+                }
+                ariaLabel={t('Только важные')}
+              >
+                {t('Только важные')}
+              </Checkbox>
               <SelectField
                 size="sm"
                 variant="boxed"
@@ -270,9 +283,9 @@ export default function NotificationsPage() {
             )}
             {loading ? (
               <LoadingState />
-            ) : items.length ? (
+            ) : visibleItems.length ? (
               <div className="space-y-2">
-                {items.map((item) => {
+                {visibleItems.map((item) => {
                   // Проект в событии есть не всегда (883 записи из 3870 без него),
                   // а задача есть почти везде: без проекта открываем её в общем
                   // списке, иначе уведомление просто не кликалось.
@@ -302,6 +315,11 @@ export default function NotificationsPage() {
                             <p className="font-medium">{item.title}</p>
                             {!titleIncludesType && (
                               <span className="text-xs text-ink-soft">{typeLabel}</span>
+                            )}
+                            {(item.count || 0) > 1 && (
+                              <span className="text-xs font-medium text-info-text">
+                                {t('{0} изменений', item.count)}
+                              </span>
                             )}
                           </div>
                           {/* Уведомление это превью: целый отчёт о PR в комментарии растягивал ленту

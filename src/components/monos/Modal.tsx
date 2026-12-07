@@ -37,6 +37,10 @@ export type ModalProps = {
   /** Крестик остаётся в верхнем углу при прокрутке содержимого. */
   closeSticky?: boolean;
   role?: 'dialog' | 'alertdialog';
+  /** Боковая панель оставляет список интерактивным на десктопе. */
+  presentation?: 'modal' | 'panel';
+  /** Доступное имя, когда заголовок не нужен визуально. */
+  ariaLabel?: string;
   /** Кнопка, на которую ставится фокус при открытии. */
   initialFocus?: React.RefObject<HTMLElement | null>;
   /** Действия внизу окна. */
@@ -50,6 +54,8 @@ export function Modal({
   onClose,
   title = '',
   description = '',
+  ariaLabel,
+  presentation = 'modal',
   size = 'md',
   closeLabel = t('Закрыть'),
   closeOnBackdrop = true,
@@ -92,7 +98,7 @@ export function Modal({
 
   React.useEffect(() => {
     if (!open) return;
-    const unlock = lockScroll();
+    const unlock = presentation === 'panel' ? () => {} : lockScroll();
     const frame = window.requestAnimationFrame(() => {
       if (panel.current?.contains(document.activeElement)) return;
       (initialFocus?.current || panel.current)?.focus();
@@ -104,14 +110,14 @@ export function Modal({
       restoreFocus(lastFocused.current);
       lastFocused.current = null;
     };
-  }, [open, initialFocus]);
+  }, [open, initialFocus, presentation]);
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open || presentation === 'panel') return;
     const onKeydown = (event: KeyboardEvent) => trapTab(event, panel.current);
     document.addEventListener('keydown', onKeydown);
     return () => document.removeEventListener('keydown', onKeydown);
-  }, [open]);
+  }, [open, presentation]);
 
   if (!open) return null;
 
@@ -139,8 +145,14 @@ export function Modal({
   // Фильтр делает предка опорой для fixed, и окно центровалось по 80-пиксельной шапке,
   // уезжая верхом за экран («Новая задача»). Плюс z-index шапки запирал окно под собой.
   return createPortal(
-    <div className="fixed inset-0 z-modal flex items-center justify-center p-4">
-      {closeOnBackdrop ? (
+    <div
+      className={
+        presentation === 'panel'
+          ? 'pointer-events-none fixed inset-0 z-modal'
+          : 'fixed inset-0 z-modal flex items-center justify-center p-4'
+      }
+    >
+      {presentation === 'panel' ? null : closeOnBackdrop ? (
         <button
           type="button"
           tabIndex={-1}
@@ -157,14 +169,17 @@ export function Modal({
       <section
         ref={panel}
         role={role}
-        aria-modal="true"
+        aria-modal={presentation === 'modal'}
+        aria-label={title ? undefined : ariaLabel}
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          'animate-slide-up relative z-10 max-h-[calc(100dvh-4rem)] w-full overflow-y-auto rounded-ui border border-line bg-canvas text-ink shadow-overlay outline-none',
+          presentation === 'panel'
+            ? 'animate-slide-in-right pointer-events-auto absolute inset-y-0 end-0 flex max-h-none w-full max-w-2xl flex-col overflow-y-auto border-y-0 border-e-0 border-s border-line bg-canvas text-ink shadow-overlay outline-none'
+            : 'animate-slide-up relative z-10 max-h-[calc(100dvh-4rem)] w-full overflow-y-auto rounded-ui border border-line bg-canvas text-ink shadow-overlay outline-none',
           PAD.dialog,
-          SIZES[size],
+          presentation === 'panel' ? '' : SIZES[size],
           className,
         )}
       >

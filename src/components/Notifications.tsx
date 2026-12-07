@@ -6,22 +6,13 @@ import BitrixText from '@/components/BitrixText';
 import { IconButton } from '@/components/monos/IconButton';
 import { Popover } from '@/components/monos/Popover';
 import { Separator } from '@/components/monos/Separator';
+import { Checkbox } from '@/components/monos/Checkbox';
 import Link from 'next/link';
 import { useSSE } from '@/hooks/useSSE';
 import { useKanbanStore } from '@/store/kanban';
 import { unreadBadge } from '@/lib/utils';
 import { t, dateFormat, relativeFormat } from '@/lib/i18n';
-
-type Notice = {
-  id: string;
-  type: string;
-  title: string;
-  message: string;
-  taskId?: string;
-  projectId?: string;
-  created_at?: string;
-  createdAt?: string;
-};
+import { groupNotices, isImportantNotice, type Notice } from '@/lib/notifications';
 
 function icon(type: string) {
   if (type === 'comment_added')
@@ -77,6 +68,10 @@ export default function Notifications({
   const memberId = useKanbanStore((state) => state.memberId);
 
   const [historyFailed, setHistoryFailed] = useState(false);
+  const [importantOnly, setImportantOnly] = useState(false);
+  const visibleItems = groupNotices(items).filter(
+    (item) => !importantOnly || isImportantNotice(item),
+  );
 
   const loadHistory = useCallback(async () => {
     if (!memberId || !seenReady) return false;
@@ -144,7 +139,23 @@ export default function Notifications({
       const isNotice = typeof event.title === 'string' && typeof event.message === 'string';
       if (isNotice) {
         const incomingId = String(event.id || `${event.createdAt || Date.now()}-${event.type}`);
-        if (!itemsRef.current.some((item) => String(item.id) === incomingId)) {
+        const existingIndex = itemsRef.current.findIndex((item) => String(item.id) === incomingId);
+        const timestamp = new Date(event.createdAt || event.created_at || 0).getTime();
+        if (existingIndex >= 0) {
+          const previous = itemsRef.current[existingIndex];
+          const next = itemsRef.current.map((item, index) =>
+            index === existingIndex ? { ...item, ...event, id: incomingId } : item,
+          );
+          itemsRef.current = next;
+          setItems(next);
+          const previousAt = new Date(previous.createdAt || previous.created_at || 0).getTime();
+          if (
+            Number.isFinite(timestamp) &&
+            timestamp > seenAtRef.current &&
+            previousAt <= seenAtRef.current
+          )
+            setUnreadCount((count) => count + 1);
+        } else {
           const next = [
             { ...event, id: incomingId },
             ...itemsRef.current,
@@ -152,7 +163,6 @@ export default function Notifications({
           ].slice(0, 200);
           itemsRef.current = next;
           setItems(next);
-          const timestamp = new Date(event.createdAt || event.created_at || 0).getTime();
           if (Number.isFinite(timestamp) && timestamp > seenAtRef.current)
             setUnreadCount((count) => count + 1);
         }
@@ -203,13 +213,22 @@ export default function Notifications({
       }
     >
       <div>
-        <p className="px-3 py-2.5 text-xs uppercase tracking-widest text-ink-faint">
-          {t('История изменений')}
-        </p>
+        <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+          <p className="text-xs uppercase tracking-widest text-ink-faint">
+            {t('История изменений')}
+          </p>
+          <Checkbox
+            checked={importantOnly}
+            onChange={(event) => setImportantOnly(event.currentTarget.checked)}
+            ariaLabel={t('Только важные')}
+          >
+            {t('Только важные')}
+          </Checkbox>
+        </div>
         <Separator />
         <div className="max-h-[min(24rem,calc(100dvh-14rem))] overflow-y-auto p-1">
-          {items.length ? (
-            items.map((item) => {
+          {visibleItems.length ? (
+            visibleItems.map((item) => {
               // Проект в событии есть не всегда (883 записи из 3870 без него),
               // а задача есть почти везде: без проекта открываем её в общем
               // списке, иначе уведомление просто не кликалось.
@@ -237,6 +256,11 @@ export default function Notifications({
                     <p className="line-clamp-2 text-xs text-ink-soft">
                       <BitrixText text={item.message} />
                     </p>
+                    {(item.count || 0) > 1 && (
+                      <p className="text-xs font-medium text-info-text">
+                        {t('{0} изменений', item.count)}
+                      </p>
+                    )}
                     {createdAt && (
                       <time
                         dateTime={createdAt}

@@ -20,6 +20,12 @@ import { TextField } from '@/components/monos/TextField';
 import { Tabs } from '@/components/monos/Tabs';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { useTaskToasts } from '@/components/monos/toast';
+import {
+  actionMatches,
+  expectedForAction,
+  inverseForAction,
+  matchesExpected,
+} from '@/lib/sprint-actions';
 import { mapBxPriority } from '@/lib/bitrix24';
 import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { dateFormat, t } from '@/lib/i18n';
@@ -1056,14 +1062,15 @@ function useNarrowScreen() {
 // Первая порция и шаг «Показать ещё» общие с серверным рендером.
 const BACKLOG_PAGE = SPRINT_BACKLOG_PAGE;
 
-type SprintTab = 'week' | 'backlog' | 'history';
-const SPRINT_TABS: Array<{ id: SprintTab; label: string }> = [
+type SprintTab = 'week' | 'plan' | 'backlog' | 'history';
+const sprintTabs = (): Array<{ id: SprintTab; label: string }> => [
   { id: 'week', label: t('Неделя') },
+  { id: 'plan', label: t('Планировать') },
   { id: 'backlog', label: t('Бэклог') },
   { id: 'history', label: t('История') },
 ];
 const sprintTabFromUrl = (value: string | null): SprintTab =>
-  value === 'backlog' || value === 'history' ? value : 'week';
+  value === 'plan' || value === 'backlog' || value === 'history' ? value : 'week';
 
 /** Недельные спринты на тегах Битрикса: активная доска, план, история и бэклог. */
 export default function ProjectSprints({
@@ -1226,6 +1233,12 @@ export default function ProjectSprints({
     lock?: boolean;
     /** Пачка шлёт свой bump один раз в конце, а не после каждой записи. */
     bump?: boolean;
+    /** После успеха показать «Отменить» для правки одной задачи. */
+    undoable?: boolean;
+    /** Текст успешного тоста вместо общего «Изменение сохранено». */
+    successMessage?: string;
+    /** Не предлагать повторный POST после уже показанного retry. */
+    retry?: boolean;
   };
 
   const seq = useRef(0);
@@ -1242,7 +1255,13 @@ export default function ProjectSprints({
       // GET, начатый до записи, не должен принести старый снимок поверх оптимистичной правки.
       request.current?.abort();
       const snapshot = boardRef.current;
+      const beforeTask = snapshot
+        ? [...snapshot.backlog, ...snapshot.sprints.flatMap((sprint) => sprint.tasks)].find(
+            (item) => item.id === taskId,
+          )
+        : undefined;
       if (options.optimistic && snapshot) commit(options.optimistic(snapshot));
+      const afterTask = taskId ? findTask(taskId) : undefined;
       if (options.lock) setBusy(true);
       try {
         const response = await fetch('/api/sprints', {
@@ -1255,6 +1274,20 @@ export default function ProjectSprints({
           throw new Error(data?.message || data?.error || `HTTP_${response.status}`);
         if (options.reload) void load();
         else if (options.bump !== false) bumpSelf();
+        if (options.undoable && beforeTask && afterTask) {
+          const inverse = inverseForAction(body, beforeTask);
+          if (inverse)
+            toasts.undoable(options.successMessage || t('Изменение сохранено'), async () => {
+              const current = findTask(taskId);
+              const expected = expectedForAction(inverse, afterTask);
+              if (!current || !matchesExpected(current, expected)) {
+                await load();
+                toasts.failed(t('Задача изменилась, доска обновлена.'));
+                return;
+              }
+              await act(inverse, { reload: true, retry: false });
+            });
+        }
         return (data || {}) as Record<string, unknown>;
       } catch (error) {
         // Задачу откатываем по её собственной версии: параллельная правка другой
@@ -1270,7 +1303,29 @@ export default function ProjectSprints({
         } else if (snapshot && run === seq.current) commit(snapshot);
         // Потерянный ответ не доказывает откат: сервер мог применить запись.
         void load();
-        toasts.failed(t('Не удалось выполнить действие.'), error);
+        const canRetry = Boolean(taskId && beforeTask && options.retry !== false);
+        const retry = async () => {
+          await load();
+          const current = findTask(taskId);
+          if (current && actionMatches(current, body)) {
+            toasts.saved(t('Изменение уже применено'));
+            return;
+          }
+          if (
+            !current ||
+            !beforeTask ||
+            !matchesExpected(current, expectedForAction(body, beforeTask))
+          ) {
+            toasts.failed(t('Задача изменилась, доска обновлена.'));
+            return;
+          }
+          await act(body, { ...options, retry: false });
+        };
+        toasts.failed(
+          t('Не удалось выполнить действие.'),
+          error,
+          canRetry ? { label: t('Повторить'), onClick: retry } : undefined,
+        );
         return null;
       } finally {
         if (options.lock) setBusy(false);
@@ -1528,13 +1583,14 @@ export default function ProjectSprints({
       }
       const destination = to === 'backlog' ? t('Бэклог') : target?.name || to;
       await withPending(task.id, async () => {
-        const ok = await act(
+        await act(
           { action: 'moveTask', taskId: task.id, to },
           {
             optimistic: (current) => moveBoardTask(current, task.id, to === 'backlog' ? null : to),
+            undoable: true,
+            successMessage: t('Задача «{0}» перенесена в «{1}»', task.title, destination),
           },
         );
-        if (ok) toasts.saved(t('Задача «{0}» перенесена в «{1}»', task.title, destination));
       });
     },
     [act, confirm, toasts, withPending],
@@ -1566,13 +1622,12 @@ export default function ProjectSprints({
         }
       }
       await withPending(task.id, async () => {
-        const ok = await act(
+        await act(
           { action: 'setSize', taskId: task.id, size },
-          { optimistic: (current) => patchBoardTask(current, task.id, { size: size || null }) },
-        );
-        if (ok)
-          toasts.saved(
-            size
+          {
+            optimistic: (current) => patchBoardTask(current, task.id, { size: size || null }),
+            undoable: true,
+            successMessage: size
               ? size === 'XL'
                 ? t(
                     'Задача «{0}» помечена XL: в спринт не попадёт, пока её не разобьют',
@@ -1580,7 +1635,8 @@ export default function ProjectSprints({
                   )
                 : t('Размер задачи «{0}»: {1}, {2}', task.title, size, hours(sizeHours[size]))
               : t('У задачи «{0}» убран размер', task.title),
-          );
+          },
+        );
       });
     },
     [act, confirm, toasts, withPending],
@@ -1608,6 +1664,11 @@ export default function ProjectSprints({
     if (busy || !ids.length) return false;
     setBusy(true);
     try {
+      const beforeTasks = new Map(
+        ids
+          .map((taskId) => [taskId, findTask(taskId)] as const)
+          .filter((entry): entry is readonly [string, SprintTask] => Boolean(entry[1])),
+      );
       const finished: string[] = [];
       for (const taskId of ids) {
         const ok = await act(body(taskId), {
@@ -1619,7 +1680,34 @@ export default function ProjectSprints({
       }
       bumpSelf();
       setSelected((current) => new Set([...current].filter((id) => !finished.includes(id))));
-      if (finished.length === ids.length) toasts.saved(done(finished.length));
+      if (finished.length === ids.length)
+        toasts.undoable(done(finished.length), async () => {
+          const inverses = finished
+            .map((taskId) => {
+              const before = beforeTasks.get(taskId);
+              const after = findTask(taskId);
+              return before && after
+                ? { taskId, before, after, body: inverseForAction(body(taskId), before) }
+                : null;
+            })
+            .filter((item): item is NonNullable<typeof item> => Boolean(item?.body));
+          if (
+            inverses.length !== finished.length ||
+            inverses.some((item) => {
+              const current = findTask(item.taskId);
+              return (
+                !current || !matchesExpected(current, expectedForAction(item.body!, item.after))
+              );
+            })
+          ) {
+            await load();
+            toasts.failed(t('Задачи изменились, доска обновлена.'));
+            return;
+          }
+          for (const item of inverses) await act(item.body!, { bump: false, retry: false });
+          bumpSelf();
+          await load();
+        });
       else
         toasts.failed(
           t('Готово {0} из {1}, остальные остались выбранными.', finished.length, ids.length),
@@ -1691,6 +1779,30 @@ export default function ProjectSprints({
   }
 
   async function assignBulk(responsibleId: string) {
+    const picked = [...selected].map(findTask).filter((task): task is SprintTask => Boolean(task));
+    const overloaded: string[] = [];
+    for (const task of picked) {
+      if (!responsibleId || task.responsibleId === responsibleId) continue;
+      const sprint = boardRef.current?.sprints.find((item) => item.id === task.sprintId);
+      const person = sprint?.stats.people.find((item) => item.id === responsibleId);
+      const projected = (person?.hours || 0) + task.sizeHours;
+      if (projected > SPRINT_CAPACITY_HOURS)
+        overloaded.push(
+          `${users.find((user) => user.id === responsibleId)?.name || responsibleId} (${projected} ${t('ч')})`,
+        );
+    }
+    if (overloaded.length) {
+      const agreed = await confirm({
+        title: t('Перегрузка при назначении'),
+        description: t(
+          'После назначения будет перегрузка: {0}. Лимит {1} ч на человека.',
+          [...new Set(overloaded)].join(', '),
+          SPRINT_CAPACITY_HOURS,
+        ),
+        confirmLabel: t('Всё равно назначить'),
+      });
+      if (!agreed) return;
+    }
     await runBulk(
       [...selected],
       (taskId) => ({ action: 'setAssignee', taskId, responsibleId }),
@@ -1729,14 +1841,15 @@ export default function ProjectSprints({
       }
       const name = users.find((user) => user.id === responsibleId)?.name || t('Не назначен');
       await withPending(task.id, async () => {
-        const ok = await act(
+        await act(
           { action: 'setAssignee', taskId: task.id, responsibleId },
           {
             optimistic: (current) =>
               patchBoardTask(current, task.id, { responsibleId, responsibleName: name }),
+            undoable: true,
+            successMessage: t('Исполнитель задачи «{0}»: {1}', task.title, name),
           },
         );
-        if (ok) toasts.saved(t('Исполнитель задачи «{0}»: {1}', task.title, name));
       });
     },
     [act, confirm, toasts, users, withPending],
@@ -1745,16 +1858,16 @@ export default function ProjectSprints({
   const changeDeadline = useCallback(
     async (task: SprintTask, day: string) => {
       await withPending(task.id, async () => {
-        const ok = await act(
+        await act(
           { action: 'setDeadline', taskId: task.id, deadline: day },
-          { optimistic: (current) => patchBoardTask(current, task.id, { deadline: day || null }) },
-        );
-        if (ok)
-          toasts.saved(
-            day
+          {
+            optimistic: (current) => patchBoardTask(current, task.id, { deadline: day || null }),
+            undoable: true,
+            successMessage: day
               ? t('Срок задачи «{0}»: {1}', task.title, portalDay(day))
               : t('Срок задачи «{0}» снят', task.title),
-          );
+          },
+        );
       });
     },
     [act, toasts, withPending],
@@ -1770,7 +1883,10 @@ export default function ProjectSprints({
       await withPending(task.id, async () => {
         await act(
           { action: 'setMeta', taskId: task.id, kind, value },
-          { optimistic: (current) => patchBoardTask(current, task.id, patch) },
+          {
+            optimistic: (current) => patchBoardTask(current, task.id, patch),
+            undoable: true,
+          },
         );
       });
     },
@@ -2231,7 +2347,7 @@ export default function ProjectSprints({
     <div>
       <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 max-lg:static lg:px-6">
         <Tabs
-          items={SPRINT_TABS}
+          items={sprintTabs()}
           value={tab}
           onChange={selectTab}
           label={t('Раздел спринтов')}
@@ -2251,7 +2367,11 @@ export default function ProjectSprints({
           {t('Новая неделя')}
         </Button>
       </div>
-      <div className="space-y-4 px-4 pb-8 lg:px-6">
+      <div
+        className={`px-4 pb-8 lg:px-6 ${
+          tab === 'plan' ? 'xl:grid xl:grid-cols-2 xl:gap-4 xl:space-y-0' : 'space-y-4'
+        }`}
+      >
         {tab !== 'history' && allTasks.some((task) => task.size === 'XL') && (
           <p className="text-xs text-ink-soft">
             {t('XL в неделю не попадает: разбейте задачу или поставьте размер меньше.')}
@@ -2275,6 +2395,82 @@ export default function ProjectSprints({
           <LoadingState />
         ) : (
           <>
+            {tab === 'plan' && (
+              <section
+                aria-label={t('Планирование недели')}
+                className="min-w-0 rounded-ui border border-line bg-surface p-3"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="min-w-0 flex-1 truncate text-lg font-bold text-ink">
+                    {shown?.name || t('Неделя не выбрана')}
+                  </h2>
+                  {shown && (
+                    <Badge tone={shown.status === 'active' ? 'accent' : 'neutral'}>
+                      {shown.status === 'active' ? statusLabel().active : statusLabel().planned}
+                    </Badge>
+                  )}
+                </div>
+                {liveSprints.length > 1 && (
+                  <SelectField
+                    size="sm"
+                    className="mt-2 w-full max-w-sm"
+                    aria-label={t('Неделя для планирования')}
+                    value={shown?.id || ''}
+                    options={liveSprints.map((sprint) => ({
+                      value: sprint.id,
+                      label: sprint.name,
+                    }))}
+                    onChange={(event) => selectWeek(event.target.value)}
+                  />
+                )}
+                {shown ? (
+                  <>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+                      <span>{range(shown)}</span>
+                      {shown.ownerName && <span>{t('Ответственный: {0}', shown.ownerName)}</span>}
+                    </div>
+                    {shown.goal && <p className="mt-2 text-sm text-ink-soft">{shown.goal}</p>}
+                    <PlanLine sprint={shown} backlog={totalBacklogStats} />
+                    <Capacity
+                      stats={shown.stats}
+                      started={shown.status === 'active'}
+                      selectedId={personFilter}
+                      onSelect={setPersonFilter}
+                      users={users}
+                    />
+                    <ul className="mt-3 max-h-[40dvh] space-y-1 overflow-y-auto border-t border-line pt-2">
+                      {shown.tasks.map((task) => (
+                        <li key={task.id}>
+                          <button
+                            type="button"
+                            onClick={() => open(task.id)}
+                            className="flex w-full items-center gap-2 rounded-ui px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+                          >
+                            <span className="min-w-0 flex-1 truncate text-ink">
+                              {taskTitle(task)}
+                            </span>
+                            {task.size && (
+                              <span className="shrink-0 text-xs text-ink-faint">
+                                {task.size} · {hours(task.sizeHours)}
+                              </span>
+                            )}
+                            {task.responsibleName && (
+                              <span className="shrink-0 text-xs text-ink-faint">
+                                {task.responsibleName}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="mt-3 text-sm text-ink-soft">
+                    {t('Создайте неделю, чтобы переносить в неё задачи.')}
+                  </p>
+                )}
+              </section>
+            )}
             {tab === 'week' && (
               <>
                 {liveSprints.length > 1 && (
@@ -2549,7 +2745,7 @@ export default function ProjectSprints({
               </>
             )}
 
-            {tab === 'backlog' && (
+            {(tab === 'backlog' || tab === 'plan') && (
               <>
                 {returnToWeek && shown && (
                   <Notice>

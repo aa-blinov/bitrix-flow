@@ -5,6 +5,7 @@ import { getDb } from '@/lib/mongo';
 import { invalidateByPrefix } from '@/lib/server-cache';
 import { bx24OAuth } from '@/lib/oauth-client';
 import { checkSprintOverload } from '@/lib/sprint-overload';
+import { isNoisySprintComment, notificationGroupKey } from '@/lib/notifications';
 import { enqueueTaskMirrorSync, processTaskMirrorJobs } from '@/lib/task-mirror';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -140,6 +141,33 @@ async function recordEvent(
   now: Date,
 ) {
   const details = await enrichTaskTitle(memberId, await enrichComment(memberId, raw));
+  if (details.type === 'comment_added' && isNoisySprintComment(details.message)) return;
+  if (details.type === 'task_updated' && details.taskId) {
+    const groupKey = notificationGroupKey(details.taskId, now.getTime());
+    const notice = await db.collection('notifications').findOneAndUpdate(
+      { member_id: memberId, groupKey },
+      {
+        $set: { ...details, created_at: now, raw_event: event },
+        $inc: { count: 1 },
+      },
+      { upsert: true, returnDocument: 'after' },
+    );
+    const count = Number(notice?.count || 1);
+    const noticeId = notice?._id;
+    await db.collection('events_stream').insertOne({
+      member_id: memberId,
+      event: {
+        ...details,
+        id: String(noticeId),
+        groupKey,
+        count,
+        createdAt: now.toISOString(),
+      },
+      created_at: now,
+    });
+    invalidateByPrefix(`${memberId}:`);
+    return;
+  }
   const messageId = 'messageId' in details ? details.messageId : '';
   if (messageId) {
     const existing = await db
