@@ -62,6 +62,7 @@ function toTaskListItem(task: any) {
     sprintId: task.sprintId ? String(task.sprintId) : undefined,
     sprintName: task.sprintName ? String(task.sprintName) : undefined,
     sprintStatus: task.sprintStatus ? String(task.sprintStatus) : undefined,
+    storyPoints: Number(task.storyPoints ?? task.story_points) || undefined,
   };
 }
 
@@ -474,6 +475,9 @@ export async function GET(req: NextRequest) {
     parent: 'parent',
     prio: 'prio',
     taskType: 'taskType',
+    size: 'size',
+    tags: 'bitrixTags',
+    storyPoints: 'storyPoints',
   };
   // Задачи без срока — в конце при любом направлении: Mongo ставит null
   // первым при сортировке по возрастанию, и «ближайшие дедлайны» начинались

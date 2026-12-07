@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Progress } from '@/components/monos/Progress';
+import { Button } from '@/components/monos/Button';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { dateFormat, t } from '@/lib/i18n';
 import { SPRINT_CAPACITY_HOURS, sprintPace, type Sprint } from '@/lib/sprint-shared';
@@ -22,25 +23,43 @@ export default function MySprint({
   onOpen: (id: string) => void;
 }) {
   const [sprint, setSprint] = useState<Sprint | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
 
   useEffect(() => {
     const controller = new AbortController();
+    setFailed(false);
     fetch('/api/sprints?mine=1', { signal: controller.signal })
-      .then((response) =>
-        response.ok
-          ? (response.json() as Promise<{ sprint?: Sprint | null; sprints?: Sprint[] }>)
-          : null,
-      )
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP_${response.status}`);
+        return response.json() as Promise<{ sprint?: Sprint | null; sprints?: Sprint[] }>;
+      })
       // Полный board остаётся совместимым для моков и старых клиентов.
       .then((data) =>
         setSprint(data?.sprint ?? data?.sprints?.find((item) => item.status === 'active') ?? null),
       )
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
     return () => controller.abort();
-  }, [tasksVersion]);
+  }, [tasksVersion, retry]);
 
   const tasks = sprint?.tasks.filter((task) => task.responsibleId === userId) ?? [];
+  if (failed)
+    return (
+      <section className="mx-4 mt-4 rounded-ui border border-line bg-surface p-3 lg:mx-6">
+        <p className="text-sm text-ink-soft">{t('Не удалось загрузить мой спринт')}</p>
+        <Button
+          size="sm"
+          variant="text"
+          className="mt-2"
+          onClick={() => setRetry((value) => value + 1)}
+        >
+          {t('Повторить')}
+        </Button>
+      </section>
+    );
   if (!sprint || !tasks.length) return null;
   const mine = sprint.stats.people.find((person) => person.id === userId);
   const pace = sprintPace({

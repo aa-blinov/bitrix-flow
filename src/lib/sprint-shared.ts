@@ -113,6 +113,8 @@ export type SprintBoard = {
   backlogStats: SprintStats;
   /** Часы размеров из настроек: экран считает ёмкость ими же, без второго запроса. */
   sizeHours: SizeHours;
+  /** Админ может создать неделю на другого человека; обычному участнику только на себя. */
+  canCreateForOthers?: boolean;
 };
 
 const round = (value: number) => Math.round(value * 100) / 100;

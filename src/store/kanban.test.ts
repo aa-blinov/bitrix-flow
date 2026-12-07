@@ -278,7 +278,41 @@ describe('updateTaskField: отфильтрованные списки пере�
     expect(useKanbanStore.getState().tasksVersion).toBe(0);
   });
 
-  it('не перечитывает список после правки вне активного фильтра', async () => {
+  it('обновляет базовые поля закэшированной задачи и сохраняет детали', () => {
+    const previous = {
+      id: '1',
+      title: 'Было',
+      projectId: '10',
+      comments: [{ id: 'c1' }],
+      checklist: [{ id: 'k1' }],
+      timeEntries: [{ id: 't1' }],
+      subtasks: [{ id: 's1' }],
+      results: [{ id: 'r1' }],
+    } as any;
+    useKanbanStore.setState({ tasks: [previous], allTasks: [previous] });
+
+    useKanbanStore.getState().rememberTask({
+      ...previous,
+      title: 'Стало',
+      tags: ['M'],
+      comments: [],
+      checklist: [],
+      timeEntries: [],
+      subtasks: [],
+      results: [],
+    });
+
+    const task = useKanbanStore.getState().tasks[0];
+    expect(task.title).toBe('Стало');
+    expect(task.tags).toEqual(['M']);
+    expect(task.comments).toBe(previous.comments);
+    expect(task.checklist).toBe(previous.checklist);
+    expect(task.timeEntries).toBe(previous.timeEntries);
+    expect(task.subtasks).toBe(previous.subtasks);
+    expect(task.results).toBe(previous.results);
+  });
+
+  it('перечитывает зависимые экраны после правки заголовка', async () => {
     global.fetch = vi.fn(async () => ({
       ok: true,
       json: async () => ({ result: { task: { id: '1' } } }),
@@ -287,6 +321,6 @@ describe('updateTaskField: отфильтрованные списки пере�
     await useKanbanStore.getState().updateTaskField('1', 'title', 'Стало');
 
     expect(useKanbanStore.getState().tasks[0].title).toBe('Стало');
-    expect(useKanbanStore.getState().tasksVersion).toBe(0);
+    expect(useKanbanStore.getState().tasksVersion).toBe(1);
   });
 });

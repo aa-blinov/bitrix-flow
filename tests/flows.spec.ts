@@ -3571,6 +3571,102 @@ test('спринты: большой бэклог показывает зада�
   await expect(cards).toHaveCount(20);
 });
 
+test('спринты: медленный бэклог не перезаписывает уже сохранённую правку', async ({ page }) => {
+  const task = sprintTask('401', 'Задача бэклога', { size: 'XS' });
+  const board = boardFixture([], [task]);
+  board.backlogPartial = true;
+  const stale = structuredClone(board);
+  let gets = 0;
+  let releaseGet = () => {};
+  await page.route('**/api/sprints**', async (route) => {
+    if (route.request().method() === 'GET') {
+      gets += 1;
+      if (gets === 1) return route.fulfill({ json: board });
+      await new Promise<void>((resolve) => {
+        releaseGet = resolve;
+      });
+      return route.fulfill({ json: stale }).catch(() => {});
+    }
+    const body = route.request().postDataJSON();
+    if (body.action === 'setSize') {
+      task.size = 'M';
+      task.sizeHours = 18;
+    }
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/sprints?tab=backlog');
+  const select = page.getByRole('combobox', { name: 'Размер задачи Задача бэклога' });
+  await expect(select).toBeVisible();
+  await page.getByRole('button', { name: 'Показать ещё' }).click();
+  await expect.poll(() => gets).toBe(2);
+  await choose(page, select, 'M');
+  await expect(select).toContainText('M');
+  releaseGet();
+  await page.waitForTimeout(300);
+  await expect(select).toContainText('M');
+});
+
+test('спринты: параллельная правка не отменяет откат другой задачи', async ({ page }) => {
+  const first = sprintTask('401', 'Первая задача', { size: 'XS' });
+  const second = sprintTask('402', 'Вторая задача', { size: 'XS' });
+  const board = boardFixture([], [first, second]);
+  await page.route('**/api/sprints**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: board });
+    const body = route.request().postDataJSON();
+    if (body.taskId === '401') {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return route.fulfill({ status: 500, json: { message: 'портал недоступен' } });
+    }
+    second.size = 'S';
+    second.sizeHours = 6;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/sprints?tab=backlog');
+  const firstSelect = page.getByRole('combobox', { name: 'Размер задачи Первая задача' });
+  const secondSelect = page.getByRole('combobox', { name: 'Размер задачи Вторая задача' });
+  await choose(page, firstSelect, 'M');
+  await choose(page, secondSelect, 'S');
+  await expect(secondSelect).toContainText('S');
+  await page.waitForTimeout(700);
+  await expect(firstSelect).toContainText('XS');
+  await expect(secondSelect).toContainText('S');
+});
+
+test('спринты: сбой записи перечитывает фактическое состояние', async ({ page }) => {
+  await mockSprintBoard(
+    page,
+    boardFixture([], [sprintTask('401', 'Задача бэклога', { size: 'XS' })]),
+  );
+  let gets = 0;
+  await page.route('**/api/sprints**', (route) => {
+    if (route.request().method() === 'POST')
+      return route.fulfill({ status: 500, json: { message: 'портал недоступен' } });
+    gets += 1;
+    return route.fallback();
+  });
+  await page.goto('/sprints?tab=backlog');
+  const select = page.getByRole('combobox', { name: 'Размер задачи Задача бэклога' });
+  await expect(select).toBeVisible();
+  const before = gets;
+  await choose(page, select, 'M');
+  await expect(page.getByText('Не удалось выполнить действие.')).toBeVisible();
+  await expect.poll(() => gets).toBeGreaterThan(before);
+});
+
+test('спринты: выбор на странице не теряет задачи, скрытые фильтром', async ({ page }) => {
+  const backlog = [
+    sprintTask('401', 'Задача разработки', { projectId: '10', projectName: 'Разработка API v2' }),
+    sprintTask('402', 'Задача маркетинга', { projectId: '20', projectName: 'Маркетинг Q4' }),
+  ];
+  await mockSprintBoard(page, boardFixture([], backlog));
+  await page.goto('/sprints');
+  await openSprintTab(page, 'Бэклог');
+  await page.getByRole('checkbox', { name: 'Выбрать задачу Задача разработки' }).check();
+  await pickFilter(page, 'Проект', 'Маркетинг Q4');
+  await page.getByRole('button', { name: 'Выбрать на странице (1)' }).click();
+  await expect(page.getByText('Выбрано: 2')).toBeVisible();
+});
+
 test('спринты: статус задачи меняется через действие Битрикса', async ({ page }) => {
   const active = sprintFixture('201', 'Текущая неделя', 'active', [
     sprintTask('301', 'Задача для запуска', { status: '1', sprintId: '201' }),
@@ -3736,14 +3832,31 @@ test('спринты: новая неделя наследует ответст�
   const active = sprintFixture('201', 'Текущая неделя', 'active');
   active.ownerId = '2';
   active.ownerName = 'Дмитрий Соколов';
+  const board = boardFixture([active], []);
+  board.canCreateForOthers = true;
+  await mockSprintBoard(page, board);
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: 'Новая неделя' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
+  // Админ может сразу назначить ответственного прошлой недели.
+  await expect(dialog.getByRole('combobox', { name: 'Ответственный' })).toContainText(
+    'Дмитрий Соколов',
+  );
+});
+
+test('спринты: обычный участник создаёт неделю только на себя', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active');
+  active.ownerId = '2';
+  active.ownerName = 'Дмитрий Соколов';
   await mockSprintBoard(page, boardFixture([active], []));
   await page.goto('/sprints');
   await page.getByRole('button', { name: 'Новая неделя' }).click();
   const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
-  // Следующую неделю обычно ведёт тот же человек, а не тот, кто нажал кнопку.
-  await expect(dialog.getByRole('combobox', { name: 'Ответственный' })).toContainText(
-    'Дмитрий Соколов',
-  );
+  const responsible = dialog.getByRole('combobox', { name: 'Ответственный' });
+  await expect(responsible).toContainText('Анна Кузнецова');
+  await responsible.click();
+  await expect(page.getByRole('option', { name: 'Анна Кузнецова' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Дмитрий Соколов' })).toHaveCount(0);
 });
 
 test('спринты: задачу перетаскивают из бэклога в неделю', async ({ page }) => {
@@ -4005,6 +4118,8 @@ test('мои задачи: блок «Мой спринт» показывает
   await expect(block.getByText('Моя в спринте')).toBeVisible();
   await expect(block.getByText('Чужая в спринте')).toHaveCount(0);
   await expect(block).toContainText('нагрузка 6 из 30 ч');
+  await block.getByRole('button', { name: 'Моя в спринте' }).click();
+  await expect(page).toHaveURL(/task=301/);
 });
 
 test('спринты: перегрузка подтверждается, отмена ничего не меняет, без исполнителя отдельно', async ({
@@ -4469,6 +4584,22 @@ test('спринты: чужой неделей не управляют, но з
   // Состав недели это работа команды, её не запираем.
   await expect(week.getByRole('button', { name: 'Добавить задачу' })).toBeEnabled();
 });
+
+test(
+  'спринты: при возврате на неделю доска прокручивается к задачам',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    const active = sprintFixture('201', 'Текущая неделя', 'active', [
+      sprintTask('301', 'Готовая задача', { status: '5', done: true, sprintId: '201' }),
+    ]);
+    await mockSprintBoard(page, boardFixture([active], []));
+    await page.goto('/sprints?tab=backlog');
+    await openSprintTab(page, 'Неделя');
+    const scroller = page.locator('[data-sprint-status]').first().locator('..');
+    await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  },
+);
 
 test('спринты: переключатель недель показывает выбранный спринт, а не все сразу', async ({
   page,

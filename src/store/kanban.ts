@@ -176,7 +176,7 @@ interface KanbanStore {
     value: any,
     currentStatus?: TaskStatus,
   ) => Promise<void>;
-  moveTask: (taskId: string, newStatus: TaskStatus) => void;
+  moveTask: (taskId: string, newStatus: TaskStatus) => Promise<void>;
   moveTaskToStage: (taskId: string, stageId: string) => Promise<void>;
   moveTaskToProject: (taskId: string, projectId: string) => Promise<void>;
   addComment: (taskId: string, text: string) => Promise<void>;
@@ -229,6 +229,18 @@ function mapBoth(state: { tasks: BxTask[]; allTasks: BxTask[] }, fn: (task: BxTa
   return { tasks: state.tasks.map(fn), allTasks: state.allTasks.map(fn) };
 }
 
+// Поля, от которых зависят другие экраны: доска, «Мой спринт», сортировка и поиск.
+const CROSS_VIEW_TASK_FIELDS = new Set([
+  'title',
+  'tags',
+  'assigneeId',
+  'deadline',
+  'estimate',
+  'projectId',
+  'parentId',
+  'status',
+]);
+
 const FILTER_FIELD_BY_TASK_FIELD: Record<string, FilterFieldKey | undefined> = {
   assigneeId: 'assignee',
   creatorId: 'creator',
@@ -265,13 +277,19 @@ function preserveDetails(fresh: BxTask[], current: BxTask[]): BxTask[] {
   return fresh.map((task) => {
     const previous = byId.get(task.id);
     if (!previous) return task;
+    const previousAt = Date.parse(previous.updatedDate || '') || 0;
+    const freshAt = Date.parse(task.updatedDate || '') || 0;
+    // Оптимистичная правка новее ответа зеркала: не даём медленному GET
+    // вернуть старое значение, но детали, догруженные отдельно, не теряем.
+    const base = previousAt > freshAt ? { ...task, ...previous } : task;
     return {
-      ...task,
-      comments: previous.comments?.length ? previous.comments : task.comments,
-      checklist: previous.checklist?.length ? previous.checklist : task.checklist,
-      timeEntries: previous.timeEntries?.length ? previous.timeEntries : task.timeEntries,
-      subtasks: previous.subtasks?.length ? previous.subtasks : task.subtasks,
-      results: previous.results?.length ? previous.results : task.results,
+      ...base,
+      comments: task.comments?.length ? task.comments : previous.comments,
+      checklist: task.checklist?.length ? task.checklist : previous.checklist,
+      timeEntries: task.timeEntries?.length ? task.timeEntries : previous.timeEntries,
+      subtasks: task.subtasks?.length ? task.subtasks : previous.subtasks,
+      results: task.results?.length ? task.results : previous.results,
+      attachments: task.attachments?.length ? task.attachments : previous.attachments,
     };
   });
 }
@@ -476,12 +494,45 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     }),
   rememberTask: (task) =>
     set((state) => {
+      const detailKeys = new Set([
+        'comments',
+        'checklist',
+        'timeEntries',
+        'subtasks',
+        'results',
+        'attachments',
+      ]);
+      const merge = (previous: BxTask | undefined) => {
+        if (!previous) return task;
+        const fresh = task as any;
+        const cached = previous as any;
+        const core = Object.fromEntries(
+          Object.entries(fresh).filter(
+            ([key, value]) => !detailKeys.has(key) && value !== undefined,
+          ),
+        );
+        const coreChanged = Object.entries(core).some(([key, value]) => cached[key] !== value);
+        const freshDetails = detailKeys.values().some((key) => fresh[key]?.length);
+        if (!coreChanged && !freshDetails) return previous;
+        return {
+          ...previous,
+          ...core,
+          comments: fresh.comments?.length ? fresh.comments : previous.comments,
+          checklist: fresh.checklist?.length ? fresh.checklist : previous.checklist,
+          timeEntries: fresh.timeEntries?.length ? fresh.timeEntries : previous.timeEntries,
+          subtasks: fresh.subtasks?.length ? fresh.subtasks : previous.subtasks,
+          results: fresh.results?.length ? fresh.results : previous.results,
+          attachments: fresh.attachments?.length ? fresh.attachments : previous.attachments,
+        };
+      };
       const inTasks = state.tasks.some((item) => item.id === task.id);
       const inAllTasks = state.allTasks.some((item) => item.id === task.id);
       return {
-        tasks: inTasks ? state.tasks : [...state.tasks, task],
+        tasks: inTasks
+          ? state.tasks.map((item) => (item.id === task.id ? merge(item) : item))
+          : [...state.tasks, task],
         allTasks: inAllTasks
-          ? state.allTasks
+          ? state.allTasks.map((item) => (item.id === task.id ? merge(item) : item))
           : trimTaskCache([task, ...state.allTasks], task.id, state.tasks),
       };
     }),
@@ -984,6 +1035,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       const filters = get().taskFilters;
       const filterKey = FILTER_FIELD_BY_TASK_FIELD[field];
       if (
+        CROSS_VIEW_TASK_FIELDS.has(field) ||
         (filterKey && filters[filterKey] !== EMPTY_FILTERS[filterKey]) ||
         (field === 'status' && filters.hideDone === 'on') ||
         filters.changed !== 'all'
@@ -999,9 +1051,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     }
   },
 
-  moveTask: (taskId, newStatus) => {
-    get().updateTaskField(taskId, 'status', newStatus);
-  },
+  moveTask: (taskId, newStatus) => get().updateTaskField(taskId, 'status', newStatus),
 
   moveTaskToProject: async (taskId, projectId) => {
     const { tasks, allTasks, selectedProjectId } = get();

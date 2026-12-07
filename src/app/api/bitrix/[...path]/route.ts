@@ -532,6 +532,16 @@ async function handleRequest(req: NextRequest, method: string) {
     if (method === 'tasks.task.update' && params.taskId && params.fields) {
       const fields = JSON.parse(params.fields || '{}');
       try {
+        if (
+          fields.STATUS !== undefined ||
+          fields.status !== undefined ||
+          fields.SUB_STATUS !== undefined ||
+          fields.subStatus !== undefined
+        )
+          await assertSprintServiceStatusNotChanged(
+            (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
+            params.taskId,
+          );
         if (fields.GROUP_ID !== undefined)
           await assertSprintProjectChange(
             (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),

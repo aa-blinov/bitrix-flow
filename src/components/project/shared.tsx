@@ -90,6 +90,9 @@ export function useTaskModal(known?: BxTask[] | null) {
       const found = known?.find((item) => item.id === id);
       if (found) useKanbanStore.getState().rememberTask(found);
       else await useKanbanStore.getState().loadTaskById(id);
+      // В зеркале нет комментариев, времени, чек-листа и подзадач: карточка
+      // открытая прямо со спринт-доски тоже должна их догрузить.
+      void useKanbanStore.getState().loadTaskDetails(id);
       setTaskId(id);
     },
     [known],

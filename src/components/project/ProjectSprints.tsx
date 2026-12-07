@@ -192,7 +192,8 @@ function patchTasks(
   if (index < 0) return list;
   const next = [...list];
   next[index] = { ...list[index], ...patch };
-  if ('size' in patch) next[index].sizeHours = hoursOfSize(next[index].size, hours);
+  if ('size' in patch && patch.sizeHours === undefined)
+    next[index].sizeHours = hoursOfSize(next[index].size, hours);
   return next;
 }
 
@@ -241,6 +242,17 @@ function moveBoardTask(board: SprintBoard, taskId: string, to: string | null): S
     return tasks === sprint.tasks ? sprint : { ...sprint, tasks };
   });
   return withStats(board, to === null ? [placed, ...backlog] : backlog, sprints);
+}
+
+// Откат одной задачи не должен перетирать параллельные правки других задач.
+function restoreBoardTask(board: SprintBoard, task: SprintTask): SprintBoard {
+  const current = [...board.backlog, ...board.sprints.flatMap((sprint) => sprint.tasks)].find(
+    (item) => item.id === task.id,
+  );
+  if (!current) return board;
+  const moved =
+    current.sprintId === task.sprintId ? board : moveBoardTask(board, task.id, task.sprintId);
+  return patchBoardTask(moved, task.id, task);
 }
 
 type BacklogSort = 'priority' | 'deadline' | 'unsized' | 'size' | 'title';
@@ -1217,12 +1229,18 @@ export default function ProjectSprints({
   };
 
   const seq = useRef(0);
+  const taskSeq = useRef(new Map<string, number>());
   const act = useCallback(
     async (
       body: Record<string, unknown>,
       options: ActOptions = {},
     ): Promise<Record<string, unknown> | null> => {
       const run = (seq.current += 1);
+      const taskId = typeof body.taskId === 'string' ? body.taskId : '';
+      const taskRun = taskId ? (taskSeq.current.get(taskId) || 0) + 1 : 0;
+      if (taskId) taskSeq.current.set(taskId, taskRun);
+      // GET, начатый до записи, не должен принести старый снимок поверх оптимистичной правки.
+      request.current?.abort();
       const snapshot = boardRef.current;
       if (options.optimistic && snapshot) commit(options.optimistic(snapshot));
       if (options.lock) setBusy(true);
@@ -1239,8 +1257,19 @@ export default function ProjectSprints({
         else if (options.bump !== false) bumpSelf();
         return (data || {}) as Record<string, unknown>;
       } catch (error) {
-        // Откат только если после нас доску никто не менял.
-        if (snapshot && run === seq.current) commit(snapshot);
+        // Задачу откатываем по её собственной версии: параллельная правка другой
+        // задачи не должна оставлять эту визуально изменённой.
+        if (snapshot && taskId) {
+          if (taskSeq.current.get(taskId) === taskRun) {
+            const previous = [
+              ...snapshot.backlog,
+              ...snapshot.sprints.flatMap((sprint) => sprint.tasks),
+            ].find((item) => item.id === taskId);
+            if (previous && boardRef.current) commit(restoreBoardTask(boardRef.current, previous));
+          }
+        } else if (snapshot && run === seq.current) commit(snapshot);
+        // Потерянный ответ не доказывает откат: сервер мог применить запись.
+        void load();
         toasts.failed(t('Не удалось выполнить действие.'), error);
         return null;
       } finally {
@@ -1292,7 +1321,7 @@ export default function ProjectSprints({
     const columns = [...container.querySelectorAll<HTMLElement>('[data-sprint-status]')];
     const target = columns.find((column) => column.querySelector('[data-task-id]')) || columns[0];
     if (target) container.scrollLeft = target.offsetLeft - container.offsetLeft - 8;
-  }, [shown?.id, shown?.tasks.length]);
+  }, [shown?.id, shown?.tasks.length, tab]);
   const targets = (board?.sprints || []).filter((sprint) => sprint.status !== 'completed');
   // Самая поздняя неделя: с неё удобно взять цель и ответственного, а не писать заново.
   const previousSprint = [...(board?.sprints || [])].sort((a, b) =>
@@ -1433,6 +1462,8 @@ export default function ProjectSprints({
     )
     .sort(backlogComparator(sort));
   const visibleBacklogTasks = listedBacklog.slice(0, backlogLimit);
+  const allVisibleSelected =
+    visibleBacklogTasks.length > 0 && visibleBacklogTasks.every((task) => selected.has(task.id));
   // Группы идут по имени, а порядок внутри группы остаётся сортировкой бэклога.
   const backlogGroups: Array<{ key: string; label: string; tasks: SprintTask[] }> =
     groupBy === 'none'
@@ -1914,9 +1945,13 @@ export default function ProjectSprints({
     const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
     setName(t('Неделя {0}–{1}', day(dates.dateStart), day(dates.dateEnd)));
     setGoal('');
-    // Следующую неделю обычно ведёт тот же человек: подставляем ответственного
-    // последней недели, иначе новая неделя молча оказывалась на том, кто её создал.
-    setResponsibleId(previousSprint?.ownerId || currentUser.id || '');
+    // Админ может назначить другого ответственного, обычному участнику
+    // сервер разрешает создать неделю только на себя.
+    setResponsibleId(
+      board?.canCreateForOthers && previousSprint?.ownerId
+        ? previousSprint.ownerId
+        : currentUser.id || '',
+    );
     setDateStart(dates.dateStart.slice(0, 16));
     setDateEnd(dates.dateEnd.slice(0, 16));
     setCreateError('');
@@ -2621,14 +2656,17 @@ export default function ProjectSprints({
                         size="sm"
                         variant="text"
                         onClick={() =>
-                          setSelected(
-                            selected.size === visibleBacklogTasks.length
-                              ? new Set()
-                              : new Set(visibleBacklogTasks.map((task) => task.id)),
-                          )
+                          setSelected((current) => {
+                            const next = new Set(current);
+                            for (const task of visibleBacklogTasks) {
+                              if (allVisibleSelected) next.delete(task.id);
+                              else next.add(task.id);
+                            }
+                            return next;
+                          })
                         }
                       >
-                        {selected.size === visibleBacklogTasks.length
+                        {allVisibleSelected
                           ? t('Снять выбор')
                           : t('Выбрать на странице ({0})', visibleBacklogTasks.length)}
                       </Button>
@@ -3067,7 +3105,8 @@ export default function ProjectSprints({
               icon={<Copy size={14} strokeWidth={1.7} />}
               onClick={() => {
                 setGoal(previousSprint.goal);
-                if (previousSprint.ownerId) setResponsibleId(previousSprint.ownerId);
+                if (board?.canCreateForOthers && previousSprint.ownerId)
+                  setResponsibleId(previousSprint.ownerId);
               }}
             >
               {t('Скопировать из «{0}»', previousSprint.name)}
@@ -3078,7 +3117,9 @@ export default function ProjectSprints({
             variant="boxed"
             value={responsibleId}
             onChange={(event) => setResponsibleId(event.target.value)}
-            options={users.map((user) => ({ value: user.id, label: user.name }))}
+            options={users
+              .filter((user) => board?.canCreateForOthers || user.id === currentUser.id)
+              .map((user) => ({ value: user.id, label: user.name }))}
             placeholder={t('Выберите ответственного')}
           />
           <div className="grid gap-4 sm:grid-cols-2">

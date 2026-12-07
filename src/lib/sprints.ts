@@ -615,10 +615,11 @@ export async function loadSprintBoard(
     ...built,
     sprints: built.sprints.map((sprint) => ({
       ...sprint,
-      canManage: admin || sprint.ownerId === String(userId),
+      canManage: admin || !sprint.ownerId || sprint.ownerId === String(userId),
       result: results.get(sprint.id) || '',
     })),
     sizeHours: hours,
+    canCreateForOthers: admin,
   };
   // Старые завершённые спринты замораживаем при первом показе: их цифры больше не
   // поедут от правки настроек. Сегодняшние настройки и есть то, что видели.
@@ -671,7 +672,8 @@ export async function loadMySprint(
       ownerName: String(active.responsibleName || ''),
       tasks,
       stats: sprintStats(tasks),
-      canManage: admin || personId(active.responsibleId) === userId,
+      canManage:
+        admin || !personId(active.responsibleId) || personId(active.responsibleId) === userId,
     },
   };
 }

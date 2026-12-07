@@ -223,7 +223,7 @@ function PageButton({
 // /<path>?task=<id>, и back/forward браузера честно меняют состояние. Store
 // держит selectedTaskId, и страница /all-tasks зеркалит searchParam в него
 // через useEffect — этот хук просто пишет в URL, остальное делает она.
-function useTaskUrl() {
+export function useTaskUrl() {
   // Карточку выставляем сразу, а адрес догоняет: раньше её открывал эффект страницы уже
   // после того, как роутер перерисует весь список под новый адрес.
   const openTask = useCallback((id: string) => {
@@ -998,6 +998,7 @@ const TaskActions = memo(function TaskActions({
 }) {
   const { moveTask } = useKanbanStore(useShallow((s) => ({ moveTask: s.moveTask })));
   const { openTask } = useTaskUrl();
+  const taskToasts = useTaskToasts();
   // Пункты меню — данные: набор сам рисует кнопки и разделители.
   const items = [
     {
@@ -1013,7 +1014,10 @@ const TaskActions = memo(function TaskActions({
         ) : (
           <CheckCircle2 size={14} strokeWidth={1.7} />
         ),
-      onSelect: () => void moveTask(task.id, task.status === 'done' ? 'new' : 'done'),
+      onSelect: () =>
+        void moveTask(task.id, task.status === 'done' ? 'new' : 'done').catch((error) =>
+          taskToasts.failed(t('Не удалось выполнить действие.'), error),
+        ),
     },
   ];
   return (
@@ -1940,7 +1944,9 @@ export default function TaskGrid({
     const columns = orderedVisibleColumns;
     let rows = selectedIds.size
       ? displayPageTasks.filter((task) => selectedIds.has(task.id))
-      : displayPageTasks;
+      : loadPageRef.current
+        ? serverPage.tasks
+        : displayPageTasks;
     // Без выбора выгружаем всё, что подходит под фильтры, а не только открытую страницу:
     // иначе файл из 50 строк выглядел бы полным списком. Потолок защищает портал и браузер.
     const load = loadPageRef.current;

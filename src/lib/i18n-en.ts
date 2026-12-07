@@ -762,6 +762,8 @@ export const EN: Record<string, string> = {
   'Не удалось добавить задачу': 'Could not add the task',
   '{0} задач, {1} ч': '{0} tasks, {1} h',
   'Мало данных': 'Too little data',
+  'Не удалось загрузить профиль.': 'Could not load the profile.',
+  'Не удалось загрузить мой спринт': 'Could not load my sprint',
   'Неделя завершена, итог сохранён': 'Week completed, result saved',
   'Комментарий в Битрикс не отправлен. Повторная отправка в этой версии не предусмотрена.':
     'The Bitrix comment was not sent. Retrying is not available in this version.',

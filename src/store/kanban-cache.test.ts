@@ -71,6 +71,29 @@ describe('кэш задач стора', () => {
     expect(cached.checklist).toBe(detailed.checklist);
   });
 
+  it('setPagedTasks не возвращает старое поле поверх оптимистичной правки', () => {
+    const optimistic = {
+      ...task('0'),
+      title: 'Новое',
+      tags: ['M'],
+      updatedDate: '2026-12-07T10:00:00.000Z',
+      comments: [{ id: 'c1', text: 'Комментарий' }],
+    } as BxTask;
+    useKanbanStore.setState({ allTasks: [optimistic] });
+
+    useKanbanStore
+      .getState()
+      .setPagedTasks(
+        [{ ...task('0'), title: 'Старое', tags: ['XS'], updatedDate: '2026-12-07T09:59:00.000Z' }],
+        1,
+      );
+
+    const cached = useKanbanStore.getState().allTasks[0];
+    expect(cached.title).toBe('Новое');
+    expect(cached.tags).toEqual(['M']);
+    expect(cached.comments).toBe(optimistic.comments);
+  });
+
   it('loadAllTasks использует отдельный offset после обрезки кэша', async () => {
     useKanbanStore.setState({
       allTasks: Array.from({ length: MAX_CACHED_TASKS }, (_, i) => task(`old-${i}`)),

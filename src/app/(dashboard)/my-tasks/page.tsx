@@ -5,11 +5,13 @@ import { useSearchParams } from 'next/navigation';
 import { useKanbanStore } from '@/store/kanban';
 import type { TaskGridPageQuery } from '@/components/TaskGrid';
 import LoadingState from '@/components/LoadingState';
+import { Notice } from '@/components/monos/Notice';
+import { Button } from '@/components/monos/Button';
 import PageHeader from '@/components/PageHeader';
 import QuickCreateTask from '@/components/QuickCreateTask';
 import { fetchTaskGridPage } from '@/lib/task-grid-page';
 import MySprint from '@/components/MySprint';
-import TaskGrid from '@/components/TaskGrid';
+import TaskGrid, { useTaskUrl } from '@/components/TaskGrid';
 import { t } from '@/lib/i18n';
 
 function MyTasksInner() {
@@ -17,6 +19,8 @@ function MyTasksInner() {
   const loadProjects = useKanbanStore((state) => state.loadProjects);
   const currentUser = useKanbanStore((state) => state.currentUser);
   const setSelectedTask = useKanbanStore((state) => state.setSelectedTask);
+  const loadError = useKanbanStore((state) => state.error);
+  const { openTask } = useTaskUrl();
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get('status') || 'all';
   const taskFromUrl = searchParams.get('task');
@@ -49,11 +53,20 @@ function MyTasksInner() {
         actions={<QuickCreateTask />}
       />
 
-      {currentUser.id && <MySprint userId={currentUser.id} onOpen={setSelectedTask} />}
+      {currentUser.id && <MySprint userId={currentUser.id} onOpen={openTask} />}
 
       <div className="mt-4">
         {!currentUser.id ? (
-          <LoadingState />
+          loadError ? (
+            <Notice tone="danger">
+              {t('Не удалось загрузить профиль.')}{' '}
+              <Button size="sm" variant="text" onClick={() => void loadProjects(true)}>
+                {t('Повторить')}
+              </Button>
+            </Notice>
+          ) : (
+            <LoadingState />
+          )
         ) : (
           <TaskGrid
             showProject

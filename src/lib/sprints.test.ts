@@ -249,6 +249,31 @@ describe('loadMySprint', () => {
     expect(result.sprint?.stats).toMatchObject({ tasks: 1, plannedHours: 6, doneHours: 0 });
     expect(result.sprint?.stats.people.map((person) => person.id)).toEqual(['7']);
   });
+  it('разрешает управлять старой неделей без ответственного', async () => {
+    const rows = [
+      row({
+        taskId: '100',
+        isSprintTask: true,
+        rawStatus: '3',
+        responsibleId: '',
+        responsibleName: '',
+        groupId: '10',
+        bitrixTags: ['bitrixflow:sprint'],
+      }),
+    ];
+    taskMirrorStages.mockResolvedValue({
+      db: { collection: () => ({ aggregate: () => ({ toArray: async () => rows }) }) },
+      stages: [],
+    });
+    const call = vi.fn(async (method: string) => {
+      if (method === 'socialnetwork.api.workgroup.get') return { ID: '10' };
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    const board = await loadSprintBoard(call as unknown as Call, 'member', '10', '7');
+
+    expect(board.sprints[0].canManage).toBe(true);
+  });
 });
 
 describe('global sprint scope', () => {
