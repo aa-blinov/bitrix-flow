@@ -189,3 +189,56 @@ describe('board bootstrap cold start', () => {
     expect(data.tasks).toBeUndefined();
   });
 });
+
+describe('list sort', () => {
+  let pipeline: Array<Record<string, object>> = [];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pipeline = [];
+    mocks.getAuthorizedMemberId.mockResolvedValue('member-1');
+    mocks.taskMirrorStages.mockResolvedValue({ stages: [] });
+    mocks.getDb.mockResolvedValue({
+      collection: (name: string) => ({
+        findOne: async () =>
+          name === 'user_tokens'
+            ? { domain: 'example.bitrix24.ru', access_token: 'token' }
+            : { _id: 1 },
+        aggregate: (stages: Array<Record<string, object>>) => {
+          pipeline = stages;
+          return { next: async () => ({ tasks: [], total: [] }) };
+        },
+      }),
+    });
+  });
+
+  const sortStage = () => pipeline.find((stage) => stage.$sort)?.$sort;
+
+  // Приоритет это тег, у большинства задач его нет. Mongo ставит null первым по
+  // возрастанию, и клик по «Приоритет» выводил наверх задачи без приоритета.
+  it.each(['asc', 'desc'])('keeps tasks without priority last for %s', async (direction) => {
+    await GET(new NextRequest(`http://localhost/api/tasks/all?sorts=prio:${direction}`));
+
+    expect(pipeline).toContainEqual({
+      $addFields: { noPrio: { $cond: [{ $eq: ['$prio', null] }, 1, 0] } },
+    });
+    expect(Object.entries(sortStage() ?? {})).toEqual([
+      ['noPrio', 1],
+      ['prio', direction === 'asc' ? 1 : -1],
+      ['taskId', -1],
+    ]);
+  });
+
+  it('keeps tasks without deadline last', async () => {
+    await GET(new NextRequest('http://localhost/api/tasks/all?sorts=deadline:desc'));
+
+    expect(pipeline).toContainEqual({
+      $addFields: { noDeadline: { $cond: [{ $eq: ['$deadlineDate', null] }, 1, 0] } },
+    });
+    expect(Object.entries(sortStage() ?? {})).toEqual([
+      ['noDeadline', 1],
+      ['deadlineDate', -1],
+      ['taskId', -1],
+    ]);
+  });
+});
