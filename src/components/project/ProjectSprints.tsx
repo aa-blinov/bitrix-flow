@@ -39,6 +39,9 @@ import {
   nextSprintDates,
   sprintStats,
   withSizeTag,
+  withPrioTag,
+  withKindTag,
+  withSprintTag,
   type Sprint,
   type SprintBoard,
   type TaskSize,
@@ -64,6 +67,13 @@ const DAY = dateFormat({ day: 'numeric', month: 'short' });
 // Задача спринта в формате общего стора: карточка открывается сразу, без ожидания портала, а
 // недостающее (теги, комментарии, часы) она догружает сама.
 function toBxTask(task: SprintTask): BxTask {
+  // Карточка открывается из зеркала, а общий редактор ожидает штатные теги.
+  // Без этого размер, приоритет и тип показывались пустыми, а правка одного
+  // поля отправляла в портал неполный список и стирала остальные.
+  const tags = withSprintTag(
+    withKindTag(withPrioTag(withSizeTag([], task.size), task.prio), task.kind),
+    task.sprintId,
+  );
   return {
     id: task.id,
     projectId: task.projectId,
@@ -73,6 +83,10 @@ function toBxTask(task: SprintTask): BxTask {
     priority: mapBxPriority(task.priority),
     assigneeId: task.responsibleId,
     assigneeName: task.responsibleName,
+    creatorId: task.creatorId,
+    creatorName: task.creatorName,
+    accompliceIds: task.accompliceIds || [],
+    auditorIds: task.auditorIds || [],
     createdDate: '',
     updatedDate: '',
     dueDate: task.deadline || undefined,
@@ -82,6 +96,7 @@ function toBxTask(task: SprintTask): BxTask {
     timeEntries: [],
     subtasks: [],
     stageId: task.stageId,
+    tags,
   };
 }
 

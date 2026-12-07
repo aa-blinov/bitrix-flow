@@ -3395,6 +3395,40 @@ test('спринты: добавить из бэклога переводит в
   await expect(week.getByText('Вторая из бэклога')).toBeVisible();
 });
 
+test('спринты: карточка задачи показывает метаполя и сохраняет теги при смене размера', async ({
+  page,
+}) => {
+  const task = sprintTask('301', 'Задача недели', {
+    size: 'XS',
+    prio: 'P2',
+    kind: 'feature',
+    sprintId: '201',
+  });
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [task]);
+  await mockSprintBoard(page, boardFixture([active], []));
+  let savedTags: string[] = [];
+  await page.route('**/api/bitrix/tasks.task.update', async (route) => {
+    const raw = route.request().postData() || '';
+    const fields = JSON.parse(new URLSearchParams(raw).get('fields') || '{}');
+    savedTags = fields.TAGS || [];
+    await route.fulfill({ json: { result: { task: { id: '301' } } } });
+  });
+  await page.goto('/sprints');
+  await page
+    .getByRole('region', { name: 'Текущая неделя' })
+    .getByRole('button', { name: 'Задача недели' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('combobox', { name: 'Размер задачи' })).toContainText('XS');
+  await expect(dialog.getByRole('combobox', { name: 'Приоритет' })).toContainText('P2');
+  await expect(dialog.getByRole('combobox', { name: 'Тип' })).toContainText('Фича');
+  await dialog.getByRole('combobox', { name: 'Размер задачи' }).click();
+  await page.getByRole('option', { name: 'M', exact: true }).click();
+  await expect.poll(() => savedTags.length).toBeGreaterThan(0);
+  expect(savedTags).toEqual(expect.arrayContaining(['M', 'P2', 'Фича', 'sprint:201']));
+  expect(savedTags).not.toContain('XS');
+});
+
 test('спринты: общий экран, создание недели без скрама', async ({ page }) => {
   const api = await mockSprintBoard(page, boardFixture([], []));
   await page.goto('/sprints');

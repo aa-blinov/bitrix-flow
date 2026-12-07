@@ -43,6 +43,10 @@ export type SprintTask = {
   done: boolean;
   responsibleId: string;
   responsibleName: string;
+  creatorId?: string;
+  creatorName?: string;
+  accompliceIds?: string[];
+  auditorIds?: string[];
   deadline: string | null;
   estimateHours: number;
   size: TaskSize | null;

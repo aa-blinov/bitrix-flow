@@ -65,6 +65,10 @@ export type SprintMirrorRow = {
   rawStatus: string;
   responsibleId: string;
   responsibleName: string;
+  creatorId?: string;
+  creatorName?: string;
+  accompliceIds?: string[];
+  auditorIds?: string[];
   deadline: unknown;
   estimate: number;
   stageId: string;
@@ -196,6 +200,10 @@ function toSprintTask(row: SprintMirrorRow, hours: SizeHours = SIZE_HOURS): Spri
     done: row.rawStatus === '5',
     responsibleId,
     responsibleName: responsibleId ? String(row.responsibleName || '') : '',
+    creatorId: personId(row.creatorId),
+    creatorName: String(row.creatorName || ''),
+    accompliceIds: (row.accompliceIds || []).map(String),
+    auditorIds: (row.auditorIds || []).map(String),
     deadline: row.deadline ? String(row.deadline) : null,
     estimateHours: round((Number(row.estimate) || 0) / 3600),
     size,
@@ -459,6 +467,10 @@ async function projectRows(
           rawStatus: 1,
           responsibleId: 1,
           responsibleName: 1,
+          creatorId: 1,
+          creatorName: 1,
+          accompliceIds: 1,
+          auditorIds: 1,
           deadline: 1,
           estimate: 1,
           stageId: 1,
