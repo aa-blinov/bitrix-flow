@@ -953,11 +953,6 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
     [locale],
   );
 
-  const kindLabel = () => {
-    const kind = kindFromTags(task.tags || []);
-    return kind ? t(KIND_LABELS[kind]) : '—';
-  };
-
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
   const subtasksPanelId = `task-subtasks-${task.id}`;
   const detailsPanelId = `task-details-${task.id}`;
@@ -977,7 +972,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
 
   const assigneeOptions = useMemo(
     () => [
-      { value: 'unassigned', label: t('Не назначен') },
+      { value: 'unassigned', label: '—' },
       ...users.map((user) => ({ value: user.id, label: userLabel(user) })),
     ],
     [users, userLabel, locale],
@@ -1749,7 +1744,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                         className="-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium text-ink hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
                         onClick={() => setEditingField('assigneeId')}
                       >
-                        {task.assigneeName || t('Не назначен')}
+                        {task.assigneeName || '—'}
                       </button>
                     )}
                   </div>
@@ -1773,7 +1768,7 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                           )
                         }
                         options={[
-                          { value: '', label: t('Без размера') },
+                          { value: '', label: '—' },
                           // XL только у задачи вне спринта: в спринт её не пускают.
                           ...(inSprint ? SPRINT_SIZES : TASK_SIZES).map((size) => ({
                             value: size,
@@ -1908,32 +1903,21 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Flag size={12} strokeWidth={1.7} /> {t('Приоритет')}
                     </p>
-                    {editingField === 'prio' ? (
-                      <SelectField
-                        variant="boxed"
-                        aria-label={t('Приоритет')}
-                        value={prioFromTags(task.tags || []) || ''}
-                        onChange={(event) =>
-                          void handleUpdateField(
-                            'tags',
-                            withPrioTag(
-                              task.tags || [],
-                              (event.target.value || null) as TaskPrio | null,
-                            ),
-                          )
-                        }
-                        options={prioOptions}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`${t('Изменить')}: ${t('Приоритет')}`}
-                        className="-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
-                        onClick={() => setEditingField('prio')}
-                      >
-                        {prioFromTags(task.tags || []) || '—'}
-                      </button>
-                    )}
+                    <SelectField
+                      variant="boxed"
+                      aria-label={t('Приоритет')}
+                      value={prioFromTags(task.tags || []) || ''}
+                      onChange={(event) =>
+                        void handleUpdateField(
+                          'tags',
+                          withPrioTag(
+                            task.tags || [],
+                            (event.target.value || null) as TaskPrio | null,
+                          ),
+                        )
+                      }
+                      options={prioOptions}
+                    />
                   </div>
 
                   {/* Type */}
@@ -1941,32 +1925,21 @@ export default function TaskModal({ task, onClose }: { task: BxTask; onClose: ()
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Tag size={12} strokeWidth={1.7} /> {t('Тип')}
                     </p>
-                    {editingField === 'kind' ? (
-                      <SelectField
-                        variant="boxed"
-                        aria-label={t('Тип')}
-                        value={kindFromTags(task.tags || []) || ''}
-                        onChange={(event) =>
-                          void handleUpdateField(
-                            'tags',
-                            withKindTag(
-                              task.tags || [],
-                              (event.target.value || null) as TaskKind | null,
-                            ),
-                          )
-                        }
-                        options={kindOptions}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`${t('Изменить')}: ${t('Тип')}`}
-                        className="-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
-                        onClick={() => setEditingField('kind')}
-                      >
-                        {kindLabel()}
-                      </button>
-                    )}
+                    <SelectField
+                      variant="boxed"
+                      aria-label={t('Тип')}
+                      value={kindFromTags(task.tags || []) || ''}
+                      onChange={(event) =>
+                        void handleUpdateField(
+                          'tags',
+                          withKindTag(
+                            task.tags || [],
+                            (event.target.value || null) as TaskKind | null,
+                          ),
+                        )
+                      }
+                      options={kindOptions}
+                    />
                   </div>
 
                   {/* Deadline */}

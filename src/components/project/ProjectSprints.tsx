@@ -834,7 +834,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
                 value={task.responsibleId}
                 disabled={busy}
                 options={[
-                  { value: '', label: t('Не назначен') },
+                  { value: '', label: '—' },
                   ...users.map((user) => ({
                     value: user.id,
                     label: user.name,
@@ -969,7 +969,7 @@ const SprintTaskCard = memo(function SprintTaskCard({
           value={task.responsibleId}
           disabled={busy}
           options={[
-            { value: '', label: t('Не назначен') },
+            { value: '', label: '—' },
             ...users.map((user) => ({
               value: user.id,
               label: user.name,
@@ -2990,7 +2990,7 @@ export default function ProjectSprints({
               value={addAssignee}
               onChange={(event) => setAddAssignee(event.target.value)}
               options={[
-                { value: '', label: t('Не назначен') },
+                { value: '', label: '—' },
                 ...users.map((user) => ({ value: user.id, label: user.name })),
               ]}
             />

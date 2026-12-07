@@ -814,14 +814,10 @@ const FieldControls = memo(function FieldControls({
   };
   const assignee = () => (
     <InlineSelect
-      label={
-        task.assigneeName ||
-        users.find((user) => user.id === task.assigneeId)?.name ||
-        t('Не назначен')
-      }
+      label={task.assigneeName || users.find((user) => user.id === task.assigneeId)?.name || '—'}
       value={task.assigneeId || 'unassigned'}
       options={[
-        { value: 'unassigned', label: t('Не назначен') },
+        { value: 'unassigned', label: '—' },
         ...users.map((user) => ({ value: user.id, label: user.name })),
       ]}
       onChange={(value) =>
@@ -859,10 +855,10 @@ const FieldControls = memo(function FieldControls({
     const sizes = sprintIdFromTags(task.tags || []) ? SPRINT_SIZES : TASK_SIZES;
     return (
       <InlineSelect
-        label={current || t('Без размера')}
+        label={current || '—'}
         value={current || ''}
         options={[
-          { value: '', label: t('Без размера') },
+          { value: '', label: '—' },
           ...sizes.map((item) => ({
             value: item,
             // Часы размера настраиваются в настройках, поэтому в списке только имя размера.
@@ -2439,12 +2435,7 @@ export default function TaskGrid({
             </div>
           )}
         </div>
-        <div
-          className={`min-h-72 p-0 transition-opacity ${
-            isServerPagePending && serverPageReady && tasks.length > 0 ? 'opacity-60' : ''
-          }`}
-          aria-busy={isServerPagePending}
-        >
+        <div className="min-h-72 p-0" aria-busy={isServerPagePending}>
           {/* Полоса сразу, без задержки: листание не должно выглядеть зависанием. */}
           {isServerPagePending && serverPageReady && tasks.length > 0 && (
             <div role="status" aria-label={t('Загрузка…')} className="h-0.5 w-full bg-line">

@@ -69,6 +69,8 @@ test('карточка задачи открывается по названию
   });
   // Подзадачи догружаются отдельно: ждём их, иначе снимок зависит от скорости сети.
   await expect(dialog.getByText('Спроектировать схему GraphQL')).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Приоритет' })).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Тип' })).toBeVisible();
   await expect(page).toHaveScreenshot('task-modal.png', { mask: [page.locator('time')] });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -4349,7 +4351,7 @@ test('все задачи: колонка «Размер» ставит разм
   await page.getByRole('button', { name: 'Поля', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Размер', exact: true }).check();
   await page.keyboard.press('Escape');
-  const select = page.getByRole('combobox', { name: /^Размер: Без размера/ }).first();
+  const select = page.getByRole('combobox', { name: /^Размер: —/ }).first();
   await expect(select).toBeVisible();
   // Размер уходит обычным тегом `M`, без префикса `size:`, как его ставит команда руками.
   const saved = page.waitForRequest((request) => {
