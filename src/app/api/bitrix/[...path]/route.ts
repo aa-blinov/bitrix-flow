@@ -15,6 +15,7 @@ import {
   assertSprintProjectChange,
   assertSprintServiceNotDeleted,
   assertSprintServiceStatusNotChanged,
+  assertSprintServiceUpdateAllowed,
   SprintError,
 } from '@/lib/sprints';
 
@@ -529,9 +530,29 @@ async function handleRequest(req: NextRequest, method: string) {
         throw error;
       }
     }
+    if (method === 'tasks.task.add' && person.user.role !== 'admin' && params.fields) {
+      const fields = JSON.parse(params.fields || '{}');
+      if (isSprintService(bitrixTaskTags(fields.TAGS)))
+        return NextResponse.json(
+          {
+            error: 'SERVICE_TASK_CREATE_FORBIDDEN',
+            message: 'Служебную задачу спринта может создавать только администратор',
+          },
+          { status: 403 },
+        );
+    }
     if (method === 'tasks.task.update' && params.taskId && params.fields) {
       const fields = JSON.parse(params.fields || '{}');
       try {
+        if (
+          person.user.role !== 'admin' &&
+          (await mirrorSprintService(memberId, params.taskId)) !== false
+        )
+          await assertSprintServiceUpdateAllowed(
+            (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
+            params.taskId,
+            false,
+          );
         if (
           fields.STATUS !== undefined ||
           fields.status !== undefined ||

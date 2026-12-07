@@ -3172,14 +3172,18 @@ function sprintFixture(
     dateEnd: '2026-12-13T23:59:59+03:00',
     ownerId: '1',
     ownerName: 'Анна Кузнецова',
+    canManage: true,
     tasks,
     stats: sprintStats(tasks),
   };
 }
 
 function boardFixture(sprints: Sprint[], backlog: SprintTask[]): SprintBoard {
-  // Сервер отдаёт статистику спринтов сразу, а не после первой записи.
-  for (const sprint of sprints) sprint.stats = sprintStats(sprint.tasks);
+  // Сервер отдаёт статистику и права сразу, а не после первой записи.
+  for (const sprint of sprints) {
+    sprint.stats = sprintStats(sprint.tasks);
+    sprint.canManage ??= true;
+  }
   return {
     scope: 'global',
     projectId: '',
@@ -3187,6 +3191,7 @@ function boardFixture(sprints: Sprint[], backlog: SprintTask[]): SprintBoard {
     backlog,
     backlogStats: sprintStats(backlog),
     sizeHours: SIZE_HOURS,
+    canCreateForOthers: true,
   };
 }
 
@@ -3844,19 +3849,20 @@ test('спринты: новая неделя наследует ответст�
   );
 });
 
-test('спринты: обычный участник создаёт неделю только на себя', async ({ page }) => {
+test('спринты: обычный участник не создаёт неделю', async ({ page }) => {
   const active = sprintFixture('201', 'Текущая неделя', 'active');
   active.ownerId = '2';
   active.ownerName = 'Дмитрий Соколов';
-  await mockSprintBoard(page, boardFixture([active], []));
+  active.canManage = false;
+  const board = boardFixture([active], []);
+  board.canCreateForOthers = false;
+  await mockSprintBoard(page, board);
   await page.goto('/sprints');
-  await page.getByRole('button', { name: 'Новая неделя' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
-  const responsible = dialog.getByRole('combobox', { name: 'Ответственный' });
-  await expect(responsible).toContainText('Анна Кузнецова');
-  await responsible.click();
-  await expect(page.getByRole('option', { name: 'Анна Кузнецова' })).toBeVisible();
-  await expect(page.getByRole('option', { name: 'Дмитрий Соколов' })).toHaveCount(0);
+
+  const create = page.getByRole('button', { name: 'Новая неделя' });
+  await expect(create).toBeDisabled();
+  await expect(page.getByText('Управлять неделей может только администратор')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Новая неделя' })).toHaveCount(0);
 });
 
 test('спринты: задачу перетаскивают из бэклога в неделю', async ({ page }) => {
@@ -4577,7 +4583,7 @@ test('спринты: чужой неделей не управляют, но з
   await page.goto('/sprints');
 
   const week = page.getByRole('region', { name: 'Чужая неделя' });
-  await expect(week.getByText('Управляет ответственный недели')).toBeVisible();
+  await expect(week.getByText('Управлять неделей может только администратор')).toBeVisible();
   await expect(week.getByRole('button', { name: 'Стоп' })).toBeDisabled();
   await expect(week.getByRole('button', { name: 'Завершить' })).toBeDisabled();
   await expect(week.getByRole('button', { name: 'Изменить неделю' })).toBeDisabled();

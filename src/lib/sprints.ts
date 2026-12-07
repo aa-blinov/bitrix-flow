@@ -124,20 +124,11 @@ const taskProjectId = (task: Record<string, any>) => {
   return field(task, 'groupId', 'group_id', 'GROUP_ID') || '0';
 };
 const taskStatus = (task: Record<string, any>) => field(task, 'status', 'STATUS') || '1';
-const taskOwnerId = (task: Record<string, any>) =>
-  personId(field(task, 'responsibleId', 'RESPONSIBLE_ID'));
-
-// Управлять неделей может её ответственный или админ. Пустой ответственный это старая
-// служебная задача без владельца: её не запираем, иначе неделю не закрыть вообще.
-function assertSprintManager(task: Record<string, any>, userId: string, admin: boolean) {
+// Неделю меняет только администратор. Ответственный отвечает за работу, но не за
+// жизненный цикл общего плана команды.
+function assertSprintAdmin(admin: boolean) {
   if (admin) return;
-  const owner = taskOwnerId(task);
-  if (!owner || owner === String(userId)) return;
-  throw new SprintError(
-    'SPRINT_FORBIDDEN',
-    'Управлять неделей может её ответственный или администратор',
-    403,
-  );
+  throw new SprintError('SPRINT_FORBIDDEN', 'Управлять неделей может только администратор', 403);
 }
 const taskTitle = (task: Record<string, any>) => field(task, 'title', 'TITLE');
 const tagObject = (tags: string[]) => Object.fromEntries(tags.map((title, i) => [i, { title }]));
@@ -615,7 +606,7 @@ export async function loadSprintBoard(
     ...built,
     sprints: built.sprints.map((sprint) => ({
       ...sprint,
-      canManage: admin || !sprint.ownerId || sprint.ownerId === String(userId),
+      canManage: admin,
       result: results.get(sprint.id) || '',
     })),
     sizeHours: hours,
@@ -672,8 +663,7 @@ export async function loadMySprint(
       ownerName: String(active.responsibleName || ''),
       tasks,
       stats: sprintStats(tasks),
-      canManage:
-        admin || !personId(active.responsibleId) || personId(active.responsibleId) === userId,
+      canManage: admin,
     },
   };
 }
@@ -700,6 +690,21 @@ export async function assertSprintServiceNotDeleted(call: SprintReadCall, taskId
     throw new SprintError('SERVICE_TASK_DELETE', 'Служебную задачу спринта нельзя удалять', 409, {
       taskId,
     });
+}
+
+export async function assertSprintServiceUpdateAllowed(
+  call: SprintReadCall,
+  taskId: string,
+  admin: boolean,
+) {
+  const { tags } = await readTask(call, taskId);
+  if (isSprintService(tags) && !admin)
+    throw new SprintError(
+      'SERVICE_TASK_UPDATE_FORBIDDEN',
+      'Служебную задачу спринта может менять только администратор',
+      403,
+      { taskId },
+    );
 }
 
 export async function assertSprintServiceStatusNotChanged(call: SprintReadCall, taskId: string) {
@@ -873,7 +878,9 @@ export async function createSprint(
   projectId: string,
   input: CreateSprintInput,
   userId = memberId,
+  admin = false,
 ) {
+  assertSprintAdmin(admin);
   if (!validId(input.responsibleId))
     throw new SprintError('BAD_RESPONSIBLE', 'Некорректный исполнитель');
   const hasStart = Boolean(input.dateStart);
@@ -975,7 +982,7 @@ export async function updateSprint(
   if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
   if (taskProjectId(task) !== target.projectId)
     throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
-  assertSprintManager(task, userId, admin);
+  assertSprintAdmin(admin);
   const status = taskStatus(task);
   if (status === '5') throw new SprintError('SPRINT_COMPLETED', 'Спринт уже завершён', 409);
   const dateStart = hasStart ? input.dateStart! : field(task, 'startDatePlan', 'START_DATE_PLAN');
@@ -1037,7 +1044,7 @@ export async function startSprint(
   if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
   if (taskProjectId(task) !== target.projectId)
     throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
-  assertSprintManager(task, userId, admin);
+  assertSprintAdmin(admin);
   const status = taskStatus(task);
   if (status === '5') throw new SprintError('SPRINT_COMPLETED', 'Спринт уже завершён', 409);
   if (status === '3') return { sprintId, status: 'active' as const, alreadyActive: true };
@@ -1071,7 +1078,7 @@ export async function stopSprint(
   if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
   if (taskProjectId(task) !== target.projectId)
     throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
-  assertSprintManager(task, userId, admin);
+  assertSprintAdmin(admin);
   const status = taskStatus(task);
   if (status === '5') throw new SprintError('SPRINT_COMPLETED', 'Спринт уже завершён', 409);
   if (status !== '3') return { sprintId, status: 'planned' as const, alreadyStopped: true };
@@ -1096,7 +1103,7 @@ export async function reopenSprint(
   if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
   if (taskProjectId(task) !== target.projectId)
     throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
-  assertSprintManager(task, userId, admin);
+  assertSprintAdmin(admin);
   if (taskStatus(task) !== '5')
     throw new SprintError('SPRINT_NOT_COMPLETED', 'Спринт не завершён', 409);
   // Откат завершения: спринт возвращается в запланированные. Задачи, которые при завершении
@@ -1350,7 +1357,7 @@ export async function completeSprint(
   if (!isSprintService(tags)) throw new SprintError('NOT_SPRINT', 'Это не задача спринта', 400);
   if (taskProjectId(task) !== target.projectId)
     throw new SprintError('WRONG_PROJECT', 'Спринт относится к другому проекту', 409);
-  assertSprintManager(task, userId, admin);
+  assertSprintAdmin(admin);
   if (taskStatus(task) !== '3')
     throw new SprintError('SPRINT_NOT_ACTIVE', 'Завершить можно только активный спринт', 409);
 

@@ -115,6 +115,7 @@ for (const mode of MODES) {
         json: {
           scope: 'global',
           projectId: '',
+          canCreateForOthers: true,
           sprints: [],
           backlog: [],
           backlogStats: {

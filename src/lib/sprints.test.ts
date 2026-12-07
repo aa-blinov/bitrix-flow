@@ -3,6 +3,7 @@ import {
   assertSprintProjectChange,
   assertSprintServiceNotDeleted,
   assertSprintServiceStatusNotChanged,
+  assertSprintServiceUpdateAllowed,
   assertSafeTaskTagUpdate,
   buildSprintBoard,
   completeSprint,
@@ -248,8 +249,9 @@ describe('loadMySprint', () => {
     expect(result.sprint?.tasks.map((task) => task.id)).toEqual(['1']);
     expect(result.sprint?.stats).toMatchObject({ tasks: 1, plannedHours: 6, doneHours: 0 });
     expect(result.sprint?.stats.people.map((person) => person.id)).toEqual(['7']);
+    expect(result.sprint?.canManage).toBe(false);
   });
-  it('разрешает управлять старой неделей без ответственного', async () => {
+  it('не даёт управлять старой неделей без ответственного без админских прав', async () => {
     const rows = [
       row({
         taskId: '100',
@@ -271,8 +273,10 @@ describe('loadMySprint', () => {
     });
 
     const board = await loadSprintBoard(call as unknown as Call, 'member', '10', '7');
+    const adminBoard = await loadSprintBoard(call as unknown as Call, 'member', '10', '7', true);
 
-    expect(board.sprints[0].canManage).toBe(true);
+    expect(board.sprints[0].canManage).toBe(false);
+    expect(adminBoard.sprints[0].canManage).toBe(true);
   });
 });
 
@@ -459,6 +463,7 @@ describe('global sprint scope', () => {
         '',
         { responsibleId: '1', name: 'Общий спринт' },
         '706',
+        true,
       ),
     ).resolves.toMatchObject({ sprintId: '100', name: 'Общий спринт' });
     expect(call).toHaveBeenCalledWith(
@@ -470,6 +475,15 @@ describe('global sprint scope', () => {
       true,
     );
     expect(call.mock.calls.some(([method]) => method === 'sonet_group.user.add')).toBe(false);
+  });
+
+  it('does not let a non-admin create a week', async () => {
+    const call = vi.fn() as Call;
+
+    await expect(
+      createSprint(call, 'member', '10', { responsibleId: '1' }, '1'),
+    ).rejects.toMatchObject({ portalCode: 'SPRINT_FORBIDDEN', status: 403 });
+    expect(call).not.toHaveBeenCalled();
   });
 
   it('moves a regular task from another project into a global sprint', async () => {
@@ -561,6 +575,7 @@ describe('global sprint scope', () => {
         '100',
         [{ taskId: '1', to: 'backlog' }],
         '707',
+        true,
       ),
     ).resolves.toMatchObject({ status: 'completed', moved: 1 });
     expect(call.mock.calls.filter(([method]) => method === 'sonet_group.user.get')).toHaveLength(1);
@@ -600,7 +615,7 @@ describe('global sprint scope', () => {
         '100',
         [{ taskId: '1', to: 'backlog' }],
         '707',
-        false,
+        true,
         'Итог недели',
       ),
     ).resolves.toMatchObject({ status: 'completed', moved: 1, commentSaved: false });
@@ -668,6 +683,7 @@ describe('sprint task mutations', () => {
         dateEnd: '2026-12-13T23:59:59+03:00',
       },
       '1',
+      true,
     );
 
     expect(result).toEqual({
@@ -747,11 +763,19 @@ describe('sprint task mutations', () => {
     });
 
     await expect(
-      updateSprint(call as unknown as Call, 'member', '10', '100', {
-        name: 'Спринт',
-        goal: 'Цель',
-        responsibleId: '2',
-      }),
+      updateSprint(
+        call as unknown as Call,
+        'member',
+        '10',
+        '100',
+        {
+          name: 'Спринт',
+          goal: 'Цель',
+          responsibleId: '2',
+        },
+        'member',
+        true,
+      ),
     ).rejects.toMatchObject({ portalCode: code });
     expect(call.mock.calls.some(([method]) => method === 'tasks.task.update')).toBe(false);
     expect(updateOne).not.toHaveBeenCalled();
@@ -770,7 +794,7 @@ describe('sprint task mutations', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it('lets only the sprint owner or an admin start and edit a week', async () => {
+  it('lets only an admin start and edit a week', async () => {
     const make = () =>
       vi.fn(async (method: string, params: any) => {
         if (method === 'tasks.task.get') {
@@ -780,29 +804,37 @@ describe('sprint task mutations', () => {
           };
         }
         if (method === 'tasks.task.start') return true;
+        if (method === 'tasks.task.update') return { task: { id: '5' } };
         if (method === 'tasks.task.list') return { tasks: [] };
         throw new Error(`Unexpected method ${method}`);
       });
 
-    // Чужую неделю нельзя ни запустить, ни править.
+    // Даже ответственный недели не может ни запустить, ни править.
     await expect(
-      startSprint(make() as unknown as Call, 'member', '10', '5', '2'),
+      startSprint(make() as unknown as Call, 'member', '10', '5', '1'),
     ).rejects.toMatchObject({ portalCode: 'SPRINT_FORBIDDEN', status: 403 });
     await expect(
       updateSprint(make() as unknown as Call, 'member', '10', '5', {
-        name: 'Чужая неделя',
+        name: 'Неделя',
         goal: '',
-        responsibleId: '2',
+        responsibleId: '1',
       }),
     ).rejects.toMatchObject({ portalCode: 'SPRINT_FORBIDDEN' });
 
-    // Ответственный и админ проходят.
-    await expect(
-      startSprint(make() as unknown as Call, 'member', '10', '5', '1'),
-    ).resolves.toMatchObject({ status: 'active' });
     await expect(
       startSprint(make() as unknown as Call, 'member', '10', '5', '2', true),
     ).resolves.toMatchObject({ status: 'active' });
+    await expect(
+      updateSprint(
+        make() as unknown as Call,
+        'member',
+        '10',
+        '5',
+        { name: 'Неделя', goal: '', responsibleId: '1' },
+        '2',
+        true,
+      ),
+    ).resolves.toMatchObject({ sprintId: '5' });
   });
 
   it('stops an active sprint and reopens a completed one, refusing the wrong state', async () => {
@@ -817,24 +849,32 @@ describe('sprint task mutations', () => {
       });
 
     const active = make('3');
-    await expect(stopSprint(active as unknown as Call, 'm', '10', '5')).resolves.toEqual({
-      sprintId: '5',
-      status: 'planned',
-    });
+    await expect(stopSprint(active as unknown as Call, 'm', '10', '5', 'm', true)).resolves.toEqual(
+      {
+        sprintId: '5',
+        status: 'planned',
+      },
+    );
     expect(active).toHaveBeenCalledWith('tasks.task.pause', { taskId: 5 }, true);
     expect(updateOne.mock.calls.at(-1)?.[1].$set.data.status).toBe('2');
 
-    await expect(stopSprint(make('5') as unknown as Call, 'm', '10', '5')).rejects.toMatchObject({
+    await expect(
+      stopSprint(make('5') as unknown as Call, 'm', '10', '5', 'm', true),
+    ).rejects.toMatchObject({
       portalCode: 'SPRINT_COMPLETED',
     });
 
     const done = make('5');
-    await expect(reopenSprint(done as unknown as Call, 'm', '10', '5')).resolves.toEqual({
-      sprintId: '5',
-      status: 'planned',
-    });
+    await expect(reopenSprint(done as unknown as Call, 'm', '10', '5', 'm', true)).resolves.toEqual(
+      {
+        sprintId: '5',
+        status: 'planned',
+      },
+    );
     expect(done).toHaveBeenCalledWith('tasks.task.renew', { taskId: 5 }, true);
-    await expect(reopenSprint(make('3') as unknown as Call, 'm', '10', '5')).rejects.toMatchObject({
+    await expect(
+      reopenSprint(make('3') as unknown as Call, 'm', '10', '5', 'm', true),
+    ).rejects.toMatchObject({
       portalCode: 'SPRINT_NOT_COMPLETED',
     });
   });
@@ -1145,9 +1185,15 @@ describe('sprint task mutations', () => {
     });
 
     await expect(
-      completeSprint(portal as unknown as Call, 'member', '10', '100', [
-        { taskId: '1', to: 'backlog' },
-      ]),
+      completeSprint(
+        portal as unknown as Call,
+        'member',
+        '10',
+        '100',
+        [{ taskId: '1', to: 'backlog' }],
+        'member',
+        true,
+      ),
     ).rejects.toMatchObject({
       portalCode: 'SPRINT_MOVE_FAILED',
       details: { moved: 0, failedTaskId: '1' },
@@ -1164,6 +1210,12 @@ describe('sprint task mutations', () => {
       throw new Error(`Unexpected method ${method}`);
     });
 
+    await expect(
+      assertSprintServiceUpdateAllowed(portal as unknown as Call, '100', false),
+    ).rejects.toMatchObject({ portalCode: 'SERVICE_TASK_UPDATE_FORBIDDEN', status: 403 });
+    await expect(
+      assertSprintServiceUpdateAllowed(portal as unknown as Call, '100', true),
+    ).resolves.toBeUndefined();
     await expect(
       assertSprintServiceNotDeleted(portal as unknown as Call, '100'),
     ).rejects.toMatchObject({ portalCode: 'SERVICE_TASK_DELETE' });

@@ -76,15 +76,6 @@ export async function POST(req: NextRequest) {
       switch (body.action) {
         case 'createSprint':
           if (!responsibleId) return bad('BAD_RESPONSIBLE');
-          // Неделю можно завести только на себя: иначе её тут же нельзя будет запустить.
-          if (!admin && responsibleId !== userId)
-            return NextResponse.json(
-              {
-                error: 'SPRINT_FORBIDDEN',
-                message: 'Создать неделю можно только на себя или от имени администратора',
-              },
-              { status: 403 },
-            );
           return NextResponse.json(
             await createSprint(
               call,
@@ -98,6 +89,7 @@ export async function POST(req: NextRequest) {
                 dateEnd: dateEnd || undefined,
               },
               userId,
+              admin,
             ),
           );
         case 'updateSprint': {

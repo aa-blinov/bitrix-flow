@@ -1308,10 +1308,8 @@ export default function ProjectSprints({
   // Переключаемся между текущей неделей и запланированными заранее.
   const liveSprints = [...(active ? [active] : []), ...planned];
   const shown = liveSprints.find((sprint) => sprint.id === shownId) || liveSprints[0] || null;
-  // Сервер уже посчитал право, но старые ответы без поля считаем по владельцу.
-  const canManage = shown
-    ? (shown.canManage ?? (!shown.ownerId || shown.ownerId === currentUser.id))
-    : false;
+  // Сервер уже посчитал право. Ответственный недели больше не управляет её жизненным циклом.
+  const canManage = shown?.canManage === true;
   // На телефоне первая колонка «Новая» часто пустая, а работа стоит в «Готово»
   // за краем экрана. Показываем первую колонку, где реально есть задачи.
   useEffect(() => {
@@ -1945,8 +1943,7 @@ export default function ProjectSprints({
     const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
     setName(t('Неделя {0}–{1}', day(dates.dateStart), day(dates.dateEnd)));
     setGoal('');
-    // Админ может назначить другого ответственного, обычному участнику
-    // сервер разрешает создать неделю только на себя.
+    // Неделю создаёт только администратор и сразу назначает ответственного.
     setResponsibleId(
       board?.canCreateForOthers && previousSprint?.ownerId
         ? previousSprint.ownerId
@@ -2243,7 +2240,12 @@ export default function ProjectSprints({
         <Button
           size="sm"
           className="shrink-0 sm:ml-auto"
-          disabled={busy || !board}
+          disabled={busy || !board || !board.canCreateForOthers}
+          title={
+            board && !board.canCreateForOthers
+              ? t('Создавать недели может только администратор')
+              : undefined
+          }
           onClick={openCreate}
         >
           {t('Новая неделя')}
@@ -2333,7 +2335,7 @@ export default function ProjectSprints({
                       )}
                       {!canManage && (
                         <span className="text-xs text-ink-faint">
-                          {t('Управляет ответственный недели')}
+                          {t('Управлять неделей может только администратор')}
                         </span>
                       )}
                       {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
@@ -2359,7 +2361,11 @@ export default function ProjectSprints({
                           size="sm"
                           variant="quiet"
                           disabled={busy || !canManage}
-                          title={!canManage ? t('Управляет ответственный недели') : undefined}
+                          title={
+                            !canManage
+                              ? t('Управлять неделей может только администратор')
+                              : undefined
+                          }
                           onClick={() => openEdit(shown)}
                         >
                           <span className="sm:hidden">{t('Изменить')}</span>
@@ -2371,7 +2377,11 @@ export default function ProjectSprints({
                               size="sm"
                               variant="quiet"
                               disabled={busy || !canManage}
-                              title={!canManage ? t('Управляет ответственный недели') : undefined}
+                              title={
+                                !canManage
+                                  ? t('Управлять неделей может только администратор')
+                                  : undefined
+                              }
                               onClick={() => void stopActive(shown)}
                             >
                               {t('Стоп')}
@@ -2381,7 +2391,11 @@ export default function ProjectSprints({
                               variant="quiet"
                               className="max-sm:order-first"
                               disabled={busy || !canManage}
-                              title={!canManage ? t('Управляет ответственный недели') : undefined}
+                              title={
+                                !canManage
+                                  ? t('Управлять неделей может только администратор')
+                                  : undefined
+                              }
                               onClick={() => openComplete(shown)}
                             >
                               {t('Завершить')}
@@ -2401,7 +2415,7 @@ export default function ProjectSprints({
                               disabled={busy || !canManage || Boolean(active)}
                               title={
                                 !canManage
-                                  ? t('Управляет ответственный недели')
+                                  ? t('Управлять неделей может только администратор')
                                   : active
                                     ? t('Сначала завершите текущую неделю')
                                     : undefined
@@ -2608,12 +2622,16 @@ export default function ProjectSprints({
                         {t('Текущая неделя не выбрана')}
                       </h2>
                       <p className="text-xs text-ink-soft">
-                        {t('Создайте неделю, чтобы переносить в неё задачи.')}
+                        {board.canCreateForOthers
+                          ? t('Создайте неделю, чтобы переносить в неё задачи.')
+                          : t('Создавать недели может только администратор')}
                       </p>
                     </div>
-                    <Button size="sm" onClick={openCreate}>
-                      {t('Создать неделю')}
-                    </Button>
+                    {board.canCreateForOthers && (
+                      <Button size="sm" onClick={openCreate}>
+                        {t('Создать неделю')}
+                      </Button>
+                    )}
                   </section>
                 )}
                 <TaskFilterBar
@@ -2955,10 +2973,10 @@ export default function ProjectSprints({
                           <Button
                             size="sm"
                             variant="quiet"
-                            disabled={busy || sprint.canManage === false}
+                            disabled={busy || sprint.canManage !== true}
                             title={
-                              sprint.canManage === false
-                                ? t('Управляет ответственный недели')
+                              sprint.canManage !== true
+                                ? t('Управлять неделей может только администратор')
                                 : undefined
                             }
                             onClick={() => void reopenCompleted(sprint)}
