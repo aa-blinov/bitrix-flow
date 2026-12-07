@@ -252,7 +252,9 @@ function dateWithKeptTime(day: string, previous?: string): string | null {
 }
 const PAGE_SIZE = 50;
 // На телефоне 50 карточек — семь экранов прокрутки до пагинации.
-const MOBILE_PAGE_SIZE = 20;
+// 20 карточек с тегами и полями давали до 1600 узлов на телефоне. Десять
+// держат первый экран лёгким, пагинация остаётся той же.
+const MOBILE_PAGE_SIZE = 10;
 
 type SortKey =
   | 'title'

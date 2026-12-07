@@ -181,7 +181,9 @@ export default function ProjectPage() {
     if (isRehydrated && projectId && projectId !== selectedProjectId) {
       // Холодную доску стадии приходят вместе с колонками. Остальным видам
       // и прогретому кэшу нужен обычный запрос, чтобы не задержать открытие.
-      setSelectedProject(projectId, { deferStages: effectiveView === 'kanban' });
+      // Стадии нужны списку. Канбан получает их своим bootstrap, а остальные
+      // виды не должны ждать отдельный task.stages.get на каждом открытии.
+      setSelectedProject(projectId, { deferStages: effectiveView !== 'grid' });
     }
   }, [isRehydrated, projectId, selectedProjectId, setSelectedProject, effectiveView]);
 
@@ -258,20 +260,25 @@ export default function ProjectPage() {
     let cancelled = false;
     setStats(null);
     setStatsError(false);
-    void fetch(`/api/tasks/stats?projectId=${encodeURIComponent(projectId)}`)
-      .then((response) => {
-        if (!response.ok) throw new Error();
-        return response.json();
-      })
-      .then((data) => {
-        if (!data || typeof data.total !== 'number') throw new Error();
-        if (!cancelled) setStats(data);
-      })
-      .catch(() => {
-        if (!cancelled) setStatsError(true);
-      });
+    // Счётчики шапки не блокируют контент: на телефоне они отбирали main thread
+    // у первого рендера вида проекта.
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/tasks/stats?projectId=${encodeURIComponent(projectId)}`)
+        .then((response) => {
+          if (!response.ok) throw new Error();
+          return response.json();
+        })
+        .then((data) => {
+          if (!data || typeof data.total !== 'number') throw new Error();
+          if (!cancelled) setStats(data);
+        })
+        .catch(() => {
+          if (!cancelled) setStatsError(true);
+        });
+    }, 1500);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [projectId, statsAttempt]);
   const completedTasks = stats?.done;

@@ -719,7 +719,7 @@ export default function Messenger() {
                       onClick={() => setActiveId(dialog.id)}
                       // На телефоне меню «…» видно всегда: строка оставляет ему место справа,
                       // иначе кнопка ложилась поверх даты последнего сообщения.
-                      className={`flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left group-hover:bg-surface-2 max-sm:pr-12 ${
+                      className={`flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left group-hover:bg-surface-2 max-sm:pr-12 [content-visibility:auto] [contain-intrinsic-size:auto_64px] ${
                         dialog.id === activeId ? 'bg-surface-2' : ''
                       }`}
                     >

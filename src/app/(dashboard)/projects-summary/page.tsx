@@ -495,7 +495,10 @@ export default function ProjectsSummaryPage() {
               {isMobile ? (
                 <div className="divide-y divide-line">
                   {shown.map((project) => (
-                    <article key={project.id} className="space-y-3 py-3">
+                    <article
+                      key={project.id}
+                      className="space-y-3 py-3 [content-visibility:auto] [contain-intrinsic-size:auto_220px]"
+                    >
                       <div>
                         <Link
                           className="inline-block py-3 font-medium leading-snug hover:underline md:py-0"
