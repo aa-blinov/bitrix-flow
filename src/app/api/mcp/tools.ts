@@ -962,8 +962,8 @@ export const TOOLS: Tool[] = [
     name: 'sprint_board',
     description:
       'Общие недельные спринты команды BitrixFlow из задач всех проектов: активный и запланированные ' +
-      'спринты, даты, задачи, прогресс, ёмкость по людям в часах и общий бэклог. Размеры XS=3 ч, ' +
-      'S=6 ч, M=18 ч, L=30 ч. XL требует декомпозиции. project_id необязателен и оставляет проектный режим.',
+      'спринты, даты, задачи, прогресс, ёмкость по людям в часах и общий бэклог. Актуальные часы ' +
+      'размеров приходят в sizeHours. XL требует декомпозиции. project_id необязателен и оставляет проектный режим.',
     inputSchema: {
       type: 'object',
       properties: { project_id: { type: 'string', description: 'Необязательный ID проекта' } },
@@ -992,6 +992,7 @@ export const TOOLS: Tool[] = [
       });
       return {
         scope: board.scope,
+        sizeHours: board.sizeHours,
         sprints: board.sprints.map((sprint) => ({
           id: sprint.id,
           name: sprint.name,
@@ -1001,7 +1002,11 @@ export const TOOLS: Tool[] = [
           stats: sprint.stats,
           tasks: sprint.tasks.map(task),
         })),
-        backlog: { stats: board.backlogStats, tasks: board.backlog.map(task) },
+        backlog: {
+          stats: board.backlogStats,
+          tasks: board.backlog.map(task),
+          partial: board.backlogPartial === true,
+        },
       };
     },
   },
@@ -1009,7 +1014,9 @@ export const TOOLS: Tool[] = [
     name: 'move_task_to_sprint',
     description:
       'Перенести задачу любого проекта в общий недельный спринт (sprint_id из sprint_board) или обратно ' +
-      'в бэклог (to: "backlog"). Перенос пишет отметку в историю задачи Битрикса.',
+      'в бэклог (to: "backlog"). Перед переносом проверь ёмкость в sprint_board: перегруз требует явного ' +
+      'подтверждения пользователя. XL в спринт не попадает, завершённый спринт недоступен. Перенос пишет ' +
+      'отметку в историю задачи Битрикса.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1020,13 +1027,13 @@ export const TOOLS: Tool[] = [
       required: ['task_id', 'to'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     async run(args, cookie) {
       const to = args.to === 'backlog' ? 'backlog' : id(args.to);
       const projectId = args.project_id === undefined ? '' : id(args.project_id);
       if ((args.project_id !== undefined && !projectId) || !id(args.task_id) || !to)
         throw new ToolError('task_id и to обязательны, project_id должен быть числом');
-      await callRoute(
+      const result = (await callRoute(
         sprintsPost,
         '/api/sprints',
         cookie,
@@ -1040,8 +1047,13 @@ export const TOOLS: Tool[] = [
             to,
           },
         },
-      );
-      return { moved: id(args.task_id), to };
+      )) as { taskId: string; sprintId: string | null; historySaved: boolean; moved: boolean };
+      return {
+        task: result.taskId,
+        to: result.sprintId ?? 'backlog',
+        moved: result.moved,
+        historySaved: result.historySaved,
+      };
     },
   },
   {
