@@ -1182,6 +1182,31 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           вертикальные секции по фазам, перенос — из меню карточки. */}
       {isMobile && boardReady && (!isLoading || filteredTasks.length > 0) && (
         <div className="flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
+          {!filteredTasks.length && (
+            <EmptyState
+              icon={<Search size={28} strokeWidth={1.7} />}
+              title={t('Нет задач')}
+              description={
+                activeFiltersCount > 0 || taskSearch
+                  ? t('По выбранным фильтрам ничего не найдено.')
+                  : t('Здесь пока пусто — создайте первую задачу.')
+              }
+              actions={
+                activeFiltersCount > 0 || taskSearch ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setTaskFilters(EMPTY_FILTERS);
+                      setTaskSearch('');
+                    }}
+                  >
+                    {t('Сбросить фильтры')}
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
           {allStages.map((stage) => {
             const colTasks = tasksByStage.get(stage.id) || [];
             const hasMore = (stagePages[stage.id]?.next ?? null) !== null;

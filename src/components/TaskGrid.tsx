@@ -2004,10 +2004,25 @@ export default function TaskGrid({
   const applyBulk = (field: 'assigneeId' | 'status', value: string) => {
     // Запоминаем прежние значения: применить статус к двадцати задачам легко,
     // а вот вернуть всё обратно вручную — нет.
-    const affected = [...selectedIds]
+    const affectedTasks = [...selectedIds]
       .map((id) => tasks.find((task) => task.id === id))
-      .filter((task): task is BxTask => Boolean(task))
-      .map((task) => ({ id: task.id }));
+      .filter((task): task is BxTask => Boolean(task));
+    if (field === 'status' && value === 'in_progress') {
+      const owners = new Map<string, string>();
+      for (const task of affectedTasks) {
+        const owner = task.assigneeId || currentUserId;
+        const first = owners.get(owner);
+        if (first && first !== task.id) {
+          gridToasts.failed(
+            t('В работе может быть только одна задача на человека'),
+            new Error(t('В выборке несколько задач одного исполнителя')),
+          );
+          return;
+        }
+        owners.set(owner, task.id);
+      }
+    }
+    const affected = affectedTasks.map((task) => ({ id: task.id }));
     void Promise.allSettled(affected.map(({ id }) => updateTaskField(id, field, value))).then(
       (results) => {
         const succeeded = affected.filter((_, index) => results[index].status === 'fulfilled');

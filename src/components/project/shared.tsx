@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import { EMPTY_FILTERS } from '@/lib/task-filters';
 import { fetchTaskGridPage } from '@/lib/task-grid-page';
@@ -97,6 +97,7 @@ export function useTaskModal(known?: BxTask[] | null) {
     },
     [known],
   );
+  const taskIds = useMemo(() => known?.map((item) => item.id) || [], [known]);
   const modal = (
     <LazyTaskModal
       task={task || null}
@@ -104,6 +105,8 @@ export function useTaskModal(known?: BxTask[] | null) {
         setTaskId(null);
         useKanbanStore.getState().bumpTasksVersion();
       }}
+      taskIds={taskIds}
+      onNavigate={(id) => void open(id)}
     />
   );
   return { open, modal };

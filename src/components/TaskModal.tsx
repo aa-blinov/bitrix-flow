@@ -1,6 +1,6 @@
 'use client';
 import { Bx24User, BxFile, BxTask, STATUS_LABELS } from '@/types/bitrix';
-import { convertBxTask, useKanbanStore, useUserDirectory } from '@/store/kanban';
+import { TaskInProgressError, useKanbanStore, useUserDirectory } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -74,7 +74,6 @@ import {
   kindFromTags,
   prioFromTags,
   sizeFromTags,
-  sprintIdFromTags,
   withKindTag,
   withPrioTag,
   withSizeTag,
@@ -400,7 +399,7 @@ export default function TaskModal({
   const [focusConflict, setFocusConflict] = useState<BxTask | null>(null);
   const taskIndex = taskIds?.indexOf(task.id) ?? -1;
   const taskTotal = taskIds?.length ?? 0;
-  const canNavigate = presentation === 'panel' && taskIndex >= 0 && taskTotal > 1;
+  const canNavigate = taskIndex >= 0 && taskTotal > 1;
   useEffect(() => {
     if (!canNavigate || !onNavigate) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -705,6 +704,10 @@ export default function TaskModal({
           },
         });
     } catch (error) {
+      if (error instanceof TaskInProgressError && field === 'status' && value === 'in_progress') {
+        setFocusConflict(error.activeTask);
+        return;
+      }
       setFieldError(error instanceof Error ? error.message : t('Не удалось сохранить изменения'));
     } finally {
       if (field === 'status') setActionsVersion((version) => version + 1);
@@ -742,30 +745,6 @@ export default function TaskModal({
     });
 
   const handleStartTask = async () => {
-    // «В работе» у человека одна задача. Раньше для проверки грузился общий
-    // список (первые 50 задач портала): «Начать» ждало его секундами, а задача
-    // в работе из-за пределов этих 50 не находилась. Спрашиваем сервер прямо.
-    let activeTask: BxTask | undefined;
-    try {
-      const params = new URLSearchParams({
-        status: 'in_progress',
-        assigneeId: String(currentUser.id),
-        limit: '5',
-      });
-      const response = await fetch(`/api/tasks/all?${params}`);
-      const data = response.ok ? await response.json() : { tasks: [] };
-      activeTask = (Array.isArray(data.tasks) ? data.tasks : [])
-        .map(convertBxTask)
-        .find((item: BxTask) => item.id !== task.id);
-    } catch {
-      // Проверка — подсказка, а не условие: без неё просто запускаем задачу.
-    }
-
-    if (activeTask) {
-      setFocusConflict(activeTask);
-      return;
-    }
-
     await handleUpdateField('status', 'in_progress');
   };
 
@@ -774,8 +753,7 @@ export default function TaskModal({
     try {
       setFieldError(null);
       setAllowedActions(null);
-      await updateTaskField(focusConflict.id, 'status', 'new');
-      await updateTaskField(task.id, 'status', 'in_progress');
+      await useKanbanStore.getState().switchInProgressTask(task.id, focusConflict);
       setFocusConflict(null);
       setActionsVersion((version) => version + 1);
     } catch (error) {
@@ -809,7 +787,7 @@ export default function TaskModal({
     try {
       // Перенос проекта не должен менять состав спринта за спиной: историю
       // membership делает экран спринтов, а общий прокси такие правки запрещает.
-      if (sprintIdFromTags(task.tags || [])) {
+      if (inSprint) {
         setFieldError(t('Сначала перенесите задачу в бэклог в разделе «Спринты».'));
         return;
       }
@@ -1941,12 +1919,25 @@ export default function TaskModal({
                       variant="boxed"
                       aria-label={t('Проект')}
                       value={task.projectId || 'none'}
-                      disabled={isSprintService}
+                      disabled={isSprintService || inSprint}
                       onChange={(event) => {
                         void handleMoveProject(event.target.value);
                       }}
                       options={projectOptions}
                     />
+                    {inSprint && (
+                      <Button
+                        variant="text"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => {
+                          onClose();
+                          router.push('/sprints?tab=backlog');
+                        }}
+                      >
+                        {t('Открыть спринты')}
+                      </Button>
+                    )}
                   </div>
 
                   {/* Постановщик принимает задачу и получает о ней уведомления: его меняют,

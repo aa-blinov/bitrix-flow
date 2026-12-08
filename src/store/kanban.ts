@@ -192,7 +192,9 @@ interface KanbanStore {
     field: string,
     value: any,
     currentStatus?: TaskStatus,
+    options?: { skipWipCheck?: boolean },
   ) => Promise<TaskFieldUndo | null>;
+  switchInProgressTask: (taskId: string, conflictTask: BxTask) => Promise<TaskFieldUndo | null>;
   moveTask: (taskId: string, newStatus: TaskStatus) => Promise<TaskFieldUndo | null>;
   moveTaskToStage: (taskId: string, stageId: string) => Promise<TaskStageUndo | null>;
   moveTaskToProject: (taskId: string, projectId: string) => Promise<TaskProjectUndo | null>;
@@ -417,6 +419,33 @@ export function convertBxTask(bxTask: Bx24Task): BxTask {
     ),
     actions: bxTask.actions,
   };
+}
+
+export class TaskInProgressError extends Error {
+  constructor(
+    readonly task: BxTask,
+    readonly activeTask: BxTask,
+  ) {
+    super(t('Сначала переключите активную задачу «{0}»', activeTask.title));
+    this.name = 'TaskInProgressError';
+  }
+}
+
+async function findInProgressTask(
+  assigneeId: string,
+  excludeTaskId: string,
+): Promise<BxTask | null> {
+  const params = new URLSearchParams({
+    status: 'in_progress',
+    assigneeId: String(assigneeId),
+    limit: '5',
+  });
+  const response = await fetch(`/api/tasks/all?${params}`);
+  if (!response.ok) throw new Error(t('Не удалось проверить задачи в работе'));
+  const data = await response.json();
+  return (Array.isArray(data.tasks) ? data.tasks : [])
+    .map(convertBxTask)
+    .find((item: BxTask) => item.id !== excludeTaskId);
 }
 
 // Один общий запрос проектов на все одновременные вызовы loadProjects.
@@ -1008,12 +1037,25 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   toggleSearch: () => set((state) => ({ showSearch: !state.showSearch })),
 
-  updateTaskField: async (id, field, value, currentStatus) => {
-    const { tasks, allTasks, users } = get();
+  updateTaskField: async (id, field, value, currentStatus, options) => {
+    const { tasks, allTasks, users, currentUser } = get();
     const previous =
       tasks.find((task) => task.id === id) || allTasks.find((task) => task.id === id);
     if (!previous) return null;
     const beforeValue = taskFieldValue(previous, field);
+
+    if (
+      field === 'status' &&
+      value === 'in_progress' &&
+      previous.status !== value &&
+      !options?.skipWipCheck
+    ) {
+      const assigneeId = previous.assigneeId || currentUser?.id;
+      if (assigneeId) {
+        const activeTask = await findInProgressTask(assigneeId, id);
+        if (activeTask) throw new TaskInProgressError(previous, activeTask);
+      }
+    }
 
     if (['assigneeId', 'accompliceIds', 'auditorIds'].includes(field)) {
       const members = await fetchProjectMembers(previous.projectId);
@@ -1137,6 +1179,18 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       finishTaskMutation(mutationKey, mutationVersion);
     }
     return { taskId: id, field, before: beforeValue, after: afterValue };
+  },
+
+  switchInProgressTask: async (taskId, conflictTask) => {
+    const state = get();
+    state.rememberTask(conflictTask);
+    if (conflictTask.status === 'in_progress')
+      await state.updateTaskField(conflictTask.id, 'status', 'new', undefined, {
+        skipWipCheck: true,
+      });
+    return state.updateTaskField(taskId, 'status', 'in_progress', undefined, {
+      skipWipCheck: true,
+    });
   },
 
   undoTaskField: async (taskId, undo) => {

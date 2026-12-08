@@ -63,7 +63,7 @@ import {
   type FilterPreset,
   type FilterValues,
 } from '@/lib/task-filters';
-import { useKanbanStore } from '@/store/kanban';
+import { TaskInProgressError, useKanbanStore } from '@/store/kanban';
 import { NO_PROJECT_ID } from '@/lib/no-project';
 import { useTaskModal } from './shared';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
@@ -1239,6 +1239,8 @@ export default function ProjectSprints({
     successMessage?: string;
     /** Не предлагать повторный POST после уже показанного retry. */
     retry?: boolean;
+    /** Ошибку разбирает вызывающий сценарий: создание задачи уже могло пройти. */
+    quiet?: boolean;
   };
 
   const seq = useRef(0);
@@ -1321,11 +1323,12 @@ export default function ProjectSprints({
           }
           await act(body, { ...options, retry: false });
         };
-        toasts.failed(
-          t('Не удалось выполнить действие.'),
-          error,
-          canRetry ? { label: t('Повторить'), onClick: retry } : undefined,
-        );
+        if (!options.quiet)
+          toasts.failed(
+            t('Не удалось выполнить действие.'),
+            error,
+            canRetry ? { label: t('Повторить'), onClick: retry } : undefined,
+          );
         return null;
       } finally {
         if (options.lock) setBusy(false);
@@ -1503,6 +1506,7 @@ export default function ProjectSprints({
     );
   };
   const matchesWeek = (task: SprintTask) => matches(task, weekFilters);
+  const weekTasks = shown?.tasks.filter(matchesWeek) || [];
   const matchesBacklog = (task: SprintTask) => matches(task, backlogFilters);
   const backlogTasks = (board?.backlog || []).filter(matchesBacklog);
   const query = search.trim().toLowerCase();
@@ -2002,6 +2006,26 @@ export default function ProjectSprints({
           await useKanbanStore.getState().updateTaskField(task.id, 'status', status, currentStatus);
           toasts.saved(t('Задача «{0}» перенесена в «{1}»', task.title, taskStatusLabel(status)));
         } catch (error) {
+          if (status === 'in_progress' && error instanceof TaskInProgressError) {
+            const agreed = await confirm({
+              title: t('Уже есть задача в работе'),
+              description: t('Переключить задачу «{0}» на новую?', error.activeTask.title),
+              confirmLabel: t('Переключить'),
+            });
+            if (agreed) {
+              try {
+                await useKanbanStore.getState().switchInProgressTask(task.id, error.activeTask);
+                toasts.saved(
+                  t('Задача «{0}» перенесена в «{1}»', task.title, taskStatusLabel(status)),
+                );
+                return;
+              } catch (switchError) {
+                if (snapshot) commit(snapshot);
+                toasts.failed(t('Не удалось выполнить действие.'), switchError);
+                return;
+              }
+            }
+          }
           if (snapshot) commit(snapshot);
           toasts.failed(t('Не удалось выполнить действие.'), error);
         } finally {
@@ -2009,7 +2033,7 @@ export default function ProjectSprints({
         }
       });
     },
-    [armSkipReload, commit, disarmSkipReload, toasts, withPending],
+    [armSkipReload, commit, confirm, disarmSkipReload, toasts, withPending],
   );
 
   function openAdd() {
@@ -2034,11 +2058,24 @@ export default function ProjectSprints({
         tags: withSizeTag([], (addSize || null) as TaskSize | null),
       });
       if (!id) throw new Error(t('Портал не вернул созданную задачу'));
-      const moved = await act({ action: 'moveTask', taskId: id, to: shown.id }, { lock: true });
       // Задача уже создана в бэклоге. Закрываем диалог, чтобы повтор не создал дубликат.
       setAddOpen(false);
+      const moved = await act(
+        { action: 'moveTask', taskId: id, to: shown.id },
+        { lock: true, quiet: true },
+      );
       if (!moved) {
         void load();
+        toasts.failed(t('Задача создана в бэклоге, но не добавлена в неделю'), undefined, {
+          label: t('Повторить перенос'),
+          onClick: async () => {
+            const retried = await act(
+              { action: 'moveTask', taskId: id, to: shown.id },
+              { lock: true, retry: false },
+            );
+            if (retried) toasts.saved(t('Задача добавлена в «{0}»', shown.name));
+          },
+        });
         return;
       }
       toasts.saved(t('Задача добавлена в «{0}»', shown.name));
@@ -2680,60 +2717,77 @@ export default function ProjectSprints({
                       users={users}
                     />
                     {shown.status === 'active' ? (
-                      <>
-                        <p className="text-xs text-ink-faint sm:hidden">
-                          {t('Колонки листаются вбок')} →
-                        </p>
-                        <div
-                          ref={boardScrollRef}
-                          className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
-                        >
-                          {boardStatusColumns(shown.tasks).map((column) => {
-                            const key = `status:${column.value}`;
-                            const tasks = shown.tasks.filter(
-                              (task) =>
-                                matchesWeek(task) && taskStatus(task.status) === column.value,
-                            );
-                            return (
-                              <section
-                                key={column.value}
-                                aria-label={column.label}
-                                data-sprint-status={column.value}
-                                {...dropProps(key, true)}
-                                onDrop={(event) =>
-                                  drop(event, (task) => {
-                                    if (task.sprintId === shown.id)
-                                      void moveStatus(task, column.value);
-                                    else void moveTask(task, shown.id);
-                                  })
-                                }
-                                className={`min-h-24 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
-                                  over === key
-                                    ? 'border-accent bg-accent/5'
-                                    : 'border-line bg-canvas'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2 px-1">
-                                  <h3 className="truncate text-sm font-bold text-ink">
-                                    {column.label}
-                                  </h3>
-                                  <span className="text-xs text-ink-faint">{tasks.length}</span>
-                                </div>
-                                {tasks.length ? (
-                                  tasks.map((task) => taskCard(task, shown.id))
-                                ) : (
-                                  <p className="px-1 py-3 text-xs text-ink-faint">
-                                    {t('Перетащите задачу сюда')}
-                                  </p>
-                                )}
-                              </section>
-                            );
-                          })}
+                      weekTasks.length ? (
+                        <>
+                          <p className="text-xs text-ink-faint sm:hidden">
+                            {t('Колонки листаются вбок')} →
+                          </p>
+                          <div
+                            ref={boardScrollRef}
+                            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
+                          >
+                            {boardStatusColumns(shown.tasks).map((column) => {
+                              const key = `status:${column.value}`;
+                              const tasks = weekTasks.filter(
+                                (task) => taskStatus(task.status) === column.value,
+                              );
+                              return (
+                                <section
+                                  key={column.value}
+                                  aria-label={column.label}
+                                  data-sprint-status={column.value}
+                                  {...dropProps(key, true)}
+                                  onDrop={(event) =>
+                                    drop(event, (task) => {
+                                      if (task.sprintId === shown.id)
+                                        void moveStatus(task, column.value);
+                                      else void moveTask(task, shown.id);
+                                    })
+                                  }
+                                  className={`min-h-24 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
+                                    over === key
+                                      ? 'border-accent bg-accent/5'
+                                      : 'border-line bg-canvas'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 px-1">
+                                    <h3 className="truncate text-sm font-bold text-ink">
+                                      {column.label}
+                                    </h3>
+                                    <span className="text-xs text-ink-faint">{tasks.length}</span>
+                                  </div>
+                                  {tasks.length ? (
+                                    tasks.map((task) => taskCard(task, shown.id))
+                                  ) : (
+                                    <p className="px-1 py-3 text-xs text-ink-faint">
+                                      {t('Перетащите задачу сюда')}
+                                    </p>
+                                  )}
+                                </section>
+                              );
+                            })}
+                          </div>
+                        </>
+                      ) : shown.tasks.length ? (
+                        <div className="rounded-ui border border-line bg-surface p-4 text-center">
+                          <p className="text-sm text-ink-soft">{t('Нет задач по фильтру')}</p>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="mt-3"
+                            onClick={() => setWeekFilters(EMPTY_FILTERS)}
+                          >
+                            {t('Сбросить фильтры')}
+                          </Button>
                         </div>
-                      </>
-                    ) : shown.tasks.some(matchesWeek) ? (
+                      ) : (
+                        <p className="text-sm text-ink-soft">
+                          {t('В неделе пока нет задач. Перенесите их из бэклога.')}
+                        </p>
+                      )
+                    ) : weekTasks.length ? (
                       <div className="grid gap-2 lg:grid-cols-2">
-                        {shown.tasks.filter(matchesWeek).map((task) => taskCard(task, shown.id))}
+                        {weekTasks.map((task) => taskCard(task, shown.id))}
                       </div>
                     ) : (
                       <p className="text-sm text-ink-soft">
@@ -2786,7 +2840,7 @@ export default function ProjectSprints({
                         ? 'var(--page-header-h,0px)'
                         : 'calc(var(--page-header-h,0px) + 3.5rem)',
                     }}
-                    className={`sticky z-20 space-y-2 rounded-ui border bg-surface p-3 shadow-rest ${
+                    className={`${isMobile && selected.size ? 'static' : 'sticky'} z-20 space-y-2 rounded-ui border bg-surface p-3 shadow-rest ${
                       over === `sprint:${shown.id}` ? 'border-accent bg-accent/5' : 'border-line'
                     }`}
                   >
@@ -2919,10 +2973,13 @@ export default function ProjectSprints({
                   </div>
                   {selected.size > 0 && (
                     <div
+                      data-sprint-bulk
                       className={`sticky z-10 flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 shadow-lift ${
-                        shown
-                          ? 'top-[calc(var(--page-header-h,0px)+10rem)]'
-                          : 'top-[calc(var(--page-header-h,0px)+3.5rem)]'
+                        isMobile
+                          ? 'top-[var(--page-header-h,0px)]'
+                          : shown
+                            ? 'top-[calc(var(--page-header-h,0px)+10rem)]'
+                            : 'top-[calc(var(--page-header-h,0px)+3.5rem)]'
                       }`}
                     >
                       <span className="text-sm text-ink">{t('Выбрано: {0}', selected.size)}</span>
@@ -3489,7 +3546,10 @@ export default function ProjectSprints({
                     {t('Все в следующую неделю')}
                   </Button>
                 </div>
-                <ul className="space-y-2">
+                <ul
+                  data-sprint-completion-list
+                  className="max-h-[min(28rem,50dvh)] space-y-2 overflow-y-auto pr-1"
+                >
                   {completing.tasks
                     .filter((task) => !task.done)
                     .map((task) => (

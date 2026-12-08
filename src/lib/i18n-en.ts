@@ -6,6 +6,19 @@ export const EN: Record<string, string> = {
   'Это последний активный администратор.': 'This is the last active administrator.',
   'Учётной записи уже нет.': 'The account no longer exists.',
   'Не удалось выполнить действие.': 'The action failed.',
+  'В работе может быть только одна задача на человека':
+    'Only one task per person can be in progress',
+  'В выборке несколько задач одного исполнителя':
+    'The selection contains multiple tasks for the same assignee',
+  'Открыть спринты': 'Open sprints',
+  'Переключить задачу «{0}» на новую?': 'Switch task “{0}” to the new one?',
+  Переключить: 'Switch',
+  'Задача создана в бэклоге, но не добавлена в неделю':
+    'The task was created in the backlog but not added to the sprint',
+  'Повторить перенос': 'Retry move',
+  'Сначала переключите активную задачу «{0}»': 'Switch the active task “{0}” first',
+  'Не удалось проверить задачи в работе': 'Could not check in-progress tasks',
+  'Активная задача не найдена': 'Active task not found',
   'Удалить учётную запись {0}?': 'Delete the account {0}?',
   'Человек потеряет доступ сразу, его открытые сессии закроются.':
     'The person loses access immediately and their open sessions are closed.',

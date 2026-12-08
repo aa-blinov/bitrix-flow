@@ -3481,9 +3481,14 @@ type SprintPost = {
   moves?: Array<{ taskId: string; to: string }>;
 };
 
-async function mockSprintBoard(page: Page, initial: SprintBoard) {
+async function mockSprintBoard(
+  page: Page,
+  initial: SprintBoard,
+  options: { moveFailures?: number } = {},
+) {
   const board = structuredClone(initial);
   const posts: SprintPost[] = [];
+  let moveFailures = options.moveFailures || 0;
   let scrumRequests = 0;
   const recalc = () => {
     for (const sprint of board.sprints) sprint.stats = sprintStats(sprint.tasks);
@@ -3543,6 +3548,11 @@ async function mockSprintBoard(page: Page, initial: SprintBoard) {
           ] || '';
       }
     } else if (body.action === 'moveTask') {
+      if (moveFailures > 0) {
+        moveFailures -= 1;
+        await route.fulfill({ status: 409, json: { message: 'Перенос не прошёл' } });
+        return;
+      }
       const task = findTask(body.taskId || '');
       if (task) {
         removeTask(task.id);
@@ -4011,6 +4021,7 @@ test('спринты: статус задачи меняется через де
     sprintTask('301', 'Задача для запуска', { status: '1', sprintId: '201' }),
   ]);
   const api = await mockSprintBoard(page, boardFixture([active], []));
+  await page.route('**/api/tasks/all**', (route) => route.fulfill({ json: { tasks: [] } }));
   let starts = 0;
   await page.route('**/api/bitrix/tasks.task.start', async (route) => {
     starts += 1;
@@ -4029,6 +4040,44 @@ test('спринты: статус задачи меняется через де
   await expect(
     page.getByRole('region', { name: 'В работе', exact: true }).getByText('Задача для запуска'),
   ).toBeVisible();
+});
+
+test('спринты: вторая задача в работе требует явного переключения', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Задача для запуска', { status: '1', sprintId: '201' }),
+  ]);
+  const api = await mockSprintBoard(page, boardFixture([active], []));
+  await page.route('**/api/tasks/all**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: [{ id: '999', title: 'Уже в работе', status: '3', responsibleId: '1' }],
+      },
+    }),
+  );
+  let starts = 0;
+  let pauses = 0;
+  await page.route('**/api/bitrix/tasks.task.pause', (route) => {
+    pauses += 1;
+    return route.fulfill({ json: { result: true } });
+  });
+  await page.route('**/api/bitrix/tasks.task.start', (route) => {
+    starts += 1;
+    api.findTask('301')!.status = '3';
+    return route.fulfill({ json: { result: true } });
+  });
+  await page.goto('/sprints');
+
+  await choose(
+    page,
+    page.getByRole('combobox', { name: 'Статус задачи Задача для запуска' }),
+    'in_progress',
+  );
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Уже есть задача в работе');
+  expect(starts).toBe(0);
+  await ask.getByRole('button', { name: 'Переключить' }).click();
+  await expect.poll(() => pauses).toBe(1);
+  await expect.poll(() => starts).toBe(1);
 });
 
 test('спринты: приоритет и тип ставятся из таблицы бэклога', async ({ page }) => {
@@ -4755,18 +4804,11 @@ test('карточка: смена проекта задачи из спринт
   await settle(page);
   await page.getByRole('button', { name: 'Перевести справочники на GraphQL' }).first().click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('combobox', { name: 'Проект', exact: true }).click();
-  await page
-    .getByRole('listbox')
-    .getByRole('option', { name: 'Маркетинг Q4', exact: true })
-    .click();
-  await expect(
-    dialog.getByText('Сначала перенесите задачу в бэклог в разделе «Спринты».'),
-  ).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Проект', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Открыть спринты' })).toBeVisible();
   expect(updates).toEqual([]);
-  await expect(dialog.getByRole('combobox', { name: 'Проект', exact: true })).toContainText(
-    'Разработка API v2',
-  );
+  await dialog.getByRole('button', { name: 'Открыть спринты' }).click();
+  await expect(page).toHaveURL(/\/sprints\?tab=backlog/);
 });
 
 test('канбан: размер виден, служебные теги не попадают в чипы', async ({ page }) => {
@@ -5141,3 +5183,121 @@ test('проект: пагинация списка всегда в видимо
   await expect(page.getByText('Задача проекта 51', { exact: true })).toBeVisible();
   await expect(next).toBeInViewport();
 });
+
+test('спринты: карточка листает задачи без закрытия', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Первая задача', { size: 'S', sprintId: '201' }),
+    sprintTask('302', 'Вторая задача', { size: 'S', sprintId: '201' }),
+  ]);
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+
+  await page.getByRole('button', { name: 'Первая задача' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('1 из 2')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Следующая задача' }).click();
+  await expect(dialog.getByText('2 из 2')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Вторая задача' })).toBeVisible();
+});
+
+test('спринты: пустой результат фильтра не выглядит как пустая доска', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Чужая задача', {
+      size: 'S',
+      sprintId: '201',
+      responsibleId: '2',
+      responsibleName: 'Дмитрий Соколов',
+    }),
+  ]);
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+
+  await page.getByRole('button', { name: 'Мои', exact: true }).click();
+  await expect(page.getByText('Нет задач по фильтру')).toBeVisible();
+  await page.getByRole('button', { name: 'Сбросить фильтры' }).click();
+  await expect(page.getByText('Чужая задача')).toBeVisible();
+});
+
+test(
+  'спринты: длинная карточка недели не перекрывает массовые действия',
+  {
+    tag: '@mobile',
+  },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    const active = sprintFixture(
+      '201',
+      'Очень длинное название недели, которое переносится на несколько строк',
+      'active',
+    );
+    await mockSprintBoard(page, boardFixture([active], [sprintTask('301', 'Задача бэклога')]));
+    await page.goto('/sprints?tab=backlog');
+
+    const target = page.getByRole('region', { name: 'Текущая неделя', exact: true });
+    await page.getByRole('region', { name: 'Бэклог' }).getByRole('checkbox').first().check();
+    await expect(target).toHaveClass(/static/);
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    const bulk = page.locator('[data-sprint-bulk]');
+    await expect(bulk).toBeVisible();
+    const bulkBox = await bulk.boundingBox();
+    const targetBox = await target.boundingBox();
+    expect(bulkBox).not.toBeNull();
+    expect(targetBox).not.toBeNull();
+    expect(targetBox!.y + targetBox!.height).toBeLessThanOrEqual(bulkBox!.y + 1);
+  },
+);
+
+test('спринты: длинный хвост не уводит кнопку завершения за список', async ({ page }) => {
+  const tasks = Array.from({ length: 30 }, (_, index) =>
+    sprintTask(`${301 + index}`, `Незавершённая ${index + 1}`, {
+      size: 'S',
+      sprintId: '201',
+    }),
+  );
+  const active = sprintFixture('201', 'Текущая неделя', 'active', tasks);
+  await mockSprintBoard(page, boardFixture([active], []));
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: 'Завершить', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Завершить «Текущая неделя»?' });
+  const list = dialog.locator('[data-sprint-completion-list]');
+  await expect(list).toBeVisible();
+  const overflow = await list.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(overflow).toBeGreaterThan(0);
+  await expect(dialog.getByRole('button', { name: 'Завершить неделю' })).toBeVisible();
+});
+
+test('спринты: сбой переноса после создания предлагает повтор без дубликата', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active');
+  const api = await mockSprintBoard(page, boardFixture([active], []), { moveFailures: 1 });
+  await page.route('**/api/bitrix/tasks.task.add**', (route) =>
+    route.fulfill({ json: { result: { task: { id: '999' } } } }),
+  );
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: /^Добавить(?: задачу)?$/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Задача в неделю' });
+  await dialog.getByLabel('Название').fill('Новая задача недели');
+  await dialog.getByRole('button', { name: 'Добавить', exact: true }).click();
+
+  await expect(page.getByText('Задача создана в бэклоге, но не добавлена в неделю')).toBeVisible();
+  await page.getByRole('button', { name: 'Повторить перенос' }).click();
+  await expect.poll(() => api.posts.length).toBe(2);
+  expect(api.posts.every((post) => post.action === 'moveTask' && post.taskId === '999')).toBe(true);
+  await expect(page.getByText('Задача добавлена в «Текущая неделя»')).toBeVisible();
+});
+
+test(
+  'канбан: пустой фильтр на телефоне объясняет результат и сбрасывается',
+  {
+    tag: '@mobile',
+  },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.goto('/projects/10');
+    const search = page.getByRole('searchbox', { name: 'Поиск задач на доске' });
+    await search.fill('несуществующая задача для проверки');
+    await expect(page.getByText('По выбранным фильтрам ничего не найдено.')).toBeVisible();
+    await page.getByRole('button', { name: 'Сбросить фильтры' }).click();
+    await expect(search).toHaveValue('');
+    await expect(page.getByText('Перевести справочники на GraphQL').first()).toBeVisible();
+  },
+);
