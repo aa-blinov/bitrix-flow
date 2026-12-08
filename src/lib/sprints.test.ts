@@ -104,6 +104,7 @@ vi.mock('./sprint-results', () => ({
   sprintResults: async () => new Map(),
 }));
 vi.mock('./task-mirror-query', () => ({ invalidateTaskMirrorVersion, taskMirrorStages }));
+vi.mock('./task-mirror', () => ({ transitionDiscoveryBackfill: vi.fn() }));
 
 const row = (patch: Partial<SprintMirrorRow> = {}): SprintMirrorRow => ({
   taskId: '1',
@@ -140,6 +141,52 @@ beforeEach(() => {
   requestDeleteOne.mockResolvedValue({ acknowledged: true });
   freezeSprintHours.mockResolvedValue(undefined);
   frozenSprintHistory.mockResolvedValue(new Map());
+});
+
+describe('discovery partition', () => {
+  it('keeps untagged tasks in Delivery and hides Discovery from the backlog', () => {
+    const board = buildSprintBoard('10', [
+      row({ taskId: '2', bitrixTags: ['project', 'M'] }),
+      row({ taskId: '3', bitrixTags: ['discovery:ready', 'P1', 'M'] }),
+      row({ taskId: '4', rawStatus: '5', bitrixTags: ['discovery:ready'] }),
+      row({ taskId: '5', bitrixTags: ['discovery:ready', 'discovery:rnd'] }),
+    ]);
+
+    expect(board.backlog.map((task) => task.id)).toEqual(['2']);
+    expect(board.backlogStats.tasks).toBe(1);
+  });
+
+  it('keeps dual-tagged Discovery tasks out of sprint capacity', () => {
+    const board = buildSprintBoard('10', [
+      row({
+        taskId: '100',
+        title: 'Спринт',
+        rawStatus: '3',
+        bitrixTags: ['bitrixflow:sprint'],
+        isSprintTask: true,
+      }),
+      row({ taskId: '6', bitrixTags: ['discovery:ready', 'sprint:100', 'M'] }),
+      row({ taskId: '7', bitrixTags: ['sprint:100', 'S'] }),
+    ]);
+
+    expect(board.sprints[0].tasks.map((task) => task.id)).toEqual(['7']);
+    expect(board.sprints[0].stats).toMatchObject({ tasks: 1, plannedHours: 6 });
+  });
+
+  it('does not move a Discovery task into a sprint', async () => {
+    const call = vi.fn(async (method: string, params: any = {}) => {
+      if (method === 'tasks.task.get') {
+        if (params['select[0]']) return { task: { id: '1', tags: ['discovery:ready', 'M'] } };
+        return { task: { id: '1', groupId: '10', status: '2' } };
+      }
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    await expect(moveTask(call, 'member', '10', '1', '100')).rejects.toMatchObject({
+      portalCode: 'DISCOVERY_IN_SPRINT',
+    });
+    expect(call.mock.calls.some(([method]) => method === 'tasks.task.update')).toBe(false);
+  });
 });
 
 describe('buildSprintBoard', () => {

@@ -58,10 +58,13 @@ import { useConfirm } from '@/components/monos/confirm-dialog';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { toLocalInputValue } from '@/lib/utils';
 import LoadingState from '@/components/LoadingState';
+import DiscoveryTaskFields from '@/components/DiscoveryTaskFields';
 import BitrixText from '@/components/BitrixText';
 import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
+import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
+import type { TaskFieldUndo } from '@/lib/task-undo';
 import {
   SPRINT_SERVICE_TAG,
   KIND_LABELS,
@@ -74,9 +77,6 @@ import {
   kindFromTags,
   prioFromTags,
   sizeFromTags,
-  withKindTag,
-  withPrioTag,
-  withSizeTag,
   type SprintSize,
   type TaskKind,
   type TaskPrio,
@@ -278,6 +278,11 @@ export default function TaskModal({
   const {
     updateTaskField,
     undoTaskField,
+    addTaskTag,
+    removeTaskTag,
+    setTaskPrio,
+    setTaskSize,
+    setTaskKind,
     currentUser,
     moveTaskToProject,
     undoTaskProject,
@@ -311,6 +316,11 @@ export default function TaskModal({
     useShallow((s) => ({
       updateTaskField: s.updateTaskField,
       undoTaskField: s.undoTaskField,
+      addTaskTag: s.addTaskTag,
+      removeTaskTag: s.removeTaskTag,
+      setTaskPrio: s.setTaskPrio,
+      setTaskSize: s.setTaskSize,
+      setTaskKind: s.setTaskKind,
       currentUser: s.currentUser,
       moveTaskToProject: s.moveTaskToProject,
       undoTaskProject: s.undoTaskProject,
@@ -530,7 +540,8 @@ export default function TaskModal({
   // Битрикс вернёт его при следующем сохранении описания.
   // Приоритет и тип теперь поля, а не свободные теги: их не показываем чипами
   // и не даём снять крестиком, иначе одно и то же значение правилось бы двумя путями.
-  const isReservedTag = (tag: string) => isSprintSystemTag(tag) || isTaskMetaTag(tag);
+  const isReservedTag = (tag: string) =>
+    isSprintSystemTag(tag) || isTaskMetaTag(tag) || isDiscoveryReservedTag(tag);
   const reservedTags = useMemo(() => (task.tags || []).filter(isReservedTag), [task.tags]);
   const isSprintService = reservedTags.some((tag) => tagKey(tag) === SPRINT_SERVICE_TAG);
   const inSprint = reservedTags.some((tag) => tagKey(tag).startsWith('sprint:'));
@@ -542,10 +553,6 @@ export default function TaskModal({
     () => (task.tags || []).filter((tag) => tag.startsWith('#') && !isReservedTag(tag)),
     [task.tags],
   );
-  const preserveReservedTags = (tags: string[]) => [
-    ...tags,
-    ...reservedTags.filter((tag) => !tags.some((item) => tagKey(item) === tagKey(tag))),
-  ];
   const isFromText = (tag: string) => textTagKeys.has(tagKey(tag));
   const [tagDraft, setTagDraft] = useState('');
   const [tagSuggestions, setTagSuggestions] = useState<string[] | null>(null);
@@ -578,11 +585,14 @@ export default function TaskModal({
       setFieldError(t('Служебные теги спринтов редактируются в разделе «Спринты».'));
       return;
     }
+    if (isDiscoveryReservedTag(tag)) {
+      setFieldError(t('Статус Discovery и DoR меняются в панели Discovery.'));
+      return;
+    }
     if ((task.tags || []).some((item) => tagKey(item) === tagKey(tag))) return;
-    void handleUpdateField('tags', preserveReservedTags([...ownTags, tag]));
+    void changeTag(addTaskTag(task.id, tag));
   };
-  const removeTag = (tag: string) =>
-    void handleUpdateField('tags', preserveReservedTags(ownTags.filter((item) => item !== tag)));
+  const removeTag = (tag: string) => void changeTag(removeTaskTag(task.id, tag));
   const projectStages = useMemo(
     () =>
       stages.filter(
@@ -671,7 +681,11 @@ export default function TaskModal({
     }
   };
 
-  const handleUpdateField = async (field: string, value: any) => {
+  const handleUpdateField = async (
+    field: string,
+    value: any,
+    mutation?: () => Promise<TaskFieldUndo | null>,
+  ) => {
     if ((field === 'tags' || field === 'status') && isSprintService) {
       setFieldError(t('Служебную задачу спринта редактируют в разделе «Спринты».'));
       return;
@@ -681,7 +695,7 @@ export default function TaskModal({
     setMutating((count) => count + 1);
     try {
       setFieldError(null);
-      const undo = await updateTaskField(task.id, field, value);
+      const undo = mutation ? await mutation() : await updateTaskField(task.id, field, value);
       setEditingField(null);
       if (undo)
         toast({
@@ -743,6 +757,19 @@ export default function TaskModal({
         },
       },
     });
+
+  const changeTag = async (mutation: Promise<TaskFieldUndo | null>) => {
+    setMutating((count) => count + 1);
+    try {
+      setFieldError(null);
+      const undo = await mutation;
+      if (undo) undoable(t('Изменение сохранено'), () => undoTaskField(task.id, undo));
+    } catch (error) {
+      setFieldError(error instanceof Error ? error.message : t('Не удалось сохранить изменения'));
+    } finally {
+      setMutating((count) => count - 1);
+    }
+  };
 
   const handleStartTask = async () => {
     await handleUpdateField('status', 'in_progress');
@@ -1921,6 +1948,7 @@ export default function TaskModal({
 
               {showDetails && (
                 <div id={detailsPanelId} className="space-y-4 p-4">
+                  <DiscoveryTaskFields task={task} />
                   <div>
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Layers size={12} strokeWidth={1.7} /> {t('Проект')}
@@ -2019,12 +2047,8 @@ export default function TaskModal({
                         aria-label={t('Размер задачи')}
                         value={sizeFromTags(task.tags || []) || ''}
                         onChange={(event) =>
-                          void handleUpdateField(
-                            'tags',
-                            withSizeTag(
-                              task.tags || [],
-                              (event.target.value || null) as TaskSize | null,
-                            ),
+                          void handleUpdateField('tags', null, () =>
+                            setTaskSize(task.id, (event.target.value || null) as TaskSize | null),
                           )
                         }
                         options={[
@@ -2168,12 +2192,8 @@ export default function TaskModal({
                       aria-label={t('Приоритет')}
                       value={prioFromTags(task.tags || []) || ''}
                       onChange={(event) =>
-                        void handleUpdateField(
-                          'tags',
-                          withPrioTag(
-                            task.tags || [],
-                            (event.target.value || null) as TaskPrio | null,
-                          ),
+                        void handleUpdateField('tags', null, () =>
+                          setTaskPrio(task.id, (event.target.value || null) as TaskPrio | null),
                         )
                       }
                       options={prioOptions}
@@ -2190,12 +2210,8 @@ export default function TaskModal({
                       aria-label={t('Тип')}
                       value={kindFromTags(task.tags || []) || ''}
                       onChange={(event) =>
-                        void handleUpdateField(
-                          'tags',
-                          withKindTag(
-                            task.tags || [],
-                            (event.target.value || null) as TaskKind | null,
-                          ),
+                        void handleUpdateField('tags', null, () =>
+                          setTaskKind(task.id, (event.target.value || null) as TaskKind | null),
                         )
                       }
                       options={kindOptions}

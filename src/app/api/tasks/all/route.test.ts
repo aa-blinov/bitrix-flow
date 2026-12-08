@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   taskMirrorStages: vi.fn(),
   postBitrixJson: vi.fn(),
   fetchProjectStagesServer: vi.fn(),
+  maybeTransitionDiscovery: vi.fn(),
+  transitionDiscoveryBackfill: vi.fn(),
 }));
 
 vi.mock('@/lib/authorized-member', () => ({
@@ -21,6 +23,12 @@ vi.mock('@/lib/task-mirror-query', () => ({
 vi.mock('@/lib/bitrix-request', () => ({ postBitrixJson: mocks.postBitrixJson }));
 vi.mock('@/lib/project-stages-server', () => ({
   fetchProjectStagesServer: mocks.fetchProjectStagesServer,
+}));
+vi.mock('@/lib/discovery', () => ({
+  maybeTransitionDiscovery: mocks.maybeTransitionDiscovery,
+}));
+vi.mock('@/lib/task-mirror', () => ({
+  transitionDiscoveryBackfill: mocks.transitionDiscoveryBackfill,
 }));
 
 const { GET } = await import('./route');
@@ -73,6 +81,8 @@ describe('board bootstrap cold start', () => {
       { id: '100', name: 'New', color: '47d1e2', sort: 100, systemType: 'NEW', entityId: '10' },
     ]);
     mocks.postBitrixJson.mockResolvedValue({ result: { tasks: [task] } });
+    mocks.maybeTransitionDiscovery.mockResolvedValue({ transitioned: true });
+    mocks.transitionDiscoveryBackfill.mockResolvedValue(undefined);
   });
 
   it('fills an empty mirror before returning bootstrap columns', async () => {
@@ -85,6 +95,33 @@ describe('board bootstrap cold start', () => {
     expect(data.stages).toHaveLength(1);
     expect(data.columns).toHaveLength(2);
     expect(data.columns[0].tasks[0].title).toBe('Cold task');
+  });
+
+  it('evaluates ready Discovery tasks recovered by cold start', async () => {
+    mocks.postBitrixJson.mockResolvedValue({
+      result: {
+        tasks: [
+          {
+            ID: '1',
+            TITLE: 'Ready task',
+            GROUP_ID: '10',
+            STAGE_ID: '100',
+            STATUS: '2',
+            PRIORITY: '1',
+            TAGS: ['discovery:ready', 'P1', 'M'],
+          },
+        ],
+      },
+    });
+
+    await GET(new NextRequest('http://localhost/api/tasks/all?board=1&bootstrap=1&projectId=10'));
+
+    expect(mocks.transitionDiscoveryBackfill).toHaveBeenCalledWith(
+      'member-1',
+      expect.arrayContaining([
+        expect.objectContaining({ ID: '1', TAGS: ['discovery:ready', 'P1', 'M'] }),
+      ]),
+    );
   });
 
   it('shares one cold start between simultaneous bootstrap requests', async () => {
@@ -259,5 +296,129 @@ describe('list sort', () => {
       ['deadlineDate', 1],
       ['taskId', -1],
     ]);
+  });
+});
+
+describe('discovery filters', () => {
+  let pipeline: Array<Record<string, any>> = [];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pipeline = [];
+    mocks.getAuthorizedMemberId.mockResolvedValue('member-1');
+    mocks.taskMirrorStages.mockResolvedValue({ stages: [] });
+    mocks.getDb.mockResolvedValue({
+      collection: (name: string) => ({
+        findOne: async () =>
+          name === 'user_tokens'
+            ? { domain: 'example.bitrix24.ru', access_token: 'token' }
+            : { _id: 1 },
+        aggregate: (stages: Array<Record<string, any>>) => {
+          pipeline = stages;
+          return {
+            next: async () => ({
+              tasks: [],
+              total: [],
+              c0_tasks: [],
+              c0_total: [],
+            }),
+          };
+        },
+      }),
+    });
+  });
+
+  it('filters open Discovery tasks by normalized status', async () => {
+    await GET(new NextRequest('http://localhost/api/tasks/all?discovery=1&discoveryStatus=ready'));
+
+    expect(pipeline).toContainEqual({
+      $match: { isDiscoveryTask: true, discoveryStatus: 'ready', rawStatus: { $ne: '5' } },
+    });
+  });
+
+  it('supports tasks without a Discovery status', async () => {
+    await GET(new NextRequest('http://localhost/api/tasks/all?discoveryStatus=none'));
+
+    expect(pipeline).toContainEqual({ $match: { discoveryStatus: null } });
+  });
+
+  it('builds Discovery board facets without project stages', async () => {
+    const columns = JSON.stringify([{ id: 'ready', discoveryStage: 'ready' }]);
+    const response = await GET(
+      new NextRequest(
+        `http://localhost/api/tasks/all?board=1&discovery=1&columns=${encodeURIComponent(columns)}`,
+      ),
+    );
+    const data = await response.json();
+    const facet = pipeline.find((stage) => stage.$facet)?.$facet;
+
+    expect(facet.c0_tasks[0]).toEqual({
+      $match: { isDiscoveryTask: true, discoveryStatus: 'ready', rawStatus: { $ne: '5' } },
+    });
+    expect(data.columns[0]).toMatchObject({ id: 'ready', tasks: [], total: 0 });
+  });
+
+  it('combines Initiative and conflicted statuses in one column', async () => {
+    const columns = JSON.stringify([
+      { id: 'initiative', discoveryStage: 'initiative', includeDiscoveryConflicts: true },
+    ]);
+    await GET(
+      new NextRequest(
+        `http://localhost/api/tasks/all?board=1&discovery=1&columns=${encodeURIComponent(columns)}`,
+      ),
+    );
+    const facet = pipeline.find((stage) => stage.$facet)?.$facet;
+
+    expect(facet.c0_tasks[0]).toEqual({
+      $match: {
+        isDiscoveryTask: true,
+        rawStatus: { $ne: '5' },
+        $and: [
+          {
+            $or: [
+              { discoveryStatus: 'initiative' },
+              { isDiscoveryTask: true, discoveryStatus: null },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it('keeps the combined predicate when loading more Initiative tasks', async () => {
+    await GET(
+      new NextRequest(
+        'http://localhost/api/tasks/all?discovery=1&discoveryStatus=initiative&includeDiscoveryConflicts=1',
+      ),
+    );
+
+    expect(pipeline).toContainEqual({
+      $match: {
+        isDiscoveryTask: true,
+        rawStatus: { $ne: '5' },
+        $and: [
+          {
+            $or: [
+              { discoveryStatus: 'initiative' },
+              { isDiscoveryTask: true, discoveryStatus: null },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it('returns conflicted Discovery statuses in an explicit bucket', async () => {
+    const columns = JSON.stringify([{ id: 'conflicts', includeDiscoveryConflicts: true }]);
+    await GET(
+      new NextRequest(
+        `http://localhost/api/tasks/all?board=1&discovery=1&columns=${encodeURIComponent(columns)}`,
+      ),
+    );
+    const facet = pipeline.find((stage) => stage.$facet)?.$facet;
+
+    expect(facet.c0_tasks[0]).toEqual({
+      $match: { isDiscoveryTask: true, discoveryStatus: null, rawStatus: { $ne: '5' } },
+    });
   });
 });

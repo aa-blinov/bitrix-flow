@@ -13,6 +13,12 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
 
 ## [Unreleased]
 
+### Added
+
+- Discovery Board for cross-project initiatives with five stages, a Definition of Ready checklist and
+  automatic movement to Delivery Backlog after the estimate and DoR are complete. Discovery state
+  lives in native Bitrix task tags, so existing open tasks stay in Delivery without migration.
+
 ## [0.6.1] - 2026-10-27
 
 ### Changed

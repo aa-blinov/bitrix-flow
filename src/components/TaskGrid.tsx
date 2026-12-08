@@ -61,6 +61,7 @@ import {
 import { BxTask, STATUS_LABELS } from '@/types/bitrix';
 import { isDueThisWeek, needsDeadlineAttention } from '@/lib/task-urgency';
 import { extractTaskTags } from '@/lib/task-tags';
+import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
 import {
   SPRINT_SIZES,
   TASK_SIZES,
@@ -68,15 +69,12 @@ import {
   isTaskMetaTag,
   prioFromTags,
   kindFromTags,
-  withPrioTag,
-  withKindTag,
   TASK_PRIOS,
   TASK_KINDS,
   KIND_LABELS,
   type TaskPrio,
   type TaskKind,
   sprintIdFromTags,
-  withSizeTag,
   type TaskSize,
 } from '@/lib/sprint-shared';
 import { orderTasksAsTree } from '@/lib/task-tree';
@@ -660,7 +658,7 @@ const EditableTitle = memo(function EditableTitle({
 const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
   const tags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
-  ).filter((tag) => !isTaskMetaTag(tag));
+  ).filter((tag) => !isTaskMetaTag(tag) && !isDiscoveryReservedTag(tag));
   if (tags.length === 0) return <span className="text-ink-faint">—</span>;
 
   return (
@@ -697,22 +695,39 @@ const FieldControls = memo(function FieldControls({
   readOnly?: boolean;
   column?: EditableColumnKey;
 }) {
-  const { users, stages, updateTaskField, moveTaskToStage, undoTaskField, undoTaskStage } =
-    useKanbanStore(
-      useShallow((s) => ({
-        users: s.users,
-        stages: s.stages,
-        updateTaskField: s.updateTaskField,
-        moveTaskToStage: s.moveTaskToStage,
-        undoTaskField: s.undoTaskField,
-        undoTaskStage: s.undoTaskStage,
-      })),
-    );
+  const {
+    users,
+    stages,
+    updateTaskField,
+    setTaskPrio,
+    setTaskSize,
+    setTaskKind,
+    moveTaskToStage,
+    undoTaskField,
+    undoTaskStage,
+  } = useKanbanStore(
+    useShallow((s) => ({
+      users: s.users,
+      stages: s.stages,
+      updateTaskField: s.updateTaskField,
+      setTaskPrio: s.setTaskPrio,
+      setTaskSize: s.setTaskSize,
+      setTaskKind: s.setTaskKind,
+      moveTaskToStage: s.moveTaskToStage,
+      undoTaskField: s.undoTaskField,
+      undoTaskStage: s.undoTaskStage,
+    })),
+  );
   const toasts = useTaskToasts();
   // Правка уходит без подтверждения: молчим при успехе, но об отказе Битрикса
   // говорим — раньше значение просто прыгало обратно.
-  const edit = (field: string, value: unknown, what: string) => {
-    void updateTaskField(task.id, field, value)
+  const edit = (
+    field: string,
+    value: unknown,
+    what: string,
+    mutation?: () => ReturnType<typeof updateTaskField>,
+  ) => {
+    void (mutation ? mutation() : updateTaskField(task.id, field, value))
       .then((undo) => {
         if (undo)
           toasts.undoable(t('{0}: изменено', what), () =>
@@ -807,10 +822,8 @@ const FieldControls = memo(function FieldControls({
           })),
         ]}
         onChange={(value) =>
-          edit(
-            'tags',
-            withSizeTag(task.tags || [], (value || null) as TaskSize | null),
-            t('Размер'),
+          edit('tags', null, t('Размер'), () =>
+            setTaskSize(task.id, (value || null) as TaskSize | null),
           )
         }
         ariaLabel={t('Размер')}
@@ -830,10 +843,8 @@ const FieldControls = memo(function FieldControls({
           ...TASK_PRIOS.map((item) => ({ value: item, label: item })),
         ]}
         onChange={(value) =>
-          edit(
-            'tags',
-            withPrioTag(task.tags || [], (value || null) as TaskPrio | null),
-            t('Приоритет'),
+          edit('tags', null, t('Приоритет'), () =>
+            setTaskPrio(task.id, (value || null) as TaskPrio | null),
           )
         }
         ariaLabel={t('Приоритет')}
@@ -851,7 +862,9 @@ const FieldControls = memo(function FieldControls({
           ...TASK_KINDS.map((item) => ({ value: item, label: t(KIND_LABELS[item]) })),
         ]}
         onChange={(value) =>
-          edit('tags', withKindTag(task.tags || [], (value || null) as TaskKind | null), t('Тип'))
+          edit('tags', null, t('Тип'), () =>
+            setTaskKind(task.id, (value || null) as TaskKind | null),
+          )
         }
         ariaLabel={t('Тип')}
       />

@@ -41,4 +41,41 @@ describe('parseBoardColumns', () => {
       ),
     ).toEqual([]);
   });
+
+  it('принимает колонки Discovery и отвергает неизвестный статус', () => {
+    expect(
+      parseBoardColumns(
+        JSON.stringify([
+          { id: 'initiative', discoveryStage: 'initiative' },
+          { id: 'ready', discoveryStage: 'ready' },
+        ]),
+      ),
+    ).toEqual([
+      { id: 'initiative', discoveryStage: 'initiative' },
+      { id: 'ready', discoveryStage: 'ready' },
+    ]);
+    expect(
+      parseBoardColumns(JSON.stringify([{ id: 'ready', discoveryStage: 'archived' }])),
+    ).toEqual([]);
+  });
+
+  it('accepts conflicts as an Initiative modifier or a standalone bucket', () => {
+    expect(
+      parseBoardColumns(
+        JSON.stringify([
+          { id: 'initiative', discoveryStage: 'initiative', includeDiscoveryConflicts: true },
+        ]),
+      ),
+    ).toEqual([
+      { id: 'initiative', discoveryStage: 'initiative', includeDiscoveryConflicts: true },
+    ]);
+    expect(
+      parseBoardColumns(
+        JSON.stringify([{ id: 'ready', discoveryStage: 'ready', includeDiscoveryConflicts: true }]),
+      ),
+    ).toEqual([]);
+    expect(
+      parseBoardColumns(JSON.stringify([{ id: 'conflicts', includeDiscoveryConflicts: true }])),
+    ).toEqual([{ id: 'conflicts', includeDiscoveryConflicts: true }]);
+  });
 });

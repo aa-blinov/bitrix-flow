@@ -1,6 +1,7 @@
 import type { Db } from 'mongodb';
 import { getDb } from '@/lib/mongo';
 import { SPRINT_SERVICE_TAG } from './sprint-shared';
+import { DISCOVERY_CHECKS, DISCOVERY_STAGES } from './discovery-shared';
 
 const rawTags = { $ifNull: ['$data.tags', '$data.TAGS'] };
 
@@ -276,6 +277,44 @@ const oneOfValues = (candidates: { value: string; pattern: string }[]) => ({
   },
 });
 
+const discoveryStatusExpression = {
+  $let: {
+    vars: {
+      found: {
+        $filter: {
+          input: DISCOVERY_STAGES.map((stage) => ({ value: stage.id, tag: stage.tag })),
+          as: 'item',
+          cond: { $in: ['$$item.tag', systemTagKeys] },
+        },
+      },
+    },
+    in: {
+      $cond: [{ $eq: [{ $size: '$$found' }, 1] }, { $arrayElemAt: ['$$found.value', 0] }, null],
+    },
+  },
+};
+
+export const normalizedDiscoveryFields = {
+  discoveryStatus: discoveryStatusExpression,
+  isDiscoveryTask: {
+    $gt: [
+      {
+        $size: {
+          $filter: {
+            input: systemTagKeys,
+            as: 'tag',
+            cond: { $in: ['$$tag', DISCOVERY_STAGES.map((stage) => stage.tag)] },
+          },
+        },
+      },
+      0,
+    ],
+  },
+  discoveryChecks: Object.fromEntries(
+    DISCOVERY_CHECKS.map((check) => [check.id, { $in: [check.tag, systemTagKeys] }]),
+  ),
+};
+
 export const normalizedSprintFields = {
   prio: oneOfValues(['P1', 'P2', 'P3'].map((value) => ({ value, pattern: value }))),
   taskType: oneOfValues([
@@ -366,6 +405,7 @@ export function taskMergeStages(memberId: string): Record<string, unknown>[] {
     {
       $set: {
         ...normalizedSprintFields,
+        ...normalizedDiscoveryFields,
         deadlineDate: {
           $convert: { input: '$deadline', to: 'date', onError: null, onNull: null },
         },
@@ -405,6 +445,7 @@ function mergeRows(): Record<string, unknown> {
 // и пересобирается, только когда меняются исходные: отпечаток это число записей и последние
 // метки времени обеих коллекций, его подсчёт стоит миллисекунды. Все записи в task_mirror
 // и tasks ставят updated_at или synced_at, на этом держится свежесть.
+const MIRROR_SCHEMA_VERSION = 2;
 const built = new Map<string, string>();
 const pending = new Map<string, { version: string; done: Promise<void> }>();
 
@@ -420,6 +461,8 @@ async function ensureMergedIndexes(db: Db, memberId: string) {
     { groupId: 1, stageId: 1 },
     { groupId: 1, isSprintTask: 1 },
     { groupId: 1, sprintId: 1 },
+    { discoveryStatus: 1 },
+    { groupId: 1, discoveryStatus: 1 },
     { responsibleId: 1 },
     { deadlineDate: 1 },
     { changedAt: -1 },
@@ -453,7 +496,7 @@ async function sourceVersion(db: Db, memberId: string) {
     stamp('task_mirror', ['updated_at', 'synced_at']),
     stamp('tasks', ['updated_at']),
   ]);
-  return JSON.stringify([mirror, tasks]);
+  return JSON.stringify([MIRROR_SCHEMA_VERSION, mirror, tasks]);
 }
 
 // Колонки канбана просят задачи пачкой одновременно: каждая считала отпечаток сама, и девять

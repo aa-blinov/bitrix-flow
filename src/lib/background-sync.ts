@@ -12,6 +12,9 @@ import { bx24OAuth } from './oauth-client';
 import { getDb } from './mongo';
 import { invalidateByPrefix } from './server-cache';
 import { enqueueTaskMirrorSync } from './task-mirror';
+import { maybeTransitionDiscovery } from './discovery';
+import { discoveryStatusFromTags } from './discovery-shared';
+import { bitrixTaskTags } from './task-tags';
 
 const POLL_INTERVAL_MS = 60_000; // 60 сек между полными проходами
 const FIRST_RUN_DELAY_MS = 15_000; // первый проход после старта сервера
@@ -189,6 +192,18 @@ async function syncMember(memberId: string, since: Date): Promise<boolean> {
   // старые данные.
   invalidateByPrefix(`${memberId}:`);
   await markSummaryStale(memberId);
+  // Вебхук мог потеряться, а DoR заполнили прямо в портале. Фоновый проход
+  // повторяет только явно готовые задачи, не читая остальные целиком.
+  for (const task of updated) {
+    const id = String(task.id || task.ID || '');
+    if (!id || discoveryStatusFromTags(bitrixTaskTags(task.tags ?? task.TAGS)) !== 'ready')
+      continue;
+    try {
+      await maybeTransitionDiscovery(memberId, id);
+    } catch (error) {
+      console.error('[discovery] background transition failed', id, error);
+    }
+  }
   console.log(`[task-sync] обновлено задач: ${updated.length} (с ${since.toISOString()})`);
 
   // Клиентам сообщаем по проектам: доска слушает свой projectId.

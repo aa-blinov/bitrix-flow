@@ -15,6 +15,7 @@ import { Chip } from '@/components/monos/Chip';
 import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { extractTaskTags } from '@/lib/task-tags';
+import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
 import {
   isSprintSystemTag,
   isTaskMetaTag,
@@ -26,7 +27,7 @@ import { TaskTypePriority } from '@/components/TaskTypePriority';
 import Link from 'next/link';
 import { dateFormat, t } from '@/lib/i18n';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
-import TaskQuickEdit from '@/components/tasks/TaskQuickEdit';
+import TaskQuickEdit, { type TaskQuickEditField } from '@/components/tasks/TaskQuickEdit';
 
 // Форматтеры один раз на модуль: toLocale*String строит новый на каждый
 // вызов, а formatDeadline зовётся на каждую карточку доски.
@@ -61,6 +62,10 @@ export function TaskCard({
   isDragging,
   stages,
   onMoveToStage,
+  moveLabel = t('Переместить в фазу'),
+  currentMoveId,
+  quickEditFields,
+  statusWarning,
 }: {
   task: BxTask;
   avatarUrl?: string;
@@ -69,10 +74,14 @@ export function TaskCard({
   isDragging: boolean;
   stages: Array<{ id: string; name: string }>;
   onMoveToStage: (taskId: string, stageId: string) => void;
+  moveLabel?: string;
+  currentMoveId?: string;
+  quickEditFields?: TaskQuickEditField[];
+  statusWarning?: string;
 }) {
   const taskTags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
-  ).filter((tag) => !isSprintSystemTag(tag) && !isTaskMetaTag(tag));
+  ).filter((tag) => !isSprintSystemTag(tag) && !isTaskMetaTag(tag) && !isDiscoveryReservedTag(tag));
   const size = sizeFromTags(task.tags || []);
   const isCompleted = task.status === 'done';
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
@@ -83,7 +92,11 @@ export function TaskCard({
   // чтобы доска отвечала «что важнее» без открытия задачи.
   const hasTypePriority = Boolean(prioFromTags(task.tags || []) || kindFromTags(task.tags || []));
   const hasChips =
-    hasTypePriority || Boolean(size) || taskTags.length > 0 || Boolean(task.parentId);
+    hasTypePriority ||
+    Boolean(size) ||
+    taskTags.length > 0 ||
+    Boolean(task.parentId) ||
+    Boolean(statusWarning);
   const [quickEditOpen, setQuickEditOpen] = useState(false);
 
   return (
@@ -135,13 +148,13 @@ export function TaskCard({
           // absolute-поповер обрезался её низом, когда меню открывалось
           // на карточке из нижней части длинной колонки.
           portal
-          label={t('Переместить в фазу')}
+          label={moveLabel}
           align="end"
           width="auto"
           items={stages.map((stage) => ({
             value: stage.id,
             label: stage.name,
-            disabled: stage.id === task.stageId,
+            disabled: stage.id === (currentMoveId ?? task.stageId),
             onSelect: () => onMoveToStage(task.id, stage.id),
           }))}
           trigger={
@@ -149,7 +162,7 @@ export function TaskCard({
               label={t('Переместить задачу {0}', task.title)}
               // Подсказка без полного названия: строка длиннее двух слов и хвост
               // с переносами только мешает; полное имя и так видно на карточке.
-              tooltipText={t('Переместить в фазу')}
+              tooltipText={moveLabel}
               variant="ghost"
               size="sm"
               onClick={(event) => event.stopPropagation()}
@@ -167,6 +180,7 @@ export function TaskCard({
             </Chip>
           )}
           <TaskTypePriority tags={task.tags} />
+          {statusWarning && <Chip tone="warning">{statusWarning}</Chip>}
           {size && (
             <Badge
               tone="neutral"
@@ -201,7 +215,17 @@ export function TaskCard({
         >
           <TaskQuickEdit
             task={task}
-            fields={['title', 'status', 'stage', 'assignee', 'prio', 'size', 'deadline']}
+            fields={
+              quickEditFields ?? [
+                'title',
+                'status',
+                'stage',
+                'assignee',
+                'prio',
+                'size',
+                'deadline',
+              ]
+            }
           />
         </div>
       )}

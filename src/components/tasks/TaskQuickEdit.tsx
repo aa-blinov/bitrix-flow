@@ -18,8 +18,6 @@ import {
   prioFromTags,
   sizeFromTags,
   sprintIdFromTags,
-  withPrioTag,
-  withSizeTag,
   type TaskPrio,
   type TaskSize,
 } from '@/lib/sprint-shared';
@@ -63,6 +61,8 @@ export default function TaskQuickEdit({
     users,
     stages,
     updateTaskField,
+    setTaskPrio,
+    setTaskSize,
     moveTaskToStage,
     rememberTask,
     undoTaskField,
@@ -73,6 +73,8 @@ export default function TaskQuickEdit({
       users: state.users,
       stages: state.stages,
       updateTaskField: state.updateTaskField,
+      setTaskPrio: state.setTaskPrio,
+      setTaskSize: state.setTaskSize,
       moveTaskToStage: state.moveTaskToStage,
       rememberTask: state.rememberTask,
       undoTaskField: state.undoTaskField,
@@ -95,11 +97,16 @@ export default function TaskQuickEdit({
       : [{ id: task.stageId, name: task.status === 'done' ? t('Завершена') : t('Без фазы') }];
   }, [stages, task.projectId, task.stageId, task.status]);
 
-  const edit = async (field: string, value: unknown, what: string) => {
+  const edit = async (
+    field: string,
+    value: unknown,
+    what: string,
+    mutation?: () => ReturnType<typeof updateTaskField>,
+  ) => {
     if (readOnly) return;
     rememberTask(task);
     try {
-      const undo = await updateTaskField(task.id, field, value);
+      const undo = mutation ? await mutation() : await updateTaskField(task.id, field, value);
       if (undo)
         toasts.undoable(t('{0}: изменено', what), () =>
           undoTaskField(task.id, undo).catch((error) =>
@@ -244,10 +251,8 @@ export default function TaskQuickEdit({
               ...TASK_PRIOS.map((item) => ({ value: item, label: item })),
             ]}
             onChange={(value) =>
-              edit(
-                'tags',
-                withPrioTag(task.tags || [], (value || null) as TaskPrio | null),
-                t('Приоритет'),
+              edit('tags', null, t('Приоритет'), () =>
+                setTaskPrio(task.id, (value || null) as TaskPrio | null),
               )
             }
             ariaLabel={t('Приоритет')}
@@ -267,10 +272,8 @@ export default function TaskQuickEdit({
               })),
             ]}
             onChange={(value) =>
-              edit(
-                'tags',
-                withSizeTag(task.tags || [], (value || null) as TaskSize | null),
-                t('Размер'),
+              edit('tags', null, t('Размер'), () =>
+                setTaskSize(task.id, (value || null) as TaskSize | null),
               )
             }
             ariaLabel={t('Размер')}

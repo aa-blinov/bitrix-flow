@@ -15,6 +15,7 @@ import { getDb } from '@/lib/mongo';
 import { bx24OAuth } from '@/lib/oauth-client';
 import { bitrixTaskTags, tagKey } from '@/lib/task-tags';
 import { isSprintService } from '@/lib/sprint-shared';
+import { withTaskTagLocks } from './sprint-lock';
 
 export type TaskNode = {
   id: string;
@@ -159,76 +160,84 @@ export async function applyClassTags(
   const failed: string[] = [];
   let done = 0;
   for (const pack of chunk(changes, BATCH_SIZE)) {
-    if (isMockEnabled()) {
-      // Мок-режим: портал недоступен, зеркало становится по плану.
-      await writeMirror(db, memberId, pack, next);
-      done += pack.length;
-      continue;
-    }
     try {
-      // Свежие теги: по-прежнему пакетом, одной пачкой на весь набор.
-      const getCmd: Record<string, string> = {};
-      pack.forEach((change, index) => {
-        getCmd[`g${index}`] = `tasks.task.get?taskId=${change.taskId}&select[]=ID&select[]=TAGS`;
-      });
-      const fresh = await bx24OAuth(
+      await withTaskTagLocks(
         memberId,
-        'batch',
-        { halt: 0, cmd: getCmd },
-        { asUser, json: true },
-      );
-      // bx24OAuth уже снял внешний result: ответы команд лежат в fresh.result, ошибки в
-      // fresh.result_error. Лишний .result давал пустые свежие теги, и чужие теги задачи
-      // (P2, номера) затирались бы одним классовым.
-      const freshResult = fresh?.result || {};
-
-      // Решения по свежим тегам: конфликт и «чужой» тег не трогаем — правила те же,
-      // что и в po-одиночном пути, только решённые задачи уезжают вторым батчем.
-      const updateCmd: Record<string, string> = {};
-      const decided: Array<{ change: TagChange; tags: string[] }> = [];
-      pack.forEach((change, index) => {
-        const freshTask = freshResult[`g${index}`];
-        const current = bitrixTaskTags((freshTask?.task || freshTask)?.tags);
-        if (isSprintService(current)) return;
-        const own = resolveHourClass(current);
-        if (own.conflict) return;
-        if (own.hourClass !== UNASSIGNED && !(own.hourClass === previous && previous !== next))
-          return;
-        const tags = withClassTag(current, next);
-        updateCmd[`u${decided.length}`] = taskTagsCommand(change.taskId, tags);
-        decided.push({ change, tags });
-      });
-
-      if (Object.keys(updateCmd).length) {
-        const updated = await bx24OAuth(
-          memberId,
-          'batch',
-          { halt: 0, cmd: updateCmd },
-          { asUser, json: true },
-        );
-        // Ошибки команд батча лежат в result.result_error по ключу команды: задача с
-        // ошибкой не валит соседние, но и не считается сделанной.
-        const errors = updated?.result_error || {};
-        for (const [index, { change, tags }] of decided.entries()) {
-          const key = `u${index}`;
-          if (errors[key]) {
-            console.warn('[project-class-tags]', change.taskId, errors[key]);
-            failed.push(change.taskId);
-          } else {
-            await db.collection('task_mirror').updateOne(
-              { member_id: memberId, id: change.taskId },
-              {
-                $set: {
-                  'data.tags': Object.fromEntries(tags.map((title, i) => [i, { title }])),
-                  // Метка нужна готовой склейке задач: без неё она не узнает о смене тегов.
-                  updated_at: new Date(),
-                },
-              },
-            );
-            done += 1;
+        pack.map((change) => change.taskId),
+        async () => {
+          if (isMockEnabled()) {
+            // Мок-режим: портал недоступен, зеркало становится по плану.
+            await writeMirror(db, memberId, pack, next);
+            done += pack.length;
+            return;
           }
-        }
-      }
+          // Свежие теги читаем и записываем под теми же task-locks, что Discovery
+          // и переносы: batch заменяет TAGS целиком и не имеет права затирать чужой тег.
+          const getCmd: Record<string, string> = {};
+          pack.forEach((change, index) => {
+            getCmd[`g${index}`] =
+              `tasks.task.get?taskId=${change.taskId}&select[]=ID&select[]=TAGS`;
+          });
+          const fresh = await bx24OAuth(
+            memberId,
+            'batch',
+            { halt: 0, cmd: getCmd },
+            { asUser, json: true },
+          );
+          // bx24OAuth уже снял внешний result: ответы команд лежат в fresh.result, ошибки в
+          // fresh.result_error. Лишний .result давал пустые свежие теги, и чужие теги задачи
+          // (P2, номера) затирались бы одним классовым.
+          const freshResult = fresh?.result || {};
+
+          // Решения по свежим тегам: конфликт и «чужой» тег не трогаем — правила те же,
+          // что и в po-одиночном пути, только решённые задачи уезжают вторым батчем.
+          const updateCmd: Record<string, string> = {};
+          const decided: Array<{ change: TagChange; tags: string[] }> = [];
+          pack.forEach((change, index) => {
+            const freshTask = freshResult[`g${index}`];
+            const current = bitrixTaskTags((freshTask?.task || freshTask)?.tags);
+            if (isSprintService(current)) return;
+            const own = resolveHourClass(current);
+            if (own.conflict) return;
+            if (own.hourClass !== UNASSIGNED && !(own.hourClass === previous && previous !== next))
+              return;
+            const tags = withClassTag(current, next);
+            updateCmd[`u${decided.length}`] = taskTagsCommand(change.taskId, tags);
+            decided.push({ change, tags });
+          });
+
+          if (Object.keys(updateCmd).length) {
+            const updated = await bx24OAuth(
+              memberId,
+              'batch',
+              { halt: 0, cmd: updateCmd },
+              { asUser, json: true },
+            );
+            // Ошибки команд батча лежат в result.result_error по ключу команды: задача с
+            // ошибкой не валит соседние, но и не считается сделанной.
+            const errors = updated?.result_error || {};
+            for (const [index, { change, tags }] of decided.entries()) {
+              const key = `u${index}`;
+              if (errors[key]) {
+                console.warn('[project-class-tags]', change.taskId, errors[key]);
+                failed.push(change.taskId);
+              } else {
+                await db.collection('task_mirror').updateOne(
+                  { member_id: memberId, id: change.taskId },
+                  {
+                    $set: {
+                      'data.tags': Object.fromEntries(tags.map((title, i) => [i, { title }])),
+                      // Метка нужна готовой склейке задач: без неё она не узнает о смене тегов.
+                      updated_at: new Date(),
+                    },
+                  },
+                );
+                done += 1;
+              }
+            }
+          }
+        },
+      );
     } catch (error) {
       console.warn('[project-class-tags] batch', error);
       for (const change of pack) failed.push(change.taskId);

@@ -1,6 +1,6 @@
 import { create, type StoreApi } from 'zustand';
 import { useMemo } from 'react';
-import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from '@/lib/task-tags';
+import { bitrixTaskTags, extractTaskTags, mergeTaskTags, tagKey } from '@/lib/task-tags';
 import {
   BxTask,
   BxComment,
@@ -57,6 +57,15 @@ import {
 import { mapBitrixTaskStatus } from '@/lib/task-status';
 import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { NO_PROJECT_ID } from '@/lib/no-project';
+import type { DiscoveryUpdateResult, UpdateDiscoveryInput } from '@/lib/discovery';
+import {
+  withKindTag,
+  withPrioTag,
+  withSizeTag,
+  type TaskKind,
+  type TaskPrio,
+  type TaskSize,
+} from '@/lib/sprint-shared';
 import {
   EMPTY_FILTERS,
   splitValues,
@@ -194,6 +203,12 @@ interface KanbanStore {
     currentStatus?: TaskStatus,
     options?: { skipWipCheck?: boolean },
   ) => Promise<TaskFieldUndo | null>;
+  updateDiscoveryTask: (id: string, input: UpdateDiscoveryInput) => Promise<DiscoveryUpdateResult>;
+  addTaskTag: (id: string, tag: string) => Promise<TaskFieldUndo | null>;
+  removeTaskTag: (id: string, tag: string) => Promise<TaskFieldUndo | null>;
+  setTaskPrio: (id: string, value: TaskPrio | null) => Promise<TaskFieldUndo | null>;
+  setTaskSize: (id: string, value: TaskSize | null) => Promise<TaskFieldUndo | null>;
+  setTaskKind: (id: string, value: TaskKind | null) => Promise<TaskFieldUndo | null>;
   switchInProgressTask: (taskId: string, conflictTask: BxTask) => Promise<TaskFieldUndo | null>;
   moveTask: (taskId: string, newStatus: TaskStatus) => Promise<TaskFieldUndo | null>;
   moveTaskToStage: (taskId: string, stageId: string) => Promise<TaskStageUndo | null>;
@@ -628,6 +643,79 @@ async function updateTaskField(
     finishTaskMutation(mutationKey, mutationVersion);
   }
   return { taskId: id, field, before: beforeValue, after: afterValue };
+}
+
+async function updateDiscoveryTask(
+  _set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  id: string,
+  input: UpdateDiscoveryInput,
+): Promise<DiscoveryUpdateResult> {
+  const response = await fetch('/api/discovery', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ taskId: id, ...input }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(data?.message || data?.error || t('Не удалось сохранить Discovery'));
+  const cached =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (cached && Array.isArray(data?.tags))
+    get().rememberTask({
+      ...cached,
+      ...data,
+      tags: mergeTaskTags(data.tags, extractTaskTags(cached.title, cached.description)),
+      updatedDate: new Date().toISOString(),
+    });
+  await get()
+    .loadTaskById(id)
+    .catch(() => null);
+  get().bumpTasksVersion();
+  return data as DiscoveryUpdateResult;
+}
+
+async function changeTaskTag(
+  set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  id: string,
+  tag: string,
+  add: boolean,
+) {
+  await get().loadTaskById(id);
+  const current =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (!current) return null;
+  const exists = current.tags?.some((item) => tagKey(item) === tagKey(tag));
+  if (add ? exists : !exists) return null;
+  const tags = add
+    ? mergeTaskTags(
+        [...(current.tags || []), tag],
+        extractTaskTags(current.title, current.description),
+      )
+    : (current.tags || []).filter((item) => tagKey(item) !== tagKey(tag));
+  return updateTaskField(set, get, id, 'tags', tags);
+}
+
+async function changeTaskMetaTag(
+  set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  id: string,
+  field: 'prio' | 'size' | 'kind',
+  value: TaskPrio | TaskSize | TaskKind | null,
+) {
+  await get().loadTaskById(id);
+  const current =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (!current) return null;
+  const tags = current.tags || [];
+  const next =
+    field === 'prio'
+      ? withPrioTag(tags, value as TaskPrio | null)
+      : field === 'size'
+        ? withSizeTag(tags, value as TaskSize | null)
+        : withKindTag(tags, value as TaskKind | null);
+  return updateTaskField(set, get, id, 'tags', next);
 }
 
 type MoveTaskToProject = KanbanStore['moveTaskToProject'];
@@ -1303,6 +1391,23 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   updateTaskField: (...args) =>
     enqueueTaskMutation(args[0], () => updateTaskField(set, get, ...args)),
+
+  updateDiscoveryTask: (id, input) =>
+    enqueueTaskMutation(id, () => updateDiscoveryTask(set, get, id, input)),
+
+  addTaskTag: (id, tag) => enqueueTaskMutation(id, () => changeTaskTag(set, get, id, tag, true)),
+
+  removeTaskTag: (id, tag) =>
+    enqueueTaskMutation(id, () => changeTaskTag(set, get, id, tag, false)),
+
+  setTaskPrio: (id, value) =>
+    enqueueTaskMutation(id, () => changeTaskMetaTag(set, get, id, 'prio', value)),
+
+  setTaskSize: (id, value) =>
+    enqueueTaskMutation(id, () => changeTaskMetaTag(set, get, id, 'size', value)),
+
+  setTaskKind: (id, value) =>
+    enqueueTaskMutation(id, () => changeTaskMetaTag(set, get, id, 'kind', value)),
 
   switchInProgressTask: async (taskId, conflictTask) => {
     const state = get();

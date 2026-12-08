@@ -15,6 +15,7 @@ import { parseBoardColumns } from '@/lib/board-columns';
 import { postBitrixJson } from '@/lib/bitrix-request';
 import { fetchProjectStagesServer } from '@/lib/project-stages-server';
 import { boardStageQueries, coveredStageIds, REST_STAGES_COLUMN } from '@/lib/kanban-stage-queries';
+import { DISCOVERY_STAGES } from '@/lib/discovery-shared';
 export const dynamic = 'force-dynamic';
 
 // Bootstrap и fallback могут одновременно обнаружить пустое зеркало. Полный
@@ -62,6 +63,8 @@ function toTaskListItem(task: any) {
     sprintId: task.sprintId ? String(task.sprintId) : undefined,
     sprintName: task.sprintName ? String(task.sprintName) : undefined,
     sprintStatus: task.sprintStatus ? String(task.sprintStatus) : undefined,
+    discoveryStatus: task.discoveryStatus || undefined,
+    discoveryChecks: task.discoveryChecks || undefined,
     storyPoints: Number(task.storyPoints ?? task.story_points) || undefined,
   };
 }
@@ -100,6 +103,8 @@ function taskWithExtras(extra: Record<string, unknown> = {}) {
           sprintId: '$sprintId',
           sprintName: '$sprintName',
           sprintStatus: '$sprintStatus',
+          discoveryStatus: '$discoveryStatus',
+          discoveryChecks: '$discoveryChecks',
           ...extra,
         },
       ],
@@ -231,6 +236,10 @@ export async function GET(req: NextRequest) {
   const priority = req.nextUrl.searchParams.get('priority') || 'all';
   const prio = req.nextUrl.searchParams.get('prio') || 'all';
   const taskType = req.nextUrl.searchParams.get('taskType') || 'all';
+  const discovery = req.nextUrl.searchParams.get('discovery') === '1';
+  const discoveryStatus = req.nextUrl.searchParams.get('discoveryStatus') || 'all';
+  const includeDiscoveryConflicts =
+    req.nextUrl.searchParams.get('includeDiscoveryConflicts') === '1';
   const hasDeadline = req.nextUrl.searchParams.get('hasDeadline') === 'true';
   const hideDone = req.nextUrl.searchParams.get('hideDone') === 'true';
   const unassigned = req.nextUrl.searchParams.get('unassigned') === 'true';
@@ -387,6 +396,23 @@ export async function GET(req: NextRequest) {
   if (hideDone && status === 'done') {
     filter.$and = [...(filter.$and || []), { rawStatus: { $ne: '5' } }];
   }
+  if (discovery) {
+    filter.isDiscoveryTask = true;
+    filter.rawStatus = { $ne: '5' };
+  }
+  if (includeDiscoveryConflicts && discoveryStatus !== 'initiative')
+    return NextResponse.json({ error: 'BAD_DISCOVERY_CONFLICT_SCOPE' }, { status: 400 });
+  if (discoveryStatus !== 'all') {
+    if (discoveryStatus === 'none') filter.discoveryStatus = null;
+    else if (DISCOVERY_STAGES.some((stage) => stage.id === discoveryStatus)) {
+      if (includeDiscoveryConflicts)
+        filter.$and = [
+          ...(filter.$and || []),
+          { $or: [{ discoveryStatus }, { isDiscoveryTask: true, discoveryStatus: null }] },
+        ];
+      else filter.discoveryStatus = discoveryStatus;
+    } else return NextResponse.json({ error: 'BAD_DISCOVERY_STATUS' }, { status: 400 });
+  }
   // Теги живут в тексте задачи, а не отдельным полем, поэтому фильтруем
   // выражением по названию и описанию — тем же разбором, что и в UI.
   // Приоритет P и тип работы считает пайплайн из тегов; «none» это задачи без значения.
@@ -475,6 +501,7 @@ export async function GET(req: NextRequest) {
     parent: 'parent',
     prio: 'prio',
     taskType: 'taskType',
+    discoveryStatus: 'discoveryStatus',
     size: 'size',
     tags: 'bitrixTags',
     storyPoints: 'storyPoints',
@@ -542,6 +569,22 @@ export async function GET(req: NextRequest) {
       if (column.stageId) columnFilter.stageId = oneOf(column.stageId);
       else if (column.excludeStageIds)
         columnFilter.stageId = { $nin: many(column.excludeStageIds) };
+      else if (column.discoveryStage) {
+        if (column.includeDiscoveryConflicts)
+          columnFilter.$and = [
+            ...((columnFilter.$and as Record<string, unknown>[]) || []),
+            {
+              $or: [
+                { discoveryStatus: column.discoveryStage },
+                { isDiscoveryTask: true, discoveryStatus: null },
+              ],
+            },
+          ];
+        else columnFilter.discoveryStatus = column.discoveryStage;
+      } else if (column.includeDiscoveryConflicts) {
+        columnFilter.isDiscoveryTask = true;
+        columnFilter.discoveryStatus = null;
+      }
       const matched = [{ $match: columnFilter }];
       facet[`c${index}_tasks`] = [
         ...matched,
@@ -741,6 +784,8 @@ export async function GET(req: NextRequest) {
               },
             })),
           );
+          const { transitionDiscoveryBackfill } = await import('@/lib/task-mirror');
+          await transitionDiscoveryBackfill(memberId, allTasks);
         }
         return allTasks.length > 0;
       })();

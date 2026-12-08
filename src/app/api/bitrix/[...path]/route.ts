@@ -18,6 +18,13 @@ import {
   assertSprintServiceUpdateAllowed,
   SprintError,
 } from '@/lib/sprints';
+import {
+  assertDiscoveryTagsUnchanged,
+  maybeTransitionDiscovery,
+  DiscoveryError,
+} from '@/lib/discovery';
+import { withTaskTagLock } from '@/lib/sprint-lock';
+import { discoveryStatusFromTags } from '@/lib/discovery-shared';
 
 // ponytail: чтение/запись MongoDB-кэша задач прямо из прокси-роута.
 // Клиентский fetchTasksByProject (в src/lib/bitrix24.ts) тоже ходит в tasksCacheGet,
@@ -412,6 +419,7 @@ async function handleRequest(req: NextRequest, method: string) {
         commentsCount: parseInt(t.commentsCount) || 0,
         parentId: t.parentId || undefined,
         stageId: t.stageId || '0',
+        tags: t.tags || [],
       }));
       return NextResponse.json({
         result: {
@@ -487,6 +495,7 @@ async function handleRequest(req: NextRequest, method: string) {
   // Read-запросы к Bitrix24 кэшируются и дедуплицируются. Записи всегда идут
   // напрямую и очищают кэш текущего портала.
   let result: any;
+  let mutationRan = false;
   try {
     if (
       [
@@ -543,7 +552,7 @@ async function handleRequest(req: NextRequest, method: string) {
     }
     if (method === 'tasks.task.update' && params.taskId && params.fields) {
       const fields = JSON.parse(params.fields || '{}');
-      try {
+      const runUpdate = async () => {
         if (
           person.user.role !== 'admin' &&
           (await mirrorSprintService(memberId, params.taskId)) !== false
@@ -569,14 +578,27 @@ async function handleRequest(req: NextRequest, method: string) {
             params.taskId,
             String(fields.GROUP_ID || '0'),
           );
-        if (Array.isArray(fields.TAGS))
+        if (Array.isArray(fields.TAGS)) {
+          const nextTags = fields.TAGS.map(String);
           await assertSafeTaskTagUpdate(
             (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
             params.taskId,
-            fields.TAGS.map(String),
+            nextTags,
           );
+          await assertDiscoveryTagsUnchanged(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+            params.taskId,
+            nextTags,
+          );
+        }
+        return callBitrix24(token, method, params);
+      };
+      try {
+        result = await withTaskTagLock(memberId, params.taskId, runUpdate);
+        mutationRan = true;
       } catch (error) {
-        if (error instanceof SprintError)
+        if (error instanceof SprintError || error instanceof DiscoveryError)
           return NextResponse.json(
             { error: error.portalCode, message: error.message, ...(error.details || {}) },
             { status: error.status },
@@ -585,7 +607,23 @@ async function handleRequest(req: NextRequest, method: string) {
       }
     }
     if (MUTATION_METHODS.has(method)) {
-      result = await callBitrix24(token, method, params);
+      if (!mutationRan) {
+        const statusMutation = [
+          'tasks.task.start',
+          'tasks.task.complete',
+          'tasks.task.defer',
+          'tasks.task.renew',
+          'tasks.task.pause',
+          'tasks.task.approve',
+          'tasks.task.disapprove',
+        ].includes(method);
+        result =
+          statusMutation && params.taskId
+            ? await withTaskTagLock(memberId, params.taskId, () =>
+                callBitrix24(token, method, params),
+              )
+            : await callBitrix24(token, method, params);
+      }
       invalidateByPrefix(`${memberId}:`);
       // Зеркало узнавало о правке только от вебхука или следующего прохода
       // поллера, поэтому сразу после сохранения перезагруженная страница
@@ -600,6 +638,27 @@ async function handleRequest(req: NextRequest, method: string) {
         // Зеркало — кэш, а не источник истины: его не удалось обновить, но и
         // сама правка в Битриксе уже прошла.
         console.error('[mirror-refresh] failed', error);
+      }
+      if (method === 'tasks.task.update' || method === 'tasks.task.add') {
+        const fields = params.fields ? JSON.parse(params.fields || '{}') : {};
+        const candidate =
+          method === 'tasks.task.add'
+            ? discoveryStatusFromTags(bitrixTaskTags(fields.TAGS)) === 'ready'
+            : fields.DESCRIPTION !== undefined ||
+              fields.GROUP_ID !== undefined ||
+              (Array.isArray(fields.TAGS) &&
+                discoveryStatusFromTags(fields.TAGS.map(String)) === 'ready');
+        const taskId = mutatedTaskId(params, result);
+        if (candidate && taskId) {
+          try {
+            await maybeTransitionDiscovery(memberId, taskId, (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+            );
+          } catch (error) {
+            // Основная правка уже сохранена. Переход повторит вебхук или фоновый синк.
+            console.error('[discovery] transition failed', error);
+          }
+        }
       }
     } else {
       // ponytail: на холодном старте serverCache пуст, и каждый запрос летит

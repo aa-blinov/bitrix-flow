@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SprintError } from './sprints';
-import { withSprintLock } from './sprint-lock';
+import { withSprintLock, withTaskTagLock, withTaskTagLocks } from './sprint-lock';
 
 const mocks = vi.hoisted(() => {
   const insertOne = vi.fn();
@@ -119,5 +119,35 @@ describe('withSprintLock', () => {
 
     const inserted = mocks.insertOne.mock.calls[0][0];
     expect(mocks.deleteOne).toHaveBeenCalledWith({ key: KEY, token: inserted.token });
+  });
+
+  it('сериализует теги задачи отдельным ключом и понятным кодом занятости', async () => {
+    mocks.insertOne.mockRejectedValueOnce(duplicateKey());
+    const run = vi.fn(async () => 'never');
+
+    await expect(withTaskTagLock('member', '42', run)).rejects.toMatchObject({
+      portalCode: 'TASK_BUSY',
+      status: 409,
+    });
+    expect(mocks.insertOne.mock.calls[0][0].key).toBe('member:task:42');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('берёт несколько task-locks в сортированном порядке и освобождает уже взятые', async () => {
+    mocks.insertOne
+      .mockResolvedValueOnce({ acknowledged: true })
+      .mockRejectedValueOnce(duplicateKey());
+    const run = vi.fn(async () => 'never');
+
+    await expect(withTaskTagLocks('member', ['2', '1'], run)).rejects.toMatchObject({
+      portalCode: 'TASK_BUSY',
+    });
+    expect(mocks.insertOne.mock.calls.map(([lock]) => lock.key)).toEqual([
+      'member:task:1',
+      'member:task:2',
+    ]);
+    expect(mocks.deleteOne).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteOne.mock.calls[0][0].key).toBe('member:task:1');
+    expect(run).not.toHaveBeenCalled();
   });
 });

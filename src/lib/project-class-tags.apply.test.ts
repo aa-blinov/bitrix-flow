@@ -1,7 +1,14 @@
 import { expect, it, vi } from 'vitest';
 
 const mirror = { updateOne: vi.fn() };
-vi.mock('@/lib/mongo', () => ({ getDb: async () => ({ collection: () => mirror }) }));
+const locks = {
+  insertOne: vi.fn(async () => ({ acknowledged: true })),
+  findOneAndUpdate: vi.fn(async () => null),
+  deleteOne: vi.fn(async () => ({ acknowledged: true })),
+};
+vi.mock('@/lib/mongo', () => ({
+  getDb: async () => ({ collection: (name: string) => (name === 'sprint_locks' ? locks : mirror) }),
+}));
 vi.mock('@/lib/mock-b24', () => ({ isMockEnabled: () => false }));
 // bx24OAuth отдаёт data.result: у батча это { result, result_error } без внешней обёртки.
 const bx24OAuth = vi.fn(

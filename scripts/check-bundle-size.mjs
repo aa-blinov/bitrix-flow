@@ -3,9 +3,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const root = path.resolve('.next/static/chunks');
-// Общий редактор задач, боковая панель и guarded undo добавили около 18 КиБ gzip.
-// 820 оставляет запас на следующие правки, но всё ещё ловит случайно притащенную тяжёлую зависимость.
-const limitKiB = 820;
+// Общий редактор задач добавил около 18 КиБ gzip, Discovery Board и DoR ещё 26.
+// 850 сохраняет запас на небольшие правки и ловит случайно притащенную тяжёлую зависимость.
+const limitKiB = 850;
 
 if (!fs.existsSync(root)) {
   console.error('Сначала собери приложение: npm run build');

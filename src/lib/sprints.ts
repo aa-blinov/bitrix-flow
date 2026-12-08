@@ -43,7 +43,8 @@ import {
   type SprintCreateResult,
 } from './sprint-create-request';
 import { accessibleSprintTaskIds } from './sprint-acl';
-import { withSprintLock } from './sprint-lock';
+import { withSprintLock, withTaskTagLock } from './sprint-lock';
+import { hasDiscoveryStatusTag } from './discovery-shared';
 
 export type Call = (
   method: string,
@@ -260,7 +261,7 @@ export function buildSprintBoard(
   });
   const bySprint = new Map<string, SprintTask[]>();
   for (const task of tasks) {
-    if (!task.sprintId) continue;
+    if (!task.sprintId || hasDiscoveryStatusTag(task.tags || [])) continue;
     const list = bySprint.get(task.sprintId) || [];
     list.push(task);
     bySprint.set(task.sprintId, list);
@@ -294,7 +295,10 @@ export function buildSprintBoard(
   // но на доске такие задачи возвращаются в бэклог. Завершённые без спринта
   // остаются только в истории портала, отдельной истории в приложении у них нет.
   const backlog = tasks.filter(
-    (task) => !task.done && (!task.sprintId || !knownSprints.has(task.sprintId)),
+    (task) =>
+      !task.done &&
+      (!task.sprintId || !knownSprints.has(task.sprintId)) &&
+      !hasDiscoveryStatusTag(task.tags || []),
   );
   return {
     scope,
@@ -328,7 +332,7 @@ export function sprintOverloads(
     row.isSprintTask || isSprintService(row.bitrixTags || []);
   const bySprint = new Map<string, SprintTask[]>();
   for (const row of rows) {
-    if (isService(row)) continue;
+    if (isService(row) || hasDiscoveryStatusTag(row.bitrixTags || [])) continue;
     const task = toSprintTask(row, hours);
     if (!task.sprintId) continue;
     bySprint.set(task.sprintId, [...(bySprint.get(task.sprintId) || []), task]);
@@ -572,6 +576,8 @@ async function fetchProjectMirror(call: Call, memberId: string, projectId?: stri
     }),
   );
   invalidateTaskMirrorVersion(memberId);
+  const { transitionDiscoveryBackfill } = await import('./task-mirror');
+  await transitionDiscoveryBackfill(memberId, tasks);
 }
 
 export async function loadSprintBoard(
@@ -686,6 +692,7 @@ export async function loadMySprint(
     .filter(
       (row) =>
         !(row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+        !hasDiscoveryStatusTag(row.bitrixTags || []) &&
         sprintIdFromTags(row.bitrixTags || []) === id &&
         personId(row.responsibleId) === userId,
     )
@@ -1241,9 +1248,29 @@ async function moveTaskUnlocked(
   userId = memberId,
   expectedSprintId?: string | null,
 ) {
+  return withTaskTagLock(memberId, taskId, () =>
+    moveTaskUnlockedInner(call, memberId, projectId, taskId, target, userId, expectedSprintId),
+  );
+}
+
+async function moveTaskUnlockedInner(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  taskId: string,
+  target: string,
+  userId = memberId,
+  expectedSprintId?: string | null,
+) {
   const { task, tags } = await readTask(call, taskId);
   if (isSprintService(tags))
     throw new SprintError('NOT_REGULAR_TASK', 'Служебную задачу спринта нельзя переносить', 400);
+  if (target !== 'backlog' && hasDiscoveryStatusTag(tags))
+    throw new SprintError(
+      'DISCOVERY_IN_SPRINT',
+      'Задача из Discovery сначала должна пройти DoR и перейти в Delivery Backlog',
+      409,
+    );
   if (target !== 'backlog' && sizeFromTags(tags) === 'XL')
     throw new SprintError(
       'XL_NOT_PLANNABLE',
@@ -1422,6 +1449,19 @@ export async function setMeta(
   kind: 'prio' | 'type',
   value: string,
 ) {
+  return withTaskTagLock(memberId, taskId, () =>
+    setMetaInner(call, memberId, projectId, taskId, kind, value),
+  );
+}
+
+async function setMetaInner(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  taskId: string,
+  kind: 'prio' | 'type',
+  value: string,
+) {
   const valid = kind === 'prio' ? isTaskPrio(value) : isTaskKind(value);
   if (value !== '' && !valid) throw new SprintError('BAD_META', 'Недопустимое значение');
   const { task, tags } = await readTask(call, taskId);
@@ -1446,6 +1486,18 @@ export async function setMeta(
 }
 
 export async function setSize(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  taskId: string,
+  size: TaskSize | '',
+) {
+  return withTaskTagLock(memberId, taskId, () =>
+    setSizeInner(call, memberId, projectId, taskId, size),
+  );
+}
+
+async function setSizeInner(
   call: Call,
   memberId: string,
   projectId: string,
@@ -1507,6 +1559,7 @@ async function completeSprintUnlocked(
     return (
       taskIdOf(item) !== sprintId &&
       !isSprintService(itemTags) &&
+      !hasDiscoveryStatusTag(itemTags) &&
       sprintIdFromTags(itemTags) === sprintId &&
       (!global || taskProjectId(item) !== target.projectId)
     );
@@ -1575,6 +1628,7 @@ async function completeSprintUnlocked(
       return (
         taskIdOf(item) !== sprintId &&
         !isSprintService(itemTags) &&
+        !hasDiscoveryStatusTag(itemTags) &&
         taskStatus(item) !== '5' &&
         sprintIdFromTags(itemTags) === sprintId &&
         (!global || taskProjectId(item) !== target.projectId)

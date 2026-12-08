@@ -1,7 +1,11 @@
+import { DISCOVERY_STAGES, type DiscoveryStatus } from './discovery-shared';
+
 export type BoardColumn = {
   id: string;
   stageId?: string;
   excludeStageIds?: string;
+  discoveryStage?: DiscoveryStatus;
+  includeDiscoveryConflicts?: boolean;
 };
 
 const COLUMN_ID = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -23,13 +27,22 @@ export function parseBoardColumns(raw: string | null): BoardColumn[] {
       const stageId = typeof row.stageId === 'string' ? row.stageId.trim() : '';
       const excludeStageIds =
         typeof row.excludeStageIds === 'string' ? row.excludeStageIds.trim() : '';
-      if ((!stageId && !excludeStageIds) || (stageId && !STAGE_IDS.test(stageId))) return [];
+      const discoveryStage = DISCOVERY_STAGES.find((stage) => stage.id === row.discoveryStage)?.id;
+      const includeDiscoveryConflicts = row.includeDiscoveryConflicts === true;
+      const variants = [stageId, excludeStageIds, discoveryStage].filter(Boolean).length;
+      if (includeDiscoveryConflicts) {
+        if (discoveryStage ? variants !== 1 || discoveryStage !== 'initiative' : variants !== 0)
+          return [];
+      } else if (variants !== 1) return [];
+      if (stageId && !STAGE_IDS.test(stageId)) return [];
       if (excludeStageIds && !STAGE_IDS.test(excludeStageIds)) return [];
       ids.add(row.id);
       columns.push({
         id: row.id,
         ...(stageId ? { stageId } : {}),
         ...(excludeStageIds ? { excludeStageIds } : {}),
+        ...(discoveryStage ? { discoveryStage } : {}),
+        ...(includeDiscoveryConflicts ? { includeDiscoveryConflicts } : {}),
       });
     }
     return columns;

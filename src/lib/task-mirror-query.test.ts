@@ -3,6 +3,7 @@ import type { Db } from 'mongodb';
 import {
   currentVersion,
   invalidateTaskMirrorVersion,
+  normalizedDiscoveryFields,
   normalizedSprintFields,
   normalizedTaskFields,
   taskMergeStages,
@@ -77,6 +78,18 @@ describe('normalized sprint fields', () => {
     expect(JSON.stringify(normalizedSprintFields.sprintId)).toContain('^sprint:[0-9]{1,12}$');
     expect(JSON.stringify(normalizedSprintFields.size)).toContain('^(size:)?(xs|s|m|l)$');
     expect(JSON.stringify(normalizedSprintFields.hasSprintTag)).toContain('^sprint:');
+  });
+});
+
+describe('normalized discovery fields', () => {
+  it('derives status and DoR confirmations from native tags only', () => {
+    expect(JSON.stringify(normalizedDiscoveryFields.discoveryStatus)).toContain('discovery:ready');
+    expect(JSON.stringify(normalizedDiscoveryFields.discoveryChecks)).toContain('dor:acceptance');
+    expect(normalizedDiscoveryFields.isDiscoveryTask).toBeDefined();
+    const setStages = taskMergeStages('member-1').filter((stage) => '$set' in stage) as Array<{
+      $set: Record<string, unknown>;
+    }>;
+    expect(setStages.some((stage) => 'discoveryStatus' in stage.$set)).toBe(true);
   });
 });
 

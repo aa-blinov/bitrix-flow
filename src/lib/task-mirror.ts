@@ -2,6 +2,9 @@ import { getDb } from '@/lib/mongo';
 import { bx24OAuth } from '@/lib/oauth-client';
 import { randomUUID } from 'node:crypto';
 import { tagNewTask } from '@/lib/project-class-tags';
+import { invalidateTaskMirrorVersion } from './task-mirror-query';
+import { bitrixTaskTags } from './task-tags';
+import { discoveryStatusFromTags } from './discovery-shared';
 
 function taskId(task: any) {
   return String(task?.id || task?.ID || '');
@@ -26,31 +29,11 @@ export async function removeTask(memberId: string, id: string) {
   ]);
 }
 
-export async function syncTaskMirror(memberId: string, id: string, event: string) {
-  if (!id) return;
-  const db = await getDb();
-  const mirror = db.collection('task_mirror');
-  if (event === 'ONTASKDELETE') {
-    await removeTask(memberId, id);
-    return;
-  }
-  // tasks.task.get без select не отдаёт теги, а с select отдаёт только их:
-  // два запроса параллельно. Раньше любая правка задачи из интерфейса
-  // перезаписывала зеркало без тегов, и они пропадали до полного синка.
-  const [response, tagged] = await Promise.all([
-    bx24OAuth(memberId, 'tasks.task.get', { taskId: id }),
-    bx24OAuth(memberId, 'tasks.task.get', {
-      taskId: id,
-      'select[0]': 'ID',
-      'select[1]': 'TAGS',
-    }).catch(() => null),
-  ]);
-  const task = response?.task || response;
-  const tags = (tagged?.task || tagged)?.tags;
-  if (task && tags !== undefined) task.tags = tags;
+export async function saveTaskMirror(memberId: string, task: any) {
   const resolvedId = taskId(task);
   if (!resolvedId) return;
-  await mirror.updateOne(
+  const db = await getDb();
+  await db.collection('task_mirror').updateOne(
     { member_id: memberId, id: resolvedId },
     {
       $set: {
@@ -64,6 +47,32 @@ export async function syncTaskMirror(memberId: string, id: string, event: string
     },
     { upsert: true },
   );
+  invalidateTaskMirrorVersion(memberId);
+}
+
+export async function syncTaskMirror(memberId: string, id: string, event: string) {
+  if (!id) return;
+  if (event === 'ONTASKDELETE') {
+    await removeTask(memberId, id);
+    return;
+  }
+  // tasks.task.get без select не отдаёт теги, а с select отдаёт только их:
+  // два запроса параллельно. Раньше любая правка задачи из интерфейса
+  // перезаписывала зеркало без тегов, и они пропадали до полного синка.
+  const [response, tagged] = await Promise.all([
+    bx24OAuth(memberId, 'tasks.task.get', { taskId: id }),
+    bx24OAuth(memberId, 'tasks.task.get', {
+      taskId: id,
+      'select[0]': 'ID',
+      'select[1]': 'TAGS',
+    }),
+  ]);
+  const task = response?.task || response;
+  const tags = (tagged?.task || tagged)?.tags;
+  if (task && tags !== undefined) task.tags = tags;
+  const resolvedId = taskId(task);
+  if (!resolvedId) return;
+  await saveTaskMirror(memberId, task);
   // Новая задача проекта с классом сразу получает его тег: класс должен лежать на задаче.
   if (event === 'ONTASKADD')
     await tagNewTask(
@@ -103,6 +112,7 @@ export async function seedTaskMirror(memberId: string) {
     })),
     { ordered: false },
   );
+  await transitionDiscoveryBackfill(memberId, tasks);
 }
 
 export async function enqueueTaskMirrorSync(memberId: string, id: string, event: string) {
@@ -117,6 +127,27 @@ export async function enqueueTaskMirrorSync(memberId: string, id: string, event:
     next_run_at: new Date(),
     created_at: new Date(),
   });
+}
+
+// Зеркало заполняют несколько путей: cold start, первый запрос спринтов и snapshot.
+// Готовую задачу проверяем сразу, а сбой перевода в Delivery превращаем в retry-job,
+// иначе неизменная задача может навсегда остаться в Discovery.
+export async function transitionDiscoveryBackfill(memberId: string, tasks: any[]) {
+  const ready = tasks.filter(
+    (task) => discoveryStatusFromTags(bitrixTaskTags(task.tags ?? task.TAGS)) === 'ready',
+  );
+  if (!ready.length) return;
+  const { maybeTransitionDiscovery } = await import('./discovery');
+  for (const task of ready) {
+    const id = String(task.id || task.ID || '');
+    if (!id) continue;
+    try {
+      await maybeTransitionDiscovery(memberId, id);
+    } catch (error) {
+      console.error('[discovery] backfill transition failed', id, error);
+      await enqueueTaskMirrorSync(memberId, id, 'ONTASKUPDATE');
+    }
+  }
 }
 
 export async function processTaskMirrorJobs(memberId?: string, limit = 10) {
@@ -148,6 +179,19 @@ export async function processTaskMirrorJobs(memberId?: string, limit = 10) {
     try {
       await seedTaskMirror(job.member_id);
       await syncTaskMirror(job.member_id, job.task_id, job.event);
+      const row = await db
+        .collection('task_mirror')
+        .findOne(
+          { member_id: job.member_id, id: job.task_id },
+          { projection: { 'data.tags': 1, 'data.TAGS': 1 } },
+        );
+      if (
+        row &&
+        discoveryStatusFromTags(bitrixTaskTags(row.data?.tags ?? row.data?.TAGS)) === 'ready'
+      ) {
+        const { maybeTransitionDiscovery } = await import('./discovery');
+        await maybeTransitionDiscovery(job.member_id, job.task_id);
+      }
       await jobs.updateOne(
         { _id: job._id, lock },
         {

@@ -174,6 +174,7 @@ export default function DashboardShell({
       <CommandPalette />
       <QuickCreateTask
         defaultProjectId={selectedProjectId || undefined}
+        discoveryStatus={pathname === '/discovery' ? 'initiative' : undefined}
         open={quickCreateOpen}
         onOpenChange={setQuickCreateOpen}
         hideButton

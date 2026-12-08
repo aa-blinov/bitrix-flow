@@ -25,6 +25,7 @@ import {
   Search,
   TableProperties,
   UserCheck,
+  FlaskConical,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -101,6 +102,14 @@ export const NAV_ITEMS = [
     section: 'tasks',
     get label() {
       return t('Все задачи');
+    },
+  },
+  {
+    href: '/discovery',
+    icon: FlaskConical,
+    section: 'tasks',
+    get label() {
+      return t('Discovery Board');
     },
   },
   {

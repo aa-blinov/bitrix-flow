@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Users,
+  FlaskConical,
 } from 'lucide-react';
 import { Modal } from '@/components/monos/Modal';
 import { Kbd } from '@/components/monos/Kbd';
@@ -37,6 +38,7 @@ type Command = {
 const NAVIGATION = [
   { path: '/my-tasks', label: 'Мои задачи', icon: ListTodo },
   { path: '/all-tasks', label: 'Все задачи', icon: CheckSquare2 },
+  { path: '/discovery', label: 'Discovery Board', icon: FlaskConical },
   { path: '/projects-summary', label: 'Сводка проектов', icon: FolderKanban },
   { path: '/sprints', label: 'Спринты', icon: Users },
   { path: '/team-workload', label: 'Нагрузка команды', icon: Users },

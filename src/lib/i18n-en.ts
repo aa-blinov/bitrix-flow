@@ -1,6 +1,53 @@
 // Английский перевод интерфейса: ключ это русская строка из t('…'). Порядок слов в {0}-подстановках
 // свободный. Строки, уходящие коллегам в Битрикс, не переводятся и сюда не попадают.
 export const EN: Record<string, string> = {
+  'Discovery Board': 'Discovery Board',
+  'Инициативы, исследования и подготовка задач к разработке':
+    'Initiatives, research and preparation for development',
+  Discovery: 'Discovery',
+  'Статус Discovery': 'Discovery status',
+  'Не в Discovery': 'Not in Discovery',
+  Инициатива: 'Initiative',
+  'R&D': 'R&D',
+  Requirements: 'Requirements',
+  'UI/UX': 'UI/UX',
+  'Готово в разработку': 'Ready for development',
+  'Definition of Ready': 'Definition of Ready',
+  'Проект определён': 'Project is set',
+  'Тип задачи определён': 'Task type is set',
+  'Приоритет установлен': 'Priority is set',
+  'Требования описаны': 'Requirements are documented',
+  'Оценка и размер получены': 'Estimate and size are set',
+  'Критерии приёмки сформированы': 'Acceptance criteria are documented',
+  'Зависимости проверены': 'Dependencies are reviewed',
+  'Блокирующие вопросы закрыты': 'Blocking questions are closed',
+  'До Delivery не хватает: {0}': 'Missing for Delivery: {0}',
+  'DoR выполнен, задача готова к Delivery Backlog':
+    'DoR is complete, the task is ready for Delivery Backlog',
+  'Discovery обновлён': 'Discovery updated',
+  'Задача передана в Delivery Backlog': 'Task moved to Delivery Backlog',
+  'Не удалось сохранить Discovery': 'Could not save Discovery',
+  'Сначала верните задачу из спринта в бэклог':
+    'Return the task from the sprint to the backlog first',
+  'У задачи несколько статусов Discovery. Выберите один.':
+    'The task has multiple Discovery statuses. Choose one.',
+  'Конфликт статуса Discovery': 'Discovery status conflict',
+  'Статус Discovery и DoR меняются в панели Discovery.':
+    'Discovery status and DoR are changed in the Discovery panel.',
+  'Переместить в статус Discovery': 'Move to Discovery status',
+  'Поиск в Discovery': 'Search Discovery',
+  'Все исполнители': 'All assignees',
+  'Загружаем Discovery…': 'Loading Discovery…',
+  'В Discovery пока нет задач. Создайте первую или выберите статус в карточке задачи.':
+    'Discovery is empty. Create the first task or choose a status in a task card.',
+  'Не удалось загрузить Discovery': 'Could not load Discovery',
+  'Не удалось загрузить задачи': 'Could not load tasks',
+  'Не удалось переместить задачу': 'Could not move the task',
+  'Оценка и размер': 'Estimate and size',
+  'Блокирующие вопросы': 'Blocking questions',
+  'Критерии приёмки': 'Acceptance criteria',
+  Зависимости: 'Dependencies',
+  Требования: 'Requirements',
   'Себя заблокировать, удалить или лишить прав нельзя.':
     'You cannot block, delete or demote yourself.',
   'Это последний активный администратор.': 'This is the last active administrator.',

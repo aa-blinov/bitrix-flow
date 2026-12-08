@@ -16,6 +16,11 @@ import { toolbarControl } from '@/components/monos/toolbar';
 import { useTaskToasts } from '@/components/monos/toast';
 import { t } from '@/lib/i18n';
 import {
+  isDiscoveryReservedTag,
+  withDiscoveryStatus,
+  type DiscoveryStatus,
+} from '@/lib/discovery-shared';
+import {
   TASK_PRIOS,
   TASK_SIZES,
   withPrioTag,
@@ -33,6 +38,7 @@ type Props = {
   onOpenChange?: (open: boolean) => void;
   hideButton?: boolean;
   onClose?: () => void;
+  discoveryStatus?: DiscoveryStatus;
 };
 
 export default function QuickCreateTask({
@@ -42,6 +48,7 @@ export default function QuickCreateTask({
   onOpenChange,
   hideButton,
   onClose,
+  discoveryStatus,
 }: Props) {
   const projects = useKanbanStore((state) => state.projects);
   const users = useKanbanStore((state) => state.users);
@@ -96,15 +103,18 @@ export default function QuickCreateTask({
         description: description.trim() || undefined,
         responsibleId: assigneeId,
         deadline: deadline || undefined,
-        tags: withSizeTag(
-          withPrioTag(
-            tagsText
-              .split(',')
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-            (prio || null) as TaskPrio | null,
+        tags: withDiscoveryStatus(
+          withSizeTag(
+            withPrioTag(
+              tagsText
+                .split(',')
+                .map((tag) => tag.trim())
+                .filter((tag) => tag && !isDiscoveryReservedTag(tag)),
+              (prio || null) as TaskPrio | null,
+            ),
+            (size || null) as TaskSize | null,
           ),
-          (size || null) as TaskSize | null,
+          discoveryStatus ?? null,
         ),
         projectId,
       });
