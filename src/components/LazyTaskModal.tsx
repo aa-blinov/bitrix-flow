@@ -14,13 +14,11 @@ export function prefetchTaskModal() {
 export default function LazyTaskModal({
   task,
   onClose,
-  presentation = 'modal',
   taskIds,
   onNavigate,
 }: {
   task?: BxTask | null;
   onClose: () => void;
-  presentation?: 'modal' | 'panel';
   taskIds?: string[];
   onNavigate?: (id: string) => void;
 }) {
@@ -45,7 +43,6 @@ export default function LazyTaskModal({
         key={task.id}
         task={task}
         onClose={onClose}
-        presentation={presentation}
         taskIds={taskIds}
         onNavigate={onNavigate}
       />

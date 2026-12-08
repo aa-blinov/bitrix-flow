@@ -3145,7 +3145,6 @@ export default function TaskGrid({
       <LazyTaskModal
         task={selectedTask}
         onClose={closeTask}
-        presentation={isMobile ? 'modal' : 'panel'}
         taskIds={panelTaskIds}
         onNavigate={(id) => openTask(id, { replace: true })}
       />

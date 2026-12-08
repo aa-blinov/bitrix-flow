@@ -267,13 +267,11 @@ function statusTone(status: string): 'neutral' | 'accent' | 'danger' | 'warning'
 export default function TaskModal({
   task,
   onClose,
-  presentation = 'modal',
   taskIds,
   onNavigate,
 }: {
   task: BxTask;
   onClose: () => void;
-  presentation?: 'modal' | 'panel';
   taskIds?: string[];
   onNavigate?: (id: string) => void;
 }) {
@@ -1178,8 +1176,8 @@ export default function TaskModal({
         // Пока открыт диалог о чужой задаче в работе, Escape закрывает его,
         // а не всю карточку.
         closeOnEscape={!focusConflict && !mutating}
-        presentation={presentation}
-        className={presentation === 'panel' ? 'max-w-2xl' : 'max-w-none lg:max-w-[60rem]'}
+        presentation="panel"
+        className="max-w-2xl"
       >
         {canNavigate && (
           <div className="mb-3 flex items-center justify-between gap-3 border-b border-line pb-3">

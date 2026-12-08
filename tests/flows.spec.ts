@@ -12,7 +12,7 @@ import {
   type SprintTask,
 } from '../src/lib/sprint-shared';
 
-// Состояния, которые не видно на голом экране: модалка, фильтры, диалоги,
+// Состояния, которые не видно на голом экране: панель задачи, фильтры, диалоги,
 // тосты, тёмная тема. Для каждого — снимок и проверка поведения.
 
 async function settle(page: Page) {
@@ -45,6 +45,8 @@ test('карточка задачи открывается по названию
   await page.getByRole('button', { name: 'Перевести справочники на GraphQL' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('aria-modal', 'false');
+  await expect(dialog).toHaveClass(/animate-slide-in-right/);
   await expect(dialog).toContainText('Перевести справочники на GraphQL');
   const close = dialog.getByRole('button', { name: 'Закрыть задачу' });
   await expect(close).toBeVisible();
@@ -5194,6 +5196,8 @@ test('спринты: карточка листает задачи без зак
 
   await page.getByRole('button', { name: 'Первая задача' }).first().click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('aria-modal', 'false');
+  await expect(dialog).toHaveClass(/animate-slide-in-right/);
   await expect(dialog.getByText('1 из 2')).toBeVisible();
   await dialog.getByRole('button', { name: 'Следующая задача' }).click();
   await expect(dialog.getByText('2 из 2')).toBeVisible();

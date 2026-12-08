@@ -1607,7 +1607,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       <LazyTaskModal
         task={selectedTask}
         onClose={closeTask}
-        presentation={isMobile ? 'modal' : 'panel'}
         taskIds={panelTaskIds}
         onNavigate={(id) => {
           const task = filteredTasks.find((item) => item.id === id);
