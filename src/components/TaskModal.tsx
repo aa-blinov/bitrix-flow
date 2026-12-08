@@ -363,6 +363,8 @@ export default function TaskModal({
   const [showExistingSubtaskPicker, setShowExistingSubtaskPicker] = useState(false);
   const [existingSubtaskQuery, setExistingSubtaskQuery] = useState('');
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+  const subtaskCreatingRef = useRef(false);
+  const [isCreatingSubtask, setIsCreatingSubtask] = useState(false);
   const [timeHours, setTimeHours] = useState(1);
   const [timeDesc, setTimeDesc] = useState('');
   const [editingField, setEditingField] = useState<string | null>(null);
@@ -1090,23 +1092,28 @@ export default function TaskModal({
   };
 
   const handleAddSubtask = async () => {
-    if (newSubtaskTitle.trim()) {
-      // Битрикс не создаёт задачу без исполнителя, а без проекта подзадача
-      // уехала бы в текущий выбранный проект, а не в проект родителя.
-      try {
-        await createTask({
-          title: newSubtaskTitle,
-          parentId: task.id,
-          projectId: task.projectId && task.projectId !== '0' ? task.projectId : undefined,
-          responsibleId: task.assigneeId || currentUser.id,
-        });
-      } catch (error) {
-        setFieldError(error instanceof Error ? error.message : t('Не удалось создать подзадачу'));
-        return;
-      }
+    const title = newSubtaskTitle.trim();
+    if (!title || subtaskCreatingRef.current) return;
+    // Ref закрывает окно между событием и ререндером, state отключает кнопку.
+    subtaskCreatingRef.current = true;
+    setIsCreatingSubtask(true);
+    // Битрикс не создаёт задачу без исполнителя, а без проекта подзадача
+    // уехала бы в текущий выбранный проект, а не в проект родителя.
+    try {
+      await createTask({
+        title,
+        parentId: task.id,
+        projectId: task.projectId && task.projectId !== '0' ? task.projectId : undefined,
+        responsibleId: task.assigneeId || currentUser.id,
+      });
       setNewSubtaskTitle('');
       setShowSubtaskAdd(false);
       void loadSubtasks(task.id);
+    } catch (error) {
+      setFieldError(error instanceof Error ? error.message : t('Не удалось создать подзадачу'));
+    } finally {
+      subtaskCreatingRef.current = false;
+      setIsCreatingSubtask(false);
     }
   };
 
@@ -1647,12 +1654,17 @@ export default function TaskModal({
                         placeholder={t('Название подзадачи…')}
                         aria-label={t('Название подзадачи')}
                         autoFocus
-                        onKeyDown={(event) => event.key === 'Enter' && void handleAddSubtask()}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter') return;
+                          event.preventDefault();
+                          if (!isCreatingSubtask) void handleAddSubtask();
+                        }}
                       />
                       <IconButton
                         label={t('Добавить подзадачу')}
                         variant="ghost"
                         size="sm"
+                        disabled={!newSubtaskTitle.trim() || isCreatingSubtask}
                         onClick={() => void handleAddSubtask()}
                       >
                         <Plus size={14} strokeWidth={1.7} />

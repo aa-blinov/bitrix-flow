@@ -6,12 +6,13 @@ const collection = async () => (await getDb()).collection('sprint_results');
 
 export async function saveSprintResult(memberId: string, sprintId: string, result: string) {
   const text = result.trim().slice(0, 2000);
-  if (!text) return;
   await (
     await collection()
   ).updateOne(
     { member_id: memberId, sprint_id: sprintId },
-    { $set: { result: text, updated_at: new Date() } },
+    text
+      ? { $set: { result: text, updated_at: new Date() } }
+      : { $unset: { result: '' }, $set: { updated_at: new Date() } },
     { upsert: true },
   );
 }

@@ -22,10 +22,19 @@ vi.mock('@/lib/bitrix24', async (importOriginal) => {
     ...actual,
     runTaskStatusAction: vi.fn(),
     updateTaskFull: vi.fn(),
+    fetchProjectMembers: vi.fn(),
+    fetchProjectStages: vi.fn(),
+    fetchTaskById: vi.fn(),
   };
 });
 
-import { runTaskStatusAction } from '@/lib/bitrix24';
+import {
+  fetchProjectMembers,
+  fetchProjectStages,
+  fetchTaskById,
+  runTaskStatusAction,
+  updateTaskFull,
+} from '@/lib/bitrix24';
 import type { BxTask } from '@/types/bitrix';
 import { TaskInProgressError, useKanbanStore } from './kanban';
 
@@ -45,12 +54,19 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue({
+    vi.fn(async (url: string) => ({
       ok: true,
       json: async () => ({
-        tasks: [{ id: '2', title: 'Активная задача', status: '3', responsibleId: '2' }],
+        tasks: [
+          {
+            id: '2',
+            title: 'Активная задача',
+            status: '3',
+            responsibleId: new URL(url, 'http://localhost').searchParams.get('assigneeId'),
+          },
+        ],
       }),
-    }),
+    })),
   );
   useKanbanStore.setState({
     tasks: [task('1', 'new')],
@@ -58,6 +74,17 @@ beforeEach(() => {
     users: [],
     currentUser: { id: '1', name: 'Я' },
   });
+  vi.mocked(fetchProjectMembers).mockResolvedValue([{ USER_ID: '2' }] as any);
+  vi.mocked(fetchTaskById).mockImplementation(
+    async () =>
+      ({
+        id: '1',
+        groupId: useKanbanStore.getState().tasks[0]?.projectId || '10',
+        responsibleId: useKanbanStore.getState().tasks[0]?.assigneeId,
+        status: useKanbanStore.getState().tasks[0]?.status === 'in_progress' ? '3' : '2',
+      }) as any,
+  );
+  vi.mocked(updateTaskFull).mockResolvedValue({ task: { id: '1' } } as any);
   vi.mocked(runTaskStatusAction).mockResolvedValue(undefined);
 });
 
@@ -67,6 +94,64 @@ describe('one in-progress task per person', () => {
       useKanbanStore.getState().updateTaskField('1', 'status', 'in_progress'),
     ).rejects.toBeInstanceOf(TaskInProgressError);
     expect(runTaskStatusAction).not.toHaveBeenCalled();
+  });
+
+  it('массовое назначение активной задачи не обходит проверку другой задачи в работе', async () => {
+    vi.mocked(fetchProjectMembers).mockResolvedValue([
+      { USER_ID: '3' },
+      { USER_ID: '4' },
+      { USER_ID: '5' },
+    ] as any);
+    useKanbanStore.setState({
+      tasks: [task('1', 'in_progress')],
+      allTasks: [task('1', 'in_progress')],
+    });
+
+    const results = await Promise.allSettled(
+      ['3', '4', '5'].map((assigneeId) =>
+        useKanbanStore.getState().updateTaskField('1', 'assigneeId', assigneeId),
+      ),
+    );
+
+    expect(results.every((result) => result.status === 'rejected')).toBe(true);
+    for (const result of results)
+      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(TaskInProgressError);
+    expect(updateTaskFull).not.toHaveBeenCalled();
+    expect(useKanbanStore.getState().tasks[0].assigneeId).toBe('2');
+  });
+
+  it('назначение участника ждёт перенос той же задачи в другой проект', async () => {
+    vi.mocked(fetchProjectMembers).mockResolvedValue([{ USER_ID: '3' }] as any);
+    let resolveStages!: (stages: any[]) => void;
+    vi.mocked(fetchProjectStages).mockImplementationOnce(
+      () => new Promise((resolve) => (resolveStages = resolve)),
+    );
+    useKanbanStore.setState({ selectedProjectId: null });
+
+    const move = useKanbanStore.getState().moveTaskToProject('1', '20');
+    const assign = useKanbanStore.getState().updateTaskField('1', 'assigneeId', '3');
+    await vi.waitFor(() => expect(fetchProjectStages).toHaveBeenCalledWith('20'));
+    expect(updateTaskFull).not.toHaveBeenCalled();
+    resolveStages([{ id: '200', systemType: 'NEW' }]);
+    await Promise.all([move, assign]);
+
+    expect(updateTaskFull).toHaveBeenNthCalledWith(1, '1', { groupId: '20' });
+    expect(updateTaskFull).toHaveBeenNthCalledWith(2, '1', { stageId: '200' });
+    expect(updateTaskFull).toHaveBeenNthCalledWith(3, '1', { responsibleId: '3' });
+    expect(fetchProjectMembers).toHaveBeenLastCalledWith('20');
+  });
+
+  it('после смены проекта во время запроса проверяет участников нового проекта', async () => {
+    vi.mocked(fetchProjectMembers).mockImplementation(async (projectId) =>
+      projectId === '10' ? [] : [{ USER_ID: '3' }],
+    );
+    vi.mocked(fetchTaskById).mockResolvedValue({ id: '1', groupId: '20', status: '2' } as any);
+
+    await useKanbanStore.getState().updateTaskField('1', 'assigneeId', '3');
+
+    expect(fetchProjectMembers).toHaveBeenNthCalledWith(1, '10');
+    expect(fetchProjectMembers).toHaveBeenNthCalledWith(2, '20');
+    expect(updateTaskFull).toHaveBeenCalledWith('1', { responsibleId: '3' });
   });
 
   it('переключение сначала останавливает активную задачу, затем запускает новую', async () => {

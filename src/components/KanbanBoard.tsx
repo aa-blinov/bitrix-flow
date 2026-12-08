@@ -195,7 +195,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   );
   const closeTask = useCallback(() => {
     setSelectedTask(null);
-    setTaskInUrl(null);
+    setTaskInUrl(null, { replace: true });
   }, [setSelectedTask]);
 
   // Кнопка «назад» убирает задачу из адреса — карточку надо закрыть. Раньше
@@ -1182,7 +1182,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           вертикальные секции по фазам, перенос — из меню карточки. */}
       {isMobile && boardReady && (!isLoading || filteredTasks.length > 0) && (
         <div className="flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
-          {!filteredTasks.length && (
+          {!filteredTasks.length && !boardError && (
             <EmptyState
               icon={<Search size={28} strokeWidth={1.7} />}
               title={t('Нет задач')}

@@ -39,6 +39,8 @@ const {
   invalidateTaskMirrorVersion,
   taskMirrorStages,
   saveSprintResult,
+  freezeSprintHours,
+  frozenSprintHistory,
 } = vi.hoisted(() => ({
   updateOne: vi.fn(),
   bulkWrite: vi.fn(),
@@ -55,6 +57,8 @@ const {
   invalidateTaskMirrorVersion: vi.fn(),
   taskMirrorStages: vi.fn(),
   saveSprintResult: vi.fn(),
+  freezeSprintHours: vi.fn(),
+  frozenSprintHistory: vi.fn(),
 }));
 vi.mock('./mongo', () => ({
   cacheGet,
@@ -84,10 +88,14 @@ vi.mock('./server-cache', () => ({
   serverCache: (_key: string, fetcher: () => Promise<unknown>) => fetcher(),
 }));
 // Заморозка часов живёт в Mongo; её семантику проверяем отдельным тестом buildSprintBoard.
-vi.mock('./sprint-history', () => ({
-  frozenSprintHours: async () => new Map(),
-  freezeSprintHours: async () => {},
-}));
+vi.mock('./sprint-history', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sprint-history')>();
+  return {
+    ...actual,
+    frozenSprintHistory,
+    freezeSprintHours,
+  };
+});
 vi.mock('./size-settings', () => ({
   sizeHoursSettings: async () => ({ XXS: 1, XS: 3, S: 6, M: 18, L: 30 }),
 }));
@@ -130,6 +138,8 @@ beforeEach(() => {
   requestFindOne.mockResolvedValue(null);
   requestUpdateOne.mockResolvedValue({ acknowledged: true });
   requestDeleteOne.mockResolvedValue({ acknowledged: true });
+  freezeSprintHours.mockResolvedValue(undefined);
+  frozenSprintHistory.mockResolvedValue(new Map());
 });
 
 describe('buildSprintBoard', () => {
@@ -924,12 +934,14 @@ describe('sprint task mutations', () => {
     });
 
     const done = make('5');
-    await expect(reopenSprint(done as unknown as Call, 'm', '10', '5', 'm', true)).resolves.toEqual(
-      {
-        sprintId: '5',
-        status: 'planned',
-      },
-    );
+    await expect(
+      reopenSprint(done as unknown as Call, 'm', '10', '5', 'm', true),
+    ).resolves.toMatchObject({
+      sprintId: '5',
+      status: 'planned',
+      restored: 0,
+      restoreFailed: [],
+    });
     expect(done).toHaveBeenCalledWith('tasks.task.renew', { taskId: 5 }, true);
     await expect(
       reopenSprint(make('3') as unknown as Call, 'm', '10', '5', 'm', true),
@@ -1514,5 +1526,95 @@ describe('sprint task mutations', () => {
 
     expect(second).toEqual(first);
     expect(call.mock.calls.filter(([method]) => method === 'tasks.task.add')).toHaveLength(1);
+  });
+
+  it('shows archived membership in completed sprint history', async () => {
+    taskMirrorStages.mockResolvedValue({
+      db: {
+        collection: () => ({
+          aggregate: () => ({
+            toArray: async () => [
+              row({
+                taskId: '100',
+                isSprintTask: true,
+                rawStatus: '5',
+                bitrixTags: ['bitrixflow:sprint'],
+              }),
+              row({ taskId: '1', rawStatus: '2', bitrixTags: ['project'] }),
+            ],
+          }),
+        }),
+      },
+      stages: [],
+    });
+    frozenSprintHistory.mockResolvedValueOnce(
+      new Map([
+        [
+          '100',
+          {
+            sizeHours: { XXS: 1, XS: 3, S: 6, M: 18, L: 30 },
+            tasks: [{ id: '1', done: false, size: 'S', sizeHours: 6 }],
+          },
+        ],
+      ]),
+    );
+    const call = vi.fn(async (method: string) => {
+      if (method === 'socialnetwork.api.workgroup.get') return { ID: '10' };
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    const board = await loadSprintBoard(call as unknown as Call, 'member', '10', '1');
+
+    expect(board.sprints[0].tasks.map((task) => task.id)).toEqual(['1']);
+    expect(board.backlog.map((task) => task.id)).toEqual(['1']);
+  });
+
+  it('restores archived tasks when reopening a completed sprint', async () => {
+    frozenSprintHistory.mockResolvedValueOnce(
+      new Map([
+        [
+          '5',
+          {
+            sizeHours: { XXS: 1, XS: 3, S: 6, M: 18, L: 30 },
+            tasks: [{ id: '1', done: false, size: 'S', sizeHours: 6 }],
+          },
+        ],
+      ]),
+    );
+    let renewed = false;
+    const portal = vi.fn(async (method: string, params: any) => {
+      if (method === 'tasks.task.get') {
+        const id = String(params.taskId);
+        if (params['select[0]'])
+          return { task: { id, tags: id === '5' ? ['bitrixflow:sprint'] : ['project'] } };
+        return {
+          task: {
+            id,
+            groupId: '10',
+            status: id === '5' ? (renewed ? '2' : '5') : '2',
+          },
+        };
+      }
+      if (method === 'tasks.task.renew') {
+        renewed = true;
+        return true;
+      }
+      if (method === 'tasks.task.update') return { task: { id: '1' } };
+      if (method === 'tasks.task.chat.message.send') return true;
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    await expect(
+      reopenSprint(portal as unknown as Call, 'member', '10', '5', '1', true),
+    ).resolves.toMatchObject({ restored: 1, restoreFailed: [] });
+    expect(portal).toHaveBeenCalledWith(
+      'tasks.task.update',
+      {
+        taskId: 1,
+        fields: { TAGS: expect.arrayContaining(['sprint:5']) },
+      },
+      true,
+      true,
+    );
   });
 });

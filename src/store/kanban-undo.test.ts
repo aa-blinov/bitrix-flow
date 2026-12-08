@@ -21,6 +21,7 @@ vi.mock('@/lib/bitrix24', async (importOriginal) => {
   return {
     ...actual,
     updateTaskFull: vi.fn(),
+    fetchTaskById: vi.fn(),
     addTimeEntry: vi.fn(),
     updateTimeEntry: vi.fn(),
     deleteTimeEntry: vi.fn(),
@@ -42,6 +43,7 @@ import {
   addTimeEntry,
   deleteTimeEntry,
   fetchProjectStages,
+  fetchTaskById,
   updateTaskFull,
   updateTimeEntry,
 } from '@/lib/bitrix24';
@@ -95,6 +97,17 @@ beforeEach(() => {
     currentUser: { id: '1', name: 'Я' } as any,
   });
   vi.mocked(updateTaskFull).mockResolvedValue({ task: { id: '1' } } as any);
+  vi.mocked(fetchTaskById).mockImplementation(async () => {
+    const current = useKanbanStore.getState().tasks[0];
+    return {
+      id: '1',
+      groupId: current?.projectId || '10',
+      title: current?.title || 'Старое',
+      status: current?.status === 'in_progress' ? '3' : '2',
+      responsibleId: current?.assigneeId || '2',
+      tags: current?.tags || [],
+    } as any;
+  });
   vi.mocked(fetchProjectStages).mockImplementation(async (projectId) => [
     { id: projectId === '20' ? '200' : '100', name: 'Новая', systemType: 'NEW' } as any,
   ]);
@@ -120,16 +133,36 @@ describe('safe task undo', () => {
     expect(useKanbanStore.getState().tasks[0].assigneeId).toBe('3');
   });
 
-  it('старый успех не перезаписывает более новую правку того же поля', async () => {
+  it('две быстрые правки тегов отправляются по порядку и не теряют первую', async () => {
     let resolveFirst!: (value: any) => void;
     vi.mocked(updateTaskFull).mockImplementationOnce(
       () => new Promise((resolve) => (resolveFirst = resolve)),
     );
-    const first = useKanbanStore.getState().updateTaskField('1', 'title', 'Первое');
-    await useKanbanStore.getState().updateTaskField('1', 'title', 'Второе');
-    resolveFirst({ task: { id: '1' } });
-    await first;
 
+    const first = useKanbanStore.getState().updateTaskField('1', 'tags', ['XS']);
+    const second = useKanbanStore.getState().updateTaskField('1', 'tags', ['XS', 'S']);
+    await vi.waitFor(() => expect(updateTaskFull).toHaveBeenCalledTimes(1));
+    resolveFirst({ task: { id: '1' } });
+    await Promise.all([first, second]);
+
+    expect(updateTaskFull).toHaveBeenNthCalledWith(1, '1', { tags: ['XS'] });
+    expect(updateTaskFull).toHaveBeenNthCalledWith(2, '1', { tags: ['XS', 'S'] });
+    expect(useKanbanStore.getState().tasks[0].tags).toEqual(['XS', 'S']);
+  });
+
+  it('ошибка правки не останавливает следующую в очереди', async () => {
+    let rejectFirst!: (error: Error) => void;
+    vi.mocked(updateTaskFull).mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (rejectFirst = reject)),
+    );
+    const first = useKanbanStore.getState().updateTaskField('1', 'title', 'Первое');
+    const second = useKanbanStore.getState().updateTaskField('1', 'title', 'Второе');
+    await vi.waitFor(() => expect(updateTaskFull).toHaveBeenCalledTimes(1));
+    rejectFirst(new Error('portal rejected'));
+
+    await expect(first).rejects.toThrow('portal rejected');
+    await second;
+    expect(updateTaskFull).toHaveBeenCalledTimes(2);
     expect(useKanbanStore.getState().tasks[0].title).toBe('Второе');
   });
 

@@ -2145,4 +2145,9 @@ export const EN: Record<string, string> = {
   'Спринт станет запланированным. Задачи, которые при завершении перенесли в бэклог или другой спринт, обратно не вернутся.':
     'The sprint becomes planned. Tasks moved to the backlog or another sprint when it was completed will not come back.',
   'Спринт возвращён': 'Sprint reopened',
+  'Спринт возвращён, но не все задачи восстановлены':
+    'Sprint reopened, but some tasks were not restored',
+  'Не удалось вернуть задачи: {0}': 'Could not restore tasks: {0}',
+  'Спринт станет запланированным, архивный состав вернётся в него. Удалённые или недоступные задачи останутся в истории.':
+    'The sprint will become planned and its archived tasks will be restored. Deleted or unavailable tasks will remain in history.',
 };

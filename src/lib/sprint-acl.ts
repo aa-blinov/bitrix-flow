@@ -3,7 +3,7 @@ import { SprintError } from './sprints';
 import type { Call } from './sprints';
 
 const PAGE_SIZE = 50;
-const CACHE_TTL_SECONDS = 60;
+const CACHE_TTL_SECONDS = 5;
 
 function resultField(result: unknown, key: 'tasks' | 'next'): unknown {
   if (!result || typeof result !== 'object' || Array.isArray(result)) return undefined;

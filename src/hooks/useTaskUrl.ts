@@ -12,7 +12,7 @@ export function useTaskUrl() {
   }, []);
   const closeTask = useCallback(() => {
     useKanbanStore.getState().setSelectedTask(null);
-    setTaskInUrl(null);
+    setTaskInUrl(null, { replace: true });
   }, []);
   return { openTask, closeTask };
 }

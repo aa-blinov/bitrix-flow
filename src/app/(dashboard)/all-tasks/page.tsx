@@ -37,20 +37,19 @@ function AllTasksInner() {
   const initialAssigneeId =
     requestedAssignee === 'me'
       ? currentUser.id
-      : requestedAssignee && requestedAssignee !== 'unassigned'
-        ? requestedAssignee
-        : 'all';
+      : requestedAssignee === 'unassigned'
+        ? 'none'
+        : requestedAssignee || 'all';
   const taskFromUrl = searchParams.get('task');
   const loadPage = useCallback(
     (request: TaskGridPageQuery, signal?: AbortSignal) => {
       const extra: Record<string, string> = {};
-      if (requestedAssignee === 'unassigned') extra.unassigned = 'true';
       if (workload && workload !== 'no_deadline' && workload !== 'overdue') {
         extra.deadlineDay = workload;
       }
       return fetchTaskGridPage(request, extra, signal);
     },
-    [requestedAssignee, workload],
+    [workload],
   );
   const workloadDescription = workload
     ? t('Задачи, открытые из календаря нагрузки. Фильтры списка можно уточнить ниже.')

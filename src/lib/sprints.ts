@@ -33,7 +33,7 @@ import {
   type SizeHours,
 } from './sprint-shared';
 import { sizeHoursSettings } from './size-settings';
-import { freezeSprintHours, frozenSprintHours } from './sprint-history';
+import { freezeSprintHours, frozenSprintHistory, sprintHistoryTask } from './sprint-history';
 import { saveSprintResult, sprintResults } from './sprint-results';
 import {
   claimSprintCreate,
@@ -604,7 +604,8 @@ export async function loadSprintBoard(
         sprintStatus(String(row.rawStatus || '1')) === 'completed',
     )
     .map((row) => String(row.taskId));
-  const frozen = await frozenSprintHours(memberId, completedIds);
+  const history = await frozenSprintHistory(memberId, completedIds);
+  const frozen = new Map([...history].map(([id, entry]) => [id, entry.sizeHours]));
   const built = buildSprintBoard(
     boardProjectId,
     rows,
@@ -612,6 +613,29 @@ export async function loadSprintBoard(
     hours,
     frozen,
   );
+  const rowsById = new Map(rows.map((row) => [String(row.taskId), row]));
+  for (const sprint of built.sprints) {
+    const snapshot = history.get(sprint.id)?.tasks;
+    if (!snapshot) continue;
+    const frozenHours = history.get(sprint.id)!.sizeHours;
+    sprint.tasks = snapshot.flatMap((item) => {
+      const row = rowsById.get(item.id);
+      if (!row) return [];
+      const task = toSprintTask(row, frozenHours);
+      return [
+        {
+          ...task,
+          id: item.id,
+          done: item.done,
+          status: item.done ? '5' : task.status,
+          size: item.size,
+          sizeHours: item.sizeHours,
+          sprintId: sprint.id,
+        },
+      ];
+    });
+    sprint.stats = sprintStats(sprint.tasks);
+  }
   const results = await sprintResults(
     memberId,
     built.sprints.map((sprint) => sprint.id),
@@ -628,7 +652,7 @@ export async function loadSprintBoard(
   };
   // Старые завершённые спринты замораживаем при первом показе: их цифры больше не
   // поедут от правки настроек. Сегодняшние настройки и есть то, что видели.
-  const missing = completedIds.filter((id) => !frozen.has(id));
+  const missing = completedIds.filter((id) => !history.has(id));
   if (missing.length)
     await Promise.all(missing.map((id) => freezeSprintHours(memberId, id, hours)));
   return board;
@@ -1171,13 +1195,28 @@ async function reopenSprintUnlocked(
   assertSprintAdmin(admin);
   if (taskStatus(task) !== '5')
     throw new SprintError('SPRINT_NOT_COMPLETED', 'Спринт не завершён', 409);
-  // Откат завершения: спринт возвращается в запланированные. Задачи, которые при завершении
-  // перенесли в бэклог или другой спринт, обратно не едут: у них уже другой тег sprint:.
+  // Возврат восстанавливает исходный состав завершённой недели. Если задача удалена
+  // или её уже нельзя вернуть, спринт всё равно открывается, а остаток виден в ответе.
   const result = await call('tasks.task.renew', { taskId: Number(sprintId) }, true);
   if (result === false)
     throw new SprintError('SPRINT_REOPEN_FAILED', 'Не удалось вернуть спринт', 502);
   await saveMirror(memberId, sprintId, { ...task, status: '2' }, tags);
-  return { sprintId, status: 'planned' as const };
+  const history = await frozenSprintHistory(memberId, [sprintId]);
+  const snapshot = history.get(sprintId)?.tasks || [];
+  let restored = 0;
+  const restoreFailed: string[] = [];
+  for (const item of snapshot) {
+    try {
+      const current = await readTask(call, item.id);
+      if (sprintIdFromTags(current.tags) === sprintId) continue;
+      await moveTaskUnlocked(call, memberId, projectId, item.id, sprintId, userId);
+      restored += 1;
+    } catch (error) {
+      console.warn('[sprints] reopen restore failed', item.id, error);
+      restoreFailed.push(item.id);
+    }
+  }
+  return { sprintId, status: 'planned' as const, restored, restoreFailed };
 }
 
 export async function reopenSprint(
@@ -1461,17 +1500,21 @@ async function completeSprintUnlocked(
     throw new SprintError('SPRINT_NOT_ACTIVE', 'Завершить можно только активный спринт', 409);
 
   const global = !projectId;
+  const hours = await sizeHoursSettings();
   const projectTasks = await listProjectTasks(call, global ? undefined : projectId);
-  const unfinished = projectTasks.filter((item) => {
+  const members = projectTasks.filter((item) => {
     const itemTags = bitrixTaskTags(item.tags ?? item.TAGS);
     return (
       taskIdOf(item) !== sprintId &&
       !isSprintService(itemTags) &&
-      taskStatus(item) !== '5' &&
       sprintIdFromTags(itemTags) === sprintId &&
       (!global || taskProjectId(item) !== target.projectId)
     );
   });
+  const unfinished = members.filter((item) => taskStatus(item) !== '5');
+  const originalTasks = members.map((item) =>
+    sprintHistoryTask(item, bitrixTaskTags(item.tags ?? item.TAGS), hours),
+  );
   const byTask = new Map<string, SprintMove>();
   for (const move of moves) {
     if (!validId(move.taskId) || byTask.has(move.taskId))
@@ -1566,8 +1609,8 @@ async function completeSprintUnlocked(
   // Итог недели остаётся и в истории, и комментарием к служебной задаче:
   // история читает его из Mongo, команда видит в портале.
   let commentSaved = true;
+  await saveSprintResult(memberId, sprintId, summary);
   if (summary.trim()) {
-    await saveSprintResult(memberId, sprintId, summary);
     commentSaved = await call(
       'task.commentitem.add',
       { TASKID: Number(sprintId), FIELDS: { POST_MESSAGE: summary.trim().slice(0, 2000) } },
@@ -1578,7 +1621,7 @@ async function completeSprintUnlocked(
     );
   }
   // История спринта фиксируется здесь: часы размеров дальше могут поменяться.
-  await freezeSprintHours(memberId, sprintId, await sizeHoursSettings());
+  await freezeSprintHours(memberId, sprintId, hours, originalTasks, true);
   return { sprintId, status: 'completed' as const, moved, historySaved, commentSaved };
 }
 

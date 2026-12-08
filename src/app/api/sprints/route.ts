@@ -133,8 +133,7 @@ export async function POST(req: NextRequest) {
         }
         case 'completeSprint': {
           const sprintId = id(body.sprintId);
-          if (!sprintId || !Array.isArray(body.moves) || body.moves.length > 500)
-            return bad('BAD_MOVES');
+          if (!sprintId || !Array.isArray(body.moves)) return bad('BAD_MOVES');
           const moves: SprintMove[] = [];
           const seen = new Set<string>();
           for (const move of body.moves) {

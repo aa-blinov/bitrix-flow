@@ -1064,6 +1064,7 @@ export default function TaskGrid({
 }) {
   const selectedTaskId = useKanbanStore((state) => state.selectedTaskId);
   const setPagedTasks = useKanbanStore((state) => state.setPagedTasks);
+  const rememberTask = useKanbanStore((state) => state.rememberTask);
   const storedTasks = useKanbanStore((state) => state.allTasks);
   const updateTaskField = useKanbanStore((state) => state.updateTaskField);
   const gridToasts = useTaskToasts();
@@ -2004,9 +2005,15 @@ export default function TaskGrid({
   const applyBulk = (field: 'assigneeId' | 'status', value: string) => {
     // Запоминаем прежние значения: применить статус к двадцати задачам легко,
     // а вот вернуть всё обратно вручную — нет.
+    const taskById = new Map(
+      [...pageTasks, ...orderedTasks].map((task) => [task.id, task] as const),
+    );
     const affectedTasks = [...selectedIds]
-      .map((id) => tasks.find((task) => task.id === id))
+      .map((id) => taskById.get(id))
       .filter((task): task is BxTask => Boolean(task));
+    // Контекстные родители не входят в серверную страницу и в setPagedTasks,
+    // но массовая правка должна найти их и в сторе.
+    for (const task of affectedTasks) rememberTask(task);
     if (field === 'status' && value === 'in_progress') {
       const owners = new Map<string, string>();
       for (const task of affectedTasks) {

@@ -61,7 +61,7 @@ describe('accessibleSprintTaskIds', () => {
     expect(cacheSet).toHaveBeenCalledWith(
       'sprint-acl:member:user',
       [...firstPage.map((task) => task.id), '51'],
-      60,
+      5,
     );
   });
 
@@ -102,7 +102,7 @@ describe('accessibleSprintTaskIds', () => {
     expect(secondUserCall).toHaveBeenCalledTimes(1);
     expect(cacheGet).toHaveBeenCalledWith('sprint-acl:member:first');
     expect(cacheGet).toHaveBeenCalledWith('sprint-acl:member:second');
-    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:first', ['1'], 60);
-    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:second', ['2'], 60);
+    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:first', ['1'], 5);
+    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:second', ['2'], 5);
   });
 });

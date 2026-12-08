@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create, type StoreApi } from 'zustand';
 import { useMemo } from 'react';
 import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from '@/lib/task-tags';
 import {
@@ -446,6 +446,270 @@ async function findInProgressTask(
   return (Array.isArray(data.tasks) ? data.tasks : [])
     .map(convertBxTask)
     .find((item: BxTask) => item.id !== excludeTaskId);
+}
+
+// Правки одной задачи идут по порядку: следующий снапшот должен видеть результаты
+// предыдущей, иначе второй полный TAGS вернёт первую правку на портале.
+const taskMutationQueues = new Map<string, Promise<unknown>>();
+function enqueueTaskMutation<T>(taskId: string, mutation: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks)
+    return navigator.locks
+      .request(`bitrixflow:task:${taskId}`, async () => await mutation())
+      .then((value) => value as T);
+  const previous = taskMutationQueues.get(taskId);
+  const next = previous ? previous.catch(() => {}).then(mutation) : mutation();
+  taskMutationQueues.set(taskId, next);
+  void next
+    .finally(() => {
+      if (taskMutationQueues.get(taskId) === next) taskMutationQueues.delete(taskId);
+    })
+    .catch(() => {});
+  return next;
+}
+
+type UpdateTaskField = KanbanStore['updateTaskField'];
+async function updateTaskField(
+  set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  ...args: Parameters<UpdateTaskField>
+) {
+  const [id, field, value, currentStatus, options] = args;
+  if (field === 'tags') await get().loadTaskById(id);
+  const { tasks, allTasks, users, currentUser } = get();
+  const previous = tasks.find((task) => task.id === id) || allTasks.find((task) => task.id === id);
+  if (!previous) return null;
+  const beforeValue = taskFieldValue(previous, field);
+
+  if (
+    field === 'status' &&
+    value === 'in_progress' &&
+    previous.status !== value &&
+    !options?.skipWipCheck
+  ) {
+    const assigneeId = previous.assigneeId || currentUser?.id;
+    if (assigneeId) {
+      const activeTask = await findInProgressTask(assigneeId, id);
+      if (activeTask) throw new TaskInProgressError(previous, activeTask);
+    }
+  }
+
+  if (['assigneeId', 'accompliceIds', 'auditorIds'].includes(field)) {
+    let projectId = previous.projectId;
+    let members: Awaited<ReturnType<typeof fetchProjectMembers>>;
+    for (;;) {
+      members = await fetchProjectMembers(projectId);
+      const current = await get().loadTaskById(id);
+      // Пока проверялись участники, задачу могли перенести в другой проект.
+      if (!current || current.projectId === projectId) break;
+      projectId = current.projectId;
+    }
+    const memberIds = new Set(
+      (Array.isArray(members) ? members : []).map((member: any) => String(member.USER_ID)),
+    );
+    const requested = field === 'assigneeId' ? (value ? [value] : []) : value;
+    if (requested.some((id: string) => !memberIds.has(String(id))))
+      throw new Error(t('Можно назначать только участников проекта'));
+  }
+
+  if (field === 'assigneeId' && value && previous.status === 'in_progress') {
+    const activeTask = await findInProgressTask(String(value), id);
+    if (activeTask) throw new TaskInProgressError(previous, activeTask);
+  }
+
+  // Optimistic update
+  const update: Partial<BxTask> = {};
+  if (field === 'assigneeId') {
+    const user = users.find((item) => item.id === value);
+    update.assigneeId = value;
+    update.assigneeName = user?.name || t('Не назначен');
+  } else if (field === 'creatorId') {
+    update.creatorId = value;
+    update.creatorName = users.find((item) => item.id === value)?.name;
+  } else if (field === 'priority') update.priority = value;
+  else if (field === 'deadline') update.dueDate = value;
+  else if (field === 'estimate') update.estimate = value;
+  else if (field === 'title') update.title = value;
+  else if (field === 'description') update.description = value;
+  else if (field === 'status') update.status = value;
+  else if (field === 'parentId') update.parentId = value;
+  else if (field === 'accompliceIds') update.accompliceIds = value;
+  else if (field === 'auditorIds') update.auditorIds = value;
+  else if (field === 'tags') {
+    // В задаче теги общим списком: штатные + #хэштеги из текста.
+    update.tags = mergeTaskTags(value, extractTaskTags(previous.title, previous.description));
+  } else if (field === 'projectId') {
+    update.projectId = value;
+  }
+
+  const mutationKey = `${id}:${field}`;
+  const mutationVersion = nextTaskMutation(mutationKey);
+  const afterValue = taskFieldValue({ ...previous, ...update } as BxTask, field);
+  set((state) => ({
+    tasks: state.tasks.map((t) =>
+      t.id === id ? { ...t, ...update, updatedDate: new Date().toISOString() } : t,
+    ),
+    allTasks: state.allTasks.map((t) =>
+      t.id === id ? { ...t, ...update, updatedDate: new Date().toISOString() } : t,
+    ),
+  }));
+
+  // Sync
+  const bxFields: Record<string, any> = {};
+  if (field === 'assigneeId') bxFields.responsibleId = value;
+  else if (field === 'creatorId') bxFields.createdBy = value;
+  else if (field === 'priority') bxFields.priority = value;
+  else if (field === 'deadline') bxFields.deadline = value || null;
+  else if (field === 'estimate') bxFields.estimate = value;
+  else if (field === 'title') bxFields.title = value;
+  else if (field === 'description') bxFields.description = value;
+  else if (field === 'parentId') bxFields.parentId = value || 0;
+  else if (field === 'accompliceIds') bxFields.accompliceIds = value;
+  else if (field === 'auditorIds') bxFields.auditorIds = value;
+  else if (field === 'tags') bxFields.tags = value;
+  else if (field === 'projectId') bxFields.groupId = value;
+
+  try {
+    if (Object.keys(bxFields).length > 0) await bxUpdateTaskFull(id, bxFields);
+    // Bitrix keeps its status transitions behind dedicated methods. Do not emulate
+    // them by writing STATUS/SUB_STATUS directly: that bypasses its permissions and history.
+    if (field === 'status') {
+      const fromStatus = currentStatus ?? previous.status;
+      if (value === 'in_progress') await bxRunTaskStatusAction(id, 'start');
+      else if (value === 'deferred') await bxRunTaskStatusAction(id, 'defer');
+      else if (value === 'done')
+        // Задачу «Ждёт контроля» постановщик принимает, а не завершает.
+        await bxRunTaskStatusAction(id, fromStatus === 'testing' ? 'approve' : 'complete');
+      else if (value === 'new')
+        // Из «Готово» и «Отложена» в «Новую» Битрикс возвращает через renew,
+        // pause — только из «В работе».
+        await bxRunTaskStatusAction(
+          id,
+          fromStatus === 'testing'
+            ? 'disapprove'
+            : fromStatus === 'done' || fromStatus === 'deferred'
+              ? 'renew'
+              : 'pause',
+        );
+      else if (value === 'testing') await bxUpdateStatus(id, '2', '-4');
+    }
+    // Пока шло сохранение, список мог перезапросить страницу по событию синка
+    // и положить в стор задачу из зеркала ещё со старым значением.
+    if (isCurrentTaskMutation(mutationKey, mutationVersion))
+      set((state) => ({
+        allTasks: state.allTasks.map((task) =>
+          task.id === id ? reapplyTaskFieldIfCurrent(task, field, afterValue, update) : task,
+        ),
+      }));
+    // Серверные списки отфильтрованы на бэкенде: после правки задача может
+    // выпасть из выборки. Перечитываем только когда меняется поле активного
+    // фильтра, иначе каждая правка тегов или описания дала бы лишний запрос.
+    const filters = get().taskFilters;
+    const filterKey = FILTER_FIELD_BY_TASK_FIELD[field];
+    if (
+      CROSS_VIEW_TASK_FIELDS.has(field) ||
+      (filterKey && filters[filterKey] !== EMPTY_FILTERS[filterKey]) ||
+      (field === 'status' && filters.hideDone === 'on') ||
+      filters.changed !== 'all'
+    )
+      get().bumpTasksVersion();
+  } catch (error) {
+    console.error('Task field update failed:', error);
+    if (isCurrentTaskMutation(mutationKey, mutationVersion))
+      set((state) => ({
+        tasks: state.tasks.map((task) =>
+          task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
+        ),
+        allTasks: state.allTasks.map((task) =>
+          task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
+        ),
+      }));
+    throw error;
+  } finally {
+    finishTaskMutation(mutationKey, mutationVersion);
+  }
+  return { taskId: id, field, before: beforeValue, after: afterValue };
+}
+
+type MoveTaskToProject = KanbanStore['moveTaskToProject'];
+async function moveTaskToProject(
+  set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  ...args: Parameters<MoveTaskToProject>
+) {
+  const [taskId, projectId] = args;
+  const { tasks, allTasks, selectedProjectId } = get();
+  const previous =
+    tasks.find((task) => task.id === taskId) || allTasks.find((task) => task.id === taskId);
+  if (!previous || previous.projectId === projectId) return null;
+  const previousIndex = tasks.findIndex((task) => task.id === taskId);
+  // Вне проекта фаз нет: задача просто остаётся без группы (GROUP_ID = 0),
+  // поэтому список стадий проекта тут не нужен.
+  const withoutProject = projectId === 'none' || projectId === NO_PROJECT_ID;
+  const groupId = withoutProject ? NO_PROJECT_ID : projectId;
+  const stageId = withoutProject
+    ? '0'
+    : await fetchProjectStages(projectId)
+        .then((stages) => stages.find((stage) => stage.systemType === 'NEW')?.id || stages[0]?.id)
+        .catch(() => undefined);
+  if (!stageId) throw new Error(t('В проекте нет этапов для переноса задачи'));
+
+  const mutationKey = `${taskId}:project`;
+  const mutationVersion = nextTaskMutation(mutationKey);
+  set((state) => {
+    // Держим задачу в allTasks и тогда, когда её там не было (открыли из
+    // списка «Без проекта»): по нему открытая карточка находит задачу после
+    // того, как она ушла из списка текущего проекта, и не закрывается.
+    const allTasks = state.allTasks.some((task) => task.id === taskId)
+      ? state.allTasks.map((task) =>
+          task.id === taskId ? { ...task, projectId: groupId, stageId } : task,
+        )
+      : [{ ...previous, projectId: groupId, stageId }, ...state.allTasks];
+    return {
+      tasks:
+        selectedProjectId === previous.projectId
+          ? state.tasks.filter((task) => task.id !== taskId)
+          : state.tasks.map((task) =>
+              task.id === taskId ? { ...task, projectId: groupId, stageId } : task,
+            ),
+      allTasks: trimTaskCache(allTasks, taskId, state.tasks),
+    };
+  });
+  try {
+    // Группа и стадия одним запросом: портал отвечал успехом, но группу не менял (стадия
+    // проверяется по прежней группе), и после обновления проект снова был пустым. Сначала
+    // группа, потом стадия, а результат сверяем с порталом, чтобы отказ не был тихим.
+    const updated = await bxUpdateTaskFull(taskId, { groupId });
+    const savedGroup = updated?.task?.groupId ?? updated?.task?.GROUP_ID;
+    if (savedGroup !== undefined && String(savedGroup || '0') !== String(groupId))
+      throw new Error(t('Портал не принял перенос в другой проект'));
+    // Стадию новой группы портал и сам ставит первой: сбой здесь перенос не отменяет.
+    if (!withoutProject) await bxUpdateTaskFull(taskId, { stageId }).catch(() => undefined);
+    get().bumpTasksVersion();
+    return {
+      taskId,
+      before: { projectId: previous.projectId, stageId: previous.stageId },
+      after: { projectId: groupId, stageId },
+    };
+  } catch (error) {
+    if (isCurrentTaskMutation(mutationKey, mutationVersion))
+      set((state) => {
+        const restore = (task: BxTask) =>
+          task.id === taskId && task.projectId === groupId && task.stageId === stageId
+            ? { ...task, projectId: previous.projectId, stageId: previous.stageId }
+            : task;
+        const allTasks = state.allTasks.map(restore);
+        if (selectedProjectId !== previous.projectId)
+          return { tasks: state.tasks.map(restore), allTasks };
+        const restored = allTasks.find((task) => task.id === taskId);
+        if (!restored) return { tasks: state.tasks, allTasks };
+        const tasks = state.tasks.filter((task) => task.id !== taskId);
+        tasks.splice(Math.max(previousIndex, 0), 0, restored);
+        return { tasks, allTasks };
+      });
+    throw error;
+  } finally {
+    finishTaskMutation(mutationKey, mutationVersion);
+  }
 }
 
 // Один общий запрос проектов на все одновременные вызовы loadProjects.
@@ -1037,149 +1301,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   toggleSearch: () => set((state) => ({ showSearch: !state.showSearch })),
 
-  updateTaskField: async (id, field, value, currentStatus, options) => {
-    const { tasks, allTasks, users, currentUser } = get();
-    const previous =
-      tasks.find((task) => task.id === id) || allTasks.find((task) => task.id === id);
-    if (!previous) return null;
-    const beforeValue = taskFieldValue(previous, field);
-
-    if (
-      field === 'status' &&
-      value === 'in_progress' &&
-      previous.status !== value &&
-      !options?.skipWipCheck
-    ) {
-      const assigneeId = previous.assigneeId || currentUser?.id;
-      if (assigneeId) {
-        const activeTask = await findInProgressTask(assigneeId, id);
-        if (activeTask) throw new TaskInProgressError(previous, activeTask);
-      }
-    }
-
-    if (['assigneeId', 'accompliceIds', 'auditorIds'].includes(field)) {
-      const members = await fetchProjectMembers(previous.projectId);
-      const memberIds = new Set(
-        (Array.isArray(members) ? members : []).map((member: any) => String(member.USER_ID)),
-      );
-      const requested = field === 'assigneeId' ? (value ? [value] : []) : value;
-      if (requested.some((id: string) => !memberIds.has(String(id))))
-        throw new Error(t('Можно назначать только участников проекта'));
-    }
-
-    // Optimistic update
-    const update: Partial<BxTask> = {};
-    if (field === 'assigneeId') {
-      const user = users.find((item) => item.id === value);
-      update.assigneeId = value;
-      update.assigneeName = user?.name || t('Не назначен');
-    } else if (field === 'creatorId') {
-      update.creatorId = value;
-      update.creatorName = users.find((item) => item.id === value)?.name;
-    } else if (field === 'priority') update.priority = value;
-    else if (field === 'deadline') update.dueDate = value;
-    else if (field === 'estimate') update.estimate = value;
-    else if (field === 'title') update.title = value;
-    else if (field === 'description') update.description = value;
-    else if (field === 'status') update.status = value;
-    else if (field === 'parentId') update.parentId = value;
-    else if (field === 'accompliceIds') update.accompliceIds = value;
-    else if (field === 'auditorIds') update.auditorIds = value;
-    else if (field === 'tags') {
-      // В задаче теги общим списком: штатные + #хэштеги из текста.
-      update.tags = mergeTaskTags(value, extractTaskTags(previous.title, previous.description));
-    } else if (field === 'projectId') {
-      update.projectId = value;
-    }
-
-    const mutationKey = `${id}:${field}`;
-    const mutationVersion = nextTaskMutation(mutationKey);
-    const afterValue = taskFieldValue({ ...previous, ...update } as BxTask, field);
-    set((state) => ({
-      tasks: state.tasks.map((t) =>
-        t.id === id ? { ...t, ...update, updatedDate: new Date().toISOString() } : t,
-      ),
-      allTasks: state.allTasks.map((t) =>
-        t.id === id ? { ...t, ...update, updatedDate: new Date().toISOString() } : t,
-      ),
-    }));
-
-    // Sync
-    const bxFields: Record<string, any> = {};
-    if (field === 'assigneeId') bxFields.responsibleId = value;
-    else if (field === 'creatorId') bxFields.createdBy = value;
-    else if (field === 'priority') bxFields.priority = value;
-    else if (field === 'deadline') bxFields.deadline = value || null;
-    else if (field === 'estimate') bxFields.estimate = value;
-    else if (field === 'title') bxFields.title = value;
-    else if (field === 'description') bxFields.description = value;
-    else if (field === 'parentId') bxFields.parentId = value || 0;
-    else if (field === 'accompliceIds') bxFields.accompliceIds = value;
-    else if (field === 'auditorIds') bxFields.auditorIds = value;
-    else if (field === 'tags') bxFields.tags = value;
-    else if (field === 'projectId') bxFields.groupId = value;
-
-    try {
-      if (Object.keys(bxFields).length > 0) await bxUpdateTaskFull(id, bxFields);
-      // Bitrix keeps its status transitions behind dedicated methods. Do not emulate
-      // them by writing STATUS/SUB_STATUS directly: that bypasses its permissions and history.
-      if (field === 'status') {
-        const fromStatus = currentStatus ?? previous.status;
-        if (value === 'in_progress') await bxRunTaskStatusAction(id, 'start');
-        else if (value === 'deferred') await bxRunTaskStatusAction(id, 'defer');
-        else if (value === 'done')
-          // Задачу «Ждёт контроля» постановщик принимает, а не завершает.
-          await bxRunTaskStatusAction(id, fromStatus === 'testing' ? 'approve' : 'complete');
-        else if (value === 'new')
-          // Из «Готово» и «Отложена» в «Новая» Битрикс возвращает через renew,
-          // pause — только из «В работе».
-          await bxRunTaskStatusAction(
-            id,
-            fromStatus === 'testing'
-              ? 'disapprove'
-              : fromStatus === 'done' || fromStatus === 'deferred'
-                ? 'renew'
-                : 'pause',
-          );
-        else if (value === 'testing') await bxUpdateStatus(id, '2', '-4');
-      }
-      // Пока шло сохранение, список мог перезапросить страницу по событию синка
-      // и положить в стор задачу из зеркала ещё со старым значением.
-      if (isCurrentTaskMutation(mutationKey, mutationVersion))
-        set((state) => ({
-          allTasks: state.allTasks.map((task) =>
-            task.id === id ? reapplyTaskFieldIfCurrent(task, field, afterValue, update) : task,
-          ),
-        }));
-      // Серверные списки отфильтрованы на бэкенде: после правки задача может
-      // выпасть из выборки. Перечитываем только когда меняется поле активного
-      // фильтра, иначе каждая правка тегов или описания дала бы лишний запрос.
-      const filters = get().taskFilters;
-      const filterKey = FILTER_FIELD_BY_TASK_FIELD[field];
-      if (
-        CROSS_VIEW_TASK_FIELDS.has(field) ||
-        (filterKey && filters[filterKey] !== EMPTY_FILTERS[filterKey]) ||
-        (field === 'status' && filters.hideDone === 'on') ||
-        filters.changed !== 'all'
-      )
-        get().bumpTasksVersion();
-    } catch (error) {
-      console.error('Task field update failed:', error);
-      if (isCurrentTaskMutation(mutationKey, mutationVersion))
-        set((state) => ({
-          tasks: state.tasks.map((task) =>
-            task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
-          ),
-          allTasks: state.allTasks.map((task) =>
-            task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
-          ),
-        }));
-      throw error;
-    } finally {
-      finishTaskMutation(mutationKey, mutationVersion);
-    }
-    return { taskId: id, field, before: beforeValue, after: afterValue };
-  },
+  updateTaskField: (...args) =>
+    enqueueTaskMutation(args[0], () => updateTaskField(set, get, ...args)),
 
   switchInProgressTask: async (taskId, conflictTask) => {
     const state = get();
@@ -1204,81 +1327,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   moveTask: (taskId, newStatus) => get().updateTaskField(taskId, 'status', newStatus),
 
-  moveTaskToProject: async (taskId, projectId) => {
-    const { tasks, allTasks, selectedProjectId } = get();
-    const previous =
-      tasks.find((task) => task.id === taskId) || allTasks.find((task) => task.id === taskId);
-    if (!previous || previous.projectId === projectId) return null;
-    const previousIndex = tasks.findIndex((task) => task.id === taskId);
-    // Вне проекта фаз нет: задача просто остаётся без группы (GROUP_ID = 0),
-    // поэтому список стадий проекта тут не нужен.
-    const withoutProject = projectId === 'none' || projectId === NO_PROJECT_ID;
-    const groupId = withoutProject ? NO_PROJECT_ID : projectId;
-    const stageId = withoutProject
-      ? '0'
-      : await fetchProjectStages(projectId)
-          .then((stages) => stages.find((stage) => stage.systemType === 'NEW')?.id || stages[0]?.id)
-          .catch(() => undefined);
-    if (!stageId) throw new Error(t('В проекте нет этапов для переноса задачи'));
-
-    const mutationKey = `${taskId}:project`;
-    const mutationVersion = nextTaskMutation(mutationKey);
-    set((state) => {
-      // Держим задачу в allTasks и тогда, когда её там не было (открыли из
-      // списка «Без проекта»): по нему открытая карточка находит задачу после
-      // того, как она ушла из списка текущего проекта, и не закрывается.
-      const allTasks = state.allTasks.some((task) => task.id === taskId)
-        ? state.allTasks.map((task) =>
-            task.id === taskId ? { ...task, projectId: groupId, stageId } : task,
-          )
-        : [{ ...previous, projectId: groupId, stageId }, ...state.allTasks];
-      return {
-        tasks:
-          selectedProjectId === previous.projectId
-            ? state.tasks.filter((task) => task.id !== taskId)
-            : state.tasks.map((task) =>
-                task.id === taskId ? { ...task, projectId: groupId, stageId } : task,
-              ),
-        allTasks: trimTaskCache(allTasks, taskId, state.tasks),
-      };
-    });
-    try {
-      // Группа и стадия одним запросом: портал отвечал успехом, но группу не менял (стадия
-      // проверяется по прежней группе), и после обновления проект снова был пустым. Сначала
-      // группа, потом стадия, а результат сверяем с порталом, чтобы отказ не был тихим.
-      const updated = await bxUpdateTaskFull(taskId, { groupId });
-      const savedGroup = updated?.task?.groupId ?? updated?.task?.GROUP_ID;
-      if (savedGroup !== undefined && String(savedGroup || '0') !== String(groupId))
-        throw new Error(t('Портал не принял перенос в другой проект'));
-      // Стадию новой группы портал и сам ставит первой: сбой здесь перенос не отменяет.
-      if (!withoutProject) await bxUpdateTaskFull(taskId, { stageId }).catch(() => undefined);
-      get().bumpTasksVersion();
-      return {
-        taskId,
-        before: { projectId: previous.projectId, stageId: previous.stageId },
-        after: { projectId: groupId, stageId },
-      };
-    } catch (error) {
-      if (isCurrentTaskMutation(mutationKey, mutationVersion))
-        set((state) => {
-          const restore = (task: BxTask) =>
-            task.id === taskId && task.projectId === groupId && task.stageId === stageId
-              ? { ...task, projectId: previous.projectId, stageId: previous.stageId }
-              : task;
-          const allTasks = state.allTasks.map(restore);
-          if (selectedProjectId !== previous.projectId)
-            return { tasks: state.tasks.map(restore), allTasks };
-          const restored = allTasks.find((task) => task.id === taskId);
-          if (!restored) return { tasks: state.tasks, allTasks };
-          const tasks = state.tasks.filter((task) => task.id !== taskId);
-          tasks.splice(Math.max(previousIndex, 0), 0, restored);
-          return { tasks, allTasks };
-        });
-      throw error;
-    } finally {
-      finishTaskMutation(mutationKey, mutationVersion);
-    }
-  },
+  moveTaskToProject: (...args) =>
+    enqueueTaskMutation(args[0], () => moveTaskToProject(set, get, ...args)),
 
   undoTaskProject: async (taskId, undo) => {
     const current =

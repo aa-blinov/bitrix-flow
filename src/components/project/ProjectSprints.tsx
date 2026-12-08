@@ -185,6 +185,38 @@ const boardStatusColumns = (tasks: SprintTask[]) => {
 const hours = (value: number) => t('{0} ч', value);
 const round = (value: number) => Math.round(value * 100) / 100;
 
+// Пачка меняет несколько задач в одной неделе: каждая следующая правка должна видеть
+// предыдущую, иначе две небольшие задачи по отдельности влезают, а вместе дают перегруз.
+function projectedSprintPeople(
+  board: SprintBoard | null,
+  tasks: SprintTask[],
+  personIdOf: (task: SprintTask) => string,
+  delta: (task: SprintTask) => number,
+) {
+  if (!board) return [];
+  const sprints = new Map(board.sprints.map((sprint) => [sprint.id, sprint]));
+  const projected = new Map<
+    string,
+    { sprint: Sprint; personId: string; personName: string; hours: number }
+  >();
+  for (const task of tasks) {
+    const personId = personIdOf(task);
+    const sprint = task.sprintId ? sprints.get(task.sprintId) : undefined;
+    if (!sprint || !personId) continue;
+    const key = `${sprint.id}:${personId}`;
+    const person = sprint.stats.people.find((item) => item.id === personId);
+    const entry = projected.get(key) || {
+      sprint,
+      personId,
+      personName: person?.name || personId,
+      hours: person?.hours || 0,
+    };
+    entry.hours += delta(task);
+    projected.set(key, entry);
+  }
+  return [...projected.values()].map((entry) => ({ ...entry, hours: round(entry.hours) }));
+}
+
 // Правка одного поля не перечитывает доску: GET тянет зеркало всех задач и перерисовывает
 // сотни строк, из-за этого размер и перетаскивание отзывались через секунду. Меняем у себя
 // ровно то, что изменили, и пересчитываем статистику только затронутых спринтов.
@@ -1740,8 +1772,34 @@ export default function ProjectSprints({
   }
 
   async function setSizeBulk(size: TaskSize | '') {
-    await runBulk(
-      [...selected],
+    const picked = [...selected].map(findTask).filter((task): task is SprintTask => Boolean(task));
+    if (size === 'XL' && picked.some((task) => task.sprintId)) {
+      toasts.failed(t('XL нельзя поставить задаче из недели: верните её в бэклог и разбейте.'));
+      return false;
+    }
+    const changed = picked.filter((task) => (task.size || '') !== size);
+    const overloaded = projectedSprintPeople(
+      boardRef.current,
+      changed,
+      (task) => task.responsibleId,
+      (task) => hoursOfSize(size || null, sizeHours) - task.sizeHours,
+    ).filter((person) => person.hours > SPRINT_CAPACITY_HOURS);
+    if (overloaded.length) {
+      const details = overloaded
+        .map(
+          (person) =>
+            `${person.sprint.name}: ${users.find((user) => user.id === person.personId)?.name || person.personName} (${person.hours} ${t('ч')})`,
+        )
+        .join(', ');
+      const agreed = await confirm({
+        title: t('Перегрузка спринта'),
+        description: t('Перегрузка: {0}. Лимит {1} ч на человека.', details, SPRINT_CAPACITY_HOURS),
+        confirmLabel: t('Всё равно сохранить'),
+      });
+      if (!agreed) return false;
+    }
+    return runBulk(
+      picked.map((task) => task.id),
       (taskId) => ({ action: 'setSize', taskId, size }),
       (current, taskId) => patchBoardTask(current, taskId, { size: size || null }),
       (count) => t('Размер задач ({0}): {1}', count, size || t('убран')),
@@ -1801,31 +1859,33 @@ export default function ProjectSprints({
 
   async function assignBulk(responsibleId: string) {
     const picked = [...selected].map(findTask).filter((task): task is SprintTask => Boolean(task));
-    const overloaded: string[] = [];
-    for (const task of picked) {
-      if (!responsibleId || task.responsibleId === responsibleId) continue;
-      const sprint = boardRef.current?.sprints.find((item) => item.id === task.sprintId);
-      const person = sprint?.stats.people.find((item) => item.id === responsibleId);
-      const projected = (person?.hours || 0) + task.sizeHours;
-      if (projected > SPRINT_CAPACITY_HOURS)
-        overloaded.push(
-          `${users.find((user) => user.id === responsibleId)?.name || responsibleId} (${projected} ${t('ч')})`,
-        );
-    }
+    const changed = picked.filter((task) => responsibleId && task.responsibleId !== responsibleId);
+    const overloaded = projectedSprintPeople(
+      boardRef.current,
+      changed,
+      () => responsibleId,
+      (task) => task.sizeHours,
+    ).filter((person) => person.hours > SPRINT_CAPACITY_HOURS);
     if (overloaded.length) {
+      const details = overloaded
+        .map(
+          (person) =>
+            `${person.sprint.name}: ${users.find((user) => user.id === responsibleId)?.name || person.personName} (${person.hours} ${t('ч')})`,
+        )
+        .join(', ');
       const agreed = await confirm({
         title: t('Перегрузка при назначении'),
         description: t(
           'После назначения будет перегрузка: {0}. Лимит {1} ч на человека.',
-          [...new Set(overloaded)].join(', '),
+          details,
           SPRINT_CAPACITY_HOURS,
         ),
         confirmLabel: t('Всё равно назначить'),
       });
-      if (!agreed) return;
+      if (!agreed) return false;
     }
-    await runBulk(
-      [...selected],
+    return runBulk(
+      picked.map((task) => task.id),
       (taskId) => ({ action: 'setAssignee', taskId, responsibleId }),
       (current, taskId) =>
         patchBoardTask(current, taskId, {
@@ -1975,26 +2035,31 @@ export default function ProjectSprints({
     const agreed = await confirm({
       title: t('Вернуть «{0}» из завершённых?', sprint.name),
       description: t(
-        'Спринт станет запланированным. Задачи, которые при завершении перенесли в бэклог или другой спринт, обратно не вернутся.',
+        'Спринт станет запланированным, архивный состав вернётся в него. Удалённые или недоступные задачи останутся в истории.',
       ),
       confirmLabel: t('Вернуть'),
     });
     if (!agreed) return;
-    if (
-      await act(
-        { action: 'reopenSprint', sprintId: sprint.id },
-        {
-          lock: true,
-          optimistic: (current) => ({
-            ...current,
-            sprints: current.sprints.map((item) =>
-              item.id === sprint.id ? { ...item, status: 'planned' } : item,
-            ),
-          }),
-        },
-      )
-    )
-      toasts.saved(t('Спринт возвращён'));
+    const result = await act(
+      { action: 'reopenSprint', sprintId: sprint.id },
+      {
+        lock: true,
+        optimistic: (current) => ({
+          ...current,
+          sprints: current.sprints.map((item) =>
+            item.id === sprint.id ? { ...item, status: 'planned' } : item,
+          ),
+        }),
+      },
+    );
+    if (!result) return;
+    const failed = Array.isArray(result.restoreFailed) ? result.restoreFailed.map(String) : [];
+    if (failed.length)
+      toasts.failed(
+        t('Спринт возвращён, но не все задачи восстановлены'),
+        new Error(t('Не удалось вернуть задачи: {0}', failed.join(', '))),
+      );
+    else toasts.saved(t('Спринт возвращён'));
   }
 
   const moveStatus = useCallback(
