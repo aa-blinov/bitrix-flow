@@ -130,6 +130,7 @@ import {
 import LoadingState from '@/components/LoadingState';
 import { t } from '@/lib/i18n';
 import { pageNumbers as paginationNumbers } from '@/lib/pagination';
+import { GRID_LAYOUT_VERSION, upgradeGridColumns, upgradeGridSorts } from '@/lib/task-grid-layout';
 
 // Поле прямо в строке таблицы: тихое до наведения, без заливки и рамки.
 const cellFieldClass = '[&_input]:border-transparent [&_input]:hover:border-line';
@@ -262,6 +263,10 @@ type SortKey =
   | 'tags';
 type Sort = { key: SortKey; direction: 'asc' | 'desc' };
 const DEFAULT_SORTS: Sort[] = [{ key: 'updated', direction: 'desc' }];
+// В своих задачах важнее, что пришло недавно: по обновлению новые задачи тонули
+// среди старых, которые просто кто-то поправил.
+const MY_DEFAULT_SORTS: Sort[] = [{ key: 'created', direction: 'desc' }];
+const defaultSortsFor = (scope: string) => (scope === 'my' ? MY_DEFAULT_SORTS : DEFAULT_SORTS);
 export type TaskGridPageQuery = {
   page: number;
   query: string;
@@ -351,6 +356,7 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'taskType',
   'size',
   'actual',
+  'created',
 ];
 const EMPTY_TASKS: BxTask[] = [];
 // Статус спринта для подсказки: в списке видно имя, а идёт он или ещё план — в title.
@@ -367,28 +373,6 @@ function normalizeVisibleColumns(columns: unknown): ColumnKey[] {
   );
   const unique = [...new Set(valid)];
   return unique.includes('title') ? unique : ['title', ...unique];
-}
-
-// Версия раскладки: сохранённые до неё таблицы один раз получают новые колонки и
-// запоминают это. Кто потом уберёт их сам, больше не увидит.
-// 3: добавились приоритет P, тип, размер и постановщик.
-const LAYOUT_VERSION = 4;
-const ADDED_COLUMNS: Array<{ column: ColumnKey; after: ColumnKey }> = [
-  { column: 'sprint', after: 'stage' },
-  { column: 'prio', after: 'deadline' },
-  { column: 'taskType', after: 'prio' },
-  { column: 'size', after: 'taskType' },
-  { column: 'creator', after: 'assignee' },
-];
-
-function upgradeColumns(columns: ColumnKey[]): ColumnKey[] {
-  const next = [...columns];
-  for (const { column, after } of ADDED_COLUMNS) {
-    if (next.includes(column)) continue;
-    const anchor = next.indexOf(after);
-    next.splice(anchor >= 0 ? anchor + 1 : next.length, 0, column);
-  }
-  return next;
 }
 
 const COLUMN_LABELS: Record<ColumnKey, string> = {
@@ -1245,7 +1229,7 @@ export default function TaskGrid({
   useEffect(() => {
     layoutDirtyRef.current = layoutDirty;
   }, [layoutDirty]);
-  const [sorts, setSortsState] = useState<Sort[]>(DEFAULT_SORTS);
+  const [sorts, setSortsState] = useState<Sort[]>(() => defaultSortsFor(layoutScope));
   // Сортировка, выбранная руками, запоминается вместе с колонками: после
   // перезагрузки список открывался снова по дате обновления.
   const setSorts = (next: Sort[] | ((current: Sort[]) => Sort[])) => {
@@ -1683,19 +1667,22 @@ export default function TaskGrid({
     layoutDirtyRef.current = false;
     setVisibleColumns(DEFAULT_COLUMNS);
     setColumnWidths(COLUMN_WIDTHS);
-    setSortsState(DEFAULT_SORTS);
+    setSortsState(defaultSortsFor(layoutScope));
     void fetch(`/api/task-grid-preferences?scope=${encodeURIComponent(layoutScope)}`)
       .then((response) => response.json())
       .then((data) => {
         if (cancelled || !data.preference || layoutDirtyRef.current) return;
         const version = Number(data.preference.layoutVersion) || 0;
         const saved = normalizeVisibleColumns(data.preference.visibleColumns);
-        setVisibleColumns(version < LAYOUT_VERSION ? upgradeColumns(saved) : saved);
-        if (version < LAYOUT_VERSION) setLayoutDirty(true);
+        setVisibleColumns(upgradeGridColumns(saved, version));
+        if (version < GRID_LAYOUT_VERSION) setLayoutDirty(true);
         if (data.preference.columnWidths && typeof data.preference.columnWidths === 'object') {
           setColumnWidths({ ...COLUMN_WIDTHS, ...data.preference.columnWidths });
         }
-        if (Array.isArray(data.preference.sorts)) setSortsState(data.preference.sorts);
+        if (Array.isArray(data.preference.sorts))
+          setSortsState(
+            upgradeGridSorts(data.preference.sorts, version, defaultSortsFor(layoutScope)),
+          );
       })
       .catch(() => {})
       .finally(() => {
@@ -1715,7 +1702,7 @@ export default function TaskGrid({
         body: JSON.stringify({
           scope: layoutScope,
           config: {
-            layoutVersion: LAYOUT_VERSION,
+            layoutVersion: GRID_LAYOUT_VERSION,
             visibleColumns,
             columnWidths: customColumnWidths(columnWidths),
             sorts,
@@ -1854,7 +1841,7 @@ export default function TaskGrid({
       setActiveViewId('');
       setFilters(initialFilterValues(initialStatus, 'all', 'all'));
       setGroupBy('none');
-      setSorts(DEFAULT_SORTS);
+      setSorts(defaultSortsFor(layoutScope));
       setVisibleColumns(DEFAULT_COLUMNS);
       setColumnWidths(COLUMN_WIDTHS);
       setLayoutDirty(true);
