@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { STATUS_LABELS, type BxTask } from '@/types/bitrix';
-import { TaskInProgressError, useKanbanStore } from '@/store/kanban';
+import { useKanbanStore } from '@/store/kanban';
 import { useTaskToasts } from '@/components/monos/toast';
-import { useConfirm } from '@/components/monos/confirm-dialog';
 import { DateField } from '@/components/monos/DateField';
 import { TextField } from '@/components/monos/TextField';
 import InlineSelect from './InlineSelect';
@@ -67,7 +66,6 @@ export default function TaskQuickEdit({
     rememberTask,
     undoTaskField,
     undoTaskStage,
-    switchInProgressTask,
   } = useKanbanStore(
     useShallow((state) => ({
       users: state.users,
@@ -79,11 +77,9 @@ export default function TaskQuickEdit({
       rememberTask: state.rememberTask,
       undoTaskField: state.undoTaskField,
       undoTaskStage: state.undoTaskStage,
-      switchInProgressTask: state.switchInProgressTask,
     })),
   );
   const toasts = useTaskToasts();
-  const confirm = useConfirm();
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(task.title);
   useEffect(() => setTitleDraft(task.title), [task.title]);
@@ -114,21 +110,6 @@ export default function TaskQuickEdit({
           ),
         );
     } catch (error) {
-      if (field === 'status' && value === 'in_progress' && error instanceof TaskInProgressError) {
-        const agreed = await confirm({
-          title: t('Уже есть задача в работе'),
-          description: t('Переключить задачу «{0}» на новую?', error.activeTask.title),
-          confirmLabel: t('Переключить'),
-        });
-        if (!agreed) return;
-        try {
-          await switchInProgressTask(task.id, error.activeTask);
-          toasts.saved(t('{0}: изменено', what));
-        } catch (switchError) {
-          toasts.failed(t('{0}: не сохранилось', what), switchError);
-        }
-        return;
-      }
       toasts.failed(t('{0}: не сохранилось', what), error);
     }
   };

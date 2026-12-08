@@ -202,7 +202,6 @@ interface KanbanStore {
     field: string,
     value: any,
     currentStatus?: TaskStatus,
-    options?: { skipWipCheck?: boolean },
   ) => Promise<TaskFieldUndo | null>;
   updateDiscoveryTask: (id: string, input: UpdateDiscoveryInput) => Promise<DiscoveryUpdateResult>;
   addTaskTag: (id: string, tag: string) => Promise<TaskFieldUndo | null>;
@@ -211,7 +210,6 @@ interface KanbanStore {
   setTaskSize: (id: string, value: TaskSize | null) => Promise<TaskFieldUndo | null>;
   setTaskKind: (id: string, value: TaskKind | null) => Promise<TaskFieldUndo | null>;
   setTaskRelease: (id: string, releaseId: string | null) => Promise<TaskFieldUndo | null>;
-  switchInProgressTask: (taskId: string, conflictTask: BxTask) => Promise<TaskFieldUndo | null>;
   moveTask: (taskId: string, newStatus: TaskStatus) => Promise<TaskFieldUndo | null>;
   moveTaskToStage: (taskId: string, stageId: string) => Promise<TaskStageUndo | null>;
   moveTaskToProject: (taskId: string, projectId: string) => Promise<TaskProjectUndo | null>;
@@ -391,6 +389,12 @@ const taskFetches = new Map<string, Promise<BxTask | null>>();
 const taskDetailFetches = new Map<string, Promise<void>>();
 
 export function convertBxTask(bxTask: Bx24Task): BxTask {
+  // REST отдаёт теги объектом id -> { id, title }, а не массивом. Сначала
+  // нормализуем их один раз: releaseIdFromTags принимает только строки.
+  const tags = mergeTaskTags(
+    bitrixTaskTags(bxTask.tags),
+    extractTaskTags(bxTask.title, bxTask.description),
+  );
   return {
     id: bxTask.id,
     projectId: bxTask.groupId,
@@ -426,46 +430,16 @@ export function convertBxTask(bxTask: Bx24Task): BxTask {
     sprintId: bxTask.sprintId || undefined,
     sprintName: bxTask.sprintName || undefined,
     sprintStatus: bxTask.sprintStatus || undefined,
-    releaseId: bxTask.releaseId || releaseIdFromTags(bxTask.tags || []) || undefined,
+    releaseId: bxTask.releaseId || releaseIdFromTags(tags) || undefined,
     releaseName: bxTask.releaseName || undefined,
     releaseStatus: bxTask.releaseStatus || undefined,
     accompliceIds: bxTask.accompliceIds,
     auditorIds: bxTask.auditorIds,
     // tags приходят и объектом Битрикса, и уже готовым массивом (из fetchTasks),
     // плюс #хэштеги из текста — нормализуем в одном месте и убираем повторы.
-    tags: mergeTaskTags(
-      bitrixTaskTags(bxTask.tags),
-      extractTaskTags(bxTask.title, bxTask.description),
-    ),
+    tags,
     actions: bxTask.actions,
   };
-}
-
-export class TaskInProgressError extends Error {
-  constructor(
-    readonly task: BxTask,
-    readonly activeTask: BxTask,
-  ) {
-    super(t('Сначала переключите активную задачу «{0}»', activeTask.title));
-    this.name = 'TaskInProgressError';
-  }
-}
-
-async function findInProgressTask(
-  assigneeId: string,
-  excludeTaskId: string,
-): Promise<BxTask | null> {
-  const params = new URLSearchParams({
-    status: 'in_progress',
-    assigneeId: String(assigneeId),
-    limit: '5',
-  });
-  const response = await fetch(`/api/tasks/all?${params}`);
-  if (!response.ok) throw new Error(t('Не удалось проверить задачи в работе'));
-  const data = await response.json();
-  return (Array.isArray(data.tasks) ? data.tasks : [])
-    .map(convertBxTask)
-    .find((item: BxTask) => item.id !== excludeTaskId);
 }
 
 // Правки одной задачи идут по порядку: следующий снапшот должен видеть результаты
@@ -493,25 +467,12 @@ async function updateTaskField(
   get: () => KanbanStore,
   ...args: Parameters<UpdateTaskField>
 ) {
-  const [id, field, value, currentStatus, options] = args;
+  const [id, field, value, currentStatus] = args;
   if (field === 'tags') await get().loadTaskById(id);
-  const { tasks, allTasks, users, currentUser } = get();
+  const { tasks, allTasks, users } = get();
   const previous = tasks.find((task) => task.id === id) || allTasks.find((task) => task.id === id);
   if (!previous) return null;
   const beforeValue = taskFieldValue(previous, field);
-
-  if (
-    field === 'status' &&
-    value === 'in_progress' &&
-    previous.status !== value &&
-    !options?.skipWipCheck
-  ) {
-    const assigneeId = previous.assigneeId || currentUser?.id;
-    if (assigneeId) {
-      const activeTask = await findInProgressTask(assigneeId, id);
-      if (activeTask) throw new TaskInProgressError(previous, activeTask);
-    }
-  }
 
   if (['assigneeId', 'accompliceIds', 'auditorIds'].includes(field)) {
     let projectId = previous.projectId;
@@ -529,11 +490,6 @@ async function updateTaskField(
     const requested = field === 'assigneeId' ? (value ? [value] : []) : value;
     if (requested.some((id: string) => !memberIds.has(String(id))))
       throw new Error(t('Можно назначать только участников проекта'));
-  }
-
-  if (field === 'assigneeId' && value && previous.status === 'in_progress') {
-    const activeTask = await findInProgressTask(String(value), id);
-    if (activeTask) throw new TaskInProgressError(previous, activeTask);
   }
 
   // Optimistic update
@@ -1450,18 +1406,6 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   setTaskRelease: (id, releaseId) =>
     enqueueTaskMutation(id, () => changeTaskRelease(set, get, id, releaseId)),
-
-  switchInProgressTask: async (taskId, conflictTask) => {
-    const state = get();
-    state.rememberTask(conflictTask);
-    if (conflictTask.status === 'in_progress')
-      await state.updateTaskField(conflictTask.id, 'status', 'new', undefined, {
-        skipWipCheck: true,
-      });
-    return state.updateTaskField(taskId, 'status', 'in_progress', undefined, {
-      skipWipCheck: true,
-    });
-  },
 
   undoTaskField: async (taskId, undo) => {
     const current =

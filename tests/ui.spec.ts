@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import path from 'node:path';
+import { SIZE_HOURS, hoursOfSize, sprintStats, type SprintTask } from '../src/lib/sprint-shared';
 
 // Обход всех экранов: смоук (заголовок, ключевые элементы, отсутствие ошибок
 // в консоли) плюс снимок для сравнения с эталоном.
@@ -141,6 +142,71 @@ for (const mode of MODES) {
     await page.getByRole('tab', { name: 'Неделя', exact: true }).click();
     await page.getByRole('button', { name: 'Новая неделя' }).click();
     await expect(page.getByRole('dialog', { name: 'Новая неделя' })).toBeVisible();
+    expect(await audit(page)).toEqual([]);
+    expect(problems, problems.join('\n')).toHaveLength(0);
+  });
+
+  test(`gruvbox/${mode}: контроль 70/30 доступен`, async ({ page }) => {
+    await page.addInitScript((value) => {
+      localStorage.setItem('bitrix-flow-theme', `gruvbox:${value}`);
+    }, mode);
+    const task = (id: string, kind: SprintTask['kind'], size: SprintTask['size']): SprintTask => ({
+      id,
+      title: `Задача ${id}`,
+      description: '',
+      status: '1',
+      done: false,
+      responsibleId: '1',
+      responsibleName: 'Анна Кузнецова',
+      deadline: null,
+      estimateHours: 0,
+      size,
+      sizeHours: hoursOfSize(size),
+      prio: null,
+      kind,
+      sprintId: '201',
+      stageId: '100',
+      priority: '1',
+      projectId: '10',
+      projectName: 'Разработка API v2',
+    });
+    const tasks = [
+      task('301', 'feature', 'M'),
+      task('302', 'feature', 'XS'),
+      task('303', 'bug', 'XS'),
+      task('304', 'debt', 'S'),
+    ];
+    await page.route('**/api/sprints**', (route) =>
+      route.fulfill({
+        json: {
+          scope: 'global',
+          projectId: '',
+          canCreateForOthers: true,
+          sprints: [
+            {
+              id: '201',
+              name: 'Текущая неделя',
+              goal: '',
+              status: 'active',
+              dateStart: '2026-12-07T00:00:00+03:00',
+              dateEnd: '2026-12-13T23:59:59+03:00',
+              ownerId: '1',
+              ownerName: 'Анна Кузнецова',
+              canManage: true,
+              tasks,
+              stats: sprintStats(tasks),
+            },
+          ],
+          backlog: [],
+          backlogStats: sprintStats([]),
+          sizeHours: SIZE_HOURS,
+        },
+      }),
+    );
+    const problems = trackConsole(page);
+    await page.goto('/sprints');
+    await settle(page);
+    await expect(page.getByRole('region', { name: 'Распределение ёмкости 70/30' })).toBeVisible();
     expect(await audit(page)).toEqual([]);
     expect(problems, problems.join('\n')).toHaveLength(0);
   });

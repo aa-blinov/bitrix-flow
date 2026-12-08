@@ -44,6 +44,7 @@ import {
   SPRINT_SIZES,
   nextSprintDates,
   sprintStats,
+  sprintCapacityMix,
   withSizeTag,
   withPrioTag,
   withKindTag,
@@ -63,7 +64,7 @@ import {
   type FilterPreset,
   type FilterValues,
 } from '@/lib/task-filters';
-import { TaskInProgressError, useKanbanStore } from '@/store/kanban';
+import { useKanbanStore } from '@/store/kanban';
 import { NO_PROJECT_ID } from '@/lib/no-project';
 import { useTaskModal } from './shared';
 import { prefetchTaskModal } from '@/components/LazyTaskModal';
@@ -468,6 +469,115 @@ function PlanLine({ sprint, backlog }: { sprint: Sprint; backlog: SprintStats })
         ? ` · ${t('задач без размера: {0}, часы неполные', backlog.unsized)}`
         : ''}
     </p>
+  );
+}
+
+// Плановая доля техдолга и багов резервируется заранее. Контроль не блокирует перенос:
+// критический инцидент может изменить состав недели, но отклонение остаётся видимым.
+function SprintMix({ sprint }: { sprint: Sprint }) {
+  const people = sprint.stats.people.filter((person) => person.id !== 'unassigned').length;
+  const mix = sprintCapacityMix(sprint.stats, people * SPRINT_CAPACITY_HOURS);
+  if (!mix) {
+    if (!sprint.stats.unclassified) return null;
+    return (
+      <section
+        aria-label={t('Распределение ёмкости 70/30')}
+        className="space-y-2 rounded-ui border border-line bg-surface p-3"
+      >
+        <h3 className="text-sm font-bold text-ink">{t('Распределение ёмкости 70/30')}</h3>
+        <p role="status" className="text-xs text-warning-text">
+          {t(
+            'Задач без типа: {0}, часы: {1} ч',
+            sprint.stats.unclassified,
+            sprint.stats.unclassifiedHours,
+          )}
+        </p>
+      </section>
+    );
+  }
+  const messages = mix.issues.map((issue) => {
+    if (issue === 'unclassified')
+      return t('Задач без типа: {0}, часы: {1} ч', mix.unclassified, mix.unclassifiedHours);
+    if (issue === 'feature-under')
+      return t(
+        'Продуктовых задач меньше доли: {0} при цели {1} ч',
+        mix.featureHours,
+        mix.featureTarget,
+      );
+    if (issue === 'technical-reserve')
+      return t(
+        'Резерв техдолга и багов не заполнен: {0} из {1} ч',
+        mix.technicalHours,
+        mix.technicalTarget,
+      );
+    if (issue === 'feature-over')
+      return t(
+        'Продуктовых задач больше доли: {0} при цели {1} ч',
+        mix.featureHours,
+        mix.featureTarget,
+      );
+    return t(
+      'Технических задач больше резерва: {0} при цели {1} ч',
+      mix.technicalHours,
+      mix.technicalTarget,
+    );
+  });
+  return (
+    <section
+      aria-label={t('Распределение ёмкости 70/30')}
+      className="space-y-2 rounded-ui border border-line bg-surface p-3"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-bold text-ink">{t('Распределение ёмкости 70/30')}</h3>
+        <p className="text-xs text-ink-soft">{t('Ёмкость команды: {0} ч', mix.capacityHours)}</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+            <span className="font-medium text-ink">{t('Продуктовые задачи')}</span>
+            <span className="text-ink-soft tabular-nums">
+              {t('{0} из {1} ч', mix.featureHours, mix.featureTarget)}
+            </span>
+          </div>
+          <Progress
+            value={mix.featureHours}
+            max={mix.featureTarget}
+            label={t('Продуктовые задачи: {0} из {1} ч', mix.featureHours, mix.featureTarget)}
+            tone={
+              mix.issues.includes('feature-under') || mix.issues.includes('feature-over')
+                ? 'warning'
+                : 'accent'
+            }
+            size="sm"
+          />
+        </div>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+            <span className="font-medium text-ink">{t('Техдолг и баги')}</span>
+            <span className="text-ink-soft tabular-nums">
+              {t('{0} из {1} ч', mix.technicalHours, mix.technicalTarget)}
+            </span>
+          </div>
+          <Progress
+            value={mix.technicalHours}
+            max={mix.technicalTarget}
+            label={t('Техдолг и баги: {0} из {1} ч', mix.technicalHours, mix.technicalTarget)}
+            tone={
+              mix.issues.includes('technical-reserve') || mix.issues.includes('technical-over')
+                ? 'warning'
+                : 'neutral'
+            }
+            size="sm"
+          />
+        </div>
+      </div>
+      <p
+        role="status"
+        className={`text-xs ${mix.issues.length ? 'text-warning-text' : 'text-success-text'}`}
+      >
+        {messages.length ? messages.join(' · ') : t('Распределение соответствует 70/30')}
+      </p>
+    </section>
   );
 }
 
@@ -2088,26 +2198,6 @@ export default function ProjectSprints({
           await useKanbanStore.getState().updateTaskField(task.id, 'status', status, currentStatus);
           toasts.saved(t('Задача «{0}» перенесена в «{1}»', task.title, taskStatusLabel(status)));
         } catch (error) {
-          if (status === 'in_progress' && error instanceof TaskInProgressError) {
-            const agreed = await confirm({
-              title: t('Уже есть задача в работе'),
-              description: t('Переключить задачу «{0}» на новую?', error.activeTask.title),
-              confirmLabel: t('Переключить'),
-            });
-            if (agreed) {
-              try {
-                await useKanbanStore.getState().switchInProgressTask(task.id, error.activeTask);
-                toasts.saved(
-                  t('Задача «{0}» перенесена в «{1}»', task.title, taskStatusLabel(status)),
-                );
-                return;
-              } catch (switchError) {
-                if (snapshot) commit(snapshot);
-                toasts.failed(t('Не удалось выполнить действие.'), switchError);
-                return;
-              }
-            }
-          }
           if (snapshot) commit(snapshot);
           toasts.failed(t('Не удалось выполнить действие.'), error);
         } finally {
@@ -2115,7 +2205,7 @@ export default function ProjectSprints({
         }
       });
     },
-    [armSkipReload, commit, confirm, disarmSkipReload, toasts, withPending],
+    [armSkipReload, commit, disarmSkipReload, toasts, withPending],
   );
 
   function openAdd() {
@@ -2560,6 +2650,7 @@ export default function ProjectSprints({
                     </div>
                     {shown.goal && <p className="text-sm text-ink-soft">{shown.goal}</p>}
                     <PlanLine sprint={shown} backlog={totalBacklogStats} />
+                    <SprintMix sprint={shown} />
                     <Capacity
                       stats={shown.stats}
                       started={shown.status === 'active'}
@@ -2792,6 +2883,7 @@ export default function ProjectSprints({
                       <p className="text-sm text-ink-soft">{t('Цель не задана')}</p>
                     )}
                     <PlanLine sprint={shown} backlog={totalBacklogStats} />
+                    <SprintMix sprint={shown} />
                     {shown.status === 'active' ? (
                       <SprintSummary sprint={shown} userId={currentUser.id} />
                     ) : (

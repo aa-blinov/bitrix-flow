@@ -36,7 +36,7 @@ import {
   updateTaskFull,
 } from '@/lib/bitrix24';
 import type { BxTask } from '@/types/bitrix';
-import { TaskInProgressError, useKanbanStore } from './kanban';
+import { useKanbanStore } from './kanban';
 
 const task = (id: string, status: BxTask['status']): BxTask =>
   ({
@@ -52,22 +52,6 @@ const task = (id: string, status: BxTask['status']): BxTask =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) => ({
-      ok: true,
-      json: async () => ({
-        tasks: [
-          {
-            id: '2',
-            title: 'Активная задача',
-            status: '3',
-            responsibleId: new URL(url, 'http://localhost').searchParams.get('assigneeId'),
-          },
-        ],
-      }),
-    })),
-  );
   useKanbanStore.setState({
     tasks: [task('1', 'new')],
     allTasks: [task('1', 'new')],
@@ -88,36 +72,28 @@ beforeEach(() => {
   vi.mocked(runTaskStatusAction).mockResolvedValue(undefined);
 });
 
-describe('one in-progress task per person', () => {
-  it('быстрый путь не запускает вторую задачу без подтверждения', async () => {
-    await expect(
-      useKanbanStore.getState().updateTaskField('1', 'status', 'in_progress'),
-    ).rejects.toBeInstanceOf(TaskInProgressError);
-    expect(runTaskStatusAction).not.toHaveBeenCalled();
+describe('parallel in-progress tasks', () => {
+  it('starts a task without checking or pausing other tasks of the assignee', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await useKanbanStore.getState().updateTaskField('1', 'status', 'in_progress');
+
+    expect(runTaskStatusAction).toHaveBeenCalledWith('1', 'start');
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('массовое назначение активной задачи не обходит проверку другой задачи в работе', async () => {
-    vi.mocked(fetchProjectMembers).mockResolvedValue([
-      { USER_ID: '3' },
-      { USER_ID: '4' },
-      { USER_ID: '5' },
-    ] as any);
+  it('assigns an active task without looking for another in-progress task', async () => {
+    vi.mocked(fetchProjectMembers).mockResolvedValue([{ USER_ID: '3' }] as any);
     useKanbanStore.setState({
       tasks: [task('1', 'in_progress')],
       allTasks: [task('1', 'in_progress')],
     });
 
-    const results = await Promise.allSettled(
-      ['3', '4', '5'].map((assigneeId) =>
-        useKanbanStore.getState().updateTaskField('1', 'assigneeId', assigneeId),
-      ),
-    );
+    await useKanbanStore.getState().updateTaskField('1', 'assigneeId', '3');
 
-    expect(results.every((result) => result.status === 'rejected')).toBe(true);
-    for (const result of results)
-      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(TaskInProgressError);
-    expect(updateTaskFull).not.toHaveBeenCalled();
-    expect(useKanbanStore.getState().tasks[0].assigneeId).toBe('2');
+    expect(updateTaskFull).toHaveBeenCalledWith('1', { responsibleId: '3' });
+    expect(runTaskStatusAction).not.toHaveBeenCalled();
   });
 
   it('назначение участника ждёт перенос той же задачи в другой проект', async () => {
@@ -152,15 +128,5 @@ describe('one in-progress task per person', () => {
     expect(fetchProjectMembers).toHaveBeenNthCalledWith(1, '10');
     expect(fetchProjectMembers).toHaveBeenNthCalledWith(2, '20');
     expect(updateTaskFull).toHaveBeenCalledWith('1', { responsibleId: '3' });
-  });
-
-  it('переключение сначала останавливает активную задачу, затем запускает новую', async () => {
-    const active = task('2', 'in_progress');
-    useKanbanStore.setState({ allTasks: [task('1', 'new'), active] });
-
-    await useKanbanStore.getState().switchInProgressTask('1', active);
-
-    expect(runTaskStatusAction).toHaveBeenNthCalledWith(1, '2', 'pause');
-    expect(runTaskStatusAction).toHaveBeenNthCalledWith(2, '1', 'start');
   });
 });

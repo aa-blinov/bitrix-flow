@@ -2080,21 +2080,6 @@ export default function TaskGrid({
     // Контекстные родители не входят в серверную страницу и в setPagedTasks,
     // но массовая правка должна найти их и в сторе.
     for (const task of affectedTasks) rememberTask(task);
-    if (field === 'status' && value === 'in_progress') {
-      const owners = new Map<string, string>();
-      for (const task of affectedTasks) {
-        const owner = task.assigneeId || currentUserId;
-        const first = owners.get(owner);
-        if (first && first !== task.id) {
-          gridToasts.failed(
-            t('В работе может быть только одна задача на человека'),
-            new Error(t('В выборке несколько задач одного исполнителя')),
-          );
-          return;
-        }
-        owners.set(owner, task.id);
-      }
-    }
     const affected = affectedTasks.map((task) => ({ id: task.id }));
     void Promise.allSettled(affected.map(({ id }) => updateTaskField(id, field, value))).then(
       (results) => {

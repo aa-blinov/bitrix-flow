@@ -3,6 +3,8 @@ import { tagKey } from './task-tags';
 export const SPRINT_SERVICE_TAG = 'bitrixflow:sprint';
 export const SPRINT_GROUP_KEYWORD = 'bitrixflow:sprints';
 export const SPRINT_CAPACITY_HOURS = 30;
+export const SPRINT_FEATURE_SHARE = 0.7;
+export const SPRINT_TECHNICAL_SHARE = 0.3;
 // Плановые размеры: их часы идут в ёмкость. XL тоже можно поставить, но только пока задача
 // в бэклоге: это пометка «слишком большая, разбейте», часов у неё нет, в спринт её не пускают.
 export const SPRINT_SIZES = ['XXS', 'XS', 'S', 'M', 'L'] as const;
@@ -80,7 +82,25 @@ export type SprintStats = {
   plannedHours: number;
   doneHours: number;
   unsized: number;
+  featureHours: number;
+  technicalHours: number;
+  unclassifiedHours: number;
+  unclassified: number;
   people: SprintPerson[];
+};
+
+export type SprintMixIssue =
+  'unclassified' | 'feature-under' | 'technical-reserve' | 'feature-over' | 'technical-over';
+
+export type SprintCapacityMix = {
+  capacityHours: number;
+  featureTarget: number;
+  technicalTarget: number;
+  featureHours: number;
+  technicalHours: number;
+  unclassifiedHours: number;
+  unclassified: number;
+  issues: SprintMixIssue[];
 };
 
 export type Sprint = {
@@ -252,10 +272,20 @@ export function sprintStats(tasks: SprintTask[]): SprintStats {
   let plannedHours = 0;
   let doneHours = 0;
   let unsized = 0;
+  let featureHours = 0;
+  let technicalHours = 0;
+  let unclassifiedHours = 0;
+  let unclassified = 0;
   for (const task of tasks) {
     if (!task.size) unsized += 1;
     plannedHours += task.sizeHours;
     if (task.done) doneHours += task.sizeHours;
+    if (task.kind === 'feature') featureHours += task.sizeHours;
+    else if (task.kind === 'bug' || task.kind === 'debt') technicalHours += task.sizeHours;
+    else {
+      unclassified += 1;
+      unclassifiedHours += task.sizeHours;
+    }
     const id = task.responsibleId || 'unassigned';
     const person = people.get(id) || {
       id,
@@ -278,7 +308,45 @@ export function sprintStats(tasks: SprintTask[]): SprintStats {
     plannedHours: round(plannedHours),
     doneHours: round(doneHours),
     unsized,
+    featureHours: round(featureHours),
+    technicalHours: round(technicalHours),
+    unclassifiedHours: round(unclassifiedHours),
+    unclassified,
     people: [...people.values()].sort((a, b) => b.hours - a.hours || b.tasks - a.tasks),
+  };
+}
+
+// 70/30 считается от ёмкости команды, а не от числа задач или остатка после фич.
+// Баги и техдолг делят один технический резерв; задачи без типа не попадают в него молча.
+export function sprintCapacityMix(
+  stats: Pick<
+    SprintStats,
+    'featureHours' | 'technicalHours' | 'unclassifiedHours' | 'unclassified'
+  >,
+  capacityHours: number,
+): SprintCapacityMix | null {
+  if (!(capacityHours > 0)) return null;
+  const featureTarget = round(capacityHours * SPRINT_FEATURE_SHARE);
+  const technicalTarget = round(capacityHours * SPRINT_TECHNICAL_SHARE);
+  const featureHours = stats.featureHours ?? 0;
+  const technicalHours = stats.technicalHours ?? 0;
+  const unclassifiedHours = stats.unclassifiedHours ?? 0;
+  const unclassified = stats.unclassified ?? 0;
+  const issues: SprintMixIssue[] = [];
+  if (unclassified > 0) issues.push('unclassified');
+  if (featureHours < featureTarget) issues.push('feature-under');
+  if (technicalHours < technicalTarget) issues.push('technical-reserve');
+  if (featureHours > featureTarget) issues.push('feature-over');
+  if (technicalHours > technicalTarget) issues.push('technical-over');
+  return {
+    capacityHours: round(capacityHours),
+    featureTarget,
+    technicalTarget,
+    featureHours,
+    technicalHours,
+    unclassifiedHours,
+    unclassified,
+    issues,
   };
 }
 

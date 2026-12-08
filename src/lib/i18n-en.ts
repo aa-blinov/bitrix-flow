@@ -86,19 +86,10 @@ export const EN: Record<string, string> = {
   'Это последний активный администратор.': 'This is the last active administrator.',
   'Учётной записи уже нет.': 'The account no longer exists.',
   'Не удалось выполнить действие.': 'The action failed.',
-  'В работе может быть только одна задача на человека':
-    'Only one task per person can be in progress',
-  'В выборке несколько задач одного исполнителя':
-    'The selection contains multiple tasks for the same assignee',
   'Открыть спринты': 'Open sprints',
-  'Переключить задачу «{0}» на новую?': 'Switch task “{0}” to the new one?',
-  Переключить: 'Switch',
   'Задача создана в бэклоге, но не добавлена в неделю':
     'The task was created in the backlog but not added to the sprint',
   'Повторить перенос': 'Retry move',
-  'Сначала переключите активную задачу «{0}»': 'Switch the active task “{0}” first',
-  'Не удалось проверить задачи в работе': 'Could not check in-progress tasks',
-  'Активная задача не найдена': 'Active task not found',
   'Создание не подтверждено. Повторите тот же запрос или проверьте доску после перечитывания.':
     'Creation was not confirmed. Retry the same request or check the board after reloading.',
   'Удалить учётную запись {0}?': 'Delete the account {0}?',
@@ -772,7 +763,6 @@ export const EN: Record<string, string> = {
   Применить: 'Apply',
   Приоритет: 'Priority',
   Приостановить: 'Pause',
-  'Приостановить и начать': 'Pause and start',
   Прогресс: 'Progress',
   'Прогресс проекта «{0}»': 'Progress of project "{0}"',
   'Прогресс, %': 'Progress, %',
@@ -934,6 +924,22 @@ export const EN: Record<string, string> = {
   'задач без размера: {0}, часы неполные': 'tasks without size: {0}, hours are incomplete',
   Ёмкость: 'Capacity',
   'Ёмкость недели': 'Week capacity',
+  'Распределение ёмкости 70/30': 'Capacity split 70/30',
+  'Продуктовые задачи': 'Product tasks',
+  'Техдолг и баги': 'Tech debt and bugs',
+  'Ёмкость команды: {0} ч': 'Team capacity: {0} h',
+  'Продуктовые задачи: {0} из {1} ч': 'Product tasks: {0} of {1} h',
+  'Техдолг и баги: {0} из {1} ч': 'Tech debt and bugs: {0} of {1} h',
+  'Задач без типа: {0}, часы: {1} ч': 'Tasks without type: {0}, hours: {1} h',
+  'Резерв техдолга и багов не заполнен: {0} из {1} ч':
+    'Tech debt and bug reserve is not filled: {0} of {1} h',
+  'Продуктовых задач меньше доли: {0} при цели {1} ч':
+    'Product tasks are below their share: {0} against target {1} h',
+  'Продуктовых задач больше доли: {0} при цели {1} ч':
+    'Product tasks exceed their share: {0} against target {1} h',
+  'Технических задач больше резерва: {0} при цели {1} ч':
+    'Technical tasks exceed the reserve: {0} against target {1} h',
+  'Распределение соответствует 70/30': 'The split matches 70/30',
   'Слишком большая: разбейте задачу, в неделю она не попадёт.':
     'Too big: split the task, it will not go into the week.',
   'XL в неделю не попадает: сначала разбейте задачу':
@@ -1050,7 +1056,6 @@ export const EN: Record<string, string> = {
   'Удалить участника из проекта?': 'Remove the member from the project?',
   'Удалить участника {0} из проекта?': 'Remove member {0} from the project?',
   'Показано задач: {0}': 'Showing tasks: {0}',
-  'Уже есть задача в работе': 'A task is already in progress',
   Уменьшить: 'Zoom out',
   'Уменьшить изображение': 'Zoom out image',
   Упомянуть: 'Mention',

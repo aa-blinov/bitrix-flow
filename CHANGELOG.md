@@ -20,6 +20,18 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
   lives in native Bitrix task tags, so existing open tasks stay in Delivery without migration.
 - Releases group tasks across projects with readiness, dates, owners and clients. Release membership
   lives in native Bitrix tags, and the release itself is a service task in a hidden Bitrix group.
+- Sprint capacity now shows the 70/30 split by planned hours: product work against bugs and tech debt.
+  Tasks without a type stay visible instead of being counted as product work.
+
+### Changed
+
+- A person can have several tasks in progress at once. Starting or assigning a task no longer pauses
+  another task, and bulk status changes no longer reject tasks from the same assignee.
+
+### Fixed
+
+- Task lists no longer fail when Bitrix returns tags as an object instead of an array. The release
+  lookup now reads the normalized tag list, so "My tasks" and "All tasks" load on production data.
 
 ## [0.6.1] - 2026-10-27
 

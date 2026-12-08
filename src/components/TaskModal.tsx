@@ -1,6 +1,6 @@
 'use client';
 import { Bx24User, BxFile, BxTask, STATUS_LABELS } from '@/types/bitrix';
-import { TaskInProgressError, useKanbanStore, useUserDirectory } from '@/store/kanban';
+import { useKanbanStore, useUserDirectory } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -406,7 +406,6 @@ export default function TaskModal({
   const [allowedActions, setAllowedActions] = useState<Record<string, boolean> | null>(
     task.actions || knownActions.get(task.id) || null,
   );
-  const [focusConflict, setFocusConflict] = useState<BxTask | null>(null);
   const taskIndex = taskIds?.indexOf(task.id) ?? -1;
   const taskTotal = taskIds?.length ?? 0;
   const canNavigate = taskIndex >= 0 && taskTotal > 1;
@@ -420,8 +419,7 @@ export default function TaskModal({
           'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="menu"]',
         ) ||
         document.querySelector('[role="alertdialog"], [role="dialog"][aria-modal="true"]') ||
-        mutating ||
-        focusConflict
+        mutating
       )
         return;
       if (event.key !== 'j' && event.key !== 'k') return;
@@ -432,7 +430,7 @@ export default function TaskModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canNavigate, focusConflict, mutating, onNavigate, taskIds, taskIndex, taskTotal]);
+  }, [canNavigate, mutating, onNavigate, taskIds, taskIndex, taskTotal]);
   const duplicateNames = useMemo(() => {
     const counts = new Map<string, number>();
     for (const user of users) counts.set(user.name, (counts.get(user.name) || 0) + 1);
@@ -718,10 +716,6 @@ export default function TaskModal({
           },
         });
     } catch (error) {
-      if (error instanceof TaskInProgressError && field === 'status' && value === 'in_progress') {
-        setFocusConflict(error.activeTask);
-        return;
-      }
       setFieldError(error instanceof Error ? error.message : t('Не удалось сохранить изменения'));
     } finally {
       if (field === 'status') setActionsVersion((version) => version + 1);
@@ -773,28 +767,6 @@ export default function TaskModal({
 
   const handleStartTask = async () => {
     await handleUpdateField('status', 'in_progress');
-  };
-
-  const confirmFocusChange = async () => {
-    if (!focusConflict) return;
-    try {
-      setFieldError(null);
-      setAllowedActions(null);
-      await useKanbanStore.getState().switchInProgressTask(task.id, focusConflict);
-      setFocusConflict(null);
-      setActionsVersion((version) => version + 1);
-    } catch (error) {
-      setFieldError(error instanceof Error ? error.message : t('Не удалось изменить статус'));
-    }
-  };
-
-  const openFocusConflict = () => {
-    if (!focusConflict) return;
-    const taskId = focusConflict.id;
-    const projectId = focusConflict.projectId;
-    setFocusConflict(null);
-    onClose();
-    router.push(`/projects/${projectId}?task=${taskId}`);
   };
 
   // Перенос в другой проект — правка поля, а не переход: раньше карточка
@@ -1207,9 +1179,7 @@ export default function TaskModal({
         size="xl"
         closeSticky
         closeOnBackdrop={!mutating}
-        // Пока открыт диалог о чужой задаче в работе, Escape закрывает его,
-        // а не всю карточку.
-        closeOnEscape={!focusConflict && !mutating}
+        closeOnEscape={!mutating}
         presentation="panel"
         className="max-w-2xl"
       >
@@ -2698,32 +2668,6 @@ export default function TaskModal({
         </Card>
 
         <MemoTaskHistory key={task.id} taskId={task.id} />
-
-        <Modal
-          open={Boolean(focusConflict)}
-          onClose={() => setFocusConflict(null)}
-          title={t('Уже есть задача в работе')}
-          description={focusConflict ? `«${focusConflict.title}»` : ''}
-          size="md"
-          footer={
-            <>
-              <Button variant="secondary" onClick={openFocusConflict}>
-                {t('Открыть задачу')}
-              </Button>
-              <Button onClick={() => void confirmFocusChange()}>
-                {t('Приостановить и начать')}
-              </Button>
-            </>
-          }
-        >
-          {focusConflict && (
-            <p className="text-sm text-ink-soft">
-              {t('Проект:')}{' '}
-              {projects.find((project) => project.id === focusConflict.projectId)?.name ||
-                t('Без проекта')}
-            </p>
-          )}
-        </Modal>
       </Modal>
     </>
   );

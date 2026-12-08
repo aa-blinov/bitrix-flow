@@ -15,6 +15,7 @@ import {
   sprintIdFromTags,
   sprintPace,
   sprintStats,
+  sprintCapacityMix,
   withSizeTag,
   withSprintTag,
   type SprintTask,
@@ -94,10 +95,17 @@ describe('sprint service group', () => {
 describe('sprint capacity', () => {
   it('counts planned and done hours per person and flags overload', () => {
     const stats = sprintStats([
-      task({ id: '1', size: 'M', sizeHours: 18 }),
-      task({ id: '2', size: 'S', sizeHours: 6 }),
-      task({ id: '3', size: 'L', sizeHours: 30, done: true, status: '5' }),
-      task({ id: '4', responsibleId: '', responsibleName: '', size: 'XS', sizeHours: 3 }),
+      task({ id: '1', size: 'M', sizeHours: 18, kind: 'feature' }),
+      task({ id: '2', size: 'S', sizeHours: 6, kind: 'bug' }),
+      task({ id: '3', size: 'L', sizeHours: 30, done: true, status: '5', kind: 'debt' }),
+      task({
+        id: '4',
+        responsibleId: '',
+        responsibleName: '',
+        size: 'XS',
+        sizeHours: 3,
+        kind: 'feature',
+      }),
       task({ id: '5', responsibleId: '2', responsibleName: 'Илья', size: null, sizeHours: 0 }),
     ]);
 
@@ -106,6 +114,12 @@ describe('sprint capacity', () => {
     expect(stats.plannedHours).toBe(57);
     expect(stats.doneHours).toBe(30);
     expect(stats.unsized).toBe(1);
+    expect(stats).toMatchObject({
+      featureHours: 21,
+      technicalHours: 36,
+      unclassifiedHours: 0,
+      unclassified: 1,
+    });
     expect(stats.people.find((person) => person.id === '1')).toMatchObject({
       tasks: 3,
       hours: 54,
@@ -116,6 +130,51 @@ describe('sprint capacity', () => {
       tasks: 1,
       hours: 3,
     });
+  });
+});
+
+describe('sprint capacity mix', () => {
+  const stats = {
+    featureHours: 42,
+    technicalHours: 18,
+    unclassifiedHours: 0,
+    unclassified: 0,
+  };
+
+  it('reserves 70/30 of team capacity, not of task count', () => {
+    expect(sprintCapacityMix(stats, 60)).toEqual({
+      capacityHours: 60,
+      featureTarget: 42,
+      technicalTarget: 18,
+      ...stats,
+      issues: [],
+    });
+  });
+
+  it('reports an unfilled product share and technical reserve', () => {
+    expect(
+      sprintCapacityMix(
+        { featureHours: 18, technicalHours: 9, unclassifiedHours: 0, unclassified: 0 },
+        30,
+      )?.issues,
+    ).toEqual(['feature-under']);
+    expect(sprintCapacityMix({ ...stats, technicalHours: 6 }, 60)?.issues).toEqual([
+      'technical-reserve',
+    ]);
+    expect(sprintCapacityMix({ ...stats, featureHours: 48 }, 60)?.issues).toEqual(['feature-over']);
+    expect(sprintCapacityMix({ ...stats, technicalHours: 24 }, 60)?.issues).toEqual([
+      'technical-over',
+    ]);
+  });
+
+  it('keeps untyped tasks visible instead of counting them as product work', () => {
+    expect(
+      sprintCapacityMix({ ...stats, unclassifiedHours: 6, unclassified: 1 }, 60)?.issues,
+    ).toEqual(['unclassified']);
+  });
+
+  it('has no target without team capacity', () => {
+    expect(sprintCapacityMix(stats, 0)).toBeNull();
   });
 });
 
@@ -141,7 +200,18 @@ describe('sprintPace', () => {
   const sprint = (doneHours: number) => ({
     dateStart: '2026-12-07T00:00:00+03:00',
     dateEnd: '2026-12-13T23:59:59+03:00',
-    stats: { tasks: 2, done: 0, plannedHours: 36, doneHours, unsized: 0, people: [] },
+    stats: {
+      tasks: 2,
+      done: 0,
+      plannedHours: 36,
+      doneHours,
+      unsized: 0,
+      featureHours: 36,
+      technicalHours: 0,
+      unclassifiedHours: 0,
+      unclassified: 0,
+      people: [],
+    },
   });
   const midweek = new Date('2026-12-10T12:00:00+03:00');
 
