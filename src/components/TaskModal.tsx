@@ -59,20 +59,20 @@ import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { toLocalInputValue } from '@/lib/utils';
 import LoadingState from '@/components/LoadingState';
 import DiscoveryTaskFields from '@/components/DiscoveryTaskFields';
+import ReleaseTaskFields from '@/components/ReleaseTaskFields';
 import BitrixText from '@/components/BitrixText';
 import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
 import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
+import { isServiceSystemTag, isServiceTask } from '@/lib/service-tasks';
 import type { TaskFieldUndo } from '@/lib/task-undo';
 import {
-  SPRINT_SERVICE_TAG,
   KIND_LABELS,
   SPRINT_SIZES,
   TASK_KINDS,
   TASK_PRIOS,
   TASK_SIZES,
-  isSprintSystemTag,
   isTaskMetaTag,
   kindFromTags,
   prioFromTags,
@@ -541,9 +541,9 @@ export default function TaskModal({
   // Приоритет и тип теперь поля, а не свободные теги: их не показываем чипами
   // и не даём снять крестиком, иначе одно и то же значение правилось бы двумя путями.
   const isReservedTag = (tag: string) =>
-    isSprintSystemTag(tag) || isTaskMetaTag(tag) || isDiscoveryReservedTag(tag);
+    isServiceSystemTag(tag) || isTaskMetaTag(tag) || isDiscoveryReservedTag(tag);
   const reservedTags = useMemo(() => (task.tags || []).filter(isReservedTag), [task.tags]);
-  const isSprintService = reservedTags.some((tag) => tagKey(tag) === SPRINT_SERVICE_TAG);
+  const isService = reservedTags.some((tag) => isServiceTask([tag]));
   const inSprint = reservedTags.some((tag) => tagKey(tag).startsWith('sprint:'));
   const ownTags = useMemo(
     () => (task.tags || []).filter((tag) => !tag.startsWith('#') && !isReservedTag(tag)),
@@ -581,8 +581,8 @@ export default function TaskModal({
       setFieldError(t('Приоритет и тип меняются полями задачи.'));
       return;
     }
-    if (isSprintSystemTag(tag)) {
-      setFieldError(t('Служебные теги спринтов редактируются в разделе «Спринты».'));
+    if (isServiceSystemTag(tag)) {
+      setFieldError(t('Служебные теги спринтов и релизов редактируются в своих разделах.'));
       return;
     }
     if (isDiscoveryReservedTag(tag)) {
@@ -665,7 +665,7 @@ export default function TaskModal({
 
   const confirm = useConfirm();
   const removeTask = async () => {
-    if (isSprintService) return;
+    if (isService) return;
     const ok = await confirm({
       title: t('Удалить задачу «{0}»?', task.title),
       description: t('Задача удалится в Битриксе у всех, вернуть её будет нельзя.'),
@@ -686,7 +686,7 @@ export default function TaskModal({
     value: any,
     mutation?: () => Promise<TaskFieldUndo | null>,
   ) => {
-    if ((field === 'tags' || field === 'status') && isSprintService) {
+    if ((field === 'tags' || field === 'status') && isService) {
       setFieldError(t('Служебную задачу спринта редактируют в разделе «Спринты».'));
       return;
     }
@@ -801,7 +801,7 @@ export default function TaskModal({
   // закрывалась и открывалась доска нового проекта, и человек терял место,
   // где работал. Теперь остаёмся здесь, а в проект ведёт кнопка в тосте.
   const handleMoveProject = async (projectId: string) => {
-    if (isSprintService) {
+    if (isService) {
       setFieldError(t('Служебную задачу спринта нельзя переносить между проектами.'));
       return;
     }
@@ -1254,8 +1254,8 @@ export default function TaskModal({
           <Badge tone={statusTone(task.status)}>{STATUS_LABELS[task.status] || task.status}</Badge>
           <div
             className={`flex shrink-0 flex-wrap items-center gap-1 ${allowedActions ? '' : 'opacity-50'}`}
-            inert={!allowedActions || isSprintService}
-            aria-busy={!allowedActions || isSprintService || undefined}
+            inert={!allowedActions || isService}
+            aria-busy={!allowedActions || isService || undefined}
           >
             {/* Отложенную Битрикс не «стартует», а возвращает в «Новая» (renew)
                 или завершает: раньше тут ждали start, и шапка была пустой. */}
@@ -1377,7 +1377,7 @@ export default function TaskModal({
               size="sm"
               className="w-40"
               value={selectedStageId ?? ''}
-              disabled={isSprintService}
+              disabled={isService}
               onChange={(event) => {
                 const stageId = event.target.value;
                 if (!stageId) return;
@@ -1433,7 +1433,7 @@ export default function TaskModal({
               state={personal}
               onWatchChange={() => void useKanbanStore.getState().loadTaskById(task.id)}
               onDelegate={can('delegate') ? () => setEditingField('assigneeId') : undefined}
-              onRemove={!isSprintService && can('remove') ? () => void removeTask() : undefined}
+              onRemove={!isService && can('remove') ? () => void removeTask() : undefined}
             />
           </div>
         </div>
@@ -1543,7 +1543,7 @@ export default function TaskModal({
               </div>
             </div>
 
-            {isSprintService ? (
+            {isService ? (
               <Notice>
                 {t(
                   'Это служебная задача спринта. Её теги и удаление управляются в разделе «Спринты».',
@@ -1948,6 +1948,7 @@ export default function TaskModal({
 
               {showDetails && (
                 <div id={detailsPanelId} className="space-y-4 p-4">
+                  <ReleaseTaskFields task={task} />
                   <DiscoveryTaskFields task={task} />
                   <div>
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
@@ -1957,7 +1958,7 @@ export default function TaskModal({
                       variant="boxed"
                       aria-label={t('Проект')}
                       value={task.projectId || 'none'}
-                      disabled={isSprintService || inSprint}
+                      disabled={isService || inSprint}
                       onChange={(event) => {
                         void handleMoveProject(event.target.value);
                       }}
@@ -2037,7 +2038,7 @@ export default function TaskModal({
                     )}
                   </div>
 
-                  {!isSprintService && (
+                  {!isService && (
                     <div>
                       <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                         <Clock size={12} strokeWidth={1.7} /> {t('Размер задачи')}

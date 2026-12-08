@@ -4,7 +4,7 @@ import { getDb } from '@/lib/mongo';
 import { sessionCookie } from '@/lib/session';
 import { mirrorProjectId } from '@/lib/hours';
 import { bitrixTaskTags } from '@/lib/task-tags';
-import { isSprintService } from '@/lib/sprint-shared';
+import { isServiceTask } from '@/lib/service-tasks';
 import {
   getWorkloadTime,
   refreshStatus,
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
       : [];
     const serviceIds = new Set(
       docs
-        .filter((doc) => isSprintService(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
+        .filter((doc) => isServiceTask(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
         .map((doc) => String(doc.id)),
     );
     if (serviceIds.size) {

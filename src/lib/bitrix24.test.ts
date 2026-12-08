@@ -50,6 +50,7 @@ describe('список проектов', () => {
         result: [
           { ID: '10', NAME: 'Проект', KEYWORDS: 'hours:8' },
           { ID: '99', NAME: 'BitrixFlow: Спринты', KEYWORDS: 'bitrixflow:sprints' },
+          { ID: '100', NAME: 'BitrixFlow: Релизы', KEYWORDS: 'bitrixflow:releases' },
         ],
       }),
     })) as any;
@@ -65,10 +66,13 @@ describe('список проектов', () => {
 
     await expect(
       createProject({ name: 'BitrixFlow: Спринты', keywords: 'bitrixflow:sprints' }),
-    ).rejects.toThrow('Служебную группу спринтов нельзя создать как обычный проект');
+    ).rejects.toThrow('Служебную группу спринтов или релизов нельзя создать как обычный проект');
     await expect(updateProject('10', { name: 'BitrixFlow: Спринты' })).rejects.toThrow(
-      'Служебную группу спринтов нельзя переименовать как обычный проект',
+      'Служебную группу спринтов или релизов нельзя переименовать как обычный проект',
     );
+    await expect(
+      createProject({ name: 'BitrixFlow: Релизы', keywords: 'bitrixflow:releases' }),
+    ).rejects.toThrow('Служебную группу спринтов или релизов нельзя создать как обычный проект');
     expect(fetch).not.toHaveBeenCalled();
   });
 });

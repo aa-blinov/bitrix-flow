@@ -96,6 +96,7 @@ for (const dbName of dbNames) {
 
   for (const name of [
     'task_mirror',
+    'task_mirror_meta',
     'tasks',
     'projects',
     'user_tokens',
@@ -107,6 +108,7 @@ for (const dbName of dbNames) {
     'project_status',
     'project_status_history',
     'project_class_periods',
+    'release_create_requests',
     // Дашборды создают сами тесты: без очистки они копились от прогона к прогону.
     'dashboards',
     'deadline_changes',

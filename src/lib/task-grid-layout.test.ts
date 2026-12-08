@@ -13,6 +13,7 @@ describe('раскладка таблицы задач', () => {
     // Регресс: сервер не знал эти ключи и выбрасывал их из сохранённой раскладки,
     // поэтому колонки исчезали после перезагрузки.
     expect(GRID_COLUMN_KEYS.has('sprint')).toBe(true);
+    expect(GRID_COLUMN_KEYS.has('release')).toBe(true);
     expect(GRID_COLUMN_KEYS.has('creator')).toBe(true);
     expect(normalizeGridColumns(['title', 'sprint', 'creator'])).toEqual([
       'title',
@@ -49,8 +50,9 @@ describe('переход сохранённой раскладки на нову
       'actual',
       'created',
       'sprint',
+      'release',
     ]);
-    expect(upgradeGridColumns(['title', 'actual'], 5)).toEqual(['title', 'actual']);
+    expect(upgradeGridColumns(['title', 'actual'], 6)).toEqual(['title', 'actual']);
   });
 
   it('не возвращает колонки прошлых версий, которые убрали руками', () => {
@@ -61,8 +63,10 @@ describe('переход сохранённой раскладки на нову
       'stage',
       'actual',
       'created',
+      'release',
     ]);
     expect(upgradeGridColumns(['title', 'stage'], 3)).toContain('sprint');
+    expect(upgradeGridColumns(['title', 'stage'], 3)).toContain('release');
   });
 
   it('меняет старую сортировку по умолчанию на новую только до версии 5', () => {

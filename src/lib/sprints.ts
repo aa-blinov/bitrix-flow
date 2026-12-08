@@ -45,6 +45,7 @@ import {
 import { accessibleSprintTaskIds } from './sprint-acl';
 import { withSprintLock, withTaskTagLock } from './sprint-lock';
 import { hasDiscoveryStatusTag } from './discovery-shared';
+import { isServiceTask } from './service-tasks';
 
 export type Call = (
   method: string,
@@ -93,6 +94,7 @@ export type SprintMirrorRow = {
   groupId: string;
   groupName: string;
   isSprintTask?: boolean;
+  isServiceTask?: boolean;
   hasSprintTag?: boolean;
 };
 
@@ -241,7 +243,7 @@ export function buildSprintBoard(
   );
   const regularRows = rows.filter(
     (row) =>
-      !(row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+      !(row.isServiceTask || row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
       (scope === 'project' || String(row.groupId) !== projectId),
   );
   const visibleRegular = regularRows.filter(
@@ -332,7 +334,12 @@ export function sprintOverloads(
     row.isSprintTask || isSprintService(row.bitrixTags || []);
   const bySprint = new Map<string, SprintTask[]>();
   for (const row of rows) {
-    if (isService(row) || hasDiscoveryStatusTag(row.bitrixTags || [])) continue;
+    if (
+      isService(row) ||
+      isServiceTask(row.bitrixTags || []) ||
+      hasDiscoveryStatusTag(row.bitrixTags || [])
+    )
+      continue;
     const task = toSprintTask(row, hours);
     if (!task.sprintId) continue;
     bySprint.set(task.sprintId, [...(bySprint.get(task.sprintId) || []), task]);
@@ -470,6 +477,7 @@ async function projectRows(
               $or: [{ rawStatus: { $ne: '5' } }, { hasSprintTag: true }, { isSprintTask: true }],
             },
       },
+      { $match: { $or: [{ isServiceTask: { $ne: true } }, { isSprintTask: true }] } },
       {
         $project: {
           _id: 0,
@@ -496,6 +504,7 @@ async function projectRows(
           groupId: 1,
           groupName: 1,
           isSprintTask: 1,
+          isServiceTask: 1,
           hasSprintTag: 1,
         },
       },
@@ -521,6 +530,7 @@ export async function sprintMirrorRows(memberId: string): Promise<SprintMirrorRo
           responsibleName: 1,
           bitrixTags: 1,
           isSprintTask: 1,
+          isServiceTask: 1,
           hasSprintTag: 1,
         },
       },
@@ -1263,8 +1273,12 @@ async function moveTaskUnlockedInner(
   expectedSprintId?: string | null,
 ) {
   const { task, tags } = await readTask(call, taskId);
-  if (isSprintService(tags))
-    throw new SprintError('NOT_REGULAR_TASK', 'Служебную задачу спринта нельзя переносить', 400);
+  if (isServiceTask(tags))
+    throw new SprintError(
+      'NOT_REGULAR_TASK',
+      'Служебную задачу спринта или релиза нельзя переносить',
+      400,
+    );
   if (target !== 'backlog' && hasDiscoveryStatusTag(tags))
     throw new SprintError(
       'DISCOVERY_IN_SPRINT',
@@ -1371,8 +1385,12 @@ export async function setAssignee(
   if (responsibleId !== '' && !validId(responsibleId))
     throw new SprintError('BAD_RESPONSIBLE', 'Некорректный исполнитель');
   const { task, tags } = await readTask(call, taskId);
-  if (isSprintService(tags))
-    throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет исполнителя', 400);
+  if (isServiceTask(tags))
+    throw new SprintError(
+      'NOT_REGULAR_TASK',
+      'У служебной задачи спринта или релиза нет исполнителя',
+      400,
+    );
   const global = !projectId;
   if (!global && taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
@@ -1411,8 +1429,12 @@ export async function setDeadline(
   if (day !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(day))
     throw new SprintError('BAD_DEADLINE', 'Некорректный срок');
   const { task, tags } = await readTask(call, taskId);
-  if (isSprintService(tags))
-    throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет срока', 400);
+  if (isServiceTask(tags))
+    throw new SprintError(
+      'NOT_REGULAR_TASK',
+      'У служебной задачи спринта или релиза нет срока',
+      400,
+    );
   if (projectId && taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
   // Дату выбирают без времени: оставляем время, которое уже стояло у задачи, иначе конец
@@ -1465,8 +1487,12 @@ async function setMetaInner(
   const valid = kind === 'prio' ? isTaskPrio(value) : isTaskKind(value);
   if (value !== '' && !valid) throw new SprintError('BAD_META', 'Недопустимое значение');
   const { task, tags } = await readTask(call, taskId);
-  if (isSprintService(tags))
-    throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет такого поля', 400);
+  if (isServiceTask(tags))
+    throw new SprintError(
+      'NOT_REGULAR_TASK',
+      'У служебной задачи спринта или релиза нет такого поля',
+      400,
+    );
   if (projectId && taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
   const nextTags =
@@ -1507,8 +1533,12 @@ async function setSizeInner(
   if (size !== '' && !isTaskSize(size))
     throw new SprintError('BAD_SIZE', 'Допустимы только XS, S, M, L и XL');
   const { task, tags } = await readTask(call, taskId);
-  if (isSprintService(tags))
-    throw new SprintError('NOT_REGULAR_TASK', 'У служебной задачи спринта нет размера', 400);
+  if (isServiceTask(tags))
+    throw new SprintError(
+      'NOT_REGULAR_TASK',
+      'У служебной задачи спринта или релиза нет размера',
+      400,
+    );
   // Инвариант: в спринте нет XL. Задачу сначала возвращают в бэклог или разбивают.
   if (size === 'XL' && sprintIdFromTags(tags))
     throw new SprintError(
@@ -1558,7 +1588,7 @@ async function completeSprintUnlocked(
     const itemTags = bitrixTaskTags(item.tags ?? item.TAGS);
     return (
       taskIdOf(item) !== sprintId &&
-      !isSprintService(itemTags) &&
+      !isServiceTask(itemTags) &&
       !hasDiscoveryStatusTag(itemTags) &&
       sprintIdFromTags(itemTags) === sprintId &&
       (!global || taskProjectId(item) !== target.projectId)
@@ -1627,7 +1657,7 @@ async function completeSprintUnlocked(
       const itemTags = bitrixTaskTags(item.tags ?? item.TAGS);
       return (
         taskIdOf(item) !== sprintId &&
-        !isSprintService(itemTags) &&
+        !isServiceTask(itemTags) &&
         !hasDiscoveryStatusTag(itemTags) &&
         taskStatus(item) !== '5' &&
         sprintIdFromTags(itemTags) === sprintId &&

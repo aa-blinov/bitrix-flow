@@ -12,6 +12,7 @@ export type FilterFieldKey =
   | 'accomplice'
   | 'auditor'
   | 'project'
+  | 'release'
   | 'stage'
   | 'tag'
   | 'created'
@@ -55,6 +56,7 @@ export const EMPTY_FILTERS: FilterValues = {
   accomplice: 'all',
   auditor: 'all',
   project: 'all',
+  release: 'all',
   stage: 'all',
   tag: 'all',
   created: 'all',
@@ -81,6 +83,7 @@ const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun' | 'size'
   accomplice: 'accompliceId',
   auditor: 'auditorId',
   project: 'projectId',
+  release: 'releaseId',
   stage: 'stageId',
   tag: 'tag',
   created: 'created',
@@ -107,6 +110,7 @@ export function taskFilterFields({
   users,
   tags,
   projects,
+  releases,
   stages,
   statusLabels,
 }: {
@@ -114,6 +118,7 @@ export function taskFilterFields({
   tags: Array<{ tag: string; label: string; count: number }>;
   /** Только там, где список не привязан к одному проекту. */
   projects?: Array<{ id: string; name: string }>;
+  releases?: Array<{ id: string; name: string; status: string }>;
   /** Только в списке проекта: на доске стадии — это колонки. */
   stages?: Array<{ id: string; name: string }>;
   statusLabels: Record<string, string>;
@@ -166,6 +171,19 @@ export function taskFilterFields({
             empty: 'all',
             multi: true,
             options: projects.map((project) => ({ value: project.id, label: project.name })),
+          },
+        ]
+      : []),
+    ...(releases
+      ? [
+          {
+            key: 'release' as const,
+            label: t('Релиз'),
+            empty: 'all',
+            options: [
+              { value: 'none', label: t('Без релиза') },
+              ...releases.map((release) => ({ value: release.id, label: release.name })),
+            ],
           },
         ]
       : []),

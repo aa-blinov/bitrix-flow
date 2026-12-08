@@ -112,6 +112,9 @@ const SHOWN_FIELDS = [
   'estimate',
   'actualTime',
   'tags',
+  'releaseId',
+  'releaseName',
+  'releaseStatus',
   'accompliceIds',
 ] as const satisfies readonly (keyof BxTask)[];
 
@@ -285,6 +288,21 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   const [boardTags, setBoardTags] = useState<Array<{ tag: string; label: string; count: number }>>(
     [],
   );
+  const [releaseOptions, setReleaseOptions] = useState<
+    Array<{ id: string; name: string; status: string }>
+  >([]);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/releases?options=1')
+      .then((response) => response.json())
+      .then((data) => {
+        if (!cancelled) setReleaseOptions(Array.isArray(data.releases) ? data.releases : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     if (!selectedProjectId) return;
     let cancelled = false;
@@ -950,6 +968,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       fields={taskFilterFields({
         users,
         tags: boardTags,
+        releases: releaseOptions,
         statusLabels: STATUS_LABELS,
       })}
       values={taskFilters}

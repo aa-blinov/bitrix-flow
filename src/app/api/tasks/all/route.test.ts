@@ -421,4 +421,34 @@ describe('discovery filters', () => {
       $match: { isDiscoveryTask: true, discoveryStatus: null, rawStatus: { $ne: '5' } },
     });
   });
+
+  it('filters tasks by release and accepts no release', async () => {
+    await GET(new NextRequest('http://localhost/api/tasks/all?releaseId=42'));
+    expect(pipeline).toContainEqual({ $match: { releaseId: '42' } });
+    pipeline = [];
+    await GET(new NextRequest('http://localhost/api/tasks/all?releaseId=none'));
+    expect(pipeline).toContainEqual({ $match: { releaseId: null } });
+  });
+
+  it('rejects a malformed release id', async () => {
+    const response = await GET(new NextRequest('http://localhost/api/tasks/all?releaseId=42;drop'));
+    expect(response.status).toBe(400);
+  });
+
+  it('looks up release names and groups by release', async () => {
+    await GET(new NextRequest('http://localhost/api/tasks/all?groupBy=release&sorts=release:asc'));
+    expect(pipeline).toContainEqual(
+      expect.objectContaining({
+        $lookup: expect.objectContaining({ localField: 'releaseId', foreignField: 'taskId' }),
+      }),
+    );
+    expect(pipeline).toContainEqual(
+      expect.objectContaining({
+        $addFields: expect.objectContaining({ groupKey: { $ifNull: ['$releaseId', 'none'] } }),
+      }),
+    );
+    expect(pipeline).toContainEqual({
+      $addFields: { noRelease: { $cond: [{ $eq: ['$releaseName', null] }, 1, 0] } },
+    });
+  });
 });

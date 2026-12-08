@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withMessenger } from '@/lib/messenger-api';
 import { serverCache } from '@/lib/server-cache';
 import { bitrixTaskTags } from '@/lib/task-tags';
-import { isSprintService } from '@/lib/sprint-shared';
+import { isServiceTask } from '@/lib/service-tasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,7 @@ function visiblePlanTasks(value: any) {
   const all = planTasks(value).filter(Boolean);
   return {
     all,
-    tasks: all.filter((task) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS))),
+    tasks: all.filter((task) => !isServiceTask(bitrixTaskTags(task.tags ?? task.TAGS))),
   };
 }
 

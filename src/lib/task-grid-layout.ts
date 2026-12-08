@@ -6,6 +6,7 @@ export const GRID_COLUMN_KEYS = new Set([
   'project',
   'stage',
   'sprint',
+  'release',
   'assignee',
   'creator',
   'deadline',
@@ -68,8 +69,8 @@ export function normalizeGridSorts(value: unknown): Array<{ key: string; directi
 // Версия раскладки: сохранённые до неё таблицы один раз получают новые колонки и
 // запоминают это. Кто потом уберёт их сам, больше не увидит: поэтому колонка
 // добавляется только раскладкам старше своей версии, а не при каждом подъёме.
-// 3: приоритет P, тип, размер и постановщик. 4: спринт. 5: дата создания.
-export const GRID_LAYOUT_VERSION = 5;
+// 3: приоритет P, тип, размер и постановщик. 4: спринт. 5: дата создания. 6: релиз.
+export const GRID_LAYOUT_VERSION = 6;
 const ADDED_COLUMNS = [
   { column: 'sprint', after: 'stage', since: 4 },
   { column: 'prio', after: 'deadline', since: 4 },
@@ -77,6 +78,7 @@ const ADDED_COLUMNS = [
   { column: 'size', after: 'taskType', since: 4 },
   { column: 'creator', after: 'assignee', since: 4 },
   { column: 'created', after: 'actual', since: 5 },
+  { column: 'release', after: 'sprint', since: 6 },
 ];
 
 export function upgradeGridColumns<C extends string>(columns: C[], version: number): C[] {

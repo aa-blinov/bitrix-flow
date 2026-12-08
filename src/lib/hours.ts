@@ -18,7 +18,7 @@ import {
   type HourClassSource,
 } from './hour-class';
 import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from './task-tags';
-import { isSprintService } from './sprint-shared';
+import { isServiceTask } from './service-tasks';
 import { planForPeriod, type PlanTask } from './planned-hours';
 import { mondayFor } from './workload-time-scheduler';
 
@@ -262,7 +262,7 @@ async function readHours(memberId: string, from: string, to: string): Promise<Ho
   const ancestorTags = new Map<string, string[]>();
   for (const t of planDocs) {
     const data = t.data || {};
-    if (isSprintService(bitrixTaskTags(data.tags ?? data.TAGS))) continue;
+    if (isServiceTask(bitrixTaskTags(data.tags ?? data.TAGS))) continue;
     parents.set(String(t.id), String(data.parentId ?? data.PARENT_ID ?? ''));
     ancestorTags.set(
       String(t.id),
@@ -299,7 +299,7 @@ async function readHours(memberId: string, from: string, to: string): Promise<Ho
   >();
   for (const t of mirror) {
     const data = t.data || {};
-    if (isSprintService(bitrixTaskTags(data.tags ?? data.TAGS))) continue;
+    if (isServiceTask(bitrixTaskTags(data.tags ?? data.TAGS))) continue;
     const title = String(data.title ?? data.TITLE ?? '');
     tasks.set(String(t.id), {
       projectId: mirrorProjectId(data),
@@ -333,7 +333,7 @@ async function readHours(memberId: string, from: string, to: string): Promise<Ho
       const id = String(doc.id);
       const data = doc.data || {};
       const ownTags = bitrixTaskTags(data.tags ?? data.TAGS);
-      if (isSprintService(ownTags)) continue;
+      if (isServiceTask(ownTags)) continue;
       const title = String(data.title ?? data.TITLE ?? '');
       fallback.set(id, String(doc.groupId || '') || '0');
       tasks.set(id, {

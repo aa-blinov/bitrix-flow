@@ -58,6 +58,7 @@ import { mapBitrixTaskStatus } from '@/lib/task-status';
 import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { NO_PROJECT_ID } from '@/lib/no-project';
 import type { DiscoveryUpdateResult, UpdateDiscoveryInput } from '@/lib/discovery';
+import { releaseIdFromTags, withReleaseTag } from '@/lib/release-shared';
 import {
   withKindTag,
   withPrioTag,
@@ -209,6 +210,7 @@ interface KanbanStore {
   setTaskPrio: (id: string, value: TaskPrio | null) => Promise<TaskFieldUndo | null>;
   setTaskSize: (id: string, value: TaskSize | null) => Promise<TaskFieldUndo | null>;
   setTaskKind: (id: string, value: TaskKind | null) => Promise<TaskFieldUndo | null>;
+  setTaskRelease: (id: string, releaseId: string | null) => Promise<TaskFieldUndo | null>;
   switchInProgressTask: (taskId: string, conflictTask: BxTask) => Promise<TaskFieldUndo | null>;
   moveTask: (taskId: string, newStatus: TaskStatus) => Promise<TaskFieldUndo | null>;
   moveTaskToStage: (taskId: string, stageId: string) => Promise<TaskStageUndo | null>;
@@ -424,6 +426,9 @@ export function convertBxTask(bxTask: Bx24Task): BxTask {
     sprintId: bxTask.sprintId || undefined,
     sprintName: bxTask.sprintName || undefined,
     sprintStatus: bxTask.sprintStatus || undefined,
+    releaseId: bxTask.releaseId || releaseIdFromTags(bxTask.tags || []) || undefined,
+    releaseName: bxTask.releaseName || undefined,
+    releaseStatus: bxTask.releaseStatus || undefined,
     accompliceIds: bxTask.accompliceIds,
     auditorIds: bxTask.auditorIds,
     // tags приходят и объектом Битрикса, и уже готовым массивом (из fetchTasks),
@@ -716,6 +721,40 @@ async function changeTaskMetaTag(
         ? withSizeTag(tags, value as TaskSize | null)
         : withKindTag(tags, value as TaskKind | null);
   return updateTaskField(set, get, id, 'tags', next);
+}
+
+async function changeTaskRelease(
+  _set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  id: string,
+  releaseId: string | null,
+) {
+  const current =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (!current) return null;
+  const before = current.tags || [];
+  const after = withReleaseTag(before, releaseId);
+  const response = await fetch('/api/releases', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'moveTask', taskId: id, to: releaseId || '' }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(data?.message || data?.error || t('Не удалось изменить релиз задачи'));
+  get().rememberTask({
+    ...current,
+    tags: after,
+    releaseId: data?.releaseId || '',
+    releaseName: data?.releaseName || '',
+    releaseStatus: data?.releaseStatus || '',
+    updatedDate: new Date().toISOString(),
+  });
+  await get()
+    .loadTaskById(id)
+    .catch(() => null);
+  get().bumpTasksVersion();
+  return { taskId: id, field: 'tags', before, after };
 }
 
 type MoveTaskToProject = KanbanStore['moveTaskToProject'];
@@ -1408,6 +1447,9 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   setTaskKind: (id, value) =>
     enqueueTaskMutation(id, () => changeTaskMetaTag(set, get, id, 'kind', value)),
+
+  setTaskRelease: (id, releaseId) =>
+    enqueueTaskMutation(id, () => changeTaskRelease(set, get, id, releaseId)),
 
   switchInProgressTask: async (taskId, conflictTask) => {
     const state = get();

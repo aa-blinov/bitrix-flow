@@ -8,7 +8,7 @@ import { bx24OAuth, refreshToken as refreshPortalToken } from '@/lib/oauth-clien
 import { sessionCookie } from '@/lib/session';
 import { isMockEnabled, mockHandle } from '@/lib/mock-b24';
 import { hoursSettings } from '@/lib/hours-settings';
-import { isSprintServiceGroup } from '@/lib/sprint-shared';
+import { isServiceGroup } from '@/lib/service-tasks';
 
 // Batch endpoint - загружает все данные для дашборда одним запросом
 export async function GET(req: NextRequest) {
@@ -16,9 +16,13 @@ export async function GET(req: NextRequest) {
     const rawProjects = mockHandle('sonet_group.get', {}) as any[];
     const rawUsers = mockHandle('user.get', {}) as any[];
     const rawCurrentUser = mockHandle('user.current', {}) as any;
+    const statuses = await (await getDb()).collection('project_status').find({}).toArray();
+    const clients = new Map(
+      statuses.map((row) => [String(row.projectId), String(row.client || '')]),
+    );
     return NextResponse.json({
       projects: (rawProjects || [])
-        .filter((group) => !isSprintServiceGroup(group))
+        .filter((group) => !isServiceGroup(group))
         .map((g: any) => ({
           id: g.ID,
           name: g.NAME || 'Project',
@@ -27,6 +31,7 @@ export async function GET(req: NextRequest) {
           image: g.IMAGE || undefined,
           isArchived: g.CLOSED === 'Y',
           keywords: g.KEYWORDS || '',
+          client: clients.get(String(g.ID)) || '',
           startDate: portalDay(g.PROJECT_DATE_START),
           finishDate: portalDay(g.PROJECT_DATE_FINISH),
         })),
@@ -109,9 +114,13 @@ export async function GET(req: NextRequest) {
       ),
     ]);
 
+    const statuses = await (await getDb()).collection('project_status').find({}).toArray();
+    const clients = new Map(
+      statuses.map((row) => [String(row.projectId), String(row.client || '')]),
+    );
     // Маппим в формат нашего store (id, name, etc.)
     const projects = (rawProjects || [])
-      .filter((group) => !isSprintServiceGroup(group))
+      .filter((group) => !isServiceGroup(group))
       .map((g: any) => ({
         id: g.ID,
         name: g.NAME || 'Project',
@@ -120,6 +129,7 @@ export async function GET(req: NextRequest) {
         image: g.IMAGE || undefined,
         isArchived: g.CLOSED === 'Y',
         keywords: g.KEYWORDS || '',
+        client: clients.get(String(g.ID)) || '',
         startDate: projectDates?.[String(g.ID)]?.start || '',
         finishDate: projectDates?.[String(g.ID)]?.finish || '',
       }));

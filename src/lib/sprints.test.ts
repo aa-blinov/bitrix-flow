@@ -173,6 +173,14 @@ describe('discovery partition', () => {
     expect(board.sprints[0].stats).toMatchObject({ tasks: 1, plannedHours: 6 });
   });
 
+  it('keeps release service tasks out of the Delivery backlog', () => {
+    const board = buildSprintBoard('10', [
+      row({ taskId: '8', bitrixTags: ['bitrixflow:release'], isServiceTask: true }),
+      row({ taskId: '9', bitrixTags: ['project'] }),
+    ]);
+    expect(board.backlog.map((task) => task.id)).toEqual(['9']);
+  });
+
   it('does not move a Discovery task into a sprint', async () => {
     const call = vi.fn(async (method: string, params: any = {}) => {
       if (method === 'tasks.task.get') {

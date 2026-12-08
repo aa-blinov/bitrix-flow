@@ -43,9 +43,13 @@ describe('раскладка класса проекта тегами на за�
     expect(plan([node('1', [], '', '20')])).toEqual({});
   });
 
-  it('служебная задача спринта не получает класс проекта', () => {
-    expect(plan([node('1', ['BitrixFlow:Sprint']), node('2', ['project'])])).toEqual({
-      '2': ['project', 'часы-коммерция'],
-    });
+  it('служебные задачи спринтов и релизов не получают класс проекта', () => {
+    expect(
+      plan([
+        node('1', ['BitrixFlow:Sprint']),
+        node('2', ['BitrixFlow:Release']),
+        node('3', ['project']),
+      ]),
+    ).toEqual({ '3': ['project', 'часы-коммерция'] });
   });
 });

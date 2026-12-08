@@ -14,7 +14,7 @@ import { findPersonToken } from './people';
 import { getDb } from '@/lib/mongo';
 import { bx24OAuth } from '@/lib/oauth-client';
 import { bitrixTaskTags, tagKey } from '@/lib/task-tags';
-import { isSprintService } from '@/lib/sprint-shared';
+import { isServiceTask } from '@/lib/service-tasks';
 import { withTaskTagLocks } from './sprint-lock';
 
 export type TaskNode = {
@@ -44,7 +44,7 @@ export function nextTags(
   next: HourClass,
   previous: HourClass | null,
 ): string[] | null {
-  if (isSprintService(task.tags)) return null;
+  if (isServiceTask(task.tags)) return null;
   const own = resolveHourClass(task.tags);
   if (own.conflict) return null;
   if (own.hourClass !== UNASSIGNED) {
@@ -196,7 +196,7 @@ export async function applyClassTags(
           pack.forEach((change, index) => {
             const freshTask = freshResult[`g${index}`];
             const current = bitrixTaskTags((freshTask?.task || freshTask)?.tags);
-            if (isSprintService(current)) return;
+            if (isServiceTask(current)) return;
             const own = resolveHourClass(current);
             if (own.conflict) return;
             if (own.hourClass !== UNASSIGNED && !(own.hourClass === previous && previous !== next))

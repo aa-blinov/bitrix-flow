@@ -8,23 +8,25 @@ import { getAuthorizedPerson } from '@/lib/authorized-member';
 import { findPersonToken } from '@/lib/people';
 import { sessionCookie } from '@/lib/session';
 import { isMockEnabled, mockHandle } from '@/lib/mock-b24';
-import { bitrixTaskTags } from '@/lib/task-tags';
-import { isSprintService } from '@/lib/sprint-shared';
-import {
-  assertSafeTaskTagUpdate,
-  assertSprintProjectChange,
-  assertSprintServiceNotDeleted,
-  assertSprintServiceStatusNotChanged,
-  assertSprintServiceUpdateAllowed,
-  SprintError,
-} from '@/lib/sprints';
+import { bitrixTaskTags, tagKey } from '@/lib/task-tags';
+import { assertSafeTaskTagUpdate, assertSprintProjectChange, SprintError } from '@/lib/sprints';
 import {
   assertDiscoveryTagsUnchanged,
   maybeTransitionDiscovery,
   DiscoveryError,
 } from '@/lib/discovery';
-import { withTaskTagLock } from '@/lib/sprint-lock';
+import { withSprintLock, withTaskTagLock } from '@/lib/sprint-lock';
+import { assertReleaseTagsUnchanged, ReleaseError } from '@/lib/releases';
 import { discoveryStatusFromTags } from '@/lib/discovery-shared';
+import {
+  assertNoServiceTaskCreate,
+  assertServiceTaskNotDeleted,
+  assertServiceTaskProjectChange,
+  assertServiceTaskStatusNotChanged,
+  assertServiceTaskTagUpdate,
+  assertServiceTaskUpdateAllowed,
+  ServiceTaskError,
+} from '@/lib/service-tasks';
 
 // ponytail: чтение/запись MongoDB-кэша задач прямо из прокси-роута.
 // Клиентский fetchTasksByProject (в src/lib/bitrix24.ts) тоже ходит в tasksCacheGet,
@@ -340,22 +342,6 @@ const ALLOWED_METHODS = new Set([
   'tasks.task.delegate',
 ]);
 
-async function mirrorSprintService(memberId: string, taskId: string): Promise<boolean | null> {
-  try {
-    const db = await getDb();
-    const row = await db
-      .collection('task_mirror')
-      .findOne(
-        { member_id: memberId, id: taskId },
-        { projection: { 'data.tags': 1, 'data.TAGS': 1 } },
-      );
-    if (!row) return null;
-    return isSprintService(bitrixTaskTags(row.data?.tags ?? row.data?.TAGS));
-  } catch {
-    return null;
-  }
-}
-
 async function handleRequest(req: NextRequest, method: string) {
   if (!ALLOWED_METHODS.has(method)) {
     return NextResponse.json({ error: 'METHOD_NOT_ALLOWED', method }, { status: 403 });
@@ -510,13 +496,13 @@ async function handleRequest(req: NextRequest, method: string) {
       params.taskId
     ) {
       try {
-        if ((await mirrorSprintService(memberId, params.taskId)) !== false)
-          await assertSprintServiceStatusNotChanged(
-            (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
-            params.taskId,
-          );
+        await assertServiceTaskStatusNotChanged(
+          (nextMethod, nextParams) =>
+            callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+          params.taskId,
+        );
       } catch (error) {
-        if (error instanceof SprintError)
+        if (error instanceof SprintError || error instanceof ServiceTaskError)
           return NextResponse.json(
             { error: error.portalCode, message: error.message, ...(error.details || {}) },
             { status: error.status },
@@ -526,12 +512,13 @@ async function handleRequest(req: NextRequest, method: string) {
     }
     if (method === 'tasks.task.delete' && params.taskId) {
       try {
-        await assertSprintServiceNotDeleted(
-          (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
+        await assertServiceTaskNotDeleted(
+          (nextMethod, nextParams) =>
+            callBitrix24(token, nextMethod, nextParams as Record<string, string>),
           params.taskId,
         );
       } catch (error) {
-        if (error instanceof SprintError)
+        if (error instanceof SprintError || error instanceof ServiceTaskError)
           return NextResponse.json(
             { error: error.portalCode, message: error.message, ...(error.details || {}) },
             { status: error.status },
@@ -539,26 +526,35 @@ async function handleRequest(req: NextRequest, method: string) {
         throw error;
       }
     }
-    if (method === 'tasks.task.add' && person.user.role !== 'admin' && params.fields) {
+    if (method === 'tasks.task.add' && params.fields) {
       const fields = JSON.parse(params.fields || '{}');
-      if (isSprintService(bitrixTaskTags(fields.TAGS)))
-        return NextResponse.json(
-          {
-            error: 'SERVICE_TASK_CREATE_FORBIDDEN',
-            message: 'Служебную задачу спринта может создавать только администратор',
-          },
-          { status: 403 },
-        );
+      try {
+        const tags = bitrixTaskTags(fields.TAGS);
+        assertNoServiceTaskCreate(tags, person.user.role === 'admin');
+        if (tags.some((tag) => /^(sprint|release):/.test(tagKey(tag))))
+          return NextResponse.json(
+            {
+              error: 'MEMBERSHIP_TAG_CREATE_FORBIDDEN',
+              message: 'Принадлежность к спринту или релизу задаётся в соответствующем разделе',
+            },
+            { status: 409 },
+          );
+      } catch (error) {
+        if (error instanceof ServiceTaskError)
+          return NextResponse.json(
+            { error: error.portalCode, message: error.message },
+            { status: error.status },
+          );
+        throw error;
+      }
     }
     if (method === 'tasks.task.update' && params.taskId && params.fields) {
       const fields = JSON.parse(params.fields || '{}');
       const runUpdate = async () => {
-        if (
-          person.user.role !== 'admin' &&
-          (await mirrorSprintService(memberId, params.taskId)) !== false
-        )
-          await assertSprintServiceUpdateAllowed(
-            (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
+        if (person.user.role !== 'admin')
+          await assertServiceTaskUpdateAllowed(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
             params.taskId,
             false,
           );
@@ -568,20 +564,36 @@ async function handleRequest(req: NextRequest, method: string) {
           fields.SUB_STATUS !== undefined ||
           fields.subStatus !== undefined
         )
-          await assertSprintServiceStatusNotChanged(
-            (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
+          await assertServiceTaskStatusNotChanged(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
             params.taskId,
           );
-        if (fields.GROUP_ID !== undefined)
-          await assertSprintProjectChange(
-            (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
+        if (fields.GROUP_ID !== undefined) {
+          await assertServiceTaskProjectChange(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
             params.taskId,
             String(fields.GROUP_ID || '0'),
           );
+          await assertSprintProjectChange(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+            params.taskId,
+            String(fields.GROUP_ID || '0'),
+          );
+        }
         if (Array.isArray(fields.TAGS)) {
           const nextTags = fields.TAGS.map(String);
+          await assertServiceTaskTagUpdate(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+            params.taskId,
+            nextTags,
+          );
           await assertSafeTaskTagUpdate(
-            (nextMethod, nextParams) => callBitrix24(token, nextMethod, nextParams),
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
             params.taskId,
             nextTags,
           );
@@ -591,14 +603,34 @@ async function handleRequest(req: NextRequest, method: string) {
             params.taskId,
             nextTags,
           );
+          await assertReleaseTagsUnchanged(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+            params.taskId,
+            nextTags,
+          );
         }
         return callBitrix24(token, method, params);
       };
       try {
-        result = await withTaskTagLock(memberId, params.taskId, runUpdate);
+        const changesStatus =
+          fields.STATUS !== undefined ||
+          fields.status !== undefined ||
+          fields.SUB_STATUS !== undefined ||
+          fields.subStatus !== undefined;
+        result = changesStatus
+          ? await withSprintLock(memberId, 'release:global', () =>
+              withTaskTagLock(memberId, params.taskId, runUpdate),
+            )
+          : await withTaskTagLock(memberId, params.taskId, runUpdate);
         mutationRan = true;
       } catch (error) {
-        if (error instanceof SprintError || error instanceof DiscoveryError)
+        if (
+          error instanceof SprintError ||
+          error instanceof DiscoveryError ||
+          error instanceof ServiceTaskError ||
+          error instanceof ReleaseError
+        )
           return NextResponse.json(
             { error: error.portalCode, message: error.message, ...(error.details || {}) },
             { status: error.status },
@@ -617,12 +649,12 @@ async function handleRequest(req: NextRequest, method: string) {
           'tasks.task.approve',
           'tasks.task.disapprove',
         ].includes(method);
-        result =
-          statusMutation && params.taskId
-            ? await withTaskTagLock(memberId, params.taskId, () =>
-                callBitrix24(token, method, params),
-              )
-            : await callBitrix24(token, method, params);
+        if (statusMutation && params.taskId) {
+          const mutate = () => callBitrix24(token, method, params);
+          result = await withSprintLock(memberId, 'release:global', () =>
+            withTaskTagLock(memberId, params.taskId, mutate),
+          );
+        } else result = await callBitrix24(token, method, params);
       }
       invalidateByPrefix(`${memberId}:`);
       // Зеркало узнавало о правке только от вебхука или следующего прохода

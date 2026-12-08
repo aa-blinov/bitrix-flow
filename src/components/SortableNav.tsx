@@ -26,6 +26,7 @@ import {
   TableProperties,
   UserCheck,
   FlaskConical,
+  Rocket,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -118,6 +119,14 @@ export const NAV_ITEMS = [
     section: 'tasks',
     get label() {
       return t('Спринты');
+    },
+  },
+  {
+    href: '/releases',
+    icon: Rocket,
+    section: 'tasks',
+    get label() {
+      return t('Релизы');
     },
   },
   {

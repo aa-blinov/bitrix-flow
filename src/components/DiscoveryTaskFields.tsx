@@ -26,6 +26,7 @@ import {
   sizeFromTags,
   sprintIdFromTags,
 } from '@/lib/sprint-shared';
+import { releaseIdFromTags } from '@/lib/release-shared';
 import { t } from '@/lib/i18n';
 
 const missingLabel = (key: DiscoveryDoRMissing) => {
@@ -56,6 +57,7 @@ export default function DiscoveryTaskFields({ task }: { task: BxTask }) {
   );
   const size = sizeFromTags(tags);
   const inSprint = Boolean(sprintIdFromTags(tags));
+  const inRelease = Boolean(releaseIdFromTags(tags));
   const derived: Array<{ id: DiscoveryDoRMissing; label: string; done: boolean }> = [
     {
       id: 'project',
@@ -101,7 +103,7 @@ export default function DiscoveryTaskFields({ task }: { task: BxTask }) {
         variant="boxed"
         aria-label={t('Статус Discovery')}
         value={status || ''}
-        disabled={saving || inSprint}
+        disabled={saving || inSprint || inRelease}
         onChange={(event) =>
           void save({ status: (event.target.value || null) as DiscoveryStatus | null })
         }
@@ -123,6 +125,11 @@ export default function DiscoveryTaskFields({ task }: { task: BxTask }) {
           <Notice tone="warning">{t('Сначала верните задачу из спринта в бэклог')}</Notice>
         </div>
       )}
+      {inRelease && (
+        <div className="mt-2">
+          <Notice tone="warning">{t('Сначала уберите задачу из релиза')}</Notice>
+        </div>
+      )}
       {status && (
         <div className="mt-3 space-y-2">
           <p className="text-xs font-medium text-ink">{t('Definition of Ready')}</p>
@@ -141,7 +148,7 @@ export default function DiscoveryTaskFields({ task }: { task: BxTask }) {
               <li key={check.id}>
                 <Checkbox
                   checked={checks[check.id]}
-                  disabled={saving || inSprint}
+                  disabled={saving || inSprint || inRelease}
                   onChange={(event) => void save({ checks: { [check.id]: event.target.checked } })}
                 >
                   {t(check.label)}

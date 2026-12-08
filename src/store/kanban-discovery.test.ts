@@ -86,6 +86,26 @@ describe('Discovery store mutations', () => {
     expect(useKanbanStore.getState().allTasks[0].tags).toEqual(['P1', 'M']);
   });
 
+  it('moves a task between releases through the dedicated API and preserves sprint tags', async () => {
+    useKanbanStore.setState({ tasks: [task(['release:1', 'sprint:7', 'P1'])], allTasks: [] });
+    let body = '';
+    global.fetch = vi.fn(async (url: any, init: any) => {
+      if (String(url).includes('/api/releases')) {
+        body = String(init?.body || '');
+        return {
+          ok: true,
+          json: async () => ({ taskId: '1', releaseId: '2', moved: true }),
+        } as Response;
+      }
+      return { ok: false, json: async () => ({ error: 'READ_FAILED' }) } as Response;
+    }) as any;
+
+    await useKanbanStore.getState().setTaskRelease('1', '2');
+
+    expect(JSON.parse(body)).toEqual({ action: 'moveTask', taskId: '1', to: '2' });
+    expect(useKanbanStore.getState().tasks[0].tags).toEqual(['sprint:7', 'P1', 'release:2']);
+  });
+
   it('changes priority from the fresh tag list, preserving a newer Discovery status', async () => {
     useKanbanStore.setState({ tasks: [task(['discovery:initiative', 'P2', 'M'])], allTasks: [] });
     let updateBody = '';

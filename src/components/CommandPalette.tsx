@@ -14,6 +14,7 @@ import {
   Search,
   Users,
   FlaskConical,
+  Rocket,
 } from 'lucide-react';
 import { Modal } from '@/components/monos/Modal';
 import { Kbd } from '@/components/monos/Kbd';
@@ -39,6 +40,7 @@ const NAVIGATION = [
   { path: '/my-tasks', label: 'Мои задачи', icon: ListTodo },
   { path: '/all-tasks', label: 'Все задачи', icon: CheckSquare2 },
   { path: '/discovery', label: 'Discovery Board', icon: FlaskConical },
+  { path: '/releases', label: 'Релизы', icon: Rocket },
   { path: '/projects-summary', label: 'Сводка проектов', icon: FolderKanban },
   { path: '/sprints', label: 'Спринты', icon: Users },
   { path: '/team-workload', label: 'Нагрузка команды', icon: Users },

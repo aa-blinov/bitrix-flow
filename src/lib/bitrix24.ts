@@ -1,6 +1,6 @@
 // Используем in-memory fallback для клиента, MongoDB для сервера
 import { bitrixTaskTags, extractTaskTags, mergeTaskTags } from './task-tags';
-import { isSprintService, isSprintServiceGroup } from './sprint-shared';
+import { isServiceGroup, isServiceTask } from './service-tasks';
 import { portalDay } from './utils';
 
 const isClient = typeof window !== 'undefined';
@@ -123,6 +123,9 @@ export interface Bx24Task {
   sprintId?: string;
   sprintName?: string;
   sprintStatus?: string;
+  releaseId?: string;
+  releaseName?: string;
+  releaseStatus?: string;
   commentsCount: number;
   storyPoints?: number;
   parentId?: string;
@@ -144,6 +147,8 @@ export interface Bx24Project {
   isArchived?: boolean;
   /** Ключевые слова группы: в них живёт класс часов проекта. */
   keywords?: string;
+  /** Клиент из реестра проектов BitrixFlow. */
+  client?: string;
   /** Сроки проекта из портала, гггг-мм-дд. */
   startDate?: string;
   finishDate?: string;
@@ -303,7 +308,7 @@ export async function fetchProjectList(): Promise<Bx24Project[]> {
   const cached = await cacheGet<Bx24Project[]>('projects:list:v3');
   if (cached)
     return cached.filter(
-      (project) => !isSprintServiceGroup(project as unknown as Record<string, unknown>),
+      (project) => !isServiceGroup(project as unknown as Record<string, unknown>),
     );
 
   const groupsMap = new Map<string, Bx24Project>();
@@ -311,7 +316,7 @@ export async function fetchProjectList(): Promise<Bx24Project[]> {
   try {
     const result = await bx24('sonet_group.get', {});
     for (const g of result || []) {
-      if (isSprintServiceGroup(g)) continue;
+      if (isServiceGroup(g)) continue;
       groupsMap.set(g.ID, {
         id: g.ID,
         name: g.NAME || 'Project',
@@ -412,7 +417,7 @@ export async function fetchTasksByProject(
     const cached = await tasksCacheGet(groupId);
     if (cached && cached.length > 0) {
       const visible = cached.filter(
-        (task) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)),
+        (task) => !isServiceTask(bitrixTaskTags(task.tags ?? task.TAGS)),
       );
       const page = visible.slice(offset, offset + limit).map(mapTask);
       return { tasks: page, hasMore: offset + limit < visible.length, total: visible.length };
@@ -441,9 +446,7 @@ export async function fetchTasksByProject(
   try {
     const result = await bx24('tasks.task.list', params);
     const all = result.tasks || [];
-    const tasks = all.filter(
-      (task: any) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)),
-    );
+    const tasks = all.filter((task: any) => !isServiceTask(bitrixTaskTags(task.tags ?? task.TAGS)));
 
     const mapped = tasks.map(mapTask);
 
@@ -529,7 +532,7 @@ export async function searchProjectTasks(projectId: string, query: string): Prom
 
     const result = await bx24('tasks.task.list', params);
     const tasks = (result.tasks || [])
-      .filter((task: any) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)))
+      .filter((task: any) => !isServiceTask(bitrixTaskTags(task.tags ?? task.TAGS)))
       .map((task: any): Bx24Task => mapTask(task));
     await cacheSet(key, tasks, 30);
     return tasks;
@@ -552,7 +555,7 @@ export async function fetchSubtasks(parentId: string): Promise<Bx24Task[]> {
     });
 
     const tasks = (result.tasks || [])
-      .filter((task: any) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)))
+      .filter((task: any) => !isServiceTask(bitrixTaskTags(task.tags ?? task.TAGS)))
       .map((t: any): Bx24Task => mapTask(t));
     await cacheSet(key, tasks, 60);
     return tasks;
@@ -1170,8 +1173,10 @@ export type ProjectFields = {
 };
 
 export async function updateProject(id: string, fields: ProjectFields): Promise<void> {
-  if (fields.name !== undefined && isSprintServiceGroup({ NAME: fields.name }))
-    throw new Error('Служебную группу спринтов нельзя переименовать как обычный проект');
+  if (fields.name !== undefined && isServiceGroup({ NAME: fields.name }))
+    throw new Error(
+      'Служебную группу спринтов или релизов нельзя переименовать как обычный проект',
+    );
   const params: Record<string, string> = { GROUP_ID: id };
   // Пустая строка стирает срок в портале. Время портал отбрасывает и хранит день полночью,
   // поэтому и конец срока шлём полночью: 23:59:59 при разборе уезжал на следующий день.
@@ -1206,8 +1211,8 @@ export async function createProject({
   startDate,
   finishDate,
 }: CreateProjectInput): Promise<string> {
-  if (isSprintServiceGroup({ NAME: name, KEYWORDS: keywords }))
-    throw new Error('Служебную группу спринтов нельзя создать как обычный проект');
+  if (isServiceGroup({ NAME: name, KEYWORDS: keywords }))
+    throw new Error('Служебную группу спринтов или релизов нельзя создать как обычный проект');
   const params: Record<string, string> = {
     NAME: name,
     DESCRIPTION: description,

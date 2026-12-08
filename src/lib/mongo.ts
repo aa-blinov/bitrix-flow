@@ -83,6 +83,7 @@ async function setupIndexes(database: Db) {
     ['task_mirror', { member_id: 1, synced_at: -1 }],
     ['sprint_locks', { key: 1 }, { unique: true }],
     ['sprint_create_requests', { member_id: 1, request_id: 1 }, { unique: true }],
+    ['release_create_requests', { member_id: 1, request_id: 1 }, { unique: true }],
     ['tasks', { member_id: 1, updated_at: -1 }],
     ['task_sync_jobs', { member_id: 1, status: 1, next_run_at: 1 }],
     ['sessions', { session_hash: 1 }, { unique: true }],

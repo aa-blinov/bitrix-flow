@@ -20,6 +20,7 @@ import {
   withDiscoveryStatus,
   type DiscoveryStatus,
 } from '@/lib/discovery-shared';
+import { isServiceSystemTag } from '@/lib/service-tasks';
 import {
   TASK_PRIOS,
   TASK_SIZES,
@@ -109,7 +110,7 @@ export default function QuickCreateTask({
               tagsText
                 .split(',')
                 .map((tag) => tag.trim())
-                .filter((tag) => tag && !isDiscoveryReservedTag(tag)),
+                .filter((tag) => tag && !isDiscoveryReservedTag(tag) && !isServiceSystemTag(tag)),
               (prio || null) as TaskPrio | null,
             ),
             (size || null) as TaskSize | null,

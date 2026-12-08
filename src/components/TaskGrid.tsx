@@ -50,6 +50,7 @@ import {
   User,
   CalendarDays,
   CalendarSync,
+  Rocket,
   Clock,
   Download,
   Pencil,
@@ -62,6 +63,7 @@ import { BxTask, STATUS_LABELS } from '@/types/bitrix';
 import { isDueThisWeek, needsDeadlineAttention } from '@/lib/task-urgency';
 import { extractTaskTags } from '@/lib/task-tags';
 import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
+import { isServiceSystemTag } from '@/lib/service-tasks';
 import {
   SPRINT_SIZES,
   TASK_SIZES,
@@ -245,6 +247,7 @@ type SortKey =
   | 'project'
   | 'stage'
   | 'sprint'
+  | 'release'
   | 'assignee'
   | 'creator'
   | 'deadline'
@@ -285,7 +288,7 @@ export type TaskGridPage = {
   groups?: TaskGridGroup[];
 };
 type ColumnKey = SortKey;
-type GroupBy = 'none' | 'project' | 'stage' | 'assignee' | 'deadline' | 'hierarchy';
+type GroupBy = 'none' | 'project' | 'stage' | 'release' | 'assignee' | 'deadline' | 'hierarchy';
 const GROUP_BY_OPTIONS: ReadonlyArray<{ value: GroupBy; label: string }> = [
   {
     value: 'none',
@@ -303,6 +306,12 @@ const GROUP_BY_OPTIONS: ReadonlyArray<{ value: GroupBy; label: string }> = [
     value: 'stage',
     get label() {
       return t('По фазе');
+    },
+  },
+  {
+    value: 'release',
+    get label() {
+      return t('По релизу');
     },
   },
   {
@@ -347,6 +356,7 @@ const DEFAULT_COLUMNS: ColumnKey[] = [
   'project',
   'stage',
   'sprint',
+  'release',
   'assignee',
   'creator',
   'deadline',
@@ -385,6 +395,9 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   },
   get sprint() {
     return t('Спринт');
+  },
+  get release() {
+    return t('Релиз');
   },
   get assignee() {
     return t('Исполнитель');
@@ -432,6 +445,7 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
   project: 140,
   stage: 110,
   sprint: 160,
+  release: 160,
   assignee: 150,
   creator: 150,
   deadline: 140,
@@ -658,7 +672,9 @@ const EditableTitle = memo(function EditableTitle({
 const TaskTags = memo(function TaskTags({ task }: { task: BxTask }) {
   const tags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
-  ).filter((tag) => !isTaskMetaTag(tag) && !isDiscoveryReservedTag(tag));
+  ).filter(
+    (tag) => !isServiceSystemTag(tag) && !isTaskMetaTag(tag) && !isDiscoveryReservedTag(tag),
+  );
   if (tags.length === 0) return <span className="text-ink-faint">—</span>;
 
   return (
@@ -1015,6 +1031,7 @@ function gridUrlKey(params: URLSearchParams) {
     params.get('status'),
     params.get('assignee'),
     params.get('project'),
+    params.get('releaseId'),
     params.get('workload'),
   ]);
 }
@@ -1036,6 +1053,7 @@ export default function TaskGrid({
   hasMore = false,
   totalCount,
   loadPage,
+  hideReleaseFilter = false,
 }: {
   tasks?: BxTask[];
   showProject?: boolean;
@@ -1050,6 +1068,7 @@ export default function TaskGrid({
   hasMore?: boolean;
   totalCount?: number;
   loadPage?: (query: TaskGridPageQuery, signal?: AbortSignal) => Promise<TaskGridPage>;
+  hideReleaseFilter?: boolean;
   // Список тегов на странице проекта должен быть только его: фильтра проекта
   // там нет, поэтому область берём из пропа.
   tagsProjectId?: string;
@@ -1124,11 +1143,18 @@ export default function TaskGrid({
   const lastFilterUrlKeyRef = useRef(filterUrlKey);
   const lastWrittenUrlKeyRef = useRef(filterUrlKey);
   const skipUrlWriteRef = useRef(false);
-  const [linkState] = useState(() => ({
-    filters: decodeGridFilters(urlParams.get('filters')),
-    group: urlParams.get('group') || '',
-    query: urlParams.get('q') || '',
-  }));
+  const [linkState] = useState(() => {
+    const decoded = decodeGridFilters(urlParams.get('filters'));
+    const legacyRelease = urlParams.get('releaseId');
+    return {
+      filters: {
+        ...decoded,
+        ...(legacyRelease && !decoded.release ? { release: legacyRelease } : {}),
+      },
+      group: urlParams.get('group') || '',
+      query: urlParams.get('q') || '',
+    };
+  });
   const [query, setQuery] = useState(linkState.query);
   // Фильтры живут в сторе одним объектом: их делит доска того же проекта,
   // поэтому переключение канбан ⇄ список ничего не сбрасывает.
@@ -1155,6 +1181,7 @@ export default function TaskGrid({
   const hideDone = filters.hideDone === 'on';
   const assigneeFilter = filters.assignee;
   const projectFilter = filters.project;
+  const releaseFilter = filters.release;
   const isMobile = useIsMobile();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreWrap = moreOpen ? 'contents' : 'max-sm:hidden sm:contents';
@@ -1173,9 +1200,12 @@ export default function TaskGrid({
     if (filterUrlKey === lastWrittenUrlKeyRef.current) return;
     // Следующий эффект не должен затереть back/forward прежним локальным состоянием.
     skipUrlWriteRef.current = true;
+    const decoded = decodeGridFilters(urlParams.get('filters'));
+    const legacyRelease = urlParams.get('releaseId');
     setFilters({
       ...initialFilterValues(initialStatus, initialAssigneeId, initialProjectId),
-      ...decodeGridFilters(urlParams.get('filters')),
+      ...decoded,
+      ...(legacyRelease && !decoded.release ? { release: legacyRelease } : {}),
     });
     const nextGroup = urlParams.get('group') || '';
     setGroupBy(isGroupBy(nextGroup) ? nextGroup : initialGroupBy);
@@ -1209,7 +1239,7 @@ export default function TaskGrid({
     else params.delete('q');
     // Старые одиночные параметры уже вошли в filters: оставь их — и сброшенный
     // фильтр вернулся бы после перезагрузки.
-    for (const legacy of ['status', 'assignee', 'project']) params.delete(legacy);
+    for (const legacy of ['status', 'assignee', 'project', 'releaseId']) params.delete(legacy);
     lastWrittenUrlKeyRef.current = gridUrlKey(params);
     const next = params.toString();
     if (next !== window.location.search.replace(/^\?/, ''))
@@ -1226,6 +1256,9 @@ export default function TaskGrid({
   }, [draftQuery]);
   const [availableTags, setAvailableTags] = useState<
     Array<{ tag: string; label: string; count: number }>
+  >([]);
+  const [availableReleases, setAvailableReleases] = useState<
+    Array<{ id: string; name: string; status: string }>
   >([]);
 
   // Панель фильтров общая с доской: переключение вида не схлопывает её.
@@ -1302,6 +1335,7 @@ export default function TaskGrid({
       if (key === 'creator') return task.creatorName || '';
       // Без спринта задача уходит в конец списка, а не в начало.
       if (key === 'sprint') return task.sprintName || '\uffff';
+      if (key === 'release') return task.releaseName || '\uffff';
       if (key === 'deadline') return task.dueDate || '9999-12-31';
       if (key === 'actual') return task.actualTime;
       if (key === 'updated') return task.updatedDate;
@@ -1338,6 +1372,9 @@ export default function TaskGrid({
         if (assigneeFilter !== 'all' && task.assigneeId !== assigneeFilter) return false;
         if (showProject && projectFilter !== 'all' && task.projectId !== projectFilter)
           return false;
+        if (releaseFilter === 'none' && task.releaseId) return false;
+        if (releaseFilter !== 'all' && releaseFilter !== 'none' && task.releaseId !== releaseFilter)
+          return false;
         const searchText = `${task.title} ${task.id} ${task.description} ${projectById[task.projectId]?.name || ''} ${task.assigneeName || ''} ${stages.find((stage) => stage.id === task.stageId)?.name || ''}`;
         return !needle || searchText.toLocaleLowerCase('ru').includes(needle);
       })
@@ -1360,6 +1397,7 @@ export default function TaskGrid({
     assigneeFilter,
     projectById,
     projectFilter,
+    releaseFilter,
     query,
     showProject,
     sorts,
@@ -1527,16 +1565,29 @@ export default function TaskGrid({
     const labels =
       groupBy === 'stage'
         ? Object.fromEntries(stages.map((stage) => [stage.id, stage.name]))
-        : Object.fromEntries(users.map((user) => [user.id, user.name]));
+        : groupBy === 'release'
+          ? Object.fromEntries(availableReleases.map((release) => [release.id, release.name]))
+          : Object.fromEntries(users.map((user) => [user.id, user.name]));
     return Object.entries(
       displayPageTasks.reduce<Record<string, BxTask[]>>((groups, task) => {
-        const key = groupBy === 'stage' ? task.stageId : task.assigneeId || '';
+        const key =
+          groupBy === 'stage'
+            ? task.stageId
+            : groupBy === 'release'
+              ? task.releaseId || 'none'
+              : task.assigneeId || '';
         (groups[key] ||= []).push(task);
         return groups;
       }, {}),
     ).map(([key, groupedTasks]) => ({
       key,
-      label: labels[key] || (groupBy === 'stage' ? t('Без фазы') : t('Не назначен')),
+      label:
+        labels[key] ||
+        (groupBy === 'stage'
+          ? t('Без фазы')
+          : groupBy === 'release'
+            ? t('Без релиза')
+            : t('Не назначен')),
       tasks: groupedTasks,
       count: groupedTasks.length,
       continued: false,
@@ -1544,6 +1595,7 @@ export default function TaskGrid({
   }, [
     displayPageTasks,
     groupBy,
+    availableReleases,
     loadPage,
     pageStart,
     serverGroups,
@@ -1665,6 +1717,19 @@ export default function TaskGrid({
       cancelled = true;
     };
   }, [showFilters, tagScope]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/releases?options=1')
+      .then((response) => response.json())
+      .then((data) => {
+        if (!cancelled) setAvailableReleases(Array.isArray(data.releases) ? data.releases : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showFilters]);
 
   useEffect(() => {
     if (!viewScope || !viewsRequested) return;
@@ -1982,6 +2047,7 @@ export default function TaskGrid({
       if (column === 'creator')
         return task.creatorName || users.find((user) => user.id === task.creatorId)?.name || '';
       if (column === 'sprint') return task.sprintName || '';
+      if (column === 'release') return task.releaseName || '';
       if (column === 'deadline') return task.dueDate || '';
       if (column === 'size') return sizeFromTags(task.tags || []) || '';
       if (column === 'prio') return prioFromTags(task.tags || []) || '';
@@ -2179,8 +2245,9 @@ export default function TaskGrid({
     projects: showProject
       ? [{ id: NO_PROJECT_ID, name: t(NO_PROJECT_NAME) }, ...projects]
       : undefined,
+    releases: availableReleases,
     stages,
-  });
+  }).filter((field) => !hideReleaseFilter || field.key !== 'release');
 
   const filterValues: FilterValues = filters;
 
@@ -2683,6 +2750,14 @@ export default function TaskGrid({
                                 </span>
                               </span>
                             )}
+                            {task.releaseName && (
+                              <span className="inline-flex min-w-0 items-center gap-1 text-xs text-ink-soft">
+                                <Rocket className="size-3 shrink-0" />
+                                <span className="truncate" title={task.releaseName}>
+                                  {task.releaseName}
+                                </span>
+                              </span>
+                            )}
                             {showProject &&
                               task.projectId &&
                               task.projectId !== '0' &&
@@ -2899,6 +2974,33 @@ export default function TaskGrid({
                                   >
                                     {name || t('Бэклог')}
                                   </span>
+                                </GridCell>
+                              );
+                            }
+                            if (column === 'release') {
+                              const name = task.releaseName || '';
+                              return (
+                                <GridCell
+                                  key={column}
+                                  title={
+                                    name
+                                      ? `${name} · ${sprintStatusLabel(task.releaseStatus)}`
+                                      : t('Без релиза')
+                                  }
+                                >
+                                  {task.releaseId ? (
+                                    <Link
+                                      href={`/releases?release=${task.releaseId}`}
+                                      prefetch={false}
+                                      className="block truncate px-2 text-sm text-ink-soft hover:text-ink hover:underline"
+                                    >
+                                      {name || `#${task.releaseId}`}
+                                    </Link>
+                                  ) : (
+                                    <span className="block truncate px-2 text-sm text-ink-faint">
+                                      {t('Без релиза')}
+                                    </span>
+                                  )}
                                 </GridCell>
                               );
                             }

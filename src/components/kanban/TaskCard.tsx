@@ -5,6 +5,7 @@ import {
   MessageSquareText,
   MoveHorizontal,
   Pencil,
+  Rocket,
   Timer,
 } from 'lucide-react';
 import { BxTask } from '@/types/bitrix';
@@ -16,13 +17,8 @@ import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { extractTaskTags } from '@/lib/task-tags';
 import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
-import {
-  isSprintSystemTag,
-  isTaskMetaTag,
-  kindFromTags,
-  prioFromTags,
-  sizeFromTags,
-} from '@/lib/sprint-shared';
+import { isServiceSystemTag } from '@/lib/service-tasks';
+import { isTaskMetaTag, kindFromTags, prioFromTags, sizeFromTags } from '@/lib/sprint-shared';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 import Link from 'next/link';
 import { dateFormat, t } from '@/lib/i18n';
@@ -81,7 +77,9 @@ export function TaskCard({
 }) {
   const taskTags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
-  ).filter((tag) => !isSprintSystemTag(tag) && !isTaskMetaTag(tag) && !isDiscoveryReservedTag(tag));
+  ).filter(
+    (tag) => !isServiceSystemTag(tag) && !isTaskMetaTag(tag) && !isDiscoveryReservedTag(tag),
+  );
   const size = sizeFromTags(task.tags || []);
   const isCompleted = task.status === 'done';
   const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
@@ -96,6 +94,7 @@ export function TaskCard({
     Boolean(size) ||
     taskTags.length > 0 ||
     Boolean(task.parentId) ||
+    Boolean(task.releaseName) ||
     Boolean(statusWarning);
   const [quickEditOpen, setQuickEditOpen] = useState(false);
 
@@ -177,6 +176,12 @@ export function TaskCard({
           {task.sprintName && (
             <Chip title={task.sprintName} className="max-w-40">
               {task.sprintName}
+            </Chip>
+          )}
+          {task.releaseName && (
+            <Chip title={task.releaseName} className="max-w-40">
+              <Rocket size={10} strokeWidth={1.7} className="shrink-0" />
+              {task.releaseName}
             </Chip>
           )}
           <TaskTypePriority tags={task.tags} />

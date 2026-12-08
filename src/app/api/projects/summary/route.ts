@@ -7,7 +7,7 @@ import { getAuthorizedMemberId } from '@/lib/authorized-member';
 import { sessionCookie } from '@/lib/session';
 import { rollupPlan } from '@/lib/planned-hours';
 import { bitrixTaskTags } from '@/lib/task-tags';
-import { isSprintService, isSprintServiceGroup } from '@/lib/sprint-shared';
+import { isServiceGroup, isServiceTask } from '@/lib/service-tasks';
 
 type RawTask = {
   id?: string;
@@ -112,7 +112,7 @@ function summarize(projects: any[], tasks: RawTask[]) {
   // В снимке оставляем все задачи: из него заполняется зеркало, включая спринты.
   // В счётчики проекта служебные задачи спринтов не входят.
   const reportTasks = tasks.filter(
-    (task) => !isSprintService(bitrixTaskTags(task.tags ?? task.TAGS)),
+    (task) => !isServiceTask(bitrixTaskTags(task.tags ?? task.TAGS)),
   );
   for (const task of reportTasks) {
     const projectId = projectIdOf(task);
@@ -122,7 +122,7 @@ function summarize(projects: any[], tasks: RawTask[]) {
 
   const now = Date.now();
   return projects
-    .filter((project) => !isSprintServiceGroup(project))
+    .filter((project) => !isServiceGroup(project))
     .map((project) => {
       const projectTasks = byProject.get(String(project.ID)) || [];
       const parentIds = new Set(
@@ -243,7 +243,7 @@ export async function GET(req: NextRequest) {
       ]);
       return {
         rawProjects: (rawProjects || []).filter(
-          (group: Record<string, unknown>) => !isSprintServiceGroup(group),
+          (group: Record<string, unknown>) => !isServiceGroup(group),
         ),
         tasks,
       };
@@ -340,7 +340,7 @@ export async function GET(req: NextRequest) {
             : (snapshot.projects || []).filter((project: { id: string }) =>
                 (snapshot.source?.rawProjects || []).some(
                   (group: { ID?: string }) =>
-                    String(group.ID) === project.id && !isSprintServiceGroup(group),
+                    String(group.ID) === project.id && !isServiceGroup(group),
                 ),
               ),
         calculatedAt: snapshot.calculated_at?.toISOString?.() || new Date().toISOString(),

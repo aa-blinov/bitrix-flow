@@ -2,7 +2,7 @@
 // используется чтобы снять скриншоты UI без живого OAuth-подключения.
 // В проде ничего не делает: getMock() возвращает null, код идёт в обычный путь.
 import { bitrixTaskTags } from './task-tags';
-import { isSprintService } from './sprint-shared';
+import { isServiceTask } from './service-tasks';
 
 const ON = process.env.MOCK_B24 === '1';
 
@@ -66,6 +66,13 @@ const PROJECTS: Record<string, string>[] = [
     NAME: 'Поддержка',
     DESCRIPTION: 'Текущие тикеты и инциденты',
     NUMBER_OF_MEMBERS: '5',
+  },
+  {
+    ID: '20',
+    NAME: 'BitrixFlow: Релизы',
+    DESCRIPTION: 'Служебные задачи релизов',
+    KEYWORDS: 'bitrixflow:releases',
+    NUMBER_OF_MEMBERS: '1',
   },
 ];
 
@@ -1100,20 +1107,36 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
         const fields = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw || {};
         if (Array.isArray(fields.DEPENDS_ON)) DEPENDS[taskId] = fields.DEPENDS_ON.map(String);
         if (Array.isArray(fields.UF_CRM_TASK)) CRM_LINKS[taskId] = fields.UF_CRM_TASK.map(String);
-        if (Array.isArray(fields.TAGS))
-          TASK_OVERRIDES.set(taskId, {
-            ...TASK_OVERRIDES.get(taskId),
-            tags: fields.TAGS.map(String),
-          });
+        const patch: Record<string, unknown> = {};
+        if (Array.isArray(fields.TAGS)) patch.tags = fields.TAGS.map(String);
+        if (fields.TITLE !== undefined) patch.title = fields.TITLE;
+        if (fields.DESCRIPTION !== undefined) patch.description = fields.DESCRIPTION;
+        if (fields.RESPONSIBLE_ID !== undefined)
+          patch.responsibleId = String(fields.RESPONSIBLE_ID);
+        if (fields.START_DATE_PLAN !== undefined) patch.startDatePlan = fields.START_DATE_PLAN;
+        if (fields.END_DATE_PLAN !== undefined) patch.endDatePlan = fields.END_DATE_PLAN;
+        if (fields.PRIORITY !== undefined) patch.priority = fields.PRIORITY;
+        if (fields.GROUP_ID !== undefined) patch.groupId = String(fields.GROUP_ID);
+        if (fields.STAGE_ID !== undefined) patch.stageId = fields.STAGE_ID;
+        if (Object.keys(patch).length)
+          TASK_OVERRIDES.set(taskId, { ...TASK_OVERRIDES.get(taskId), ...patch });
       }
-      if (method === 'tasks.task.start' || method === 'tasks.task.complete') {
+      if (
+        [
+          'tasks.task.start',
+          'tasks.task.complete',
+          'tasks.task.pause',
+          'tasks.task.renew',
+        ].includes(method)
+      ) {
         const task = allTasks().find((item) => String(item.id) === taskId);
         // Статус обычных задач не переопределяем: иначе один UI-тест протекает
-        // в следующий. Lifecycle нужен только служебным задачам спринтов.
-        if (isSprintService(bitrixTaskTags(task?.tags)))
+        // в следующий. Lifecycle нужен только служебным задачам спринтов и релизов.
+        if (isServiceTask(bitrixTaskTags(task?.tags)))
           TASK_OVERRIDES.set(taskId, {
             ...TASK_OVERRIDES.get(taskId),
-            status: method === 'tasks.task.start' ? '3' : '5',
+            status:
+              method === 'tasks.task.start' ? '3' : method === 'tasks.task.complete' ? '5' : '2',
           });
       }
       return { task: { id: taskId } };

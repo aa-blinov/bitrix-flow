@@ -4,6 +4,7 @@ import {
   currentVersion,
   invalidateTaskMirrorVersion,
   normalizedDiscoveryFields,
+  normalizedReleaseFields,
   normalizedSprintFields,
   normalizedTaskFields,
   taskMergeStages,
@@ -90,6 +91,20 @@ describe('normalized discovery fields', () => {
       $set: Record<string, unknown>;
     }>;
     expect(setStages.some((stage) => 'discoveryStatus' in stage.$set)).toBe(true);
+  });
+});
+
+describe('normalized release fields', () => {
+  it('derives release membership and service marker from native tags', () => {
+    expect(JSON.stringify(normalizedReleaseFields.releaseId)).toContain(
+      '^release:[1-9][0-9]{0,11}$',
+    );
+    expect(normalizedReleaseFields.isReleaseTask).toEqual({
+      $in: ['bitrixflow:release', expect.anything()],
+    });
+    expect(normalizedReleaseFields.hasReleaseTag).toBeDefined();
+    expect(JSON.stringify(normalizedReleaseFields.isServiceTask)).toContain('bitrixflow:sprint');
+    expect(JSON.stringify(normalizedReleaseFields.isServiceTask)).toContain('bitrixflow:release');
   });
 });
 

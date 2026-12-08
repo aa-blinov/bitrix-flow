@@ -16,6 +16,10 @@ export interface BxTask {
   sprintId?: string;
   sprintName?: string;
   sprintStatus?: string;
+  /** Релиз задачи: пусто, если она не входит в релиз. */
+  releaseId?: string;
+  releaseName?: string;
+  releaseStatus?: string;
   createdDate: string;
   updatedDate: string;
   dueDate?: string;

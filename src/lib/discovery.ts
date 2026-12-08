@@ -121,6 +121,11 @@ export async function updateDiscoveryTask(
         'DISCOVERY_SPRINT_CONFLICT',
         'Сначала верните задачу из спринта в бэклог',
       );
+    if (
+      input.status &&
+      tags.some((tag) => !tag.startsWith('#') && tagKey(tag).startsWith('release:'))
+    )
+      throw new DiscoveryError('RELEASE_IN_DISCOVERY', 'Сначала уберите задачу из релиза');
     const currentStatus = discoveryStatusFromTags(tags);
     if (!currentStatus && input.status === undefined)
       throw new DiscoveryError('NOT_DISCOVERY', 'Задача не находится в Discovery', 409);

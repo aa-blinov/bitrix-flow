@@ -3,7 +3,7 @@ import { invalidateByPrefix } from './server-cache';
 import { bx24OAuth } from './oauth-client';
 import { portalDay } from './planned-hours';
 import { bitrixTaskTags } from './task-tags';
-import { isSprintService } from './sprint-shared';
+import { isServiceTask } from './service-tasks';
 
 const MAX_CONCURRENT_REQUESTS = 2;
 
@@ -92,7 +92,7 @@ async function fallbackEntries(memberId: string, start: string, end: string) {
   const taskIds = [
     ...new Set(
       [...mirrored, ...recent]
-        .filter((task) => !isSprintService(bitrixTaskTags(task.data?.tags ?? task.data?.TAGS)))
+        .filter((task) => !isServiceTask(bitrixTaskTags(task.data?.tags ?? task.data?.TAGS)))
         .map((task) => String(task.id))
         .filter(Boolean),
     ),

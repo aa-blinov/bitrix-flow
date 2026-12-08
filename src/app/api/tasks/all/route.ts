@@ -63,6 +63,9 @@ function toTaskListItem(task: any) {
     sprintId: task.sprintId ? String(task.sprintId) : undefined,
     sprintName: task.sprintName ? String(task.sprintName) : undefined,
     sprintStatus: task.sprintStatus ? String(task.sprintStatus) : undefined,
+    releaseId: task.releaseId ? String(task.releaseId) : undefined,
+    releaseName: task.releaseName ? String(task.releaseName) : undefined,
+    releaseStatus: task.releaseStatus ? String(task.releaseStatus) : undefined,
     discoveryStatus: task.discoveryStatus || undefined,
     discoveryChecks: task.discoveryChecks || undefined,
     storyPoints: Number(task.storyPoints ?? task.story_points) || undefined,
@@ -92,7 +95,28 @@ function sprintStages(memberId: string) {
   ] as Record<string, unknown>[];
 }
 
-// $replaceWith: '$data' теряет поля, посчитанные по пути (спринт, группа), поэтому
+function releaseStages(memberId: string) {
+  return [
+    {
+      $lookup: {
+        from: mergedCollection(memberId),
+        localField: 'releaseId',
+        foreignField: 'taskId',
+        as: '__release',
+        pipeline: [{ $project: { title: 1, rawStatus: 1 } }],
+      },
+    },
+    {
+      $set: {
+        releaseName: { $ifNull: [{ $first: '$__release.title' }, null] },
+        releaseStatus: { $ifNull: [{ $first: '$__release.rawStatus' }, ''] },
+      },
+    },
+    { $unset: '__release' },
+  ] as Record<string, unknown>[];
+}
+
+// $replaceWith: '$data' теряет поля, посчитанные по пути (спринт, релиз, группа), поэтому
 // возвращаем задачу вместе с ними.
 function taskWithExtras(extra: Record<string, unknown> = {}) {
   return {
@@ -103,6 +127,9 @@ function taskWithExtras(extra: Record<string, unknown> = {}) {
           sprintId: '$sprintId',
           sprintName: '$sprintName',
           sprintStatus: '$sprintStatus',
+          releaseId: '$releaseId',
+          releaseName: '$releaseName',
+          releaseStatus: '$releaseStatus',
           discoveryStatus: '$discoveryStatus',
           discoveryChecks: '$discoveryChecks',
           ...extra,
@@ -145,6 +172,27 @@ function groupingStages(groupBy: string, today: Date) {
         },
         groupLabel: { $cond: [noProject, 'Без проекта', { $ifNull: ['$groupName', ''] }] },
         groupOrder: { $cond: [noProject, 1, 0] },
+      },
+    };
+  }
+  if (groupBy === 'release') {
+    return {
+      fields: {
+        groupKey: { $ifNull: ['$releaseId', 'none'] },
+        groupLabel: {
+          $cond: [
+            { $eq: ['$releaseId', null] },
+            'Без релиза',
+            {
+              $cond: [
+                { $in: ['$releaseName', [null, '']] },
+                { $concat: ['#', { $toString: '$releaseId' }] },
+                '$releaseName',
+              ],
+            },
+          ],
+        },
+        groupOrder: { $cond: [{ $eq: ['$releaseId', null] }, 1, 0] },
       },
     };
   }
@@ -221,6 +269,7 @@ export async function GET(req: NextRequest) {
   const status = req.nextUrl.searchParams.get('status') || 'all';
   const assigneeId = req.nextUrl.searchParams.get('assigneeId') || 'all';
   const projectId = req.nextUrl.searchParams.get('projectId') || 'all';
+  const releaseId = req.nextUrl.searchParams.get('releaseId') || 'all';
   const stageId = req.nextUrl.searchParams.get('stageId') || 'all';
   const creatorId = req.nextUrl.searchParams.get('creatorId') || 'all';
   const accompliceId = req.nextUrl.searchParams.get('accompliceId') || 'all';
@@ -316,6 +365,12 @@ export async function GET(req: NextRequest) {
   }
   if (unassigned) filter.responsibleId = { $in: ['', '0'] };
   if (projectId !== 'all') filter.groupId = oneOf(projectId);
+  if (releaseId === 'none') filter.releaseId = null;
+  else if (releaseId !== 'all') {
+    if (!/^\d{1,12}$/.test(releaseId))
+      return NextResponse.json({ error: 'BAD_RELEASE_ID' }, { status: 400 });
+    filter.releaseId = releaseId;
+  }
   if (stageId !== 'all') filter.stageId = oneOf(stageId);
   // Стадии вне списка фаз проекта: task.stages.get может не отдать фазы (нет
   // прав), и тогда задачи с такими stageId не попадали ни в одну колонку.
@@ -488,6 +543,7 @@ export async function GET(req: NextRequest) {
     project: 'groupName',
     stage: 'stageId',
     sprint: 'sprintName',
+    release: 'releaseName',
     assignee: 'responsibleName',
     creator: 'creatorName',
     priority: 'priorityValue',
@@ -510,7 +566,11 @@ export async function GET(req: NextRequest) {
   // ставит null первым при сортировке по возрастанию, и «ближайшие дедлайны»
   // начинались с пустых строк, а сортировка по приоритету выводила наверх
   // задачи без тега P1..P3, которых большинство.
-  const emptyLastFlags: Record<string, string> = { deadlineDate: 'noDeadline', prio: 'noPrio' };
+  const emptyLastFlags: Record<string, string> = {
+    deadlineDate: 'noDeadline',
+    prio: 'noPrio',
+    releaseName: 'noRelease',
+  };
   const sortEntries: Array<[string, number]> = requestedSorts.length
     ? requestedSorts.map(([key, direction]) => [
         sortField[key] || 'changedDate',
@@ -597,7 +657,10 @@ export async function GET(req: NextRequest) {
     }
     const result = await db
       .collection('task_mirror')
-      .aggregate([...stages, ...sprintStages(memberId), { $facet: facet }], { allowDiskUse: true })
+      .aggregate(
+        [...stages, ...sprintStages(memberId), ...releaseStages(memberId), { $facet: facet }],
+        { allowDiskUse: true },
+      )
       .next();
     const columns = boardColumns.map((column, index) => {
       const tasks = result?.[`c${index}_tasks`] || [];
@@ -626,6 +689,7 @@ export async function GET(req: NextRequest) {
           ...stages,
           { $match: filter },
           ...sprintStages(memberId),
+          ...releaseStages(memberId),
           { $sort: sort },
           { $limit: 600 },
           taskWithExtras(),
@@ -649,6 +713,7 @@ export async function GET(req: NextRequest) {
         ...stages,
         { $match: filter },
         ...sprintStages(memberId),
+        ...releaseStages(memberId),
         ...emptyLastStages,
         ...(grouping ? [{ $addFields: grouping.fields }] : []),
         // Одна задача без имени проекта иначе рвала группу на две: пустая подпись
@@ -728,6 +793,7 @@ export async function GET(req: NextRequest) {
           ...stages,
           { $match: { taskId: { $in: missing } } },
           ...sprintStages(memberId),
+          ...releaseStages(memberId),
           taskWithExtras(),
         ])
         .toArray();

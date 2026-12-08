@@ -2,6 +2,7 @@ import type { Db } from 'mongodb';
 import { getDb } from '@/lib/mongo';
 import { SPRINT_SERVICE_TAG } from './sprint-shared';
 import { DISCOVERY_CHECKS, DISCOVERY_STAGES } from './discovery-shared';
+import { RELEASE_SERVICE_TAG } from './release-shared';
 
 const rawTags = { $ifNull: ['$data.tags', '$data.TAGS'] };
 
@@ -315,6 +316,52 @@ export const normalizedDiscoveryFields = {
   ),
 };
 
+const releaseTagIds = {
+  $map: {
+    input: {
+      $filter: {
+        input: systemTagKeys,
+        as: 'tag',
+        cond: { $regexMatch: { input: '$$tag', regex: '^release:[1-9][0-9]{0,11}$' } },
+      },
+    },
+    as: 'tag',
+    in: { $substrCP: ['$$tag', 8, 12] },
+  },
+};
+
+export const normalizedReleaseFields = {
+  releaseId: {
+    $let: {
+      vars: { ids: { $setUnion: [releaseTagIds] } },
+      in: {
+        $cond: [{ $eq: [{ $size: '$$ids' }, 1] }, { $arrayElemAt: ['$$ids', 0] }, null],
+      },
+    },
+  },
+  isReleaseTask: { $in: [RELEASE_SERVICE_TAG, systemTagKeys] },
+  hasReleaseTag: {
+    $gt: [
+      {
+        $size: {
+          $filter: {
+            input: systemTagKeys,
+            as: 'tag',
+            cond: { $regexMatch: { input: '$$tag', regex: '^release:' } },
+          },
+        },
+      },
+      0,
+    ],
+  },
+  isServiceTask: {
+    $or: [
+      { $in: [SPRINT_SERVICE_TAG, systemTagKeys] },
+      { $in: [RELEASE_SERVICE_TAG, systemTagKeys] },
+    ],
+  },
+};
+
 export const normalizedSprintFields = {
   prio: oneOfValues(['P1', 'P2', 'P3'].map((value) => ({ value, pattern: value }))),
   taskType: oneOfValues([
@@ -405,6 +452,7 @@ export function taskMergeStages(memberId: string): Record<string, unknown>[] {
     {
       $set: {
         ...normalizedSprintFields,
+        ...normalizedReleaseFields,
         ...normalizedDiscoveryFields,
         deadlineDate: {
           $convert: { input: '$deadline', to: 'date', onError: null, onNull: null },
@@ -445,7 +493,7 @@ function mergeRows(): Record<string, unknown> {
 // и пересобирается, только когда меняются исходные: отпечаток это число записей и последние
 // метки времени обеих коллекций, его подсчёт стоит миллисекунды. Все записи в task_mirror
 // и tasks ставят updated_at или synced_at, на этом держится свежесть.
-const MIRROR_SCHEMA_VERSION = 2;
+const MIRROR_SCHEMA_VERSION = 3;
 const built = new Map<string, string>();
 const pending = new Map<string, { version: string; done: Promise<void> }>();
 
@@ -461,6 +509,9 @@ async function ensureMergedIndexes(db: Db, memberId: string) {
     { groupId: 1, stageId: 1 },
     { groupId: 1, isSprintTask: 1 },
     { groupId: 1, sprintId: 1 },
+    { releaseId: 1 },
+    { groupId: 1, releaseId: 1 },
+    { isServiceTask: 1 },
     { discoveryStatus: 1 },
     { groupId: 1, discoveryStatus: 1 },
     { responsibleId: 1 },
@@ -586,9 +637,9 @@ export async function taskMirrorStages(
     stages: [
       { $match: { _id: null } },
       { $unionWith: { coll: mergedCollection(memberId), pipeline: [] } },
-      // Служебные задачи спринтов не задачи проекта: по умолчанию они не попадают
-      // в списки, отчёты и нагрузку. Доска спринтов явно просит includeService.
-      ...(options.includeService ? [] : [{ $match: { isSprintTask: { $ne: true } } }]),
+      // Служебные задачи спринтов и релизов не задачи проекта: по умолчанию они
+      // не попадают в списки, отчёты и нагрузку. Спринты явно просят includeService.
+      ...(options.includeService ? [] : [{ $match: { isServiceTask: { $ne: true } } }]),
     ] as Record<string, unknown>[],
   };
 }

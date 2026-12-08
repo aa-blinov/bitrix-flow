@@ -7,7 +7,7 @@ import { excludedUsers, loadHours, staffUsers, mirrorProjectId, weekStarts } fro
 import { getDb } from './mongo';
 import { isDay } from './report-period';
 import { bitrixTaskTags } from './task-tags';
-import { isSprintService } from './sprint-shared';
+import { isServiceTask } from './service-tasks';
 import {
   clientReport,
   closedWithoutTime,
@@ -109,7 +109,7 @@ export function loadTasks(memberId: string): Promise<ReportTask[]> {
 
 async function readTasks(memberId: string): Promise<ReportTask[]> {
   const db = await getDb();
-  const keys = ['group', 'groupId', 'GROUP_ID', ...Object.values(FIELDS).flat()];
+  const keys = ['group', 'groupId', 'GROUP_ID', 'tags', 'TAGS', ...Object.values(FIELDS).flat()];
   const docs = await db
     .collection('task_mirror')
     .find(
@@ -118,7 +118,7 @@ async function readTasks(memberId: string): Promise<ReportTask[]> {
     )
     .toArray();
   const mirrored = docs
-    .filter((doc) => !isSprintService(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
+    .filter((doc) => !isServiceTask(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
     .map((doc) => toReportTask(doc.id, doc.data || {}, mirrorProjectId(doc.data || {})));
   // Задача, которую зеркало ещё не догнало, уже лежит в tasks: без неё новая задача
   // проекта до сверки не видна ни в «В работе», ни в закрытых, даже без списаний.
@@ -141,7 +141,7 @@ async function readTasks(memberId: string): Promise<ReportTask[]> {
     : [];
   const extra = recent
     .filter((doc) => !known.has(text(doc.id)))
-    .filter((doc) => !isSprintService(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
+    .filter((doc) => !isServiceTask(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
     .map((doc) => toReportTask(doc.id, doc.data || {}, text(doc.groupId) || '0'));
   return [...mirrored, ...extra];
 }
@@ -185,6 +185,7 @@ export async function loadEntries(
       )
       .toArray();
     for (const doc of recent) {
+      if (isServiceTask(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS))) continue;
       const projectId = text(doc.groupId) || '0';
       project.set(String(doc.id), projectId);
       extra.push(toReportTask(doc.id, doc.data || {}, projectId));

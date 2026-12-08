@@ -18,6 +18,7 @@ describe('filterQueryParams', () => {
       auditor: '35',
       deadline: 'overdue',
       stage: '683',
+      release: '42',
       created: 'week',
       changed: 'today',
       kind: 'subtask',
@@ -31,6 +32,7 @@ describe('filterQueryParams', () => {
       auditorId: '35',
       deadline: 'overdue',
       stageId: '683',
+      releaseId: '42',
       created: 'week',
       changed: 'today',
       kind: 'subtask',
@@ -94,9 +96,15 @@ describe('viewFilters', () => {
 
 describe('фильтры в ссылке', () => {
   it('туда и обратно без потерь, пишутся только отличия', () => {
-    const values = { ...EMPTY_FILTERS, status: 'active', assignee: '9,15', hideDone: 'off' };
+    const values = {
+      ...EMPTY_FILTERS,
+      status: 'active',
+      assignee: '9,15',
+      release: '42',
+      hideDone: 'off',
+    };
     const encoded = encodeFiltersParam(values);
-    expect(encoded).toBe('status:active;assignee:9,15;hideDone:off');
+    expect(encoded).toBe('status:active;assignee:9,15;release:42;hideDone:off');
     // hideDone:'on' — теперь умолчание, в ссылке пишутся только отличия.
     expect(
       encodeFiltersParam({ ...EMPTY_FILTERS, status: 'active', assignee: '9,15', hideDone: 'on' }),
