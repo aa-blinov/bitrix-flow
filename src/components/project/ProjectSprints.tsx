@@ -2368,9 +2368,9 @@ export default function ProjectSprints({
         </Button>
       </div>
       <div
-        className={`px-4 pb-8 lg:px-6 ${
+        className={`px-4 pb-8 pt-4 lg:px-6 ${
           tab === 'plan'
-            ? 'xl:grid xl:grid-cols-2 xl:items-start xl:gap-4 xl:space-y-0'
+            ? 'space-y-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-4 xl:space-y-0'
             : 'space-y-4'
         }`}
       >
@@ -2400,7 +2400,7 @@ export default function ProjectSprints({
             {tab === 'plan' && (
               <section
                 aria-label={t('Планирование недели')}
-                className="min-w-0 rounded-ui border border-line bg-surface p-3 xl:col-start-1 xl:row-start-1"
+                className="min-w-0 space-y-3 rounded-ui border border-line bg-surface p-3 xl:col-start-1 xl:row-start-1"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="min-w-0 flex-1 truncate text-lg font-bold text-ink">
@@ -2415,7 +2415,7 @@ export default function ProjectSprints({
                 {liveSprints.length > 1 && (
                   <SelectField
                     size="sm"
-                    className="mt-2 w-full max-w-sm"
+                    className="w-full max-w-sm"
                     aria-label={t('Неделя для планирования')}
                     value={shown?.id || ''}
                     options={liveSprints.map((sprint) => ({
@@ -2427,11 +2427,11 @@ export default function ProjectSprints({
                 )}
                 {shown ? (
                   <>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
                       <span>{range(shown)}</span>
                       {shown.ownerName && <span>{t('Ответственный: {0}', shown.ownerName)}</span>}
                     </div>
-                    {shown.goal && <p className="mt-2 text-sm text-ink-soft">{shown.goal}</p>}
+                    {shown.goal && <p className="text-sm text-ink-soft">{shown.goal}</p>}
                     <PlanLine sprint={shown} backlog={totalBacklogStats} />
                     <Capacity
                       stats={shown.stats}
@@ -2440,34 +2440,40 @@ export default function ProjectSprints({
                       onSelect={setPersonFilter}
                       users={users}
                     />
-                    <ul className="mt-3 max-h-[40dvh] space-y-1 overflow-y-auto border-t border-line pt-2">
-                      {shown.tasks.map((task) => (
-                        <li key={task.id}>
-                          <button
-                            type="button"
-                            onClick={() => open(task.id)}
-                            className="flex w-full items-center gap-2 rounded-ui px-2 py-1.5 text-left text-sm hover:bg-surface-2"
-                          >
-                            <span className="min-w-0 flex-1 truncate text-ink">
-                              {taskTitle(task)}
-                            </span>
-                            {task.size && (
-                              <span className="shrink-0 text-xs text-ink-faint">
-                                {task.size} · {hours(task.sizeHours)}
+                    {shown.tasks.length ? (
+                      <ul className="max-h-[40dvh] space-y-1 overflow-y-auto border-t border-line pt-2">
+                        {shown.tasks.map((task) => (
+                          <li key={task.id}>
+                            <button
+                              type="button"
+                              onClick={() => open(task.id)}
+                              className="flex w-full items-center gap-2 rounded-ui px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+                            >
+                              <span className="min-w-0 flex-1 truncate text-ink">
+                                {taskTitle(task)}
                               </span>
-                            )}
-                            {task.responsibleName && (
-                              <span className="shrink-0 text-xs text-ink-faint">
-                                {task.responsibleName}
-                              </span>
-                            )}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                              {task.size && (
+                                <span className="shrink-0 text-xs text-ink-faint">
+                                  {task.size} · {hours(task.sizeHours)}
+                                </span>
+                              )}
+                              {task.responsibleName && (
+                                <span className="shrink-0 text-xs text-ink-faint">
+                                  {task.responsibleName}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="border-t border-line pt-2 text-sm text-ink-soft">
+                        {t('В неделе пока нет задач. Перенесите их из бэклога.')}
+                      </p>
+                    )}
                   </>
                 ) : (
-                  <p className="mt-3 text-sm text-ink-soft">
+                  <p className="text-sm text-ink-soft">
                     {t('Создайте неделю, чтобы переносить в неё задачи.')}
                   </p>
                 )}
@@ -2749,7 +2755,9 @@ export default function ProjectSprints({
 
             {(tab === 'backlog' || tab === 'plan') && (
               <div
-                className={tab === 'plan' ? 'min-w-0 xl:col-start-2 xl:row-start-1' : 'contents'}
+                className={
+                  tab === 'plan' ? 'min-w-0 space-y-3 xl:col-start-2 xl:row-start-1' : 'space-y-4'
+                }
               >
                 {returnToWeek && shown && (
                   <Notice>
@@ -2910,7 +2918,13 @@ export default function ProjectSprints({
                     </span>
                   </div>
                   {selected.size > 0 && (
-                    <div className="sticky top-24 z-10 flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 shadow-lift">
+                    <div
+                      className={`sticky z-10 flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 shadow-lift ${
+                        shown
+                          ? 'top-[calc(var(--page-header-h,0px)+10rem)]'
+                          : 'top-[calc(var(--page-header-h,0px)+3.5rem)]'
+                      }`}
+                    >
                       <span className="text-sm text-ink">{t('Выбрано: {0}', selected.size)}</span>
                       {shown && (
                         <Button
@@ -3407,7 +3421,7 @@ export default function ProjectSprints({
               <p className="text-ink-soft">
                 {completing.goal ? t('Цель: {0}', completing.goal) : t('Цель не задана')}
               </p>
-              <div className="flex flex-wrap gap-x-2 text-ink-soft">
+              <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-ink-soft">
                 <span className="whitespace-nowrap">
                   {t('Задач: {0} из {1}', completing.stats.done, completing.stats.tasks)}
                 </span>

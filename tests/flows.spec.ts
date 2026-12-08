@@ -3731,22 +3731,44 @@ test('спринты: режим планирования показывает �
 
   const planning = page.getByRole('region', { name: 'Планирование недели' });
   const target = page.getByRole('region', { name: 'Текущая неделя', exact: true });
+  const backlogRegion = page.getByRole('region', { name: 'Бэклог', exact: true });
   await expect(planning.getByText('Текущая неделя')).toBeVisible();
   await expect(planning.getByText('Задача в неделе')).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Бэклог' }).getByText('Задача в бэклоге'),
-  ).toBeVisible();
+  await expect(backlogRegion.getByText('Задача в бэклоге')).toBeVisible();
+
+  if (testInfo.project.name === 'mobile') {
+    const firstPresetBox = await page
+      .getByRole('button', { name: 'Мои', exact: true })
+      .boundingBox();
+    const lastPresetBox = await page
+      .getByRole('button', { name: 'Без срока', exact: true })
+      .boundingBox();
+    expect(firstPresetBox).not.toBeNull();
+    expect(lastPresetBox).not.toBeNull();
+    expect(lastPresetBox!.y).toBeCloseTo(firstPresetBox!.y, 0);
+  }
 
   const planBox = await planning.boundingBox();
   const targetBox = await target.boundingBox();
+  const backlogBox = await backlogRegion.boundingBox();
   expect(planBox).not.toBeNull();
   expect(targetBox).not.toBeNull();
+  expect(backlogBox).not.toBeNull();
   if (testInfo.project.name === 'desktop') {
     expect(targetBox!.x).toBeGreaterThan(planBox!.x);
     expect(targetBox!.y).toBeCloseTo(planBox!.y, 0);
   } else {
-    expect(targetBox!.y).toBeGreaterThan(planBox!.y + planBox!.height - 1);
+    expect(targetBox!.y).toBeGreaterThan(planBox!.y + planBox!.height);
   }
+  expect(backlogBox!.y).toBeGreaterThan(targetBox!.y + targetBox!.height);
+
+  await page.getByRole('tab', { name: 'Бэклог', exact: true }).click();
+  await expect(backlogRegion.getByText('Задача в бэклоге')).toBeVisible();
+  const backlogTargetBox = await target.boundingBox();
+  const backlogListBox = await backlogRegion.boundingBox();
+  expect(backlogTargetBox).not.toBeNull();
+  expect(backlogListBox).not.toBeNull();
+  expect(backlogListBox!.y).toBeGreaterThan(backlogTargetBox!.y + backlogTargetBox!.height);
 });
 
 test('спринты: общий экран, создание недели без скрама', async ({ page }) => {

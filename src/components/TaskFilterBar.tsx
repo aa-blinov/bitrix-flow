@@ -121,7 +121,9 @@ export default function TaskFilterBar({
       {presets?.length ? (
         <div
           className={`${stacked ? 'flex flex-wrap gap-2' : 'flex items-center gap-1.5'} ${
-            scrollOnMobile ? 'max-sm:flex-wrap' : ''
+            scrollOnMobile
+              ? 'max-sm:w-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1 [&>*]:shrink-0'
+              : ''
           }`}
         >
           {presets.map((preset) => (

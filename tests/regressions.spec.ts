@@ -90,17 +90,20 @@ test('сохранение названия не сбрасывает фокус
 
 test('смена периода во время обновления не оставляет аналитику в busy', async ({ page }) => {
   let release = () => {};
+  let holdRefresh = false;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   await page.route('**/api/analytics/hours', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue();
+    if (route.request().method() !== 'POST' || !holdRefresh) return route.continue();
     await gate;
     await route.continue();
   });
   await page.goto('/analytics');
   const refresh = page.getByRole('button', { name: 'Обновить' });
   await expect(refresh).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  holdRefresh = true;
   const request = page.waitForRequest(
     (item) => item.url().endsWith('/api/analytics/hours') && item.method() === 'POST',
   );
