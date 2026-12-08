@@ -61,10 +61,12 @@ export async function POST(req: NextRequest) {
 
   const name = optionalText(body.name);
   const goal = optionalText(body.goal);
+  const requestId = optionalText(body.requestId);
   const responsibleId = id(body.responsibleId);
   const dateStart = optionalDate(body.dateStart);
   const dateEnd = optionalDate(body.dateEnd);
   if (name.length > 255) return bad('BAD_NAME');
+  if (requestId.length > 100) return bad('BAD_REQUEST_ID');
   if (dateStart === null || dateEnd === null) return bad('BAD_DATES');
   if (Boolean(dateStart) !== Boolean(dateEnd)) return bad('BAD_DATES');
   if (dateStart && dateEnd && Date.parse(dateEnd) <= Date.parse(dateStart)) return bad('BAD_DATES');
@@ -87,6 +89,7 @@ export async function POST(req: NextRequest) {
                 responsibleId,
                 dateStart: dateStart || undefined,
                 dateEnd: dateEnd || undefined,
+                requestId: requestId || undefined,
               },
               userId,
               admin,

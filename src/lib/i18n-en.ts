@@ -19,6 +19,8 @@ export const EN: Record<string, string> = {
   'Сначала переключите активную задачу «{0}»': 'Switch the active task “{0}” first',
   'Не удалось проверить задачи в работе': 'Could not check in-progress tasks',
   'Активная задача не найдена': 'Active task not found',
+  'Создание не подтверждено. Повторите тот же запрос или проверьте доску после перечитывания.':
+    'Creation was not confirmed. Retry the same request or check the board after reloading.',
   'Удалить учётную запись {0}?': 'Delete the account {0}?',
   'Человек потеряет доступ сразу, его открытые сессии закроются.':
     'The person loses access immediately and their open sessions are closed.',

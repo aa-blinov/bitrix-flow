@@ -26,6 +26,15 @@ import {
 const {
   updateOne,
   bulkWrite,
+  cacheGet,
+  cacheSet,
+  lockInsertOne,
+  lockFindOneAndUpdate,
+  lockDeleteOne,
+  requestInsertOne,
+  requestFindOne,
+  requestUpdateOne,
+  requestDeleteOne,
   invalidateByPrefix,
   invalidateTaskMirrorVersion,
   taskMirrorStages,
@@ -33,13 +42,41 @@ const {
 } = vi.hoisted(() => ({
   updateOne: vi.fn(),
   bulkWrite: vi.fn(),
+  cacheGet: vi.fn(),
+  cacheSet: vi.fn(),
+  lockInsertOne: vi.fn(),
+  lockFindOneAndUpdate: vi.fn(),
+  lockDeleteOne: vi.fn(),
+  requestInsertOne: vi.fn(),
+  requestFindOne: vi.fn(),
+  requestUpdateOne: vi.fn(),
+  requestDeleteOne: vi.fn(),
   invalidateByPrefix: vi.fn(),
   invalidateTaskMirrorVersion: vi.fn(),
   taskMirrorStages: vi.fn(),
   saveSprintResult: vi.fn(),
 }));
 vi.mock('./mongo', () => ({
-  getDb: async () => ({ collection: () => ({ updateOne, bulkWrite }) }),
+  cacheGet,
+  cacheSet,
+  getDb: async () => ({
+    collection: (name: string) => {
+      if (name === 'sprint_locks')
+        return {
+          insertOne: lockInsertOne,
+          findOneAndUpdate: lockFindOneAndUpdate,
+          deleteOne: lockDeleteOne,
+        };
+      if (name === 'sprint_create_requests')
+        return {
+          insertOne: requestInsertOne,
+          findOne: requestFindOne,
+          updateOne: requestUpdateOne,
+          deleteOne: requestDeleteOne,
+        };
+      return { updateOne, bulkWrite };
+    },
+  }),
 }));
 vi.mock('./server-cache', () => ({
   invalidateByPrefix,
@@ -84,6 +121,15 @@ beforeEach(() => {
   taskMirrorStages.mockReset();
   updateOne.mockResolvedValue({ acknowledged: true });
   bulkWrite.mockResolvedValue({ acknowledged: true });
+  cacheGet.mockResolvedValue(null);
+  cacheSet.mockResolvedValue(undefined);
+  lockInsertOne.mockResolvedValue({ acknowledged: true });
+  lockFindOneAndUpdate.mockResolvedValue(null);
+  lockDeleteOne.mockResolvedValue({ acknowledged: true });
+  requestInsertOne.mockResolvedValue({ acknowledged: true });
+  requestFindOne.mockResolvedValue(null);
+  requestUpdateOne.mockResolvedValue({ acknowledged: true });
+  requestDeleteOne.mockResolvedValue({ acknowledged: true });
 });
 
 describe('buildSprintBoard', () => {
@@ -241,6 +287,7 @@ describe('loadMySprint', () => {
       if (method === 'sonet_group.get')
         return [{ ID: '99', NAME: 'BitrixFlow: Спринты', KEYWORDS: 'bitrixflow:sprints' }];
       if (method === 'sonet_group.user.get') return [{ USER_ID: '7' }];
+      if (method === 'tasks.task.list') return { tasks: rows.map((item) => ({ id: item.taskId })) };
       throw new Error(`Unexpected method ${method}`);
     });
 
@@ -543,6 +590,7 @@ describe('global sprint scope', () => {
   });
 
   it('keeps the real user when completing a global sprint with cross-project moves', async () => {
+    let listCalls = 0;
     const call = vi.fn(async (method: string, params: any) => {
       if (method === 'sonet_group.get') return [{ ID: '99', KEYWORDS: 'bitrixflow:sprints' }];
       if (method === 'sonet_group.user.get') return [{ USER_ID: '707' }];
@@ -559,8 +607,13 @@ describe('global sprint scope', () => {
           },
         };
       }
-      if (method === 'tasks.task.list')
-        return { tasks: [{ id: '1', groupId: '11', status: '2', tags: ['sprint:100'] }] };
+      if (method === 'tasks.task.list') {
+        listCalls += 1;
+        return {
+          tasks:
+            listCalls === 1 ? [{ id: '1', groupId: '11', status: '2', tags: ['sprint:100'] }] : [],
+        };
+      }
       if (method === 'tasks.task.update') return { task: { id: '1' } };
       if (method === 'tasks.task.chat.message.send') return true;
       if (method === 'tasks.task.complete') return true;
@@ -583,6 +636,7 @@ describe('global sprint scope', () => {
   });
 
   it('сообщает о сбое комментария, но сохраняет итог недели', async () => {
+    let listCalls = 0;
     const call = vi.fn(async (method: string, params: any) => {
       if (method === 'sonet_group.get') return [{ ID: '99', KEYWORDS: 'bitrixflow:sprints' }];
       if (method === 'sonet_group.user.get') return [{ USER_ID: '707' }];
@@ -599,8 +653,13 @@ describe('global sprint scope', () => {
           },
         };
       }
-      if (method === 'tasks.task.list')
-        return { tasks: [{ id: '1', groupId: '11', status: '2', tags: ['sprint:100'] }] };
+      if (method === 'tasks.task.list') {
+        listCalls += 1;
+        return {
+          tasks:
+            listCalls === 1 ? [{ id: '1', groupId: '11', status: '2', tags: ['sprint:100'] }] : [],
+        };
+      }
       if (method === 'tasks.task.update') return { task: { id: '1' } };
       if (method === 'tasks.task.complete') return true;
       if (method === 'task.commentitem.add') return false;
@@ -1273,5 +1332,187 @@ describe('sprint task mutations', () => {
     await expect(
       assertSprintProjectChange(portal as unknown as Call, '1', '10'),
     ).resolves.toBeUndefined();
+  });
+
+  it('filters global mirror rows by the current user task ACL', async () => {
+    taskMirrorStages.mockResolvedValue({
+      db: {
+        collection: () => ({
+          aggregate: () => ({
+            toArray: async () => [
+              row({ taskId: '1', groupId: '11', groupName: 'Доступный проект' }),
+              row({ taskId: '2', groupId: '12', groupName: 'Закрытый проект' }),
+            ],
+          }),
+        }),
+      },
+      stages: [],
+    });
+    const call = vi.fn(async (method: string) => {
+      if (method === 'sonet_group.get') return [{ ID: '99', KEYWORDS: 'bitrixflow:sprints' }];
+      if (method === 'sonet_group.user.get') return [{ USER_ID: '703' }];
+      if (method === 'tasks.task.list') return { tasks: [{ id: '1' }] };
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    const board = await loadSprintBoard(call as unknown as Call, 'installation', '', '703');
+
+    expect(board.backlog.map((task) => task.id)).toEqual(['1']);
+  });
+
+  it('rejects a second lifecycle operation while the first holds the scope lock', async () => {
+    lockInsertOne
+      .mockResolvedValueOnce({ acknowledged: true })
+      .mockRejectedValueOnce({ code: 11000 });
+    lockFindOneAndUpdate.mockResolvedValueOnce(null);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const call = vi.fn(async (method: string, params: any) => {
+      if (method === 'tasks.task.get') {
+        const id = String(params.taskId);
+        if (params['select[0]']) return { task: { id, tags: ['bitrixflow:sprint'] } };
+        return { task: { id, groupId: '10', status: '2' } };
+      }
+      if (method === 'tasks.task.list') return { tasks: [] };
+      if (method === 'tasks.task.start') {
+        await gate;
+        return true;
+      }
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    const first = startSprint(call as unknown as Call, 'member', '10', '5', '1', true);
+    await vi.waitFor(() =>
+      expect(call).toHaveBeenCalledWith('tasks.task.start', { taskId: 5 }, true),
+    );
+    await expect(
+      startSprint(call as unknown as Call, 'member', '10', '6', '1', true),
+    ).rejects.toMatchObject({ portalCode: 'SPRINT_BUSY', status: 409 });
+    release();
+    await expect(first).resolves.toMatchObject({ sprintId: '5', status: 'active' });
+  });
+
+  it('stops completion when a task left the sprint after the snapshot', async () => {
+    const portal = vi.fn(async (method: string, params: any) => {
+      if (method === 'tasks.task.get') {
+        const id = String(params.taskId);
+        if (params['select[0]'])
+          return {
+            task: { id, tags: id === '100' ? ['bitrixflow:sprint'] : ['sprint:200'] },
+          };
+        return {
+          task: {
+            id,
+            title: id === '100' ? 'Спринт' : 'Задача',
+            groupId: '10',
+            status: id === '100' ? '3' : '2',
+          },
+        };
+      }
+      if (method === 'tasks.task.list')
+        return { tasks: [{ id: '1', status: '2', tags: ['sprint:100'] }] };
+      if (method === 'tasks.task.update') return { task: { id: '1' } };
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    await expect(
+      completeSprint(
+        portal as unknown as Call,
+        'member',
+        '10',
+        '100',
+        [{ taskId: '1', to: 'backlog' }],
+        'member',
+        true,
+      ),
+    ).rejects.toMatchObject({ portalCode: 'SPRINT_MEMBERSHIP_CHANGED' });
+    expect(portal.mock.calls.some(([method]) => method === 'tasks.task.complete')).toBe(false);
+  });
+
+  it('rechecks membership immediately before completing the sprint', async () => {
+    let listCalls = 0;
+    const portal = vi.fn(async (method: string, params: any) => {
+      if (method === 'tasks.task.get') {
+        const id = String(params.taskId);
+        if (params['select[0]'])
+          return {
+            task: { id, tags: id === '100' ? ['bitrixflow:sprint'] : ['sprint:100'] },
+          };
+        return {
+          task: {
+            id,
+            title: id === '100' ? 'Спринт' : 'Задача',
+            groupId: '10',
+            status: id === '100' ? '3' : '2',
+          },
+        };
+      }
+      if (method === 'tasks.task.list') {
+        listCalls += 1;
+        return {
+          tasks: [{ id: listCalls === 1 ? '1' : '2', status: '2', tags: ['sprint:100'] }],
+        };
+      }
+      if (method === 'tasks.task.update') return { task: { id: '1' } };
+      if (method === 'tasks.task.chat.message.send') return true;
+      if (method === 'tasks.task.complete') return true;
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    await expect(
+      completeSprint(
+        portal as unknown as Call,
+        'member',
+        '10',
+        '100',
+        [{ taskId: '1', to: 'backlog' }],
+        'member',
+        true,
+      ),
+    ).rejects.toMatchObject({
+      portalCode: 'SPRINT_MEMBERSHIP_CHANGED',
+      details: { moved: 1, taskIds: ['2'] },
+    });
+    expect(portal.mock.calls.some(([method]) => method === 'tasks.task.complete')).toBe(false);
+  });
+
+  it('returns the same sprint for a repeated create request', async () => {
+    taskMirrorStages.mockResolvedValue({
+      db: { collection: () => ({ aggregate: () => ({ toArray: async () => [] }) }) },
+      stages: [],
+    });
+    const call = vi.fn(async (method: string) => {
+      if (method === 'sonet_group.get') return [{ ID: '99', KEYWORDS: 'bitrixflow:sprints' }];
+      if (method === 'sonet_group.user.get') return [{ USER_ID: '706' }];
+      if (method === 'tasks.task.list') return { tasks: [] };
+      if (method === 'tasks.task.add') return { task: { id: '100' } };
+      throw new Error(`Unexpected method ${method}`);
+    });
+    const input = { responsibleId: '1', name: 'Общий спринт', requestId: 'request-1' };
+
+    const first = await createSprint(
+      call as unknown as Call,
+      'installation',
+      '',
+      input,
+      '706',
+      true,
+    );
+    const saved = requestUpdateOne.mock.calls[0][1].$set.result;
+    requestInsertOne.mockRejectedValueOnce({ code: 11000 });
+    requestFindOne.mockResolvedValueOnce({ status: 'done', result: saved });
+    const second = await createSprint(
+      call as unknown as Call,
+      'installation',
+      '',
+      input,
+      '706',
+      true,
+    );
+
+    expect(second).toEqual(first);
+    expect(call.mock.calls.filter(([method]) => method === 'tasks.task.add')).toHaveLength(1);
   });
 });

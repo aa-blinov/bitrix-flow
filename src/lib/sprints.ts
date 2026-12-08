@@ -35,6 +35,15 @@ import {
 import { sizeHoursSettings } from './size-settings';
 import { freezeSprintHours, frozenSprintHours } from './sprint-history';
 import { saveSprintResult, sprintResults } from './sprint-results';
+import {
+  claimSprintCreate,
+  completeSprintCreate,
+  releaseSprintCreate,
+  SprintCreatePendingError,
+  type SprintCreateResult,
+} from './sprint-create-request';
+import { accessibleSprintTaskIds } from './sprint-acl';
+import { withSprintLock } from './sprint-lock';
 
 export type Call = (
   method: string,
@@ -54,6 +63,7 @@ export type CreateSprintInput = {
   responsibleId: string;
   dateStart?: string;
   dateEnd?: string;
+  requestId?: string;
 };
 
 export type UpdateSprintInput = CreateSprintInput;
@@ -582,6 +592,10 @@ export async function loadSprintBoard(
     await fetchProjectMirror(call, memberId, global ? undefined : projectId);
     rows = await projectRows(memberId, boardProjectId, globalGroupId || undefined);
   }
+  if (global) {
+    const accessible = await accessibleSprintTaskIds(call, memberId, userId);
+    rows = rows.filter((row) => accessible.has(String(row.taskId)));
+  }
   const hours = await sizeHoursSettings();
   const completedIds = rows
     .filter(
@@ -634,6 +648,8 @@ export async function loadMySprint(
     await fetchProjectMirror(call, memberId);
     rows = await projectRows(memberId, groupId, groupId);
   }
+  const accessible = await accessibleSprintTaskIds(call, memberId, userId);
+  rows = rows.filter((row) => accessible.has(String(row.taskId)));
   const active = rows.find(
     (row) =>
       (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
@@ -897,59 +913,82 @@ export async function createSprint(
   if (name.length > 255) throw new SprintError('BAD_NAME', 'Название длиннее 255 символов');
   const goal = (input.goal || '').trim();
   const target = await sprintProject(call, memberId, userId, projectId);
-  const board = await loadSprintBoard(call, memberId, projectId, userId);
-  const dates =
-    hasStart && hasEnd
-      ? { dateStart: input.dateStart!, dateEnd: input.dateEnd! }
-      : nextSprintDates(board.sprints);
-  const title = name || `Спринт ${board.sprints.length + 1}`;
-  const result = await call(
-    'tasks.task.add',
-    {
-      fields: {
-        TITLE: title,
-        DESCRIPTION: goal,
-        GROUP_ID: Number(target.projectId),
-        RESPONSIBLE_ID: Number(input.responsibleId),
-        TAGS: [SPRINT_SERVICE_TAG],
-        START_DATE_PLAN: dates.dateStart,
-        END_DATE_PLAN: dates.dateEnd,
-        PRIORITY: '1',
+  let saved: SprintCreateResult | null;
+  try {
+    saved = await claimSprintCreate(memberId, input.requestId);
+  } catch (error) {
+    if (error instanceof SprintCreatePendingError)
+      throw new SprintError(
+        'SPRINT_CREATE_PENDING',
+        'Создание недели ещё не подтверждено. Перечитайте доску и повторите тот же запрос.',
+        409,
+      );
+    throw error;
+  }
+  if (saved) return saved;
+  let portalStarted = false;
+  try {
+    const board = await loadSprintBoard(call, memberId, projectId, userId);
+    const dates =
+      hasStart && hasEnd
+        ? { dateStart: input.dateStart!, dateEnd: input.dateEnd! }
+        : nextSprintDates(board.sprints);
+    const title = name || `Спринт ${board.sprints.length + 1}`;
+    portalStarted = true;
+    const result = await call(
+      'tasks.task.add',
+      {
+        fields: {
+          TITLE: title,
+          DESCRIPTION: goal,
+          GROUP_ID: Number(target.projectId),
+          RESPONSIBLE_ID: Number(input.responsibleId),
+          TAGS: [SPRINT_SERVICE_TAG],
+          START_DATE_PLAN: dates.dateStart,
+          END_DATE_PLAN: dates.dateEnd,
+          PRIORITY: '1',
+        },
       },
-    },
-    true,
-    true,
-  );
-  const created = result?.task ?? result;
-  const sprintId = taskIdOf(created || {});
-  if (!sprintId) throw new SprintError('SPRINT_NOT_CREATED', 'Bitrix24 не вернул id спринта', 502);
-  await saveMirror(
-    memberId,
-    sprintId,
-    {
-      ...(created && typeof created === 'object' ? created : {}),
-      id: sprintId,
-      title,
-      description: goal,
-      groupId: target.projectId,
-      ...(target.global ? { group: { id: target.projectId, name: 'BitrixFlow: Спринты' } } : {}),
-      responsibleId: input.responsibleId,
-      status: field(created || {}, 'status', 'STATUS') || '1',
-      priority: field(created || {}, 'priority', 'PRIORITY') || '1',
-      startDatePlan: dates.dateStart,
-      endDatePlan: dates.dateEnd,
-    },
-    [SPRINT_SERVICE_TAG],
-  );
-  await markProjectSummaryStale(memberId);
-  return {
-    sprintId,
-    name: title,
-    goal,
-    status: 'planned' as const,
-    dateStart: dates.dateStart,
-    dateEnd: dates.dateEnd,
-  };
+      true,
+      true,
+    );
+    const created = result?.task ?? result;
+    const sprintId = taskIdOf(created || {});
+    if (!sprintId)
+      throw new SprintError('SPRINT_NOT_CREATED', 'Bitrix24 не вернул id спринта', 502);
+    const response: SprintCreateResult = {
+      sprintId,
+      name: title,
+      goal,
+      status: 'planned',
+      dateStart: dates.dateStart,
+      dateEnd: dates.dateEnd,
+    };
+    await completeSprintCreate(memberId, input.requestId, response);
+    await saveMirror(
+      memberId,
+      sprintId,
+      {
+        ...(created && typeof created === 'object' ? created : {}),
+        id: sprintId,
+        title,
+        description: goal,
+        groupId: target.projectId,
+        ...(target.global ? { group: { id: target.projectId, name: 'BitrixFlow: Спринты' } } : {}),
+        responsibleId: input.responsibleId,
+        status: field(created || {}, 'status', 'STATUS') || '1',
+        priority: field(created || {}, 'priority', 'PRIORITY') || '1',
+        startDatePlan: dates.dateStart,
+        endDatePlan: dates.dateEnd,
+      },
+      [SPRINT_SERVICE_TAG],
+    );
+    await markProjectSummaryStale(memberId);
+    return response;
+  } catch (error) {
+    if (!portalStarted) await releaseSprintCreate(memberId, input.requestId);
+    throw error;
+  }
 }
 
 export async function updateSprint(
@@ -1031,7 +1070,7 @@ export async function updateSprint(
   };
 }
 
-export async function startSprint(
+async function startSprintUnlocked(
   call: Call,
   memberId: string,
   projectId: string,
@@ -1065,7 +1104,20 @@ export async function startSprint(
   return { sprintId, status: 'active' as const };
 }
 
-export async function stopSprint(
+export async function startSprint(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  sprintId: string,
+  userId = memberId,
+  admin = false,
+) {
+  return withSprintLock(memberId, projectId, () =>
+    startSprintUnlocked(call, memberId, projectId, sprintId, userId, admin),
+  );
+}
+
+async function stopSprintUnlocked(
   call: Call,
   memberId: string,
   projectId: string,
@@ -1090,7 +1142,20 @@ export async function stopSprint(
   return { sprintId, status: 'planned' as const };
 }
 
-export async function reopenSprint(
+export async function stopSprint(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  sprintId: string,
+  userId = memberId,
+  admin = false,
+) {
+  return withSprintLock(memberId, projectId, () =>
+    stopSprintUnlocked(call, memberId, projectId, sprintId, userId, admin),
+  );
+}
+
+async function reopenSprintUnlocked(
   call: Call,
   memberId: string,
   projectId: string,
@@ -1115,13 +1180,27 @@ export async function reopenSprint(
   return { sprintId, status: 'planned' as const };
 }
 
-export async function moveTask(
+export async function reopenSprint(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  sprintId: string,
+  userId = memberId,
+  admin = false,
+) {
+  return withSprintLock(memberId, projectId, () =>
+    reopenSprintUnlocked(call, memberId, projectId, sprintId, userId, admin),
+  );
+}
+
+async function moveTaskUnlocked(
   call: Call,
   memberId: string,
   projectId: string,
   taskId: string,
   target: string,
   userId = memberId,
+  expectedSprintId?: string | null,
 ) {
   const { task, tags } = await readTask(call, taskId);
   if (isSprintService(tags))
@@ -1139,6 +1218,13 @@ export async function moveTask(
   if (global ? taskProjectId(task) === targetProjectId : taskProjectId(task) !== projectId)
     throw new SprintError('WRONG_PROJECT', 'Задача относится к другому проекту', 409);
   const currentSprintId = sprintIdFromTags(tags);
+  if (expectedSprintId !== undefined && (currentSprintId || null) !== expectedSprintId)
+    throw new SprintError(
+      'SPRINT_MEMBERSHIP_CHANGED',
+      'Состав спринта изменился, доска перечитана',
+      409,
+      { taskId, expectedSprintId, currentSprintId: currentSprintId || null },
+    );
   if (target !== 'backlog' && !validId(target))
     throw new SprintError('BAD_SPRINT', 'Некорректный спринт назначения');
   let targetName = 'Бэклог';
@@ -1194,6 +1280,19 @@ export async function moveTask(
     console.warn('[sprints] history comment failed', taskId, error);
   }
   return { taskId, sprintId: target === 'backlog' ? null : target, historySaved, moved: true };
+}
+
+export async function moveTask(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  taskId: string,
+  target: string,
+  userId = memberId,
+) {
+  return withSprintLock(memberId, projectId, () =>
+    moveTaskUnlocked(call, memberId, projectId, taskId, target, userId),
+  );
 }
 
 export async function setAssignee(
@@ -1342,7 +1441,7 @@ export async function setSize(
   return { taskId, size: size || null };
 }
 
-export async function completeSprint(
+async function completeSprintUnlocked(
   call: Call,
   memberId: string,
   projectId: string,
@@ -1400,11 +1499,24 @@ export async function completeSprint(
   for (const taskId of unfinishedIds) {
     const move = byTask.get(taskId)!;
     try {
-      const result = await moveTask(call, memberId, projectId, taskId, move.to, userId);
+      const result = await moveTaskUnlocked(
+        call,
+        memberId,
+        projectId,
+        taskId,
+        move.to,
+        userId,
+        sprintId,
+      );
       moved += 1;
       historySaved = historySaved && result.historySaved;
     } catch (error) {
-      if (error instanceof SprintError && error.portalCode === 'SPRINT_COMPLETED') throw error;
+      if (
+        error instanceof SprintError &&
+        (error.portalCode === 'SPRINT_COMPLETED' ||
+          error.portalCode === 'SPRINT_MEMBERSHIP_CHANGED')
+      )
+        throw error;
       throw new SprintError(
         'SPRINT_MOVE_FAILED',
         `Не удалось перенести задачу ${taskId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -1413,6 +1525,29 @@ export async function completeSprint(
       );
     }
   }
+
+  const remaining = (await listProjectTasks(call, global ? undefined : projectId)).filter(
+    (item) => {
+      const itemTags = bitrixTaskTags(item.tags ?? item.TAGS);
+      return (
+        taskIdOf(item) !== sprintId &&
+        !isSprintService(itemTags) &&
+        taskStatus(item) !== '5' &&
+        sprintIdFromTags(itemTags) === sprintId &&
+        (!global || taskProjectId(item) !== target.projectId)
+      );
+    },
+  );
+  if (remaining.length)
+    throw new SprintError(
+      'SPRINT_MEMBERSHIP_CHANGED',
+      'В спринт добавили новые задачи, завершение отменено',
+      409,
+      { sprintId, moved, taskIds: remaining.map(taskIdOf) },
+    );
+  const latest = await readTask(call, sprintId);
+  if (taskStatus(latest.task) !== '3')
+    throw new SprintError('SPRINT_NOT_ACTIVE', 'Спринт больше не активен', 409);
 
   try {
     const result = await call('tasks.task.complete', { taskId: Number(sprintId) }, true);
@@ -1445,4 +1580,19 @@ export async function completeSprint(
   // История спринта фиксируется здесь: часы размеров дальше могут поменяться.
   await freezeSprintHours(memberId, sprintId, await sizeHoursSettings());
   return { sprintId, status: 'completed' as const, moved, historySaved, commentSaved };
+}
+
+export async function completeSprint(
+  call: Call,
+  memberId: string,
+  projectId: string,
+  sprintId: string,
+  moves: SprintMove[],
+  userId = memberId,
+  admin = false,
+  summary = '',
+) {
+  return withSprintLock(memberId, projectId, () =>
+    completeSprintUnlocked(call, memberId, projectId, sprintId, moves, userId, admin, summary),
+  );
 }

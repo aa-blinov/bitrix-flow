@@ -1136,6 +1136,7 @@ export default function ProjectSprints({
   const [responsibleId, setResponsibleId] = useState('');
   const [dateStart, setDateStart] = useState('');
   const [dateEnd, setDateEnd] = useState('');
+  const createRequestId = useRef('');
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [completionResult, setCompletionResult] = useState('');
   const [completionError, setCompletionError] = useState('');
@@ -1159,23 +1160,35 @@ export default function ProjectSprints({
   );
   const { open, modal } = useTaskModal(knownTasks);
   const request = useRef<AbortController | null>(null);
+  const mutationSeq = useRef(0);
+  const activeMutations = useRef(0);
 
-  const load = useCallback(async () => {
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    try {
-      const response = await fetch('/api/sprints', { signal: controller.signal });
-      if (!response.ok) throw new Error(`HTTP_${response.status}`);
-      const data = (await response.json()) as SprintBoard;
-      if (!controller.signal.aborted) {
-        commit(data);
-        setFailed(false);
+  const load = useCallback(
+    async (force = false) => {
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      const startedAt = mutationSeq.current;
+      const startedDuringMutation = activeMutations.current > 0;
+      const isCurrent = () =>
+        force ||
+        (!startedDuringMutation &&
+          startedAt === mutationSeq.current &&
+          activeMutations.current === 0);
+      try {
+        const response = await fetch('/api/sprints', { signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP_${response.status}`);
+        const data = (await response.json()) as SprintBoard;
+        if (!controller.signal.aborted && isCurrent()) {
+          commit(data);
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted && isCurrent()) setFailed(true);
       }
-    } catch {
-      if (!controller.signal.aborted) setFailed(true);
-    }
-  }, [commit]);
+    },
+    [commit],
+  );
 
   // Сервер отдал первые 20 строк. Полный бэклог нужен для поиска, сортировки и «Показать ещё»,
   // но первый экран не должен ждать его гидратацию.
@@ -1254,7 +1267,10 @@ export default function ProjectSprints({
       const taskId = typeof body.taskId === 'string' ? body.taskId : '';
       const taskRun = taskId ? (taskSeq.current.get(taskId) || 0) + 1 : 0;
       if (taskId) taskSeq.current.set(taskId, taskRun);
-      // GET, начатый до записи, не должен принести старый снимок поверх оптимистичной правки.
+      mutationSeq.current += 1;
+      activeMutations.current += 1;
+      // GET, начатый до записи или во время неё, не должен принести старый снимок
+      // поверх оптимистичной правки. Свой reload после ответа идёт с force.
       request.current?.abort();
       const snapshot = boardRef.current;
       const beforeTask = snapshot
@@ -1274,7 +1290,7 @@ export default function ProjectSprints({
         const data = await response.json().catch(() => null);
         if (!response.ok)
           throw new Error(data?.message || data?.error || `HTTP_${response.status}`);
-        if (options.reload) void load();
+        if (options.reload) void load(true);
         else if (options.bump !== false) bumpSelf();
         if (options.undoable && beforeTask && afterTask) {
           const inverse = inverseForAction(body, beforeTask);
@@ -1304,7 +1320,7 @@ export default function ProjectSprints({
           }
         } else if (snapshot && run === seq.current) commit(snapshot);
         // Потерянный ответ не доказывает откат: сервер мог применить запись.
-        void load();
+        void load(true);
         const canRetry = Boolean(taskId && beforeTask && options.retry !== false);
         const retry = async () => {
           await load();
@@ -1331,6 +1347,7 @@ export default function ProjectSprints({
           );
         return null;
       } finally {
+        activeMutations.current = Math.max(0, activeMutations.current - 1);
         if (options.lock) setBusy(false);
       }
     },
@@ -2104,6 +2121,7 @@ export default function ProjectSprints({
     );
     setDateStart(dates.dateStart.slice(0, 16));
     setDateEnd(dates.dateEnd.slice(0, 16));
+    createRequestId.current = crypto.randomUUID();
     setCreateError('');
     setCreateOpen(true);
   }
@@ -2137,6 +2155,7 @@ export default function ProjectSprints({
         responsibleId,
         dateStart,
         dateEnd,
+        ...(editing ? {} : { requestId: createRequestId.current }),
       },
       editing
         ? {
@@ -2160,7 +2179,7 @@ export default function ProjectSprints({
             }),
           }
         : // Новая неделя получает id в портале: его проще перечитать, чем угадать.
-          { lock: true, reload: true },
+          { lock: true, reload: true, quiet: true },
     );
     if (saved) {
       setCreateOpen(false);
@@ -2168,6 +2187,12 @@ export default function ProjectSprints({
       // человек оставался на прошлой неделе и не понимал, куда делось созданное.
       if (!editing && saved.sprintId) selectWeek(String(saved.sprintId));
       toasts.saved(editing ? t('Спринт обновлён') : t('Спринт создан'));
+    } else if (!editing) {
+      setCreateError(
+        t(
+          'Создание не подтверждено. Повторите тот же запрос или проверьте доску после перечитывания.',
+        ),
+      );
     }
   }
 

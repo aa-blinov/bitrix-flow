@@ -5186,6 +5186,124 @@ test('проект: пагинация списка всегда в видимо
   await expect(next).toBeInViewport();
 });
 
+test('спринты: повтор создания недели использует тот же requestId', async ({ page }) => {
+  await mockSprintBoard(page, boardFixture([], []));
+  let attempts = 0;
+  let firstRequestId = '';
+  await page.route('**/api/sprints', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON() as SprintPost & { requestId?: string };
+      if (body.action === 'createSprint') {
+        attempts += 1;
+        if (attempts === 1) {
+          firstRequestId = body.requestId || '';
+          await route.fulfill({ status: 500, json: { message: 'Ответ потерян' } });
+          return;
+        }
+        expect(body.requestId).toBe(firstRequestId);
+        await route.fulfill({
+          json: {
+            ok: true,
+            sprintId: '201',
+            name: body.name,
+            goal: body.goal,
+            status: 'planned',
+            dateStart: body.dateStart,
+            dateEnd: body.dateEnd,
+          },
+        });
+        return;
+      }
+    }
+    await route.fallback();
+  });
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: 'Новая неделя', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
+  await dialog.getByLabel('Название').fill('Неделя ретрая');
+  await dialog.getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(dialog.getByText(/Создание не подтверждено/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(page.getByText('Спринт создан')).toBeVisible();
+  expect(firstRequestId).not.toBe('');
+  expect(attempts).toBe(2);
+});
+
+test('спринты: GET во время POST не затирает оптимистичную правку', async ({ page }) => {
+  const active = sprintFixture('201', 'Текущая неделя', 'active', [
+    sprintTask('301', 'Задача для гонки', { size: 'S', sprintId: '201' }),
+  ]);
+  const board = boardFixture([active], []);
+  await mockSprintBoard(page, board);
+  await page.addInitScript(() => {
+    const sources: unknown[] = [];
+    (window as unknown as { __sprintEventSources: unknown[] }).__sprintEventSources = sources;
+    class MockEventSource {
+      onmessage: ((message: { data: string; lastEventId: string }) => void) | null = null;
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        sources.push(this);
+      }
+      close() {}
+    }
+    (window as unknown as { EventSource: typeof MockEventSource }).EventSource = MockEventSource;
+  });
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let postStarted = false;
+  let staleGets = 0;
+  await page.route('**/api/sprints', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      staleGets += 1;
+      await route.fulfill({ json: board });
+      return;
+    }
+    const body = request.postDataJSON() as SprintPost;
+    if (body.action === 'setSize') {
+      postStarted = true;
+      await gate;
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.goto('/sprints');
+  const size = page.getByRole('combobox', { name: 'Размер задачи Задача для гонки' });
+  await choose(page, size, 'M');
+  await expect.poll(() => postStarted).toBe(true);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __sprintEventSources: unknown[] }).__sprintEventSources.length,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const sources = (
+      window as unknown as {
+        __sprintEventSources: Array<{
+          onmessage?: (message: { data: string; lastEventId: string }) => void;
+        }>;
+      }
+    ).__sprintEventSources;
+    sources[0]?.onmessage?.({
+      data: JSON.stringify({ type: 'tasks-changed' }),
+      lastEventId: '1',
+    });
+  });
+  await expect.poll(() => staleGets).toBeGreaterThan(0);
+  release();
+  await expect(size).toContainText('M');
+  await page.waitForTimeout(300);
+  await expect(size).toContainText('M');
+});
+
 test('спринты: карточка листает задачи без закрытия', async ({ page }) => {
   const active = sprintFixture('201', 'Текущая неделя', 'active', [
     sprintTask('301', 'Первая задача', { size: 'S', sprintId: '201' }),
