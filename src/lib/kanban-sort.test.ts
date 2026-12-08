@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { kanbanSortParams, sortKanbanTasks } from './kanban-sort';
 
-const task = (id: string, status: string, dueDate?: string) => ({
+const task = (id: string, status: string, dueDate?: string, createdDate = '2025-01-01') => ({
   id,
   status,
   dueDate,
   title: id,
+  createdDate,
   updatedDate: '2025-01-01',
 });
 
@@ -21,6 +22,18 @@ describe('sortKanbanTasks', () => {
     );
     expect(sorted.map((item) => item.id)).toEqual(['soon', 'later', 'done']);
   });
+
+  it('puts the newest tasks first when sorted by creation date', () => {
+    const sorted = sortKanbanTasks(
+      [
+        task('old', 'new', undefined, '2025-01-01'),
+        task('done', 'done', undefined, '2025-03-01'),
+        task('fresh', 'new', undefined, '2025-02-01'),
+      ] as any,
+      'created',
+    );
+    expect(sorted.map((item) => item.id)).toEqual(['fresh', 'old', 'done']);
+  });
 });
 
 describe('kanbanSortParams', () => {
@@ -31,5 +44,9 @@ describe('kanbanSortParams', () => {
   it('keeps urgency as ascending deadline', () => {
     expect(kanbanSortParams('urgency')).toEqual({ sortKey: 'deadline', sortDirection: 'asc' });
     expect(kanbanSortParams('title')).toEqual({ sortKey: 'title', sortDirection: 'asc' });
+  });
+
+  it('asks for the newest tasks first by creation date', () => {
+    expect(kanbanSortParams('created')).toEqual({ sortKey: 'created', sortDirection: 'desc' });
   });
 });

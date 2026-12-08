@@ -996,6 +996,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                 { value: 'urgency', label: t('По срочности') },
                 { value: 'prio', label: t('По приоритету') },
                 { value: 'updated', label: t('По обновлению') },
+                { value: 'created', label: t('По дате создания') },
                 { value: 'deadline', label: t('По дедлайну') },
                 { value: 'title', label: t('По названию') },
               ]}

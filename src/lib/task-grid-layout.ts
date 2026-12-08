@@ -64,3 +64,41 @@ export function normalizeGridSorts(value: unknown): Array<{ key: string; directi
       direction: sort.direction,
     }));
 }
+
+// Версия раскладки: сохранённые до неё таблицы один раз получают новые колонки и
+// запоминают это. Кто потом уберёт их сам, больше не увидит: поэтому колонка
+// добавляется только раскладкам старше своей версии, а не при каждом подъёме.
+// 3: приоритет P, тип, размер и постановщик. 4: спринт. 5: дата создания.
+export const GRID_LAYOUT_VERSION = 5;
+const ADDED_COLUMNS = [
+  { column: 'sprint', after: 'stage', since: 4 },
+  { column: 'prio', after: 'deadline', since: 4 },
+  { column: 'taskType', after: 'prio', since: 4 },
+  { column: 'size', after: 'taskType', since: 4 },
+  { column: 'creator', after: 'assignee', since: 4 },
+  { column: 'created', after: 'actual', since: 5 },
+];
+
+export function upgradeGridColumns<C extends string>(columns: C[], version: number): C[] {
+  const next = [...columns];
+  for (const { column, after, since } of ADDED_COLUMNS) {
+    if (version >= since || next.includes(column as C)) continue;
+    const anchor = next.indexOf(after as C);
+    next.splice(anchor >= 0 ? anchor + 1 : next.length, 0, column as C);
+  }
+  return next;
+}
+
+// До версии 5 любой экран по умолчанию сортировался по обновлению, и сохранённая
+// раскладка запоминала это вместе с колонками. Без замены новый порядок «Моих
+// задач» увидели бы только те, кто ни разу не трогал таблицу. Руками выбранную
+// сортировку по обновлению от старой по умолчанию не отличить, она тоже меняется.
+export function upgradeGridSorts<S extends { key: string; direction: string }>(
+  sorts: S[],
+  version: number,
+  defaults: S[],
+): S[] {
+  const oldDefault =
+    sorts.length === 1 && sorts[0].key === 'updated' && sorts[0].direction === 'desc';
+  return version < 5 && oldDefault ? defaults : sorts;
+}

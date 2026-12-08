@@ -4,6 +4,8 @@ import {
   normalizeGridColumns,
   normalizeGridSorts,
   normalizeGridWidths,
+  upgradeGridColumns,
+  upgradeGridSorts,
 } from './task-grid-layout';
 
 describe('раскладка таблицы задач', () => {
@@ -36,5 +38,40 @@ describe('раскладка таблицы задач', () => {
         { key: 'title', direction: 'sideways' },
       ]),
     ).toEqual([{ key: 'sprint', direction: 'asc' }]);
+  });
+});
+
+describe('переход сохранённой раскладки на новую версию', () => {
+  it('добавляет «Создана» раскладкам до версии 5 и не трогает новые', () => {
+    expect(upgradeGridColumns(['title', 'stage', 'actual', 'sprint'], 4)).toEqual([
+      'title',
+      'stage',
+      'actual',
+      'created',
+      'sprint',
+    ]);
+    expect(upgradeGridColumns(['title', 'actual'], 5)).toEqual(['title', 'actual']);
+  });
+
+  it('не возвращает колонки прошлых версий, которые убрали руками', () => {
+    // Регресс: апгрейд добавлял весь список при любой старой версии, и убранный
+    // «Спринт» возвращался бы вместе с «Создана».
+    expect(upgradeGridColumns(['title', 'stage', 'actual'], 4)).toEqual([
+      'title',
+      'stage',
+      'actual',
+      'created',
+    ]);
+    expect(upgradeGridColumns(['title', 'stage'], 3)).toContain('sprint');
+  });
+
+  it('меняет старую сортировку по умолчанию на новую только до версии 5', () => {
+    const old = [{ key: 'updated', direction: 'desc' }];
+    const fresh = [{ key: 'created', direction: 'desc' }];
+    expect(upgradeGridSorts(old, 4, fresh)).toEqual(fresh);
+    expect(upgradeGridSorts(old, 5, fresh)).toEqual(old);
+    const chosen = [{ key: 'deadline', direction: 'asc' }];
+    expect(upgradeGridSorts(chosen, 4, fresh)).toEqual(chosen);
+    expect(upgradeGridSorts([], 4, fresh)).toEqual([]);
   });
 });

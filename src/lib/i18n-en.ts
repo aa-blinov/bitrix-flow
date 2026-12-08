@@ -618,6 +618,7 @@ export const EN: Record<string, string> = {
   'По исполнителю': 'By assignee',
   'По названию': 'By title',
   'По обновлению': 'By update',
+  'По дате создания': 'By creation date',
   'По проекту': 'By project',
   'По сроку': 'By due date',
   'По срочности': 'By urgency',
