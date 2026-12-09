@@ -4,6 +4,7 @@ import {
   Activity,
   Bell,
   Bug,
+  BookOpen,
   CalendarClock,
   Clock,
   FileText,
@@ -199,6 +200,14 @@ export const NAV_ITEMS = [
     section: 'reports',
     get label() {
       return t('Аналитика часов');
+    },
+  },
+  {
+    href: '/wiki',
+    icon: BookOpen,
+    section: 'control',
+    get label() {
+      return t('Документация');
     },
   },
   {

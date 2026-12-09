@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   BarChart3,
+  BookOpen,
   CheckSquare2,
   FolderKanban,
   Inbox,
@@ -53,6 +54,7 @@ const NAVIGATION = [
   { path: '/analytics', label: 'Аналитика часов', icon: BarChart3 },
   { path: '/messenger', label: 'Сообщения', icon: MessageSquare },
   { path: '/notifications', label: 'Уведомления', icon: Inbox },
+  { path: '/wiki', label: 'Документация', icon: BookOpen },
 ];
 
 const RECENT_KEY = 'bitrixflow:command-recents';

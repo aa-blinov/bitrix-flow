@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   }
 
   const url = new URL(req.url);
-  const scope = url.searchParams.get('scope') || 'tasks,sonet_group,user,calendar,im,crm,disk';
+  const scope = url.searchParams.get('scope') || 'tasks,sonet_group,user,calendar,im,crm,disk,note';
   const state = crypto.randomUUID();
 
   const authUrl =

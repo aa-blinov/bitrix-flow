@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
             lang,
             app_sid,
             application_token: searchParams.get('APPLICATION_TOKEN') || undefined,
-            scope: 'tasks,sonet_group,user,calendar,im',
+            scope: 'tasks,sonet_group,user,calendar,im,note',
             updated_at: new Date(),
             installed_at: new Date(),
           },

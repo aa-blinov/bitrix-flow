@@ -106,13 +106,21 @@ export async function bx24OAuth(
   // Без своего токена человек не действует через чужой: это ошибка, а не запасной путь.
   if (!token) throw Object.assign(new Error('No token for user'), { portalCode: 'NO_TOKEN' });
 
-  const call = (accessToken: string) =>
-    postBitrixJson(
-      `https://${token.domain}/${options.v3 ? 'rest/api' : 'rest'}/${method}?auth=${accessToken}`,
-      params,
+  const call = (accessToken: string) => {
+    // REST 3.0 читает auth из JSON-body. Старые методы по-прежнему принимают
+    // токен в query, поэтому менять их контракт нельзя.
+    const requestParams =
+      options.v3 && !Array.isArray(params) ? { ...params, auth: accessToken } : params;
+    const url = `https://${token.domain}/${options.v3 ? 'rest/api' : 'rest'}/${method}${
+      options.v3 ? '' : `?auth=${accessToken}`
+    }`;
+    return postBitrixJson(
+      url,
+      requestParams,
       options.json ?? Array.isArray(params),
       options.parallel === true,
     );
+  };
 
   // Ответ портала обязан быть объектом: на null обращение к data.error упало бы
   // TypeError, а его обвязка приняла бы за точный отказ, хотя мутация могла пройти.
@@ -122,14 +130,19 @@ export async function bx24OAuth(
     return body;
   };
   let data = await checked(token.access_token);
-  if (data.error === 'expired_token' || data.error === 'invalid_token') {
+  const errorCode = (body: any) =>
+    typeof body.error === 'object' && body.error !== null ? body.error.code : body.error;
+  if (errorCode(data) === 'expired_token' || errorCode(data) === 'invalid_token') {
     data = await checked(await refreshToken(member_id, token.access_token, options.asUser));
   }
   // Код ошибки портала идёт отдельным полем: по нему вызывающий отличает «нет доступа»
   // от прочих отказов. Не code: так Node называет ошибки сети.
-  if (data.error)
-    throw Object.assign(new Error(data.error_description || data.error), {
-      portalCode: String(data.error),
-    });
+  if (data.error) {
+    const message =
+      typeof data.error === 'object' && data.error !== null
+        ? data.error.message || data.error.code
+        : data.error_description || data.error;
+    throw Object.assign(new Error(String(message)), { portalCode: String(errorCode(data)) });
+  }
   return data.result;
 }

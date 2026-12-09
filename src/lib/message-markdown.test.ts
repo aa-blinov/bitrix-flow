@@ -36,6 +36,24 @@ describe('message markdown', () => {
     expect(kinds(nodes)).not.toContain('link');
   });
 
+  it('keeps relative Markdown links active', () => {
+    const nodes = parseMessageNodes(
+      '[Проекты](/projects) [Guide](guide.md) [Setup](../setup.md) [Find](?q=x)',
+    );
+    expect(nodes.filter((node) => node.type === 'link')).toEqual([
+      expect.objectContaining({ type: 'link', href: '/projects' }),
+      expect.objectContaining({ type: 'link', href: 'guide.md' }),
+      expect.objectContaining({ type: 'link', href: '../setup.md' }),
+      expect.objectContaining({ type: 'link', href: '?q=x' }),
+    ]);
+  });
+
+  it('renders backslash-escaped Markdown characters literally', () => {
+    const nodes = parseMessageNodes('\\*literal\\*');
+    expect(nodes.every((node) => node.type === 'text')).toBe(true);
+    expect(nodes.map((node) => (node.type === 'text' ? node.text : '')).join('')).toBe('*literal*');
+  });
+
   it('reads blocks: fenced code, quote, list, heading', () => {
     const nodes = parseMessageNodes('# Заголовок\n```\nа = 1\n```\n> цитата\n- один\n- два\nконец');
     // Блок кода сам начинается с новой строки: перенос после заголовка перед ним не нужен.

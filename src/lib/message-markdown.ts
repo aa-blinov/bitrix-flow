@@ -1,4 +1,5 @@
 import { parseBitrixNodes, safeUrl, type BitrixNode } from './bitrix-markup';
+import { safeHref } from './safe-url';
 
 // В чат пишут и в разметке Битрикса ([B], [URL]), и обычным Markdown: так
 // пишут боты, мосты из других мессенджеров и люди, привыкшие к Markdown.
@@ -15,10 +16,11 @@ const INLINE = new RegExp(
     '\\*\\*(?!\\s)([^\\n]+?)(?<!\\s)\\*\\*',
     '__(?!\\s)([^\\n]+?)(?<!\\s)__',
     '~~(?!\\s)([^\\n]+?)(?<!\\s)~~',
-    '\\[([^\\]\\n]+)\\]\\((https?://[^)\\s]+)\\)',
+    '\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)',
     '(?<![\\w*])\\*(?![\\s*])([^*\\n]+?)(?<![\\s*])\\*(?![\\w*])',
     '(?<![\\w_])_(?![\\s_])([^_\\n]+?)(?<![\\s_])_(?![\\w_])',
     '(https?://[^\\s<>\\[\\]]+)',
+    '\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~])',
   ].join('|'),
   'g',
 );
@@ -29,7 +31,7 @@ function inline(text: string): BitrixNode[] {
   const nodes: BitrixNode[] = [];
   let position = 0;
   for (const match of text.matchAll(INLINE)) {
-    const [whole, code, bold, bold2, strike, label, href, italic, italic2, bare] = match;
+    const [whole, code, bold, bold2, strike, label, href, italic, italic2, bare, escaped] = match;
     if (match.index > position)
       nodes.push({ type: 'text', text: text.slice(position, match.index) });
     position = match.index + whole.length;
@@ -39,11 +41,12 @@ function inline(text: string): BitrixNode[] {
     else if (strike !== undefined)
       nodes.push({ type: 'format', format: 's', children: inline(strike) });
     else if (label !== undefined) {
-      const safe = safeUrl(href);
+      const safe = safeHref(href);
       if (safe) nodes.push({ type: 'link', href: safe, children: inline(label) });
       else nodes.push({ type: 'text', text: whole });
     } else if (italic !== undefined || italic2 !== undefined)
       nodes.push({ type: 'format', format: 'i', children: inline(italic ?? italic2) });
+    else if (escaped !== undefined) nodes.push({ type: 'text', text: escaped });
     else {
       // Знак препинания в конце адреса это конец предложения, а не часть ссылки.
       const tail = TRAILING_PUNCTUATION.exec(bare)?.[0] ?? '';

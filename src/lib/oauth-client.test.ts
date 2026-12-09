@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ post: vi.fn() }));
 
 let stored = {
   access_token: 'old',
@@ -13,11 +15,16 @@ const collection = {
   }),
 };
 vi.mock('./mongo', () => ({ getDb: async () => ({ collection: () => collection }) }));
-// Портал отвечает expired_token на старый токен и данными на новый.
-vi.mock('./bitrix-request', () => ({
-  postBitrixJson: async (url: string) =>
-    url.includes('auth=old') ? { error: 'expired_token' } : { result: 'ok' },
-}));
+vi.mock('./bitrix-request', () => ({ postBitrixJson: mocks.post }));
+
+beforeEach(() => {
+  stored = { ...stored, access_token: 'old', refresh_token: 'r1' };
+  mocks.post.mockReset();
+  mocks.post.mockImplementation(async (url: string, params: Record<string, unknown>) => {
+    const auth = params.auth || new URL(url).searchParams.get('auth');
+    return auth === 'old' ? { error: 'expired_token' } : { result: 'ok' };
+  });
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -35,6 +42,28 @@ describe('bx24OAuth', () => {
     );
     expect(results).toEqual(['ok', 'ok', 'ok']);
     expect(oauth).toHaveBeenCalledTimes(1);
+  });
+
+  it('REST 3.0 получает auth в JSON-body, а не в query', async () => {
+    mocks.post.mockResolvedValue({ result: { item: { id: 5 } } });
+    const { bx24OAuth } = await import('./oauth-client');
+    await bx24OAuth('m', 'note.document.get', { id: 5 }, { v3: true, json: true, parallel: true });
+    expect(mocks.post).toHaveBeenCalledWith(
+      'https://p.bitrix24.ru/rest/api/note.document.get',
+      { id: 5, auth: 'old' },
+      true,
+      true,
+    );
+  });
+
+  it('нормализует объектную ошибку REST 3.0', async () => {
+    mocks.post.mockResolvedValue({
+      error: { code: 'ACCESS_DENIED', message: 'Доступ запрещён' },
+    });
+    const { bx24OAuth } = await import('./oauth-client');
+    await expect(
+      bx24OAuth('m', 'note.document.get', { id: 5 }, { v3: true, json: true }),
+    ).rejects.toMatchObject({ message: 'Доступ запрещён', portalCode: 'ACCESS_DENIED' });
   });
 
   it('отказ портала на refresh_token не роняет запрос, если в базе уже новый токен', async () => {

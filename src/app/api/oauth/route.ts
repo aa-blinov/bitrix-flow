@@ -16,7 +16,7 @@ const CLIENT_SECRET = process.env.BITRIX24_CLIENT_SECRET || '';
 // и одобренный redirect_uri для нашего приложения.
 const APP_URL = process.env.BITRIX24_APP_URL || 'https://bitrix-flow.duckdns.org';
 const REDIRECT_URI = process.env.BITRIX24_REDIRECT_URI || `${APP_URL}/api/oauth`;
-const SCOPE = 'tasks,sonet_group,user,calendar,im';
+const SCOPE = 'tasks,sonet_group,user,calendar,im,note';
 
 const STATE_COOKIE = 'bitrix-oauth-state';
 const NEXT_COOKIE = 'bitrix-oauth-next';

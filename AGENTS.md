@@ -116,6 +116,9 @@ docker compose --env-file .env.local up -d --build
 - **Ссылки реестра проектов хранятся в Bitrix.** Это поля `online`, `folder`, `chat` и `board` в
   записи списка `project_status` с кодом `project-<id>`. MongoDB только зеркалит их; новую коллекцию,
   копию ссылок в группе проекта или локальную историю URL не заводим.
+- **Вики читается из Bitrix24.** `/wiki` и `/api/wiki` показывают два документа Knowledge Base 2.0,
+  ID задаются `WIKI_PRODUCT_DOC_ID` и `WIKI_TECH_DOC_ID`. Тексты не зеркалятся в Mongo, а рендерятся
+  штатным `BitrixText` без сырого HTML; таблицы превращаются в списки.
 - **Состояние входа для UI-тестов не хранит кэш приложения.** `auth.setup.ts` оставляет в
   `state-N.json` только куки и `bitrix_member_id`: кэш `bitrix-kanban-cache` со стадиями проекта
   главная страница записывает за разное время, и тесты то стартовали с готовыми стадиями (в
