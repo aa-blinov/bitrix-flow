@@ -106,11 +106,35 @@ export const NAV_ITEMS = [
     },
   },
   {
+    href: '/delivery',
+    icon: SquareKanban,
+    section: 'tasks',
+    get label() {
+      return t('Delivery Board');
+    },
+  },
+  {
     href: '/discovery',
     icon: FlaskConical,
     section: 'tasks',
     get label() {
       return t('Discovery Board');
+    },
+  },
+  {
+    href: '/rnd',
+    icon: FlaskConical,
+    section: 'tasks',
+    get label() {
+      return t('R&D');
+    },
+  },
+  {
+    href: '/roadmap',
+    icon: CalendarDays,
+    section: 'tasks',
+    get label() {
+      return t('Roadmap');
     },
   },
   {

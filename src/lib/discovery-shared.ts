@@ -1,5 +1,6 @@
 import { tagKey } from './task-tags';
 import { SPRINT_SIZES, kindFromTags, prioFromTags, sizeFromTags } from './sprint-shared';
+import { isDraftTask, isWorkflowSystemTag, parseRndDescription } from './workflow-shared';
 
 export const DISCOVERY_STAGES = [
   { id: 'initiative', tag: 'discovery:initiative', label: 'Инициатива' },
@@ -28,7 +29,8 @@ export type DiscoveryDoRMissing =
   | 'acceptance'
   | 'dependencies'
   | 'blockers'
-  | 'size';
+  | 'size'
+  | 'draft';
 
 const STATUS_TAGS = new Set<string>(DISCOVERY_STAGES.map((stage) => stage.tag));
 
@@ -36,11 +38,15 @@ const nativeKey = (tag: string) => (tag.startsWith('#') ? '' : tagKey(tag));
 
 export function isDiscoveryReservedTag(tag: string) {
   const key = nativeKey(tag);
-  return key.startsWith('discovery:') || key.startsWith('dor:');
+  return key.startsWith('discovery:') || key.startsWith('dor:') || isWorkflowSystemTag(tag);
 }
 
 export function hasDiscoveryStatusTag(tags: string[]) {
   return tags.some((tag) => STATUS_TAGS.has(nativeKey(tag)));
+}
+
+export function hasDiscoveryStageTag(tags: string[], status: DiscoveryStatus) {
+  return tags.some((tag) => nativeKey(tag) === `discovery:${status}`);
 }
 
 export function discoveryStatusFromTags(tags: string[]): DiscoveryStatus | null {
@@ -78,6 +84,10 @@ export function withDiscoveryCheck(
   return next;
 }
 
+export function withoutDiscoveryStatusTags(tags: string[]): string[] {
+  return tags.filter((tag) => !nativeKey(tag).startsWith('discovery:'));
+}
+
 export function withoutDiscoveryTags(tags: string[]): string[] {
   return tags.filter((tag) => !isDiscoveryReservedTag(tag));
 }
@@ -94,10 +104,12 @@ export function discoveryDoR(task: {
   if (!projectId || projectId === '0') missing.push('project');
   if (!kindFromTags(task.tags)) missing.push('kind');
   if (!prioFromTags(task.tags)) missing.push('prio');
-  if (!String(task.description || '').trim()) missing.push('requirements');
+  if (!parseRndDescription(String(task.description || '')).base.trim())
+    missing.push('requirements');
   if (!checks.acceptance) missing.push('acceptance');
   if (!checks.dependencies) missing.push('dependencies');
   if (!checks.blockers) missing.push('blockers');
   if (!size || size === 'XL' || !SPRINT_SIZES.includes(size)) missing.push('size');
+  if (isDraftTask(task.tags)) missing.push('draft');
   return { ready: missing.length === 0, missing };
 }

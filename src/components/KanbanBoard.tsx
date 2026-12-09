@@ -887,6 +887,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         deadline: newTask.deadline ? new Date(newTask.deadline).toISOString() : undefined,
         estimate: newTask.estimate ? Number(newTask.estimate) : undefined,
         stageId: newTask.stageId || undefined,
+        skipDiscovery: true,
       });
       if (created) {
         void loadStagePage(newTask.stageId || newStageId || '0', 0, true);
@@ -916,6 +917,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       responsibleId: data.assigneeId || currentUser.id || users[0]?.id || '',
       tags: data.prio ? [data.prio] : undefined,
       stageId,
+      skipDiscovery: true,
     });
     if (created) void loadStagePage(stageId, 0, true);
     return !!created;
@@ -963,11 +965,15 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
 
   // Ровно та же строка фильтров, что в списке задач: поля, пресеты и чипы
   // общие, состояние — одно на оба вида.
+  const clients = [
+    ...new Set(projects.map((project) => project.client).filter(Boolean)),
+  ] as string[];
   const filterControls = (
     <TaskFilterBar
       fields={taskFilterFields({
         users,
         tags: boardTags,
+        clients,
         releases: releaseOptions,
         statusLabels: STATUS_LABELS,
       })}

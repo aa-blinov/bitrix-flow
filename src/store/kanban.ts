@@ -58,7 +58,27 @@ import { mapBitrixTaskStatus } from '@/lib/task-status';
 import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { NO_PROJECT_ID } from '@/lib/no-project';
 import type { DiscoveryUpdateResult, UpdateDiscoveryInput } from '@/lib/discovery';
+import type { RndUpdateResult, UpdateRndInput } from '@/lib/rnd';
+import type { UpdateTaskWorkflowInput } from '@/lib/task-workflow';
+import {
+  discoveryStatusFromTags,
+  hasDiscoveryStatusTag,
+  withDiscoveryStatus,
+} from '@/lib/discovery-shared';
 import { releaseIdFromTags, withReleaseTag } from '@/lib/release-shared';
+import {
+  dodChecksFromTags,
+  isBlockedTask as hasBlockedTag,
+  isDeliveryTask as hasDeliveryTag,
+  isDraftTask as hasDraftTag,
+  isOrganizationalTask as hasOrganizationalTag,
+  rndAcceptorIdFromTags,
+  rndDecisionFromTags,
+  rndInitiatorIdFromTags,
+  rndLimitFromTags,
+  rndSourceFromTags,
+  rndStateFromTags,
+} from '@/lib/workflow-shared';
 import {
   withKindTag,
   withPrioTag,
@@ -204,6 +224,9 @@ interface KanbanStore {
     currentStatus?: TaskStatus,
   ) => Promise<TaskFieldUndo | null>;
   updateDiscoveryTask: (id: string, input: UpdateDiscoveryInput) => Promise<DiscoveryUpdateResult>;
+  updateRndTask: (id: string, input: UpdateRndInput) => Promise<RndUpdateResult>;
+  updateTaskWorkflow: (id: string, input: UpdateTaskWorkflowInput) => Promise<unknown>;
+  returnTaskToDiscovery: (id: string, reason: string) => Promise<DiscoveryUpdateResult>;
   addTaskTag: (id: string, tag: string) => Promise<TaskFieldUndo | null>;
   removeTaskTag: (id: string, tag: string) => Promise<TaskFieldUndo | null>;
   setTaskPrio: (id: string, value: TaskPrio | null) => Promise<TaskFieldUndo | null>;
@@ -266,6 +289,8 @@ interface KanbanStore {
     stageId?: string;
     projectId?: string;
     tags?: string[];
+    /** Быстрое добавление уже готовой задачи в доску или спринт минует Discovery. */
+    skipDiscovery?: boolean;
   }) => Promise<string | null>;
 
   // Восстановление из localStorage (вызывать в useEffect чтобы избежать hydration mismatch)
@@ -395,9 +420,11 @@ export function convertBxTask(bxTask: Bx24Task): BxTask {
     bitrixTaskTags(bxTask.tags),
     extractTaskTags(bxTask.title, bxTask.description),
   );
+  const discoveryStatus = bxTask.discoveryStatus || discoveryStatusFromTags(tags) || undefined;
   return {
     id: bxTask.id,
     projectId: bxTask.groupId,
+    projectName: bxTask.groupName,
     // Задачи из реплик чата приходят с обрывками BB-тегов ([USER=83]Имя…).
     title: bitrixPlainText(bxTask.title || ''),
     description: bxTask.description,
@@ -433,6 +460,23 @@ export function convertBxTask(bxTask: Bx24Task): BxTask {
     releaseId: bxTask.releaseId || releaseIdFromTags(tags) || undefined,
     releaseName: bxTask.releaseName || undefined,
     releaseStatus: bxTask.releaseStatus || undefined,
+    discoveryStatus,
+    discoveryChecks: bxTask.discoveryChecks || undefined,
+    rndState:
+      bxTask.rndState ||
+      rndStateFromTags(tags) ||
+      (discoveryStatus === 'rnd' ? 'queue' : undefined),
+    rndSource: bxTask.rndSource || rndSourceFromTags(tags) || undefined,
+    rndLimit: bxTask.rndLimit ?? rndLimitFromTags(tags) ?? undefined,
+    rndInitiatorId: bxTask.rndInitiatorId || rndInitiatorIdFromTags(tags) || undefined,
+    rndAcceptorId: bxTask.rndAcceptorId || rndAcceptorIdFromTags(tags) || undefined,
+    rndDecision: bxTask.rndDecision || rndDecisionFromTags(tags) || undefined,
+    isDeliveryTask: Boolean(bxTask.isDeliveryTask || hasDeliveryTag(tags)),
+    isDraftTask: Boolean(bxTask.isDraftTask || hasDraftTag(tags)),
+    isBlockedTask: Boolean(bxTask.isBlockedTask || hasBlockedTag(tags)),
+    isOrganizationalTask: Boolean(bxTask.isOrganizationalTask || hasOrganizationalTag(tags)),
+    dodChecks: bxTask.dodChecks || dodChecksFromTags(tags),
+    client: bxTask.client || undefined,
     accompliceIds: bxTask.accompliceIds,
     auditorIds: bxTask.auditorIds,
     // tags приходят и объектом Битрикса, и уже готовым массивом (из fetchTasks),
@@ -627,6 +671,96 @@ async function updateDiscoveryTask(
       ...cached,
       ...data,
       tags: mergeTaskTags(data.tags, extractTaskTags(cached.title, cached.description)),
+      updatedDate: new Date().toISOString(),
+    });
+  await get()
+    .loadTaskById(id)
+    .catch(() => null);
+  get().bumpTasksVersion();
+  return data as DiscoveryUpdateResult;
+}
+
+async function updateRndTask(
+  _set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  id: string,
+  input: UpdateRndInput,
+): Promise<RndUpdateResult> {
+  const response = await fetch('/api/rnd', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ taskId: id, ...input }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message || data?.error || t('Не удалось сохранить R&D'));
+  const cached =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (cached)
+    get().rememberTask({
+      ...cached,
+      ...data,
+      tags: mergeTaskTags(data.tags || [], extractTaskTags(cached.title, data.description)),
+      description: data.description,
+      updatedDate: new Date().toISOString(),
+    });
+  await get()
+    .loadTaskById(id)
+    .catch(() => null);
+  get().bumpTasksVersion();
+  return data as RndUpdateResult;
+}
+
+async function updateTaskWorkflow(
+  _set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  id: string,
+  input: UpdateTaskWorkflowInput,
+) {
+  const response = await fetch('/api/task-workflow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ taskId: id, ...input }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(data?.message || data?.error || t('Не удалось сохранить workflow'));
+  const cached =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (cached)
+    get().rememberTask({
+      ...cached,
+      ...data,
+      tags: mergeTaskTags(data.tags || [], extractTaskTags(cached.title, cached.description)),
+      updatedDate: new Date().toISOString(),
+    });
+  await get()
+    .loadTaskById(id)
+    .catch(() => null);
+  get().bumpTasksVersion();
+  return data;
+}
+
+async function returnTaskToDiscovery(
+  _set: StoreApi<KanbanStore>['setState'],
+  get: () => KanbanStore,
+  id: string,
+  reason: string,
+): Promise<DiscoveryUpdateResult> {
+  const response = await fetch('/api/discovery', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ taskId: id, action: 'return', reason }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(data?.message || data?.error || t('Не удалось вернуть задачу в Discovery'));
+  const cached =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (cached)
+    get().rememberTask({
+      ...cached,
+      ...data,
+      tags: mergeTaskTags(data.tags || [], extractTaskTags(cached.title, cached.description)),
       updatedDate: new Date().toISOString(),
     });
   await get()
@@ -1340,7 +1474,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     );
     set({
       taskFiltersScope: scope,
-      taskFilters: saved ? { ...saved, ...fromLink } : values,
+      taskFilters: { ...EMPTY_FILTERS, ...(saved || {}), ...fromLink },
       taskSearch: '',
     });
   },
@@ -1389,6 +1523,14 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   updateDiscoveryTask: (id, input) =>
     enqueueTaskMutation(id, () => updateDiscoveryTask(set, get, id, input)),
+
+  updateRndTask: (id, input) => enqueueTaskMutation(id, () => updateRndTask(set, get, id, input)),
+
+  updateTaskWorkflow: (id, input) =>
+    enqueueTaskMutation(id, () => updateTaskWorkflow(set, get, id, input)),
+
+  returnTaskToDiscovery: (id, reason) =>
+    enqueueTaskMutation(id, () => returnTaskToDiscovery(set, get, id, reason)),
 
   addTaskTag: (id, tag) => enqueueTaskMutation(id, () => changeTaskTag(set, get, id, tag, true)),
 
@@ -1940,7 +2082,11 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     if (typeof window === 'undefined') return;
     try {
       const data = persist.loadFromStorage();
-      const byScope = (data.taskFilters as Record<string, FilterValues>) || {};
+      const byScope = Object.fromEntries(
+        Object.entries((data.taskFilters as Record<string, Partial<FilterValues>>) || {}).map(
+          ([scope, values]) => [scope, { ...EMPTY_FILTERS, ...values }],
+        ),
+      );
       set({
         memberId: localStorage.getItem('bitrix_member_id') || get().memberId,
         projects: data.projects || [],
@@ -1953,7 +2099,10 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
         selectedProjectId: get().selectedProjectId || data.selectedProjectId || null,
         taskFiltersByScope: byScope,
         // Экран мог смонтироваться до регидратации: возвращаем ему его набор.
-        taskFilters: byScope[get().taskFiltersScope] || get().taskFilters,
+        taskFilters: {
+          ...EMPTY_FILTERS,
+          ...(byScope[get().taskFiltersScope] || get().taskFilters),
+        },
         filtersPanelOpen: Boolean(data.filtersPanelOpen),
         isRehydrated: true,
       });
@@ -1971,13 +2120,18 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   createTask: async (data) => {
     // Проект можно указать явно: на «Всех задачах» выбранного проекта нет,
     // а создавать задачу оттуда нужно.
-    const { projectId, ...fields } = data;
+    const { projectId, skipDiscovery, ...fields } = data;
     const groupId = projectId || get().selectedProjectId;
     if (!groupId) return null;
+    const tags = [...(fields.tags || [])];
+    if (!skipDiscovery && !hasDiscoveryStatusTag(tags)) tags.push('discovery:initiative');
 
     try {
       // Возвращаем id созданной задачи: экран спринтов сразу переносит её в неделю.
-      const id = await bxCreateTask({ ...fields, groupId });
+      const id = await bxCreateTask(
+        { ...fields, groupId, tags: tags.length ? tags : undefined },
+        { skipDiscovery },
+      );
       if (groupId === get().selectedProjectId) await get().loadTasks(true);
       return id;
     } catch (err: any) {

@@ -1,0 +1,213 @@
+import { test, expect, type Page } from './fixtures';
+
+const title = (prefix: string) => `${prefix} ${Date.now()}`;
+
+async function createFromUi(page: Page, name: string, deadline = '') {
+  await page.getByRole('button', { name: 'Новая задача', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая задача' });
+  await dialog.getByLabel('Название').fill(name);
+  await dialog.getByLabel('Описание').fill('Требования и критерии приёмки для проверки workflow');
+  await dialog.getByLabel('Проект').click();
+  await page.getByRole('option', { name: 'Разработка API v2' }).click();
+  await dialog.getByLabel('Исполнитель').click();
+  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
+  await dialog.getByLabel('Тип задачи').click();
+  await page.getByRole('option', { name: 'Фича' }).click();
+  await dialog.getByLabel('Приоритет').click();
+  await page.getByRole('option', { name: 'P1' }).click();
+  await dialog.getByLabel('Размер задачи').click();
+  await page.getByRole('option', { name: 'M', exact: true }).click();
+  if (deadline) await dialog.getByLabel('Дедлайн').fill(deadline);
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('workflow: R&D от очереди до Delivery и DoD', async ({ page, request }) => {
+  const name = title('R&D поток');
+  await page.goto('/rnd');
+  await createFromUi(page, name);
+  const card = page.getByRole('button', { name: new RegExp(name) });
+  await expect(card).toBeVisible();
+  await card.click();
+
+  const dialog = page.getByRole('dialog');
+  const rnd = dialog.getByRole('region', { name: 'R&D' });
+  await expect(rnd).toBeVisible();
+  await expect(page).toHaveURL(/\/rnd\?task=/);
+  await page.reload();
+  await expect(dialog).toBeVisible();
+  await expect(rnd).toBeVisible();
+  await rnd.getByLabel('Источник исследования').click();
+  await page.getByRole('option', { name: 'Технологии' }).click();
+  await rnd.getByLabel('Лимит, часов').fill('8');
+  await rnd.getByLabel('Инициатор').click();
+  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
+  await rnd.getByLabel('Принимающий результат').click();
+  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
+  await rnd.getByLabel('Цель исследования').fill('Проверить принципиальную реализуемость');
+  await rnd.getByLabel('Вопросы исследования').fill('Работает ли решение на текущем стеке?');
+  await rnd.getByRole('button', { name: 'Начать исследование' }).click();
+  await expect(rnd.getByText('В работе', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/\[RND_GOAL\]/)).toHaveCount(0);
+
+  await rnd.getByLabel('Отчёт об исследовании').fill('Решение работает, нужен прототип');
+  await rnd.getByRole('button', { name: 'На приёмку' }).click();
+  await expect(rnd.getByText('На приёмке', { exact: true })).toBeVisible();
+  await rnd.getByRole('button', { name: 'Завершить исследование' }).click();
+  await expect(rnd.getByText('Завершено', { exact: true })).toBeVisible();
+  await rnd.getByLabel('Решение по R&D').click();
+  await page.getByRole('option', { name: 'В Requirements' }).click();
+  await rnd.getByRole('button', { name: 'Применить решение' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Статус Discovery' })).toContainText(
+    'Requirements',
+  );
+  await expect(dialog.getByText(/\[RND_GOAL\]/)).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Изменить: Описание' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Закрыть задачу' }).click();
+
+  await page.goto('/discovery');
+  await page.getByLabel('Поиск в Discovery').fill(name);
+  const requirements = page.getByRole('region', { name: 'Requirements' });
+  await expect(requirements.getByText(name)).toBeVisible();
+  await requirements.getByRole('button', { name: `Открыть задачу ${name}` }).click();
+  const discovery = dialog.getByRole('region', { name: 'Discovery' });
+  await discovery.getByLabel('Критерии приёмки сформированы').click();
+  await expect(discovery.getByLabel('Критерии приёмки сформированы')).toBeChecked();
+  await discovery.getByLabel('Зависимости проверены').click();
+  await expect(discovery.getByLabel('Зависимости проверены')).toBeChecked();
+  await discovery.getByLabel('Блокирующие вопросы закрыты').click();
+  await expect(discovery.getByLabel('Блокирующие вопросы закрыты')).toBeChecked();
+  await discovery.getByLabel('Статус Discovery').click();
+  await page.getByRole('option', { name: 'Готово в разработку' }).click();
+
+  const workflow = dialog.getByRole('region', { name: 'Workflow' });
+  await expect(workflow).toBeVisible();
+  await expect(
+    workflow.getByText('Перед статусом «Готово» нужны проверки и приёмка результата'),
+  ).toBeVisible();
+  const taskLabel = await dialog
+    .getByText(/^#\d+$/)
+    .first()
+    .innerText();
+  const taskId = taskLabel.replace('#', '');
+  expect(taskId).toMatch(/^\d+$/);
+  await workflow.getByLabel('Проверки и тестирование выполнены').click();
+  await expect(workflow.getByLabel('Проверки и тестирование выполнены')).toBeChecked();
+  await workflow.getByLabel('Результат принят').click();
+  await expect(workflow.getByLabel('Результат принят')).toBeChecked();
+  const completed = await request.post('/api/bitrix/tasks.task.complete', { form: { taskId } });
+  expect(completed.ok()).toBeTruthy();
+  await page.goto(`/all-tasks?task=${taskId}`);
+  await expect(dialog.getByText('Готово', { exact: true })).toBeVisible();
+});
+
+test('workflow: пустой Delivery создаёт задачу без Discovery', async ({ page }) => {
+  const name = title('Delivery из пустого');
+  await page.goto('/delivery');
+  await page.getByPlaceholder('Поиск задач…').fill('нет такой задачи');
+  const create = page.getByRole('button', { name: 'Новая задача', exact: true });
+  await expect(create).toHaveCount(2);
+  await create.last().click();
+  const dialog = page.getByRole('dialog', { name: 'Новая задача' });
+  await dialog.getByLabel('Название').fill(name);
+  await dialog.getByLabel('Проект').click();
+  await page.getByRole('option', { name: 'Разработка API v2' }).click();
+  await dialog.getByLabel('Исполнитель').click();
+  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByPlaceholder('Поиск задач…').fill(name);
+  await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+});
+
+test('workflow: задача из Delivery остаётся в Delivery после перезагрузки', async ({ page }) => {
+  const name = title('Delivery задача');
+  await page.goto('/delivery');
+  await createFromUi(page, name);
+  await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+});
+
+test(
+  'workflow: R&D, Delivery и Roadmap открываются на телефоне',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    for (const [path, heading] of [
+      ['/rnd', 'R&D'],
+      ['/delivery', 'Delivery Board'],
+      ['/roadmap', 'Roadmap'],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+  },
+);
+
+test('workflow: флаги, возврат в Discovery, клиент и Roadmap', async ({ page, request }) => {
+  const name = title('Возврат в Discovery');
+  const response = await request.post('/api/bitrix/tasks.task.add', {
+    form: {
+      skipDiscovery: '1',
+      fields: JSON.stringify({
+        TITLE: name,
+        DESCRIPTION: 'Готовая задача для проверки возврата',
+        GROUP_ID: '10',
+        RESPONSIBLE_ID: '1',
+        PRIORITY: '1',
+        DEADLINE: '2026-12-20T19:00:00+03:00',
+        TAGS: ['flow:delivery', 'P1', 'Фича', 'M'],
+      }),
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+  const created = await response.json();
+  const taskId = String(created?.task?.id || created?.result?.task?.id || created?.id || '');
+  expect(taskId).toMatch(/^\d+$/);
+
+  await page.goto(`/all-tasks?task=${taskId}`);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const workflow = dialog.getByRole('region', { name: 'Workflow' });
+  await expect(workflow).toBeVisible();
+  await workflow.getByLabel('Черновик', { exact: true }).click();
+  await expect(workflow.getByLabel('Черновик', { exact: true })).toBeChecked();
+  await workflow.getByLabel('Блокировка', { exact: true }).click();
+  await expect(workflow.getByLabel('Блокировка', { exact: true })).toBeChecked();
+  await expect(workflow.getByText('Черновик', { exact: true }).first()).toBeVisible();
+  await expect(workflow.getByText('Блокировка', { exact: true }).first()).toBeVisible();
+  await workflow.getByLabel('Черновик', { exact: true }).click();
+  await expect(workflow.getByLabel('Черновик', { exact: true })).not.toBeChecked();
+  await workflow.getByLabel('Блокировка', { exact: true }).click();
+  await expect(workflow.getByLabel('Блокировка', { exact: true })).not.toBeChecked();
+  await workflow.getByLabel('Причина возврата в Discovery').fill('Нужно уточнить требования');
+  await workflow.getByRole('button', { name: 'Вернуть в Discovery' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Статус Discovery' })).toContainText(
+    'Инициатива',
+  );
+  await dialog.getByRole('button', { name: 'Закрыть задачу' }).click();
+
+  await page.goto('/all-tasks');
+  await page.getByPlaceholder('Поиск задач…').fill(name);
+  await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
+  await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
+  await page.getByRole('button', { name: 'Клиент', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'БСПБ', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'БСПБ', exact: true })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(name)).toBeVisible();
+
+  await page.goto('/roadmap');
+  await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+
+  await page.goto(`/all-tasks?task=${taskId}`);
+  await expect(dialog).toBeVisible();
+  await workflow.getByLabel('Организационное закрытие', { exact: true }).click();
+  await expect(workflow.getByLabel('Организационное закрытие', { exact: true })).toBeChecked();
+  await workflow.getByRole('button', { name: 'Закрыть организационно' }).click();
+  await expect(dialog.getByText('Готово', { exact: true })).toBeVisible();
+});

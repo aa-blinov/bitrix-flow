@@ -115,12 +115,13 @@ test('реальный API отдаёт задачи Discovery в колонки
   }
 });
 
-test('Discovery Board показывает пять статусов и DoR в карточке', async ({ page }) => {
+test('Discovery Board показывает статусы, ссылку на R&D и DoR в карточке', async ({ page }) => {
   await mockDiscovery(page);
   await page.goto('/discovery');
   await expect(page.getByRole('heading', { name: 'Discovery Board', level: 1 })).toBeVisible();
-  for (const name of ['Инициатива', 'R&D', 'Requirements', 'UI/UX', 'Готово в разработку'])
+  for (const name of ['Инициатива', 'Requirements', 'UI/UX', 'Готово в разработку'])
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'R&D', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: `Открыть задачу ${TASK_TITLE}` }).click();
   const dialog = page.getByRole('dialog');
@@ -201,8 +202,9 @@ test('готовый DoR автоматически уводит задачу и
 test('@mobile Discovery не обрезается по горизонтали', async ({ page }) => {
   await mockDiscovery(page);
   await page.goto('/discovery');
-  for (const name of ['Инициатива', 'R&D', 'Requirements', 'UI/UX', 'Готово в разработку'])
+  for (const name of ['Инициатива', 'Requirements', 'UI/UX', 'Готово в разработку'])
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'R&D', exact: true })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );

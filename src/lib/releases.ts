@@ -25,6 +25,7 @@ import { sizeHoursSettings } from './size-settings';
 import { accessibleSprintTaskIds } from './sprint-acl';
 import { withSprintLock, withTaskTagLock } from './sprint-lock';
 import { hasDiscoveryStatusTag } from './discovery-shared';
+import { hasRndTag } from './workflow-shared';
 import { isServiceTask } from './service-tasks';
 import {
   claimReleaseCreate,
@@ -407,6 +408,8 @@ export async function loadReleaseBoard(
   const regularRows = rows.filter(
     (row) =>
       !(row.isServiceTask || row.isReleaseTask || isReleaseService(row.bitrixTags || [])) &&
+      !hasDiscoveryStatusTag(row.bitrixTags || []) &&
+      !hasRndTag(row.bitrixTags || []) &&
       (!allowed || allowed.has(String(row.taskId))),
   );
   const byRelease = new Map<string, ReleaseTask[]>();
@@ -720,7 +723,7 @@ export async function moveTaskToRelease(
           'Служебную задачу спринта или релиза нельзя переносить',
           400,
         );
-      if (hasDiscoveryStatusTag(tags))
+      if (hasDiscoveryStatusTag(tags) || hasRndTag(tags))
         throw new ReleaseError(
           'DISCOVERY_IN_RELEASE',
           'Сначала передайте задачу из Discovery в Delivery Backlog',

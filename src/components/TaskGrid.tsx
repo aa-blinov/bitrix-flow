@@ -288,7 +288,8 @@ export type TaskGridPage = {
   groups?: TaskGridGroup[];
 };
 type ColumnKey = SortKey;
-type GroupBy = 'none' | 'project' | 'stage' | 'release' | 'assignee' | 'deadline' | 'hierarchy';
+type GroupBy =
+  'none' | 'project' | 'client' | 'stage' | 'release' | 'assignee' | 'deadline' | 'hierarchy';
 const GROUP_BY_OPTIONS: ReadonlyArray<{ value: GroupBy; label: string }> = [
   {
     value: 'none',
@@ -300,6 +301,12 @@ const GROUP_BY_OPTIONS: ReadonlyArray<{ value: GroupBy; label: string }> = [
     value: 'project',
     get label() {
       return t('По проекту');
+    },
+  },
+  {
+    value: 'client',
+    get label() {
+      return t('По клиенту');
     },
   },
   {
@@ -1054,6 +1061,7 @@ export default function TaskGrid({
   totalCount,
   loadPage,
   hideReleaseFilter = false,
+  skipDiscoveryOnCreate = false,
 }: {
   tasks?: BxTask[];
   showProject?: boolean;
@@ -1069,6 +1077,7 @@ export default function TaskGrid({
   totalCount?: number;
   loadPage?: (query: TaskGridPageQuery, signal?: AbortSignal) => Promise<TaskGridPage>;
   hideReleaseFilter?: boolean;
+  skipDiscoveryOnCreate?: boolean;
   // Список тегов на странице проекта должен быть только его: фильтра проекта
   // там нет, поэтому область берём из пропа.
   tagsProjectId?: string;
@@ -1573,9 +1582,13 @@ export default function TaskGrid({
         const key =
           groupBy === 'stage'
             ? task.stageId
-            : groupBy === 'release'
-              ? task.releaseId || 'none'
-              : task.assigneeId || '';
+            : groupBy === 'project'
+              ? task.projectId || '0'
+              : groupBy === 'client'
+                ? task.client || 'none'
+                : groupBy === 'release'
+                  ? task.releaseId || 'none'
+                  : task.assigneeId || '';
         (groups[key] ||= []).push(task);
         return groups;
       }, {}),
@@ -1585,9 +1598,15 @@ export default function TaskGrid({
         labels[key] ||
         (groupBy === 'stage'
           ? t('Без фазы')
-          : groupBy === 'release'
-            ? t('Без релиза')
-            : t('Не назначен')),
+          : groupBy === 'project'
+            ? projectById[key]?.name || t('Без проекта')
+            : groupBy === 'client'
+              ? key === 'none'
+                ? t('Без клиента')
+                : key
+              : groupBy === 'release'
+                ? t('Без релиза')
+                : t('Не назначен')),
       tasks: groupedTasks,
       count: groupedTasks.length,
       continued: false,
@@ -2223,6 +2242,9 @@ export default function TaskGrid({
   const isReadOnly = showProject;
   // Поля конструктора описываем ровно теми значениями, которые понимает
   // /api/tasks/all: иначе фильтр обещал бы то, чего сервер не умеет.
+  const clients = [
+    ...new Set(projects.map((project) => project.client).filter(Boolean)),
+  ] as string[];
   const filterFields: FilterField[] = taskFilterFields({
     users,
     tags: availableTags,
@@ -2230,6 +2252,7 @@ export default function TaskGrid({
     projects: showProject
       ? [{ id: NO_PROJECT_ID, name: t(NO_PROJECT_NAME) }, ...projects]
       : undefined,
+    clients,
     releases: availableReleases,
     stages,
   }).filter((field) => !hideReleaseFilter || field.key !== 'release');
@@ -2583,7 +2606,10 @@ export default function TaskGrid({
                       {t('Сбросить фильтры')}
                     </Button>
                   )}
-                  <QuickCreateTask defaultProjectId={tagsProjectId} />
+                  <QuickCreateTask
+                    defaultProjectId={tagsProjectId}
+                    skipDiscovery={skipDiscoveryOnCreate}
+                  />
                 </div>
               </div>
             </div>
@@ -3104,6 +3130,7 @@ export default function TaskGrid({
                                         title: newTaskTitle.trim(),
                                         responsibleId: currentUserId,
                                         stageId: group.key,
+                                        skipDiscovery: true,
                                       }).catch((error) =>
                                         gridToasts.failed(t('Задачу не создали'), error),
                                       );

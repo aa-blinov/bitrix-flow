@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertDiscoveryTagsUnchanged,
   maybeTransitionDiscovery,
+  returnTaskToDiscovery,
   updateDiscoveryTask,
   DiscoveryError,
 } from './discovery';
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   saveTaskMirror: vi.fn(),
   invalidateByPrefix: vi.fn(),
   withTaskTagLock: vi.fn(),
+  withSprintLock: vi.fn(),
 }));
 
 vi.mock('./task-mirror', () => ({
@@ -20,6 +22,7 @@ vi.mock('./task-mirror', () => ({
 vi.mock('./server-cache', () => ({ invalidateByPrefix: mocks.invalidateByPrefix }));
 vi.mock('./sprint-lock', () => ({
   withTaskTagLock: mocks.withTaskTagLock,
+  withSprintLock: mocks.withSprintLock,
 }));
 
 const readyTags = [
@@ -67,6 +70,64 @@ beforeEach(() => {
   mocks.syncTaskMirror.mockResolvedValue(undefined);
   mocks.saveTaskMirror.mockResolvedValue(undefined);
   mocks.withTaskTagLock.mockImplementation(async (_memberId, _taskId, run) => run());
+  mocks.withSprintLock.mockImplementation(async (_memberId, _key, run) => run());
+});
+
+describe('return to Discovery', () => {
+  it('removes Delivery membership and resets DoR while keeping ordinary tags', async () => {
+    const { call, tags } = portal({
+      tags: [
+        'flow:delivery',
+        'sprint:10',
+        'release:20',
+        'dor:acceptance',
+        'rnd:state:done',
+        'dod:tested',
+        'project',
+      ],
+    });
+    const result = await returnTaskToDiscovery(
+      call,
+      'member-1',
+      '1',
+      'Нужно пересмотреть требования',
+    );
+    expect(result.discoveryStatus).toBe('initiative');
+    expect([...tags]).toEqual(['project', 'discovery:initiative']);
+  });
+
+  it('rejects a closed task and a service task', async () => {
+    const closed = portal({ status: '5', tags: ['flow:delivery'] });
+    await expect(
+      returnTaskToDiscovery(closed.call, 'member-1', '1', 'Причина'),
+    ).rejects.toMatchObject({
+      portalCode: 'DISCOVERY_TASK_CLOSED',
+    });
+    const service = portal({ tags: ['bitrixflow:sprint'] });
+    await expect(
+      returnTaskToDiscovery(service.call, 'member-1', '1', 'Причина'),
+    ).rejects.toMatchObject({
+      portalCode: 'SERVICE_TASK_RETURN',
+    });
+    const rnd = portal({ tags: ['discovery:rnd', 'rnd:state:active'] });
+    await expect(returnTaskToDiscovery(rnd.call, 'member-1', '1', 'Причина')).rejects.toMatchObject(
+      {
+        portalCode: 'RND_DECISION_REQUIRED',
+      },
+    );
+  });
+
+  it('requires the explicit return action for a Delivery task', async () => {
+    const { call } = portal({ tags: ['flow:delivery', 'project'] });
+    await expect(
+      updateDiscoveryTask(call, 'member-1', '1', { status: 'initiative' }),
+    ).rejects.toMatchObject({ portalCode: 'DISCOVERY_RETURN_REQUIRED' });
+    await expect(
+      updateDiscoveryTask(call, 'member-1', '1', { status: null }),
+    ).rejects.toMatchObject({
+      portalCode: 'NOT_DISCOVERY',
+    });
+  });
 });
 
 describe('discovery mutations', () => {
@@ -78,8 +139,33 @@ describe('discovery mutations', () => {
     });
 
     expect(result.transitioned).toBe(true);
-    expect([...tags]).toEqual(['P1', 'Фича', 'M', 'project']);
+    expect([...tags]).toEqual(
+      expect.arrayContaining(['P1', 'Фича', 'M', 'project', 'flow:delivery']),
+    );
+    expect([...tags].some((tag) => tag.startsWith('discovery:'))).toBe(false);
+    expect([...tags]).toEqual(
+      expect.arrayContaining(['dor:acceptance', 'dor:dependencies', 'dor:blockers']),
+    );
     expect(mocks.syncTaskMirror).toHaveBeenCalledWith('member-1', '1', 'ONTASKUPDATE');
+  });
+
+  it('removes R&D history when a ready task moves to Delivery', async () => {
+    const { call, tags } = portal({
+      tags: [...readyTags, 'rnd:state:done', 'rnd:decision:requirements'],
+    });
+    const result = await updateDiscoveryTask(call, 'member-1', '1', {
+      checks: { acceptance: true },
+    });
+    expect(result.transitioned).toBe(true);
+    expect([...tags].some((tag) => tag.startsWith('rnd:'))).toBe(false);
+    expect([...tags]).toContain('flow:delivery');
+  });
+
+  it('resolves conflicting Discovery statuses through the normal selector', async () => {
+    const { call, tags } = portal({ tags: ['discovery:ready', 'discovery:rnd', 'project'] });
+    const result = await updateDiscoveryTask(call, 'member-1', '1', { status: 'initiative' });
+    expect(result.discoveryStatus).toBe('initiative');
+    expect([...tags]).toEqual(['project', 'discovery:initiative']);
   });
 
   it('removes Discovery and DoR tags when the task leaves Discovery', async () => {

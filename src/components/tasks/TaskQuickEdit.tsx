@@ -10,6 +10,7 @@ import { TextField } from '@/components/monos/TextField';
 import InlineSelect from './InlineSelect';
 import { t } from '@/lib/i18n';
 import { toLocalInputValue } from '@/lib/utils';
+import { discoveryStatusFromTags } from '@/lib/discovery-shared';
 import {
   TASK_PRIOS,
   TASK_SIZES,
@@ -100,6 +101,10 @@ export default function TaskQuickEdit({
     mutation?: () => ReturnType<typeof updateTaskField>,
   ) => {
     if (readOnly) return;
+    if (field === 'status' && discoveryStatusFromTags(task.tags || []) === 'rnd') {
+      toasts.failed(t('Статус R&D меняется в панели исследования'));
+      return;
+    }
     rememberTask(task);
     try {
       const undo = mutation ? await mutation() : await updateTaskField(task.id, field, value);

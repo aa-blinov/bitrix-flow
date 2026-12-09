@@ -11,7 +11,10 @@ import type { BxTask } from '@/types/bitrix';
 const MAX_PAGES = 5;
 
 /** Открытые задачи проекта для видов «Сроки» и «Календарь»: из зеркала, как список. */
-export function useProjectTasks(projectId: string) {
+export function useProjectTasks(
+  projectId: string,
+  options: { roadmap?: boolean; client?: string } = {},
+) {
   const [tasks, setTasks] = useState<BxTask[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [truncated, setTruncated] = useState(false);
@@ -36,7 +39,11 @@ export function useProjectTasks(projectId: string) {
           hierarchy: false,
           groupBy: 'none',
         },
-        { projectId },
+        {
+          ...(projectId === 'all' ? {} : { projectId }),
+          ...(options.roadmap ? { kind: 'root' } : {}),
+          ...(options.client && options.client !== 'all' ? { client: options.client } : {}),
+        },
         signal,
       );
     try {
@@ -66,7 +73,7 @@ export function useProjectTasks(projectId: string) {
       controller.abort();
       setFailed(true);
     }
-  }, [projectId]);
+  }, [projectId, options.roadmap, options.client]);
 
   // tasksVersion растёт после правок в карточке: срок, поменявшийся там, сразу виден здесь.
   useEffect(() => {

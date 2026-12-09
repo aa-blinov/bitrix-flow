@@ -21,6 +21,21 @@ describe('filter scopes', () => {
     expect(useKanbanStore.getState().taskFilters.creator).toBe('9');
   });
 
+  it('старый сохранённый набор получает новые поля по умолчанию', () => {
+    useKanbanStore.setState({
+      taskFilters: EMPTY_FILTERS,
+      taskFiltersByScope: { all: { creator: '9' } as any },
+      taskFiltersScope: 'other',
+    } as any);
+    useKanbanStore.getState().enterFilterScope('all', EMPTY_FILTERS);
+    expect(useKanbanStore.getState().taskFilters).toMatchObject({
+      creator: '9',
+      client: 'all',
+      size: 'all',
+      flags: 'all',
+    });
+  });
+
   it('значения из ссылки перекрывают сохранённые', () => {
     useKanbanStore.setState({
       taskFilters: EMPTY_FILTERS,

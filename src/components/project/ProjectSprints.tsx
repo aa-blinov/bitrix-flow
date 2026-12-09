@@ -2228,6 +2228,7 @@ export default function ProjectSprints({
         projectId: addProject,
         responsibleId: addAssignee || undefined,
         tags: withSizeTag([], (addSize || null) as TaskSize | null),
+        skipDiscovery: true,
       });
       if (!id) throw new Error(t('Портал не вернул созданную задачу'));
       // Задача уже создана в бэклоге. Закрываем диалог, чтобы повтор не создал дубликат.

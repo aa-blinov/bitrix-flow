@@ -126,6 +126,20 @@ export interface Bx24Task {
   releaseId?: string;
   releaseName?: string;
   releaseStatus?: string;
+  discoveryStatus?: string;
+  discoveryChecks?: Record<string, boolean>;
+  rndState?: string;
+  rndSource?: string;
+  rndLimit?: number;
+  rndInitiatorId?: string;
+  rndAcceptorId?: string;
+  rndDecision?: string;
+  isDeliveryTask?: boolean;
+  isDraftTask?: boolean;
+  isBlockedTask?: boolean;
+  isOrganizationalTask?: boolean;
+  dodChecks?: Record<string, boolean>;
+  client?: string;
   commentsCount: number;
   storyPoints?: number;
   parentId?: string;
@@ -1229,8 +1243,12 @@ export async function createProject({
   return String(result.ID || result.id || result);
 }
 
-export async function createTask(fields: any): Promise<string> {
+export async function createTask(
+  fields: any,
+  options: { skipDiscovery?: boolean } = {},
+): Promise<string> {
   const result = await bx24('tasks.task.add', {
+    ...(options.skipDiscovery ? { skipDiscovery: '1' } : {}),
     fields: JSON.stringify({
       TITLE: fields.title,
       DESCRIPTION: fields.description || '',

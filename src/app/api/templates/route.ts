@@ -1,4 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { bitrixTaskTags, tagKey } from '@/lib/task-tags';
+import {
+  hasDiscoveryStatusTag,
+  isDiscoveryReservedTag,
+  withDiscoveryStatus,
+} from '@/lib/discovery-shared';
+import { isServiceTask, isServiceSystemTag } from '@/lib/service-tasks';
 import { withMessenger } from '@/lib/messenger-api';
 import {
   normalizeTemplates,
@@ -41,6 +48,27 @@ export async function POST(req: NextRequest) {
       const template = normalizeTemplates(raw).find((item) => Number(item.id) === templateId);
       if (!template) return NextResponse.json({ error: 'NO_TEMPLATE' }, { status: 404 });
       const groupId = num(body.projectId) || Number(template.groupId) || 0;
+      const templateTags = bitrixTaskTags(template.tags);
+      if (templateTags.some((tag) => /^(sprint|release):/.test(tagKey(tag))))
+        return NextResponse.json(
+          {
+            error: 'MEMBERSHIP_TAG_CREATE_FORBIDDEN',
+            message: 'Шаблон не может задавать спринт или релиз',
+          },
+          { status: 409 },
+        );
+      if (isServiceTask(templateTags))
+        return NextResponse.json(
+          {
+            error: 'SERVICE_TASK_CREATE_FORBIDDEN',
+            message: 'Шаблон не может создавать служебную задачу',
+          },
+          { status: 409 },
+        );
+      const cleanTags = templateTags.filter(
+        (tag) => !isDiscoveryReservedTag(tag) && !isServiceSystemTag(tag),
+      );
+      const tags = withDiscoveryStatus(cleanTags, 'initiative');
       const added = await call(
         'tasks.task.add',
         {
@@ -52,7 +80,7 @@ export async function POST(req: NextRequest) {
             PRIORITY: template.priority,
             ACCOMPLICES: template.accomplices,
             AUDITORS: template.auditors,
-            TAGS: template.tags,
+            TAGS: tags,
             UF_CRM_TASK: template.crm,
           },
         },

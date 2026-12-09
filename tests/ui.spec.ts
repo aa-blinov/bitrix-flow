@@ -17,6 +17,9 @@ const SCREENS = [
   { path: '/projects/10', name: 'project-board', heading: 'Разработка API v2' },
   { path: '/projects/10?view=grid', name: 'project-grid', heading: 'Разработка API v2' },
   { path: '/releases', name: 'releases', heading: 'Релизы' },
+  { path: '/delivery', name: 'delivery', heading: 'Delivery Board' },
+  { path: '/rnd', name: 'rnd', heading: 'R&D' },
+  { path: '/roadmap', name: 'roadmap', heading: 'Roadmap' },
 ];
 
 /** Ждём, пока экран догрузит данные: иначе в кадр попадает спиннер. */

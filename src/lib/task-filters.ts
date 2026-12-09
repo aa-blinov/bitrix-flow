@@ -12,6 +12,7 @@ export type FilterFieldKey =
   | 'accomplice'
   | 'auditor'
   | 'project'
+  | 'client'
   | 'release'
   | 'stage'
   | 'tag'
@@ -22,6 +23,7 @@ export type FilterFieldKey =
   | 'prio'
   | 'taskType'
   | 'size'
+  | 'flags'
   | 'hideDone';
 
 export type FilterOption = { value: string; label: string; hint?: string };
@@ -56,6 +58,7 @@ export const EMPTY_FILTERS: FilterValues = {
   accomplice: 'all',
   auditor: 'all',
   project: 'all',
+  client: 'all',
   release: 'all',
   stage: 'all',
   tag: 'all',
@@ -66,6 +69,7 @@ export const EMPTY_FILTERS: FilterValues = {
   prio: 'all',
   taskType: 'all',
   size: 'all',
+  flags: 'all',
   hideDone: 'on',
 };
 
@@ -75,7 +79,7 @@ export function splitValues(value: string, empty: string): string[] {
 }
 
 /** Имена параметров /api/tasks/all для каждого поля фильтра. */
-const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun' | 'size'>, string> = {
+const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun'>, string> = {
   status: 'status',
   deadline: 'deadline',
   assignee: 'assigneeId',
@@ -83,6 +87,7 @@ const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun' | 'size'
   accomplice: 'accompliceId',
   auditor: 'auditorId',
   project: 'projectId',
+  client: 'client',
   release: 'releaseId',
   stage: 'stageId',
   tag: 'tag',
@@ -91,6 +96,8 @@ const QUERY_KEYS: Record<Exclude<FilterFieldKey, 'hideDone' | 'overrun' | 'size'
   kind: 'kind',
   prio: 'prio',
   taskType: 'taskType',
+  size: 'size',
+  flags: 'flag',
 };
 
 export function filterQueryParams(filters: FilterValues): Record<string, string> {
@@ -110,6 +117,7 @@ export function taskFilterFields({
   users,
   tags,
   projects,
+  clients,
   releases,
   stages,
   statusLabels,
@@ -118,6 +126,7 @@ export function taskFilterFields({
   tags: Array<{ tag: string; label: string; count: number }>;
   /** Только там, где список не привязан к одному проекту. */
   projects?: Array<{ id: string; name: string }>;
+  clients?: string[];
   releases?: Array<{ id: string; name: string; status: string }>;
   /** Только в списке проекта: на доске стадии — это колонки. */
   stages?: Array<{ id: string; name: string }>;
@@ -171,6 +180,19 @@ export function taskFilterFields({
             empty: 'all',
             multi: true,
             options: projects.map((project) => ({ value: project.id, label: project.name })),
+          },
+        ]
+      : []),
+    ...(clients?.length
+      ? [
+          {
+            key: 'client' as const,
+            label: t('Клиент'),
+            empty: 'all',
+            options: [
+              { value: 'none', label: t('Без клиента') },
+              ...clients.map((client) => ({ value: client, label: client })),
+            ],
           },
         ]
       : []),
@@ -230,6 +252,16 @@ export function taskFilterFields({
       ],
     },
     {
+      key: 'size',
+      label: t('Размер'),
+      empty: 'all',
+      multi: true,
+      options: [
+        ...['XXS', 'XS', 'S', 'M', 'L', 'XL'].map((value) => ({ value, label: value })),
+        { value: 'none', label: t('Без размера') },
+      ],
+    },
+    {
       key: 'prio',
       label: t('Приоритет'),
       empty: 'all',
@@ -265,6 +297,16 @@ export function taskFilterFields({
       empty: 'off',
       toggle: true,
       options: [{ value: 'on', label: t('Переработка') }],
+    },
+    {
+      key: 'flags',
+      label: t('Флаги'),
+      empty: 'all',
+      options: [
+        { value: 'draft', label: t('Черновик') },
+        { value: 'blocked', label: t('Блокировка') },
+        { value: 'organizational', label: t('Организационное закрытие') },
+      ],
     },
     {
       key: 'hideDone',

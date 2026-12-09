@@ -27,6 +27,7 @@ import {
   sprintIdFromTags,
 } from '@/lib/sprint-shared';
 import { releaseIdFromTags } from '@/lib/release-shared';
+import { parseRndDescription } from '@/lib/workflow-shared';
 import { t } from '@/lib/i18n';
 
 const missingLabel = (key: DiscoveryDoRMissing) => {
@@ -39,6 +40,7 @@ const missingLabel = (key: DiscoveryDoRMissing) => {
     dependencies: t('Зависимости'),
     blockers: t('Блокирующие вопросы'),
     size: t('Оценка и размер'),
+    draft: t('Снять пометку «Черновик»'),
   };
   return labels[key];
 };
@@ -66,7 +68,11 @@ export default function DiscoveryTaskFields({ task }: { task: BxTask }) {
     },
     { id: 'kind', label: t('Тип задачи определён'), done: Boolean(kindFromTags(tags)) },
     { id: 'prio', label: t('Приоритет установлен'), done: Boolean(prioFromTags(tags)) },
-    { id: 'requirements', label: t('Требования описаны'), done: Boolean(task.description.trim()) },
+    {
+      id: 'requirements',
+      label: t('Требования описаны'),
+      done: Boolean(parseRndDescription(task.description).base.trim()),
+    },
     {
       id: 'size',
       label: t('Оценка и размер получены'),
@@ -103,7 +109,7 @@ export default function DiscoveryTaskFields({ task }: { task: BxTask }) {
         variant="boxed"
         aria-label={t('Статус Discovery')}
         value={status || ''}
-        disabled={saving || inSprint || inRelease}
+        disabled={saving || inSprint || inRelease || status === 'rnd'}
         onChange={(event) =>
           void save({ status: (event.target.value || null) as DiscoveryStatus | null })
         }
@@ -118,6 +124,11 @@ export default function DiscoveryTaskFields({ task }: { task: BxTask }) {
           <Notice tone="danger">
             {t('У задачи несколько статусов Discovery. Выберите один.')}
           </Notice>
+        </div>
+      )}
+      {status === 'rnd' && (
+        <div className="mt-2">
+          <Notice>{t('R&D завершается через панель R&D и решение по результату')}</Notice>
         </div>
       )}
       {inSprint && (

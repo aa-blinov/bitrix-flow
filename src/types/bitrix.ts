@@ -3,6 +3,7 @@ export interface BxTask {
   /** Ключ группы при серверной группировке грида. */
   groupKey?: string;
   projectId: string;
+  projectName?: string;
   title: string;
   description: string;
   status: TaskStatus;
@@ -20,6 +21,20 @@ export interface BxTask {
   releaseId?: string;
   releaseName?: string;
   releaseStatus?: string;
+  discoveryStatus?: string;
+  discoveryChecks?: Record<string, boolean>;
+  rndState?: string;
+  rndSource?: string;
+  rndLimit?: number;
+  rndInitiatorId?: string;
+  rndAcceptorId?: string;
+  rndDecision?: string;
+  isDeliveryTask?: boolean;
+  isDraftTask?: boolean;
+  isBlockedTask?: boolean;
+  isOrganizationalTask?: boolean;
+  dodChecks?: Record<string, boolean>;
+  client?: string;
   createdDate: string;
   updatedDate: string;
   dueDate?: string;

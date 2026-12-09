@@ -22,10 +22,14 @@ import {
 } from '@/lib/discovery-shared';
 import { isServiceSystemTag } from '@/lib/service-tasks';
 import {
+  KIND_LABELS,
+  TASK_KINDS,
   TASK_PRIOS,
   TASK_SIZES,
+  withKindTag,
   withPrioTag,
   withSizeTag,
+  type TaskKind,
   type TaskPrio,
   type TaskSize,
 } from '@/lib/sprint-shared';
@@ -40,6 +44,8 @@ type Props = {
   hideButton?: boolean;
   onClose?: () => void;
   discoveryStatus?: DiscoveryStatus;
+  /** Создание уже готовой Delivery-задачи мимо Discovery. */
+  skipDiscovery?: boolean;
 };
 
 export default function QuickCreateTask({
@@ -50,6 +56,7 @@ export default function QuickCreateTask({
   hideButton,
   onClose,
   discoveryStatus,
+  skipDiscovery = false,
 }: Props) {
   const projects = useKanbanStore((state) => state.projects);
   const users = useKanbanStore((state) => state.users);
@@ -74,6 +81,7 @@ export default function QuickCreateTask({
   const [assigneeId, setAssigneeId] = useState(currentUser.id || '');
   const [deadline, setDeadline] = useState('');
   const [prio, setPrio] = useState('');
+  const [kind, setKind] = useState('');
   const [size, setSize] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [another, setAnother] = useState(false);
@@ -106,24 +114,29 @@ export default function QuickCreateTask({
         deadline: deadline || undefined,
         tags: withDiscoveryStatus(
           withSizeTag(
-            withPrioTag(
-              tagsText
-                .split(',')
-                .map((tag) => tag.trim())
-                .filter((tag) => tag && !isDiscoveryReservedTag(tag) && !isServiceSystemTag(tag)),
-              (prio || null) as TaskPrio | null,
+            withKindTag(
+              withPrioTag(
+                tagsText
+                  .split(',')
+                  .map((tag) => tag.trim())
+                  .filter((tag) => tag && !isDiscoveryReservedTag(tag) && !isServiceSystemTag(tag)),
+                (prio || null) as TaskPrio | null,
+              ),
+              (kind || null) as TaskKind | null,
             ),
             (size || null) as TaskSize | null,
           ),
-          discoveryStatus ?? null,
+          skipDiscovery ? null : (discoveryStatus ?? 'initiative'),
         ),
         projectId,
+        skipDiscovery,
       });
       toasts.saved(t('Задача создана'));
       setTitle('');
       setDescription('');
       setDeadline('');
       setPrio('');
+      setKind('');
       setSize('');
       setTagsText('');
       // Пачка задач подряд: проект и исполнитель остаются, окно не закрывается.
@@ -205,6 +218,16 @@ export default function QuickCreateTask({
               value={assigneeId}
               onChange={(event) => setAssigneeId(event.target.value)}
               options={users.map((user) => ({ value: user.id, label: user.name }))}
+            />
+            <SelectField
+              variant="boxed"
+              label={t('Тип задачи')}
+              value={kind}
+              onChange={(event) => setKind(event.target.value)}
+              options={[
+                { value: '', label: '—' },
+                ...TASK_KINDS.map((value) => ({ value, label: t(KIND_LABELS[value]) })),
+              ]}
             />
             <SelectField
               variant="boxed"

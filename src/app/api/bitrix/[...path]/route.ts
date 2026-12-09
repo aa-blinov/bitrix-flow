@@ -4,10 +4,12 @@ import { getDb } from '@/lib/mongo';
 import { serverCache, invalidateByPrefix } from '@/lib/server-cache';
 import { postBitrixJson } from '@/lib/bitrix-request';
 import { bitrixErrorMessage, getPayload } from '@/lib/bitrix-payload';
-import { getAuthorizedPerson } from '@/lib/authorized-member';
+import { getAuthorizedMemberId, getAuthorizedPerson } from '@/lib/authorized-member';
 import { findPersonToken } from '@/lib/people';
 import { sessionCookie } from '@/lib/session';
 import { isMockEnabled, mockHandle } from '@/lib/mock-b24';
+import { saveTaskMirror } from '@/lib/task-mirror';
+import { invalidateTaskMirrorVersion } from '@/lib/task-mirror-query';
 import { bitrixTaskTags, tagKey } from '@/lib/task-tags';
 import { assertSafeTaskTagUpdate, assertSprintProjectChange, SprintError } from '@/lib/sprints';
 import {
@@ -17,7 +19,13 @@ import {
 } from '@/lib/discovery';
 import { withSprintLock, withTaskTagLock } from '@/lib/sprint-lock';
 import { assertReleaseTagsUnchanged, ReleaseError } from '@/lib/releases';
-import { discoveryStatusFromTags } from '@/lib/discovery-shared';
+import { assertRndFieldsUnchanged, RndError } from '@/lib/rnd';
+import { assertTaskCanComplete, WorkflowError } from '@/lib/task-workflow';
+import {
+  discoveryStatusFromTags,
+  hasDiscoveryStatusTag,
+  withDiscoveryStatus,
+} from '@/lib/discovery-shared';
 import {
   assertNoServiceTaskCreate,
   assertServiceTaskNotDeleted,
@@ -25,6 +33,7 @@ import {
   assertServiceTaskStatusNotChanged,
   assertServiceTaskTagUpdate,
   assertServiceTaskUpdateAllowed,
+  isServiceTask,
   ServiceTaskError,
 } from '@/lib/service-tasks';
 
@@ -366,6 +375,36 @@ async function handleRequest(req: NextRequest, method: string) {
       return NextResponse.json({ error: 'NOT_MOCKED', method }, { status: 501 });
     }
 
+    if (
+      [
+        'tasks.task.add',
+        'tasks.task.update',
+        'tasks.task.start',
+        'tasks.task.complete',
+        'tasks.task.pause',
+        'tasks.task.defer',
+        'tasks.task.renew',
+        'tasks.task.approve',
+        'tasks.task.disapprove',
+      ].includes(method)
+    ) {
+      const mockResult = result as { task?: { id?: string | number }; id?: string | number };
+      const taskId = String(
+        (method === 'tasks.task.add' ? (mockResult.task?.id ?? mockResult.id) : params.taskId) ||
+          '',
+      );
+      const memberId =
+        (await getAuthorizedMemberId(req.cookies.get(sessionCookie.name)?.value)) ||
+        req.headers.get('x-member-id') ||
+        'test-member';
+      if (taskId) {
+        const full = mockHandle('tasks.task.get', { taskId }) as any;
+        const task = full?.task ?? full;
+        if (task) await saveTaskMirror(memberId, task);
+        invalidateTaskMirrorVersion(memberId);
+      }
+    }
+
     // Маппинг для совместимости с UI: bitrix-style ответа в result.
     if (method === 'task.stages.get') {
       const stages = Array.isArray(result) ? result : Object.values(result || {});
@@ -528,8 +567,10 @@ async function handleRequest(req: NextRequest, method: string) {
     }
     if (method === 'tasks.task.add' && params.fields) {
       const fields = JSON.parse(params.fields || '{}');
+      const skipDiscovery = params.skipDiscovery === '1';
+      delete params.skipDiscovery;
       try {
-        const tags = bitrixTaskTags(fields.TAGS);
+        let tags = bitrixTaskTags(fields.TAGS);
         assertNoServiceTaskCreate(tags, person.user.role === 'admin');
         if (tags.some((tag) => /^(sprint|release):/.test(tagKey(tag))))
           return NextResponse.json(
@@ -539,6 +580,10 @@ async function handleRequest(req: NextRequest, method: string) {
             },
             { status: 409 },
           );
+        if (!skipDiscovery && !isServiceTask(tags) && !hasDiscoveryStatusTag(tags))
+          tags = withDiscoveryStatus(tags, 'initiative');
+        fields.TAGS = tags;
+        params.fields = JSON.stringify(fields);
       } catch (error) {
         if (error instanceof ServiceTaskError)
           return NextResponse.json(
@@ -558,13 +603,29 @@ async function handleRequest(req: NextRequest, method: string) {
             params.taskId,
             false,
           );
-        if (
+        const changesStatus =
           fields.STATUS !== undefined ||
           fields.status !== undefined ||
           fields.SUB_STATUS !== undefined ||
-          fields.subStatus !== undefined
-        )
+          fields.subStatus !== undefined;
+        await assertRndFieldsUnchanged(
+          (nextMethod, nextParams) =>
+            callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+          params.taskId,
+          {
+            status: changesStatus,
+            estimate: fields.TIME_ESTIMATE !== undefined,
+            description: fields.DESCRIPTION !== undefined,
+          },
+        );
+        if (changesStatus)
           await assertServiceTaskStatusNotChanged(
+            (nextMethod, nextParams) =>
+              callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+            params.taskId,
+          );
+        if (String(fields.STATUS ?? fields.status ?? '') === '5')
+          await assertTaskCanComplete(
             (nextMethod, nextParams) =>
               callBitrix24(token, nextMethod, nextParams as Record<string, string>),
             params.taskId,
@@ -629,7 +690,9 @@ async function handleRequest(req: NextRequest, method: string) {
           error instanceof SprintError ||
           error instanceof DiscoveryError ||
           error instanceof ServiceTaskError ||
-          error instanceof ReleaseError
+          error instanceof ReleaseError ||
+          error instanceof RndError ||
+          error instanceof WorkflowError
         )
           return NextResponse.json(
             { error: error.portalCode, message: error.message, ...(error.details || {}) },
@@ -650,7 +713,26 @@ async function handleRequest(req: NextRequest, method: string) {
           'tasks.task.disapprove',
         ].includes(method);
         if (statusMutation && params.taskId) {
-          const mutate = () => callBitrix24(token, method, params);
+          const mutate = async () => {
+            await assertServiceTaskStatusNotChanged(
+              (nextMethod, nextParams) =>
+                callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+              params.taskId,
+            );
+            if (method === 'tasks.task.complete' || method === 'tasks.task.approve')
+              await assertTaskCanComplete(
+                (nextMethod, nextParams) =>
+                  callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+                params.taskId,
+              );
+            await assertRndFieldsUnchanged(
+              (nextMethod, nextParams) =>
+                callBitrix24(token, nextMethod, nextParams as Record<string, string>),
+              params.taskId,
+              { status: true },
+            );
+            return callBitrix24(token, method, params);
+          };
           result = await withSprintLock(memberId, 'release:global', () =>
             withTaskTagLock(memberId, params.taskId, mutate),
           );
@@ -716,6 +798,11 @@ async function handleRequest(req: NextRequest, method: string) {
       }
     }
   } catch (error) {
+    if (error instanceof RndError || error instanceof WorkflowError)
+      return NextResponse.json(
+        { error: error.portalCode, message: error.message, ...(error.details || {}) },
+        { status: error.status },
+      );
     const message = error instanceof Error ? error.message : 'Bitrix24 request failed';
     const timedOut = message === 'BITRIX24_TIMEOUT';
     return NextResponse.json(

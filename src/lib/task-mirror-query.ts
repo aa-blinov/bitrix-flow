@@ -235,7 +235,7 @@ const sizeTagValues = {
         input: systemTagKeys,
         as: 'tag',
         // Размер теперь обычный тег (`xs`), старое `size:xs` читаем тоже.
-        cond: { $regexMatch: { input: '$$tag', regex: '^(size:)?(xs|s|m|l)$' } },
+        cond: { $regexMatch: { input: '$$tag', regex: '^(size:)?(xxs|xs|s|m|l|xl)$' } },
       },
     },
     as: 'tag',
@@ -314,6 +314,58 @@ export const normalizedDiscoveryFields = {
   discoveryChecks: Object.fromEntries(
     DISCOVERY_CHECKS.map((check) => [check.id, { $in: [check.tag, systemTagKeys] }]),
   ),
+};
+
+const workflowValue = (prefix: string, pattern: string) => ({
+  $let: {
+    vars: {
+      found: {
+        $map: {
+          input: {
+            $filter: {
+              input: systemTagKeys,
+              as: 'tag',
+              cond: { $regexMatch: { input: '$$tag', regex: `^${prefix}(${pattern})$` } },
+            },
+          },
+          as: 'tag',
+          in: { $substrCP: ['$$tag', prefix.length, 64] },
+        },
+      },
+    },
+    in: {
+      $cond: [
+        { $eq: [{ $size: { $setUnion: ['$$found'] } }, 1] },
+        { $arrayElemAt: [{ $setUnion: ['$$found'] }, 0] },
+        null,
+      ],
+    },
+  },
+});
+
+export const normalizedWorkflowFields = {
+  rndState: workflowValue('rnd:state:', 'queue|active|review|done|parked'),
+  rndSource: workflowValue('rnd:source:', 'product|market|tech'),
+  rndLimit: {
+    $convert: {
+      input: workflowValue('rnd:limit:', '[0-9]{1,3}(?:\\.[0-9]{1,2})?'),
+      to: 'double',
+      onError: null,
+      onNull: null,
+    },
+  },
+  rndInitiatorId: workflowValue('rnd:initiator:', '[0-9]{1,12}'),
+  rndAcceptorId: workflowValue('rnd:acceptor:', '[0-9]{1,12}'),
+  rndDecision: workflowValue('rnd:decision:', 'requirements|initiative|delivery|closed'),
+  isDeliveryTask: { $in: ['flow:delivery', systemTagKeys] },
+  isDraftTask: { $in: ['flow:draft', systemTagKeys] },
+  isBlockedTask: { $in: ['flow:blocked', systemTagKeys] },
+  isOrganizationalTask: { $in: ['flow:organizational', systemTagKeys] },
+  dodChecks: {
+    tested: { $in: ['dod:tested', systemTagKeys] },
+    docs: { $in: ['dod:docs', systemTagKeys] },
+    accepted: { $in: ['dod:accepted', systemTagKeys] },
+  },
 };
 
 const releaseTagIds = {
@@ -454,6 +506,7 @@ export function taskMergeStages(memberId: string): Record<string, unknown>[] {
         ...normalizedSprintFields,
         ...normalizedReleaseFields,
         ...normalizedDiscoveryFields,
+        ...normalizedWorkflowFields,
         deadlineDate: {
           $convert: { input: '$deadline', to: 'date', onError: null, onNull: null },
         },
@@ -493,7 +546,7 @@ function mergeRows(): Record<string, unknown> {
 // и пересобирается, только когда меняются исходные: отпечаток это число записей и последние
 // метки времени обеих коллекций, его подсчёт стоит миллисекунды. Все записи в task_mirror
 // и tasks ставят updated_at или synced_at, на этом держится свежесть.
-const MIRROR_SCHEMA_VERSION = 3;
+const MIRROR_SCHEMA_VERSION = 4;
 const built = new Map<string, string>();
 const pending = new Map<string, { version: string; done: Promise<void> }>();
 
@@ -514,6 +567,11 @@ async function ensureMergedIndexes(db: Db, memberId: string) {
     { isServiceTask: 1 },
     { discoveryStatus: 1 },
     { groupId: 1, discoveryStatus: 1 },
+    { rndState: 1 },
+    { rndSource: 1 },
+    { isDeliveryTask: 1 },
+    { isDraftTask: 1 },
+    { isBlockedTask: 1 },
     { responsibleId: 1 },
     { deadlineDate: 1 },
     { changedAt: -1 },

@@ -15,6 +15,8 @@ import {
   Users,
   FlaskConical,
   Rocket,
+  CalendarDays,
+  SquareKanban,
 } from 'lucide-react';
 import { Modal } from '@/components/monos/Modal';
 import { Kbd } from '@/components/monos/Kbd';
@@ -39,7 +41,10 @@ type Command = {
 const NAVIGATION = [
   { path: '/my-tasks', label: 'Мои задачи', icon: ListTodo },
   { path: '/all-tasks', label: 'Все задачи', icon: CheckSquare2 },
+  { path: '/delivery', label: 'Delivery Board', icon: SquareKanban },
   { path: '/discovery', label: 'Discovery Board', icon: FlaskConical },
+  { path: '/rnd', label: 'R&D', icon: FlaskConical },
+  { path: '/roadmap', label: 'Roadmap', icon: CalendarDays },
   { path: '/releases', label: 'Релизы', icon: Rocket },
   { path: '/projects-summary', label: 'Сводка проектов', icon: FolderKanban },
   { path: '/sprints', label: 'Спринты', icon: Users },

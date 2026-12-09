@@ -7,6 +7,7 @@ import {
   normalizedReleaseFields,
   normalizedSprintFields,
   normalizedTaskFields,
+  normalizedWorkflowFields,
   taskMergeStages,
   timezoneOffsetString,
 } from './task-mirror-query';
@@ -77,7 +78,7 @@ describe('normalized sprint fields', () => {
       $in: [SPRINT_SERVICE_TAG, expect.anything()],
     });
     expect(JSON.stringify(normalizedSprintFields.sprintId)).toContain('^sprint:[0-9]{1,12}$');
-    expect(JSON.stringify(normalizedSprintFields.size)).toContain('^(size:)?(xs|s|m|l)$');
+    expect(JSON.stringify(normalizedSprintFields.size)).toContain('^(size:)?(xxs|xs|s|m|l|xl)$');
     expect(JSON.stringify(normalizedSprintFields.hasSprintTag)).toContain('^sprint:');
   });
 });
@@ -91,6 +92,23 @@ describe('normalized discovery fields', () => {
       $set: Record<string, unknown>;
     }>;
     expect(setStages.some((stage) => 'discoveryStatus' in stage.$set)).toBe(true);
+  });
+});
+
+describe('normalized workflow fields', () => {
+  it('derives R&D scalars, flow flags and DoD from native tags', () => {
+    expect(JSON.stringify(normalizedWorkflowFields.rndState)).toContain('rnd:state:');
+    expect(JSON.stringify(normalizedWorkflowFields.rndLimit)).toContain('rnd:limit:');
+    expect(normalizedWorkflowFields.isDeliveryTask).toEqual({
+      $in: ['flow:delivery', expect.anything()],
+    });
+    expect(normalizedWorkflowFields.isDraftTask).toEqual({
+      $in: ['flow:draft', expect.anything()],
+    });
+    expect(normalizedWorkflowFields.dodChecks).toMatchObject({
+      tested: { $in: ['dod:tested', expect.anything()] },
+      accepted: { $in: ['dod:accepted', expect.anything()] },
+    });
   });
 });
 

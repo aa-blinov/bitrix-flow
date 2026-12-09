@@ -44,6 +44,7 @@ function toTaskListItem(task: any) {
     timeSpentInLogs: Number(task.timeSpentInLogs ?? task.TIME_SPENT_IN_LOGS) || 0,
     groupId: String(task.group?.id || task.groupId || task.GROUP_ID || '0'),
     groupName: task.group?.name || task.groupName || task.GROUP_NAME || '',
+    client: task.client || '',
     responsibleId: String(task.responsible?.id || task.responsibleId || task.RESPONSIBLE_ID || ''),
     responsibleName: task.responsible?.name || task.responsibleName || task.RESPONSIBLE_NAME || '',
     responsibleIcon: usableAvatar(task.responsible?.icon || task.responsibleIcon),
@@ -68,6 +69,17 @@ function toTaskListItem(task: any) {
     releaseStatus: task.releaseStatus ? String(task.releaseStatus) : undefined,
     discoveryStatus: task.discoveryStatus || undefined,
     discoveryChecks: task.discoveryChecks || undefined,
+    rndState: task.rndState || (task.discoveryStatus === 'rnd' ? 'queue' : undefined),
+    rndSource: task.rndSource || undefined,
+    rndLimit: task.rndLimit ?? undefined,
+    rndInitiatorId: task.rndInitiatorId || undefined,
+    rndAcceptorId: task.rndAcceptorId || undefined,
+    rndDecision: task.rndDecision || undefined,
+    isDeliveryTask: Boolean(task.isDeliveryTask),
+    isDraftTask: Boolean(task.isDraftTask),
+    isBlockedTask: Boolean(task.isBlockedTask),
+    isOrganizationalTask: Boolean(task.isOrganizationalTask),
+    dodChecks: task.dodChecks || undefined,
     storyPoints: Number(task.storyPoints ?? task.story_points) || undefined,
   };
 }
@@ -116,6 +128,23 @@ function releaseStages(memberId: string) {
   ] as Record<string, unknown>[];
 }
 
+// Клиент живёт в реестре проектов, а не в задаче. JOIN делаем на каждом запросе,
+// чтобы смена клиента не требовала пересборки зеркала задач.
+function clientStage() {
+  return [
+    {
+      $lookup: {
+        from: 'project_status',
+        localField: 'groupId',
+        foreignField: 'projectId',
+        as: '__client',
+      },
+    },
+    { $set: { client: { $ifNull: [{ $first: '$__client.client' }, ''] } } },
+    { $unset: '__client' },
+  ] as Record<string, unknown>[];
+}
+
 // $replaceWith: '$data' теряет поля, посчитанные по пути (спринт, релиз, группа), поэтому
 // возвращаем задачу вместе с ними.
 function taskWithExtras(extra: Record<string, unknown> = {}) {
@@ -132,6 +161,18 @@ function taskWithExtras(extra: Record<string, unknown> = {}) {
           releaseStatus: '$releaseStatus',
           discoveryStatus: '$discoveryStatus',
           discoveryChecks: '$discoveryChecks',
+          rndState: '$rndState',
+          rndSource: '$rndSource',
+          rndLimit: '$rndLimit',
+          rndInitiatorId: '$rndInitiatorId',
+          rndAcceptorId: '$rndAcceptorId',
+          rndDecision: '$rndDecision',
+          isDeliveryTask: '$isDeliveryTask',
+          isDraftTask: '$isDraftTask',
+          isBlockedTask: '$isBlockedTask',
+          isOrganizationalTask: '$isOrganizationalTask',
+          dodChecks: '$dodChecks',
+          client: '$client',
           ...extra,
         },
       ],
@@ -150,6 +191,16 @@ function groupingStages(groupBy: string, today: Date) {
         groupKey: { $ifNull: ['$groupId', '0'] },
         groupLabel: { $cond: [noProject, 'Без проекта', { $ifNull: ['$groupName', ''] }] },
         groupOrder: { $cond: [noProject, 1, 0] },
+      },
+    };
+  }
+  if (groupBy === 'client') {
+    const noClient = { $in: [{ $ifNull: ['$client', ''] }, ['', null]] };
+    return {
+      fields: {
+        groupKey: { $ifNull: ['$client', ''] },
+        groupLabel: { $cond: [noClient, 'Без клиента', '$client'] },
+        groupOrder: { $cond: [noClient, 1, 0] },
       },
     };
   }
@@ -285,8 +336,14 @@ export async function GET(req: NextRequest) {
   const priority = req.nextUrl.searchParams.get('priority') || 'all';
   const prio = req.nextUrl.searchParams.get('prio') || 'all';
   const taskType = req.nextUrl.searchParams.get('taskType') || 'all';
+  const size = req.nextUrl.searchParams.get('size') || 'all';
   const discovery = req.nextUrl.searchParams.get('discovery') === '1';
   const discoveryStatus = req.nextUrl.searchParams.get('discoveryStatus') || 'all';
+  const delivery = req.nextUrl.searchParams.get('delivery') === '1';
+  const rndState = req.nextUrl.searchParams.get('rndState') || 'all';
+  const rndSource = req.nextUrl.searchParams.get('rndSource') || 'all';
+  const client = req.nextUrl.searchParams.get('client') || 'all';
+  const flag = req.nextUrl.searchParams.get('flag') || 'all';
   const includeDiscoveryConflicts =
     req.nextUrl.searchParams.get('includeDiscoveryConflicts') === '1';
   const hasDeadline = req.nextUrl.searchParams.get('hasDeadline') === 'true';
@@ -468,12 +525,49 @@ export async function GET(req: NextRequest) {
       else filter.discoveryStatus = discoveryStatus;
     } else return NextResponse.json({ error: 'BAD_DISCOVERY_STATUS' }, { status: 400 });
   }
+  if (delivery) {
+    filter.$and = [
+      ...(filter.$and || []),
+      { $or: [{ isDeliveryTask: true }, { isDiscoveryTask: false }] },
+    ];
+  }
+  if (rndState !== 'all') {
+    if (!['queue', 'active', 'review', 'done', 'parked'].includes(rndState))
+      return NextResponse.json({ error: 'BAD_RND_STATE' }, { status: 400 });
+    filter.rndState = rndState;
+  }
+  if (rndSource !== 'all') {
+    if (!['product', 'market', 'tech'].includes(rndSource))
+      return NextResponse.json({ error: 'BAD_RND_SOURCE' }, { status: 400 });
+    filter.rndSource = rndSource;
+  }
+  if (client !== 'all') {
+    if (client === 'none')
+      filter.$and = [
+        ...(filter.$and || []),
+        { $expr: { $in: [{ $ifNull: ['$client', ''] }, ['', null]] } },
+      ];
+    else filter.client = client;
+  }
+  if (flag !== 'all') {
+    const field =
+      flag === 'draft'
+        ? 'isDraftTask'
+        : flag === 'blocked'
+          ? 'isBlockedTask'
+          : flag === 'organizational'
+            ? 'isOrganizationalTask'
+            : null;
+    if (!field) return NextResponse.json({ error: 'BAD_FLOW_FLAG' }, { status: 400 });
+    filter[field] = true;
+  }
   // Теги живут в тексте задачи, а не отдельным полем, поэтому фильтруем
   // выражением по названию и описанию — тем же разбором, что и в UI.
   // Приоритет P и тип работы считает пайплайн из тегов; «none» это задачи без значения.
   for (const [field, value] of [
     ['prio', prio],
     ['taskType', taskType],
+    ['size', size],
   ] as const) {
     if (value === 'all') continue;
     const picked = many(value);
@@ -658,7 +752,13 @@ export async function GET(req: NextRequest) {
     const result = await db
       .collection('task_mirror')
       .aggregate(
-        [...stages, ...sprintStages(memberId), ...releaseStages(memberId), { $facet: facet }],
+        [
+          ...stages,
+          ...clientStage(),
+          ...sprintStages(memberId),
+          ...releaseStages(memberId),
+          { $facet: facet },
+        ],
         { allowDiskUse: true },
       )
       .next();
@@ -687,6 +787,7 @@ export async function GET(req: NextRequest) {
       .aggregate(
         [
           ...stages,
+          ...clientStage(),
           { $match: filter },
           ...sprintStages(memberId),
           ...releaseStages(memberId),
@@ -711,6 +812,7 @@ export async function GET(req: NextRequest) {
     .aggregate(
       [
         ...stages,
+        ...clientStage(),
         { $match: filter },
         ...sprintStages(memberId),
         ...releaseStages(memberId),
@@ -791,6 +893,7 @@ export async function GET(req: NextRequest) {
         .collection('task_mirror')
         .aggregate([
           ...stages,
+          ...clientStage(),
           { $match: { taskId: { $in: missing } } },
           ...sprintStages(memberId),
           ...releaseStages(memberId),

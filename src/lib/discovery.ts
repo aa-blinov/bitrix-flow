@@ -3,22 +3,28 @@ import { bitrixTaskTags, tagKey } from './task-tags';
 import { saveTaskMirror, syncTaskMirror } from './task-mirror';
 import { isMockEnabled, mockHandle } from './mock-b24';
 import { invalidateByPrefix } from './server-cache';
-import { withTaskTagLock } from './sprint-lock';
+import { withSprintLock, withTaskTagLock } from './sprint-lock';
 import {
   DISCOVERY_CHECKS,
   DISCOVERY_STAGES,
   discoveryChecksFromTags,
   discoveryDoR,
   discoveryStatusFromTags,
+  hasDiscoveryStageTag,
+  hasDiscoveryStatusTag,
   isDiscoveryReservedTag,
   withDiscoveryCheck,
   withDiscoveryStatus,
+  withoutDiscoveryStatusTags,
   withoutDiscoveryTags,
   type DiscoveryCheck,
   type DiscoveryChecks,
   type DiscoveryStatus,
 } from './discovery-shared';
-import { sprintIdFromTags } from './sprint-shared';
+import { sprintIdFromTags, withSprintTag } from './sprint-shared';
+import { withReleaseTag } from './release-shared';
+import { isServiceTask } from './service-tasks';
+import { FLOW_DELIVERY_TAG, withoutRndTags, withFlowTag, withRndState } from './workflow-shared';
 import type { Call as SprintCall } from './sprints';
 
 export type DiscoveryCall = SprintCall;
@@ -74,6 +80,7 @@ async function readTask(call: DiscoveryCall, taskId: string) {
 }
 
 async function refreshMirror(memberId: string, taskId: string) {
+  invalidateByPrefix(`${memberId}:`);
   if (isMockEnabled()) {
     const response = mockHandle('tasks.task.get', { taskId: String(taskId) }) as any;
     const task = response?.task ?? response;
@@ -81,7 +88,6 @@ async function refreshMirror(memberId: string, taskId: string) {
   } else {
     await syncTaskMirror(memberId, taskId, 'ONTASKUPDATE');
   }
-  invalidateByPrefix(`${memberId}:`);
 }
 
 function validateInput(input: UpdateDiscoveryInput) {
@@ -127,13 +133,36 @@ export async function updateDiscoveryTask(
     )
       throw new DiscoveryError('RELEASE_IN_DISCOVERY', 'Сначала уберите задачу из релиза');
     const currentStatus = discoveryStatusFromTags(tags);
-    if (!currentStatus && input.status === undefined)
+    const inDiscovery = hasDiscoveryStatusTag(tags);
+    if (!currentStatus && !inDiscovery && (input.status === undefined || input.status === null))
       throw new DiscoveryError('NOT_DISCOVERY', 'Задача не находится в Discovery', 409);
+    if (!currentStatus && !inDiscovery && input.status !== undefined && input.status !== null)
+      throw new DiscoveryError(
+        'DISCOVERY_RETURN_REQUIRED',
+        'Для возврата из Delivery используйте действие «Вернуть в Discovery»',
+        409,
+      );
+    if (currentStatus === 'rnd' && input.status !== undefined && input.status !== 'rnd')
+      throw new DiscoveryError(
+        'RND_DECISION_REQUIRED',
+        'Сначала завершите R&D и выберите решение',
+        409,
+      );
+    if (isServiceTask(tags))
+      throw new DiscoveryError(
+        'SERVICE_TASK_DISCOVERY',
+        'Служебную задачу нельзя переводить в Discovery',
+        409,
+      );
 
     let nextTags = [...tags];
     if (input.status === null) nextTags = withoutDiscoveryTags(nextTags);
     else {
       if (input.status !== undefined) nextTags = withDiscoveryStatus(nextTags, input.status);
+      if (input.status === 'rnd') {
+        nextTags = withoutRndTags(nextTags);
+        nextTags = withRndState(nextTags, 'queue');
+      }
       for (const [check, checked] of Object.entries(input.checks || {}))
         nextTags = withDiscoveryCheck(nextTags, check as DiscoveryCheck, Boolean(checked));
     }
@@ -145,7 +174,12 @@ export async function updateDiscoveryTask(
       tags: nextTags,
     });
     const transitioned = status === 'ready' && dor.ready && taskStatus(task) !== '5';
-    if (transitioned) nextTags = withoutDiscoveryTags(nextTags);
+    if (transitioned) {
+      nextTags = withoutDiscoveryStatusTags(nextTags);
+      nextTags = withoutRndTags(nextTags);
+      nextTags = withFlowTag(nextTags, FLOW_DELIVERY_TAG, true);
+      nextTags = withFlowTag(nextTags, 'flow:draft', false);
+    }
 
     if (nextTags.join('\n') !== tags.join('\n')) {
       const updated = await call(
@@ -164,6 +198,66 @@ export async function updateDiscoveryTask(
   });
 }
 
+export async function returnTaskToDiscovery(
+  call: DiscoveryCall,
+  memberId: string,
+  taskId: string,
+  reason: string,
+) {
+  const cleanReason = String(reason || '')
+    .trim()
+    .slice(0, 2000);
+  if (!cleanReason)
+    throw new DiscoveryError('RETURN_REASON_REQUIRED', 'Укажите причину возврата', 400);
+  return withSprintLock(memberId, 'release:global', () =>
+    withTaskTagLock(memberId, taskId, async () => {
+      const { task, tags } = await readTask(call, taskId);
+      if (taskStatus(task) === '5')
+        throw new DiscoveryError(
+          'DISCOVERY_TASK_CLOSED',
+          'Сначала возобновите закрытую задачу',
+          409,
+        );
+      if (isServiceTask(tags))
+        throw new DiscoveryError(
+          'SERVICE_TASK_RETURN',
+          'Служебную задачу нельзя вернуть в Discovery',
+          409,
+        );
+      if (hasDiscoveryStageTag(tags, 'rnd'))
+        throw new DiscoveryError(
+          'RND_DECISION_REQUIRED',
+          'Сначала завершите R&D и выберите решение',
+          409,
+        );
+      let nextTags = withoutDiscoveryTags(tags);
+      nextTags = withSprintTag(nextTags, null);
+      nextTags = withReleaseTag(nextTags, null);
+      nextTags = withFlowTag(nextTags, FLOW_DELIVERY_TAG, false);
+      nextTags = withDiscoveryStatus(nextTags, 'initiative');
+      const updated = await call(
+        'tasks.task.update',
+        { taskId: Number(taskId), fields: { TAGS: nextTags } },
+        true,
+        true,
+      );
+      if (updated === false || updated?.result === false)
+        throw new DiscoveryError('TAG_UPDATE_FAILED', 'Не удалось вернуть задачу в Discovery', 502);
+      await call(
+        'tasks.task.chat.message.send',
+        { fields: { taskId: Number(taskId), text: `Возврат в Discovery: ${cleanReason}` } },
+        true,
+        true,
+        true,
+      ).catch((error) => console.error('[discovery] return comment failed', error));
+      await refreshMirror(memberId, taskId).catch((error) =>
+        console.error('[discovery] mirror refresh failed', error),
+      );
+      return result(taskId, nextTags, false);
+    }),
+  );
+}
+
 export async function maybeTransitionDiscovery(
   memberId: string,
   taskId: string,
@@ -175,7 +269,8 @@ export async function maybeTransitionDiscovery(
       bx24OAuth(memberId, method, params, { parallel: !mutation, json, v3 }));
   return withTaskTagLock(memberId, taskId, async () => {
     const { task, tags } = await readTask(run, taskId);
-    if (taskStatus(task) === '5' || hasSprint(tags)) return null;
+    if (taskStatus(task) === '5' || hasSprint(tags) || isServiceTask(tags)) return null;
+    if (tags.some((tag) => !tag.startsWith('#') && tagKey(tag).startsWith('release:'))) return null;
     if (discoveryStatusFromTags(tags) !== 'ready') return null;
     const dor = discoveryDoR({
       projectId: taskProjectId(task),
@@ -183,7 +278,10 @@ export async function maybeTransitionDiscovery(
       tags,
     });
     if (!dor.ready) return null;
-    const nextTags = withoutDiscoveryTags(tags);
+    let nextTags = withoutDiscoveryStatusTags(tags);
+    nextTags = withoutRndTags(nextTags);
+    nextTags = withFlowTag(nextTags, FLOW_DELIVERY_TAG, true);
+    nextTags = withFlowTag(nextTags, 'flow:draft', false);
     const updated = await run(
       'tasks.task.update',
       { taskId: Number(taskId), fields: { TAGS: nextTags } },
@@ -210,6 +308,6 @@ export async function assertDiscoveryTagsUnchanged(
   if (reserved(tags) !== reserved(nextTags))
     throw new DiscoveryError(
       'DISCOVERY_TAGS_READONLY',
-      'Статус Discovery и DoR меняются в панели Discovery',
+      'Служебные теги Discovery, R&D и DoD меняются в панели workflow',
     );
 }

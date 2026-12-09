@@ -1,7 +1,7 @@
 // Dev-only мок Bitrix24. Включается переменной окружения MOCK_B24=1 —
 // используется чтобы снять скриншоты UI без живого OAuth-подключения.
 // В проде ничего не делает: getMock() возвращает null, код идёт в обычный путь.
-import { bitrixTaskTags } from './task-tags';
+import { bitrixTaskTags, tagKey } from './task-tags';
 import { isServiceTask } from './service-tasks';
 
 const ON = process.env.MOCK_B24 === '1';
@@ -1076,8 +1076,9 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
         priority: fields.PRIORITY || '1',
         createdDate: new Date().toISOString(),
         changedDate: new Date().toISOString(),
-        timeEstimate: '0',
+        timeEstimate: String(fields.TIME_ESTIMATE || '0'),
         timeSpentInLogs: '0',
+        deadline: fields.DEADLINE || null,
         groupId: String(fields.GROUP_ID || '0'),
         responsibleId: String(fields.RESPONSIBLE_ID || '0'),
         creatorId: '1',
@@ -1116,6 +1117,8 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
         if (fields.START_DATE_PLAN !== undefined) patch.startDatePlan = fields.START_DATE_PLAN;
         if (fields.END_DATE_PLAN !== undefined) patch.endDatePlan = fields.END_DATE_PLAN;
         if (fields.PRIORITY !== undefined) patch.priority = fields.PRIORITY;
+        if (fields.DEADLINE !== undefined) patch.deadline = fields.DEADLINE;
+        if (fields.TIME_ESTIMATE !== undefined) patch.timeEstimate = fields.TIME_ESTIMATE;
         if (fields.GROUP_ID !== undefined) patch.groupId = String(fields.GROUP_ID);
         if (fields.STAGE_ID !== undefined) patch.stageId = fields.STAGE_ID;
         if (Object.keys(patch).length)
@@ -1131,8 +1134,14 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
       ) {
         const task = allTasks().find((item) => String(item.id) === taskId);
         // Статус обычных задач не переопределяем: иначе один UI-тест протекает
-        // в следующий. Lifecycle нужен только служебным задачам спринтов и релизов.
-        if (isServiceTask(bitrixTaskTags(task?.tags)))
+        // в следующий. Workflow-закрытие и служебные задачи обновляют статус явно.
+        const taskTags = bitrixTaskTags(task?.tags);
+        const workflowClose =
+          taskTags.some((tag) =>
+            ['rnd:decision:closed', 'flow:organizational'].includes(tagKey(tag)),
+          ) ||
+          (taskTags.includes('dod:tested') && taskTags.includes('dod:accepted'));
+        if (isServiceTask(bitrixTaskTags(task?.tags)) || workflowClose)
           TASK_OVERRIDES.set(taskId, {
             ...TASK_OVERRIDES.get(taskId),
             status:

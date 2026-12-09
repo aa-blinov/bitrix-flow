@@ -26,11 +26,15 @@ const startOfDay = (time: number) => {
 export default function ProjectGantt({
   projectId,
   toolbar,
+  roadmap = false,
+  client = 'all',
 }: {
   projectId: string;
   toolbar: ReactNode;
+  roadmap?: boolean;
+  client?: string;
 }) {
-  const { tasks, failed, truncated } = useProjectTasks(projectId);
+  const { tasks, failed, truncated } = useProjectTasks(projectId, { roadmap, client });
   const { open, modal } = useTaskModal(tasks);
   const confirm = useConfirm();
   const [links, setLinks] = useState<GanttLink[]>([]);
@@ -41,6 +45,7 @@ export default function ProjectGantt({
   const rows = useMemo(
     () =>
       (tasks || [])
+        .filter((task) => !roadmap || !task.parentId)
         .map((task) => ({ task, span: ganttSpan(task) }))
         .filter(
           (row): row is { task: (typeof row)['task']; span: NonNullable<(typeof row)['span']> } =>
@@ -52,7 +57,7 @@ export default function ProjectGantt({
 
   const idsKey = rows.map((row) => row.task.id).join(',');
   const loadLinks = useCallback(async () => {
-    if (!idsKey) return;
+    if (roadmap || !idsKey) return;
     try {
       const response = await fetch(`/api/projects/gantt?ids=${idsKey}`);
       if (!response.ok) throw new Error();
@@ -60,7 +65,7 @@ export default function ProjectGantt({
     } catch {
       setError(t('Не удалось загрузить связи задач.'));
     }
-  }, [idsKey]);
+  }, [idsKey, roadmap]);
   useEffect(() => {
     void loadLinks();
   }, [loadLinks]);
@@ -96,7 +101,7 @@ export default function ProjectGantt({
   };
 
   const pick = (taskId: string) => {
-    if (!linkFrom) return void open(taskId);
+    if (roadmap || !linkFrom) return void open(taskId);
     const from = linkFrom;
     setLinkFrom(null);
     if (from === taskId || links.some((link) => link.from === from && link.to === taskId)) return;
@@ -179,7 +184,9 @@ export default function ProjectGantt({
                 style={{ height: ROW }}
                 className="block w-full truncate border-b border-line px-3 text-left text-sm text-ink hover:bg-surface-2"
               >
-                {task.title}
+                {projectId === 'all' && task.projectName
+                  ? `${task.projectName} · ${task.title}`
+                  : task.title}
               </button>
             ))}
           </div>
@@ -249,7 +256,10 @@ export default function ProjectGantt({
                             : t('Открыть задачу {0}', task.title)
                         }
                         // Полоска узкая: приоритет и тип живут в подсказке, а не в бейджах.
-                        title={taskMetaText(task.tags) || task.title}
+                        title={
+                          taskMetaText(task.tags, projectId === 'all' ? task.projectName : '') ||
+                          task.title
+                        }
                         className={`size-full truncate rounded-ui px-2 text-left text-xs ${
                           overdue
                             ? 'bg-danger/20 text-danger-text'
@@ -260,7 +270,7 @@ export default function ProjectGantt({
                       >
                         {right - left > 80 ? task.title : ''}
                       </button>
-                      {!linkFrom && (
+                      {!roadmap && !linkFrom && (
                         <button
                           type="button"
                           aria-label={t('Связать: после «{0}»', task.title)}
@@ -272,65 +282,67 @@ export default function ProjectGantt({
                     </div>
                   );
                 })}
-                <svg
-                  className="pointer-events-none absolute inset-0"
-                  width={width}
-                  height={rows.length * ROW}
-                >
-                  <defs>
-                    <marker
-                      id="gantt-arrow"
-                      markerWidth="6"
-                      markerHeight="6"
-                      refX="5"
-                      refY="3"
-                      orient="auto"
-                    >
-                      <path d="M0,0 L6,3 L0,6 z" className="fill-ink-soft" />
-                    </marker>
-                  </defs>
-                  {links.map((link) => {
-                    const fromIndex = rowIndex.get(link.from);
-                    const toIndex = rowIndex.get(link.to);
-                    if (fromIndex === undefined || toIndex === undefined) return null;
-                    const fromRow = rows[fromIndex];
-                    const toRow = rows[toIndex];
-                    const x1 = x(fromRow.span.end);
-                    const y1 = fromIndex * ROW + ROW / 2;
-                    const x2 = Math.max(0, x(toRow.span.start));
-                    const y2 = toIndex * ROW + ROW / 2;
-                    const bend = Math.max(x1 + 8, x2 - 8);
-                    const d = `M${x1},${y1} H${bend} V${y2} H${x2}`;
-                    return (
-                      <g key={`${link.from}-${link.to}`}>
-                        <path
-                          d={d}
-                          fill="none"
-                          className="stroke-ink-soft"
-                          strokeWidth={1.2}
-                          markerEnd="url(#gantt-arrow)"
-                        />
-                        {/* Широкая прозрачная линия поверх: по тонкой стрелке не попасть. */}
-                        <path
-                          d={d}
-                          fill="none"
-                          stroke="transparent"
-                          strokeWidth={10}
-                          className="pointer-events-auto cursor-pointer"
-                          role="button"
-                          tabIndex={0}
-                          aria-label={t('Связь: {0} → {1}', fromRow.task.title, toRow.task.title)}
-                          onClick={() => void removeLink(link)}
-                          onKeyDown={(event) => {
-                            if (event.key !== 'Enter' && event.key !== ' ') return;
-                            event.preventDefault();
-                            void removeLink(link);
-                          }}
-                        />
-                      </g>
-                    );
-                  })}
-                </svg>
+                {!roadmap && (
+                  <svg
+                    className="pointer-events-none absolute inset-0"
+                    width={width}
+                    height={rows.length * ROW}
+                  >
+                    <defs>
+                      <marker
+                        id="gantt-arrow"
+                        markerWidth="6"
+                        markerHeight="6"
+                        refX="5"
+                        refY="3"
+                        orient="auto"
+                      >
+                        <path d="M0,0 L6,3 L0,6 z" className="fill-ink-soft" />
+                      </marker>
+                    </defs>
+                    {links.map((link) => {
+                      const fromIndex = rowIndex.get(link.from);
+                      const toIndex = rowIndex.get(link.to);
+                      if (fromIndex === undefined || toIndex === undefined) return null;
+                      const fromRow = rows[fromIndex];
+                      const toRow = rows[toIndex];
+                      const x1 = x(fromRow.span.end);
+                      const y1 = fromIndex * ROW + ROW / 2;
+                      const x2 = Math.max(0, x(toRow.span.start));
+                      const y2 = toIndex * ROW + ROW / 2;
+                      const bend = Math.max(x1 + 8, x2 - 8);
+                      const d = `M${x1},${y1} H${bend} V${y2} H${x2}`;
+                      return (
+                        <g key={`${link.from}-${link.to}`}>
+                          <path
+                            d={d}
+                            fill="none"
+                            className="stroke-ink-soft"
+                            strokeWidth={1.2}
+                            markerEnd="url(#gantt-arrow)"
+                          />
+                          {/* Широкая прозрачная линия поверх: по тонкой стрелке не попасть. */}
+                          <path
+                            d={d}
+                            fill="none"
+                            stroke="transparent"
+                            strokeWidth={10}
+                            className="pointer-events-auto cursor-pointer"
+                            role="button"
+                            tabIndex={0}
+                            aria-label={t('Связь: {0} → {1}', fromRow.task.title, toRow.task.title)}
+                            onClick={() => void removeLink(link)}
+                            onKeyDown={(event) => {
+                              if (event.key !== 'Enter' && event.key !== ' ') return;
+                              event.preventDefault();
+                              void removeLink(link);
+                            }}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                )}
               </div>
             </div>
           </div>

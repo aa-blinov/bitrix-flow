@@ -45,6 +45,7 @@ import {
 import { accessibleSprintTaskIds } from './sprint-acl';
 import { withSprintLock, withTaskTagLock } from './sprint-lock';
 import { hasDiscoveryStatusTag } from './discovery-shared';
+import { hasRndTag } from './workflow-shared';
 import { isServiceTask } from './service-tasks';
 
 export type Call = (
@@ -263,7 +264,8 @@ export function buildSprintBoard(
   });
   const bySprint = new Map<string, SprintTask[]>();
   for (const task of tasks) {
-    if (!task.sprintId || hasDiscoveryStatusTag(task.tags || [])) continue;
+    if (!task.sprintId || hasDiscoveryStatusTag(task.tags || []) || hasRndTag(task.tags || []))
+      continue;
     const list = bySprint.get(task.sprintId) || [];
     list.push(task);
     bySprint.set(task.sprintId, list);
@@ -300,7 +302,7 @@ export function buildSprintBoard(
     (task) =>
       !task.done &&
       (!task.sprintId || !knownSprints.has(task.sprintId)) &&
-      !hasDiscoveryStatusTag(task.tags || []),
+      !(hasDiscoveryStatusTag(task.tags || []) || hasRndTag(task.tags || [])),
   );
   return {
     scope,
@@ -337,7 +339,8 @@ export function sprintOverloads(
     if (
       isService(row) ||
       isServiceTask(row.bitrixTags || []) ||
-      hasDiscoveryStatusTag(row.bitrixTags || [])
+      hasDiscoveryStatusTag(row.bitrixTags || []) ||
+      hasRndTag(row.bitrixTags || [])
     )
       continue;
     const task = toSprintTask(row, hours);
@@ -702,7 +705,7 @@ export async function loadMySprint(
     .filter(
       (row) =>
         !(row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
-        !hasDiscoveryStatusTag(row.bitrixTags || []) &&
+        !(hasDiscoveryStatusTag(row.bitrixTags || []) || hasRndTag(row.bitrixTags || [])) &&
         sprintIdFromTags(row.bitrixTags || []) === id &&
         personId(row.responsibleId) === userId,
     )
@@ -1279,7 +1282,7 @@ async function moveTaskUnlockedInner(
       'Служебную задачу спринта или релиза нельзя переносить',
       400,
     );
-  if (target !== 'backlog' && hasDiscoveryStatusTag(tags))
+  if (target !== 'backlog' && (hasDiscoveryStatusTag(tags) || hasRndTag(tags)))
     throw new SprintError(
       'DISCOVERY_IN_SPRINT',
       'Задача из Discovery сначала должна пройти DoR и перейти в Delivery Backlog',
@@ -1589,7 +1592,7 @@ async function completeSprintUnlocked(
     return (
       taskIdOf(item) !== sprintId &&
       !isServiceTask(itemTags) &&
-      !hasDiscoveryStatusTag(itemTags) &&
+      !(hasDiscoveryStatusTag(itemTags) || hasRndTag(itemTags)) &&
       sprintIdFromTags(itemTags) === sprintId &&
       (!global || taskProjectId(item) !== target.projectId)
     );
@@ -1658,7 +1661,7 @@ async function completeSprintUnlocked(
       return (
         taskIdOf(item) !== sprintId &&
         !isServiceTask(itemTags) &&
-        !hasDiscoveryStatusTag(itemTags) &&
+        !(hasDiscoveryStatusTag(itemTags) || hasRndTag(itemTags)) &&
         taskStatus(item) !== '5' &&
         sprintIdFromTags(itemTags) === sprintId &&
         (!global || taskProjectId(item) !== target.projectId)

@@ -22,6 +22,11 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
   lives in native Bitrix tags, and the release itself is a service task in a hidden Bitrix group.
 - Sprint capacity now shows the 70/30 split by planned hours: product work against bugs and tech debt.
   Tasks without a type stay visible instead of being counted as product work.
+- R&D has a separate backlog with states, sources, priorities, time limits, initiator, acceptor, report and
+  result decisions. Active research limits are accounted separately from Delivery capacity.
+- Delivery Board and Roadmap cover all projects. Task lists can filter and group by client.
+- Task workflow now includes draft and blocker flags, an explicit Definition of Done, organizational
+  closure and a reasoned return from Delivery to Discovery.
 
 ### Changed
 

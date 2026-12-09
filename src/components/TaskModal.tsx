@@ -59,13 +59,20 @@ import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { toLocalInputValue } from '@/lib/utils';
 import LoadingState from '@/components/LoadingState';
 import DiscoveryTaskFields from '@/components/DiscoveryTaskFields';
+import RndTaskFields from '@/components/RndTaskFields';
 import ReleaseTaskFields from '@/components/ReleaseTaskFields';
+import TaskWorkflowFields from '@/components/TaskWorkflowFields';
 import BitrixText from '@/components/BitrixText';
 import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
-import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
+import {
+  DISCOVERY_STAGES,
+  discoveryStatusFromTags,
+  isDiscoveryReservedTag,
+} from '@/lib/discovery-shared';
 import { isServiceSystemTag, isServiceTask } from '@/lib/service-tasks';
+import { parseRndDescription } from '@/lib/workflow-shared';
 import type { TaskFieldUndo } from '@/lib/task-undo';
 import {
   KIND_LABELS,
@@ -542,6 +549,9 @@ export default function TaskModal({
     isServiceSystemTag(tag) || isTaskMetaTag(tag) || isDiscoveryReservedTag(tag);
   const reservedTags = useMemo(() => (task.tags || []).filter(isReservedTag), [task.tags]);
   const isService = reservedTags.some((tag) => isServiceTask([tag]));
+  const isRnd = discoveryStatusFromTags(task.tags || []) === 'rnd';
+  const visibleDescription = parseRndDescription(task.description).base;
+  const hasRndSections = /\[RND_(GOAL|QUESTIONS|REPORT|DECISION_NOTE)\]/i.test(task.description);
   const inSprint = reservedTags.some((tag) => tagKey(tag).startsWith('sprint:'));
   const ownTags = useMemo(
     () => (task.tags || []).filter((tag) => !tag.startsWith('#') && !isReservedTag(tag)),
@@ -584,7 +594,7 @@ export default function TaskModal({
       return;
     }
     if (isDiscoveryReservedTag(tag)) {
-      setFieldError(t('Статус Discovery и DoR меняются в панели Discovery.'));
+      setFieldError(t('Служебные теги Discovery, R&D и DoD меняются в панели workflow.'));
       return;
     }
     if ((task.tags || []).some((item) => tagKey(item) === tagKey(tag))) return;
@@ -1099,11 +1109,15 @@ export default function TaskModal({
     // Битрикс не создаёт задачу без исполнителя, а без проекта подзадача
     // уехала бы в текущий выбранный проект, а не в проект родителя.
     try {
+      const parentDiscovery = discoveryStatusFromTags(task.tags || []);
+      const discoveryTag = DISCOVERY_STAGES.find((stage) => stage.id === parentDiscovery)?.tag;
       await createTask({
         title,
         parentId: task.id,
         projectId: task.projectId && task.projectId !== '0' ? task.projectId : undefined,
         responsibleId: task.assigneeId || currentUser.id,
+        tags: discoveryTag ? [discoveryTag] : undefined,
+        skipDiscovery: !parentDiscovery,
       });
       setNewSubtaskTitle('');
       setShowSubtaskAdd(false);
@@ -1225,8 +1239,8 @@ export default function TaskModal({
           <Badge tone={statusTone(task.status)}>{STATUS_LABELS[task.status] || task.status}</Badge>
           <div
             className={`flex shrink-0 flex-wrap items-center gap-1 ${allowedActions ? '' : 'opacity-50'}`}
-            inert={!allowedActions || isService}
-            aria-busy={!allowedActions || isService || undefined}
+            inert={!allowedActions || isService || isRnd}
+            aria-busy={!allowedActions || isService || isRnd || undefined}
           >
             {/* Отложенную Битрикс не «стартует», а возвращает в «Новая» (renew)
                 или завершает: раньше тут ждали start, и шапка была пустой. */}
@@ -1446,7 +1460,7 @@ export default function TaskModal({
               <h3 className="mb-2 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                 {t('Описание')}
               </h3>
-              {editingField === 'description' ? (
+              {editingField === 'description' && !hasRndSections ? (
                 <TextArea
                   variant="boxed"
                   rows={3}
@@ -1471,23 +1485,25 @@ export default function TaskModal({
               ) : (
                 <div className="relative min-h-[50px] rounded-ui bg-surface-2 p-3 text-sm text-ink">
                   <div className="relative [&_a]:relative [&_a]:z-10">
-                    {task.description ? (
-                      <BitrixText text={task.description} />
+                    {visibleDescription ? (
+                      <BitrixText text={visibleDescription} />
                     ) : (
                       <span className="text-ink-faint">{t('Добавить описание…')}</span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    ref={descriptionEditRef}
-                    aria-label={`${t('Изменить')}: ${t('Описание')}`}
-                    className="absolute inset-0 cursor-pointer rounded-ui focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                    onClick={() => {
-                      cancelledInlineEdit.current = false;
-                      setEditingField('description');
-                      setEditValue(task.description);
-                    }}
-                  />
+                  {!hasRndSections && (
+                    <button
+                      type="button"
+                      ref={descriptionEditRef}
+                      aria-label={`${t('Изменить')}: ${t('Описание')}`}
+                      className="absolute inset-0 cursor-pointer rounded-ui focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      onClick={() => {
+                        cancelledInlineEdit.current = false;
+                        setEditingField('description');
+                        setEditValue(task.description);
+                      }}
+                    />
+                  )}
                 </div>
               )}
               {/* Вложения описания кликабельны и вне режима редактирования */}
@@ -1921,6 +1937,7 @@ export default function TaskModal({
                 <div id={detailsPanelId} className="space-y-4 p-4">
                   <ReleaseTaskFields task={task} />
                   <DiscoveryTaskFields task={task} />
+                  {isRnd ? <RndTaskFields task={task} /> : <TaskWorkflowFields task={task} />}
                   <div>
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Layers size={12} strokeWidth={1.7} /> {t('Проект')}

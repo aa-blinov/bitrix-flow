@@ -172,12 +172,13 @@ export default function ProjectStatusPage() {
         saved,
       ]);
       setEditing(null);
+      void loadProjects(true);
     } catch (reason) {
       setSaveError(reason instanceof Error ? reason.message : t('Не удалось сохранить статус'));
     } finally {
       setSaving(false);
     }
-  }, [editing, memberId]);
+  }, [editing, loadProjects, memberId]);
 
   const projectKey = useMemo(
     () => new Map(projects.map((project) => [String(project.id), project.name])),

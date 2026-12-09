@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
+import Link from 'next/link';
 import type { BxTask } from '@/types/bitrix';
 import { convertBxTask, useKanbanStore } from '@/store/kanban';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -61,11 +62,15 @@ export default function DiscoveryBoard() {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [projectId, setProjectId] = useState('all');
+  const [client, setClient] = useState('all');
   const [assigneeId, setAssigneeId] = useState('all');
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<DiscoveryStatus | null>(null);
   const requestSeq = useRef(0);
   const moveGenerations = useRef(new Map<string, number>());
+  const clients = [
+    ...new Set(projects.map((project) => project.client).filter(Boolean)),
+  ] as string[];
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -76,11 +81,12 @@ export default function DiscoveryBoard() {
     const value = new URLSearchParams({ board: '1', discovery: '1', limit: '100' });
     if (debouncedQuery) value.set('query', debouncedQuery);
     if (projectId !== 'all') value.set('projectId', projectId);
+    if (client !== 'all') value.set('client', client);
     if (assigneeId !== 'all') value.set('assigneeId', assigneeId);
     value.set(
       'columns',
       JSON.stringify(
-        DISCOVERY_STAGES.map((stage) => ({
+        DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) => ({
           id: stage.id,
           discoveryStage: stage.id,
           ...(stage.id === 'initiative' ? { includeDiscoveryConflicts: true } : {}),
@@ -88,7 +94,7 @@ export default function DiscoveryBoard() {
       ),
     );
     return value;
-  }, [assigneeId, debouncedQuery, projectId]);
+  }, [assigneeId, client, debouncedQuery, projectId]);
 
   const load = useCallback(async () => {
     const seq = ++requestSeq.current;
@@ -362,6 +368,18 @@ export default function DiscoveryBoard() {
           <SelectField
             variant="boxed"
             size="sm"
+            aria-label={t('Клиент')}
+            value={client}
+            onChange={(event) => setClient(event.target.value)}
+            options={[
+              { value: 'all', label: t('Все клиенты') },
+              { value: 'none', label: t('Без клиента') },
+              ...clients.map((value) => ({ value, label: value })),
+            ]}
+          />
+          <SelectField
+            variant="boxed"
+            size="sm"
             aria-label={t('Исполнитель')}
             value={assigneeId}
             onChange={(event) => setAssigneeId(event.target.value)}
@@ -371,6 +389,12 @@ export default function DiscoveryBoard() {
               ...users.map((user) => ({ value: user.id, label: user.name })),
             ]}
           />
+          <Link
+            href="/rnd"
+            className="inline-flex h-9 items-center rounded-ui border border-line px-3 text-xs font-medium text-ink-soft hover:text-ink"
+          >
+            {t('R&D')}
+          </Link>
           <RefreshButton onRefresh={load} busy={loading} />
         </div>
       </div>
@@ -389,11 +413,15 @@ export default function DiscoveryBoard() {
         </div>
       ) : isMobile ? (
         <div className="space-y-3 p-3">
-          {DISCOVERY_STAGES.map((stage) => renderColumn(stage, true))}
+          {DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) =>
+            renderColumn(stage, true),
+          )}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 xl:gap-4">
-          {DISCOVERY_STAGES.map((stage) => renderColumn(stage, false))}
+          {DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) =>
+            renderColumn(stage, false),
+          )}
         </div>
       )}
 
