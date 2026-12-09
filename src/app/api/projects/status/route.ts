@@ -139,10 +139,6 @@ const TRACKED_FIELDS: { key: keyof ProjectStatus; label: string }[] = [
   { key: 'stepDeadline', label: 'Срок шага' },
   { key: 'risk', label: 'Главный риск' },
   { key: 'ownerId', label: 'Ответственный' },
-  { key: 'online', label: 'Онлайн' },
-  { key: 'folder', label: 'Папка проекта' },
-  { key: 'chat', label: 'Чат / каналы' },
-  { key: 'board', label: 'Борда проекта' },
 ];
 
 // userId это человек, сделавший правку. Раньше писался только memberId, а он один на весь
