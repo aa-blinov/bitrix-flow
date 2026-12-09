@@ -8,7 +8,7 @@ import { Card } from '@/components/monos/Card';
 import { Tabs } from '@/components/monos/Tabs';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
-import BitrixText from '@/components/BitrixText';
+import { WikiMarkdown } from '@/components/WikiMarkdown';
 import type { WikiDocument, WikiKind } from '@/lib/wiki';
 import { dateFormat, t } from '@/lib/i18n';
 
@@ -54,6 +54,21 @@ export default function WikiPage() {
   };
 
   const current = documents?.[active];
+  const headings = current?.headings || [];
+  const toc = headings.length ? (
+    <nav aria-label={t('Содержание')} className="space-y-1 text-sm">
+      {headings.map((heading) => (
+        <a
+          key={heading.id}
+          href={`#${heading.id}`}
+          style={{ paddingLeft: `${Math.max(0, heading.level - 1) * 12}px` }}
+          className="block rounded-ui px-2 py-1 text-ink-soft hover:bg-surface-2 hover:text-ink"
+        >
+          {heading.text}
+        </a>
+      ))}
+    </nav>
+  ) : null;
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -105,30 +120,50 @@ export default function WikiPage() {
           </div>
         </Card>
       ) : current ? (
-        <Card padding="none" className="mx-4 mb-6 sm:mx-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-ink">{current.title}</p>
-              {current.updatedAt && !Number.isNaN(new Date(current.updatedAt).getTime()) && (
-                <p className="text-xs text-ink-faint">
-                  {t('Обновлено')}: {UPDATED_FORMAT.format(new Date(current.updatedAt))}
+        <div className="mx-4 mb-6 grid min-w-0 gap-4 sm:mx-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+          {toc && (
+            <aside className="hidden lg:block">
+              <div className="sticky top-[var(--page-header-h,80px)] max-h-[calc(100vh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3">
+                <p className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                  {t('Содержание')}
                 </p>
-              )}
+                {toc}
+              </div>
+            </aside>
+          )}
+          <Card padding="none" className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-ink">{current.title}</p>
+                {current.updatedAt && !Number.isNaN(new Date(current.updatedAt).getTime()) && (
+                  <p className="text-xs text-ink-faint">
+                    {t('Обновлено')}: {UPDATED_FORMAT.format(new Date(current.updatedAt))}
+                  </p>
+                )}
+              </div>
+              <Button
+                variant="quiet"
+                size="sm"
+                href={current.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t('Открыть в Bitrix24')}
+              </Button>
             </div>
-            <Button
-              variant="quiet"
-              size="sm"
-              href={current.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t('Открыть в Bitrix24')}
-            </Button>
-          </div>
-          <article className="px-4 py-5 sm:px-6 sm:py-6">
-            <BitrixText text={current.markdown} markdown />
-          </article>
-        </Card>
+            {toc && (
+              <details className="border-b border-line px-4 py-3 lg:hidden">
+                <summary className="cursor-pointer text-sm font-medium text-ink">
+                  {t('Содержание')}
+                </summary>
+                <div className="mt-2">{toc}</div>
+              </details>
+            )}
+            <article className="px-4 py-5 sm:px-6 sm:py-6">
+              <WikiMarkdown markdown={current.markdown} headings={current.headings || []} />
+            </article>
+          </Card>
+        </div>
       ) : null}
     </div>
   );

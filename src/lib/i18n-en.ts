@@ -293,6 +293,7 @@ export const EN: Record<string, string> = {
   'Техническая документация': 'Technical documentation',
   'Не удалось загрузить документацию': 'Failed to load documentation',
   'Источник: база знаний Bitrix24': 'Source: Bitrix24 knowledge base',
+  Содержание: 'Contents',
   'Открыть в Bitrix24': 'Open in Bitrix24',
   Обновлено: 'Updated',
   'Добавить статус': 'Add status',

@@ -49,13 +49,14 @@ describe('loadWikiDocument', () => {
     expect(document).toEqual({
       id: 5,
       title: 'Документация',
-      markdown: '# Текст\n\n- **A:** 1; **B:** 2\n',
+      markdown: '# Текст\n\n| A | B |\n| --- | --- |\n| 1 | 2 |',
+      headings: [{ id: 'текст', text: 'Текст', level: 1, line: 1 }],
       updatedAt: '2026-12-09T10:00:00+03:00',
       url: 'https://example.bitrix24.ru/note/document/5/',
     });
   });
 
-  it('does not convert tables inside code fences or invalid separators', async () => {
+  it('returns Markdown unchanged for the wiki renderer', async () => {
     vi.mocked(bx24OAuth).mockResolvedValue({
       item: {
         id: 7,
@@ -68,22 +69,9 @@ describe('loadWikiDocument', () => {
     const document = await loadWikiDocument('wiki-test-code', 'technical');
     expect(document.markdown).toContain('| A | B |');
     expect(document.markdown).toContain('API | CLI\n---');
-    expect(document.markdown).not.toContain('**A:**');
-  });
-
-  it('preserves Markdown escapes inside table cells', async () => {
-    vi.mocked(bx24OAuth).mockResolvedValue({
-      item: {
-        id: 7,
-        title: 'Техническая документация',
-        markdown: 'x | y\\|\n--- | ---\n\n| A |\n| --- |\n| \\*literal\\* |',
-        state: 'live',
-      },
-    });
-
-    const document = await loadWikiDocument('wiki-test-escapes', 'technical');
-    expect(document.markdown).toContain('**y|:**');
-    expect(document.markdown).toContain('\\*literal\\*');
+    expect(document.markdown).toBe(
+      '~~~\n| A | B |\n| --- | --- |\n| 1 | 2 |\n~~~\n\nAPI | CLI\n---',
+    );
   });
 
   it('rejects archived documents and empty responses', async () => {

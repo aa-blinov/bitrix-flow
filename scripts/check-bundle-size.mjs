@@ -4,9 +4,9 @@ import zlib from 'node:zlib';
 
 const root = path.resolve('.next/static/chunks');
 // Общий редактор задач добавил около 18 КиБ gzip, Discovery Board и DoR ещё 26,
-// релизы и клиентская подпись ещё 14. Вики добавила 2 КиБ gzip, поэтому 875
-// по-прежнему ловит тяжёлую зависимость и оставляет небольшой запас.
-const limitKiB = 875;
+// релизы и клиентская подпись ещё 14. Полноценный Markdown-рендер вики с таблицами,
+// заголовками и якорями добавил около 46 КиБ gzip, поэтому бюджет поднят до 925.
+const limitKiB = 925;
 
 if (!fs.existsSync(root)) {
   console.error('Сначала собери приложение: npm run build');

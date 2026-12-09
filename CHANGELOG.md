@@ -27,6 +27,8 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
 - Delivery Board and Roadmap cover all projects. Task lists can filter and group by client.
 - Project registry records now keep active links to the online meeting, project folder, chat or
   channels, and project board. The links live in the existing Bitrix24 project status list.
+- The Documentation section renders Bitrix24 Markdown with semantic headings, stable anchors,
+  a table of contents and native tables.
 - Task workflow now includes draft and blocker flags, an explicit Definition of Done, organizational
   closure and a reasoned return from Delivery to Discovery.
 
