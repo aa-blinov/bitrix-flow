@@ -131,6 +131,17 @@ describe('sprint capacity', () => {
       hours: 3,
     });
   });
+
+  it('keeps people with equal load in the same order whatever the task order', () => {
+    const tasks = [
+      task({ id: '1', responsibleId: '2', responsibleName: 'Борис', sizeHours: 6 }),
+      task({ id: '2', responsibleId: '3', responsibleName: 'Анна', sizeHours: 6 }),
+    ];
+    const order = (list: SprintTask[]) => sprintStats(list).people.map((person) => person.id);
+
+    expect(order(tasks)).toEqual(['3', '2']);
+    expect(order([...tasks].reverse())).toEqual(['3', '2']);
+  });
 });
 
 describe('sprint capacity mix', () => {

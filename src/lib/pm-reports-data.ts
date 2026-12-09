@@ -116,6 +116,9 @@ async function readTasks(memberId: string): Promise<ReportTask[]> {
       { member_id: memberId },
       { projection: Object.fromEntries([['id', 1], ...keys.map((key) => [`data.${key}`, 1])]) },
     )
+    // Без порядка таблицы отчётов и виджеты при равных значениях менялись местами от сбора
+    // к сбору, а срез «первые N» показывал разные задачи.
+    .sort({ id: 1 })
     .toArray();
   const mirrored = docs
     .filter((doc) => !isServiceTask(bitrixTaskTags(doc.data?.tags ?? doc.data?.TAGS)))
@@ -165,6 +168,8 @@ export async function loadEntries(
       { member_id: memberId, start: { $in: weeks } },
       { projection: { start: 1, entries: 1, skipped: 1, updated_at: 1 } },
     )
+    // Пересбор недели переставляет её документ в конец выборки.
+    .sort({ start: 1 })
     .toArray();
   const excluded = await excludedUsers();
   const raw = docs

@@ -349,7 +349,8 @@ export async function listReleaseOptions(call: Call, memberId: string) {
       ...stages,
       { $match: { isReleaseTask: true, groupId } },
       { $project: { _id: 0, taskId: 1, title: 1, rawStatus: 1 } },
-      { $sort: { title: 1 } },
+      // Одноимённые релизы иначе менялись местами в выпадающем списке.
+      { $sort: { title: 1, taskId: 1 } },
     ])
     .toArray();
   return rows.map((row) => ({

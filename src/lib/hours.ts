@@ -419,7 +419,9 @@ async function readHours(memberId: string, from: string, to: string): Promise<Ho
     .map((doc) => new Date(doc.updated_at).getTime())
     .filter(Boolean);
   return {
-    rows: [...byKey.values()],
+    // Пересбор недели переставляет её документ в конец выборки. Таблицы сортируют по часам,
+    // и при равных часах строки менялись местами; ключ даёт им постоянный порядок.
+    rows: [...byKey].sort(([a], [b]) => a.localeCompare(b)).map(([, row]) => row),
     // Будущие недели ещё не могли быть собраны, дырой их не считаем.
     missingWeeks: weeks.filter((week) => !seen.has(week) && week <= today()),
     partialWeeks: docs.filter((doc) => Number(doc.skipped) > 0).map((doc) => String(doc.start)),
