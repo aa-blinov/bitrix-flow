@@ -9,6 +9,7 @@ interface CacheData {
   taskFilters?: Record<string, unknown>;
   filtersPanelOpen?: boolean;
   projects?: any[];
+  pendingProjects?: Record<string, { project: unknown; createdAt: number }>;
   users?: any[];
   hiddenUsers?: any[];
   currentUser?: { id: string; name: string; photo?: string };

@@ -37,6 +37,9 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
 
 - Task lists no longer fail when Bitrix returns tags as an object instead of an array. The release
   lookup now reads the normalized tag list, so "My tasks" and "All tasks" load on production data.
+- New projects appear in BitrixFlow immediately after creation. The project list refreshes in the
+  background, external Bitrix projects are picked up within a minute, and invalidated in-flight cache
+  responses can no longer restore a stale project list.
 
 ## [0.6.1] - 2026-10-27
 

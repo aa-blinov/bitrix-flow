@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { portalDay, usableAvatar } from '@/lib/utils';
 import { getDb } from '@/lib/mongo';
-import { serverCache, invalidateByPrefix } from '@/lib/server-cache';
+import { serverCache, refreshServerCache, invalidateByPrefix } from '@/lib/server-cache';
 import { postBitrixJson } from '@/lib/bitrix-request';
 import { getAuthorizedPerson } from '@/lib/authorized-member';
 import { bx24OAuth, refreshToken as refreshPortalToken } from '@/lib/oauth-client';
@@ -80,18 +80,27 @@ export async function GET(req: NextRequest) {
   }
 
   // Параллельно загружаем все что нужно для дашборда
-  const PROJECTS_TTL = 5 * 60 * 1000;
-  // После пяти минут отдаём прежний справочник и обновляем его в фоне, а не ждём портал.
-  const PROJECTS_STALE = 60 * 60 * 1000;
+  const PROJECTS_TTL = 60 * 1000;
+  // После минуты отдаём прежний справочник и обновляем его в фоне, а не ждём портал.
+  const PROJECTS_STALE = 5 * 60 * 1000;
+  const forceProjects = req.nextUrl.searchParams.get('force') === '1';
+  const requestedProjectId = req.nextUrl.searchParams.get('projectId') || '';
+  const waitForProjectId = /^\d+$/.test(requestedProjectId) ? requestedProjectId : '';
 
   try {
     const [rawProjects, projectDates, rawUsers, rawCurrentUser] = await Promise.all([
-      serverCache(
-        `${memberId}:projects:all`,
-        () => fetchAllProjects(token),
-        PROJECTS_TTL,
-        PROJECTS_STALE,
-      ),
+      forceProjects
+        ? refreshServerCache(
+            `${memberId}:projects:all`,
+            () => fetchProjectsForDashboard(token, waitForProjectId),
+            PROJECTS_TTL,
+          )
+        : serverCache(
+            `${memberId}:projects:all`,
+            () => fetchAllProjects(token),
+            PROJECTS_TTL,
+            PROJECTS_STALE,
+          ),
       serverCache(
         `${memberId}:projects:dates`,
         () => fetchProjectDates(token),
@@ -258,6 +267,19 @@ async function allPages(token: any, method: string, params: Record<string, strin
 }
 
 const fetchAllProjects = (token: any) => allPages(token, 'sonet_group.get');
+
+// После sonet_group.create портал может отдавать список с небольшой задержкой.
+// Для создания через BitrixFlow ждём именно новый id, а не показываем пустой список.
+async function fetchProjectsForDashboard(token: any, waitForProjectId: string) {
+  let projects: any[] = [];
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    projects = await fetchAllProjects(token);
+    if (!waitForProjectId || projects.some((group) => String(group.ID) === waitForProjectId))
+      return projects;
+    if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+  }
+  return projects;
+}
 
 // sonet_group.get сроков проекта не отдаёт (проверено на живом портале), их знает только
 // socialnetwork.api, а ему нужно право socialnetwork. Без права возвращаем null, и интерфейс

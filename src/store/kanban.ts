@@ -184,12 +184,16 @@ interface KanbanStore {
   isLoadingTask: boolean;
   isRehydrated: boolean;
   error: string | null;
+  // Справочник проектов грузится отдельно от задач: фоновое обновление
+  // не должно гасить спиннер доски или ошибку списка задач.
+  isLoadingProjects: boolean;
+  projectsError: string | null;
 
   // Actions
   setSelectedProject: (id: string | null, options?: { deferStages?: boolean }) => void;
   setSelectedTask: (id: string | null) => void;
   setCurrentUser: (user: { id: string; name: string; photo?: string }) => void;
-  loadProjects: (force?: boolean) => Promise<void>;
+  loadProjects: (force?: boolean, waitForProjectId?: string) => Promise<void>;
   loadStages: (entityId: string) => Promise<void>;
   setProjectStages: (entityId: string, stages: Bx24Stage[]) => void;
   // Проект, для которого стадии уже получены: до этого доска не должна
@@ -931,6 +935,16 @@ async function moveTaskToProject(
 
 // Один общий запрос проектов на все одновременные вызовы loadProjects.
 let inFlightProjects: Promise<void> | null = null;
+let projectsRequestId = 0;
+// Проект появляется в store сразу после создания, даже если портал ещё отдаёт старый список.
+const pendingProjects = new Map<string, { project: Bx24Project; createdAt: number }>();
+
+export function forgetPendingProject(projectId: string) {
+  pendingProjects.delete(projectId);
+  try {
+    persist.saveToStorage({ pendingProjects: Object.fromEntries(pendingProjects) });
+  } catch {}
+}
 // Быстрый переход A → B → A не должен позволить старому ответу A перезаписать стадии нового A.
 let stagesRequestId = 0;
 
@@ -973,6 +987,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   isLoadingTask: false,
   isRehydrated: false,
   error: null,
+  isLoadingProjects: false,
+  projectsError: null,
 
   setSelectedProject: (id, options) => {
     const cachedStages = id ? get().stages.filter((stage) => stage.entityId === id) : [];
@@ -1000,22 +1016,26 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   setCurrentUser: (currentUser) => set({ currentUser }),
 
-  loadProjects: async (force = false) => {
+  loadProjects: async (force = false, waitForProjectId) => {
     const { projects } = get();
 
-    // Общий промис отдаём и тем, кто пришёл во время загрузки: иначе вызывающий
-    // получал управление сразу и видел ещё пустой список проектов.
-    if (inFlightProjects) return inFlightProjects;
+    // Обычные параллельные вызовы ждут один запрос. Force-обновление после мутации
+    // не присоединяется к старому: иначе оно могло бы вернуть удалённый проект.
+    if (inFlightProjects && !force) return inFlightProjects;
     if (!force && projects.length > 0) return;
 
-    set({ isLoading: true, error: null });
-    inFlightProjects = (async () => {
+    const requestId = ++projectsRequestId;
+    set({ isLoadingProjects: true, projectsError: null });
+    const request = (async () => {
       try {
         const memberId =
           typeof window !== 'undefined' ? localStorage.getItem('bitrix_member_id') || '' : '';
 
         // Один batch запрос вместо двух параллельных
-        const res = await fetch('/api/dashboard', {
+        const params = new URLSearchParams();
+        if (force) params.set('force', '1');
+        if (waitForProjectId) params.set('projectId', waitForProjectId);
+        const res = await fetch(`/api/dashboard${params.size ? `?${params.toString()}` : ''}`, {
           headers: { 'X-Member-Id': memberId },
         });
 
@@ -1031,20 +1051,37 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           hiddenUsers,
           currentUser,
         } = await res.json();
+        if (requestId !== projectsRequestId) return;
 
+        const mergedProjects = [...(projectsResult || [])];
+        for (const [id, pending] of pendingProjects) {
+          const index = mergedProjects.findIndex((item) => item.id === id);
+          if (index >= 0) {
+            mergedProjects[index] = {
+              ...pending.project,
+              ...mergedProjects[index],
+              startDate: mergedProjects[index].startDate || pending.project.startDate,
+              finishDate: mergedProjects[index].finishDate || pending.project.finishDate,
+            };
+            pendingProjects.delete(id);
+          } else if (Date.now() - pending.createdAt < 2 * 60_000)
+            mergedProjects.push(pending.project);
+          else pendingProjects.delete(id);
+        }
         set({
-          projects: projectsResult || [],
+          projects: mergedProjects,
           projectDatesAvailable: !!projectDates,
           users: usersResult || [],
           hiddenUsers: hiddenUsers || [],
           currentUser: currentUser?.id ? currentUser : get().currentUser,
-          isLoading: false,
+          isLoadingProjects: false,
         });
 
         if (typeof window !== 'undefined') {
           try {
             persist.saveToStorage({
-              projects: projectsResult,
+              projects: mergedProjects,
+              pendingProjects: Object.fromEntries(pendingProjects),
               users: usersResult,
               hiddenUsers,
               currentUser,
@@ -1052,12 +1089,18 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           } catch {}
         }
       } catch (err: any) {
-        set({ error: err.message, isLoading: false });
+        if (requestId === projectsRequestId) {
+          // Фоновый сбой справочника не должен ронять задачи или доску с уже
+          // загруженными проектами. Ошибка нужна только когда списка ещё нет.
+          if (!get().projects.length) set({ projectsError: err.message });
+          set({ isLoadingProjects: false });
+        }
       } finally {
-        inFlightProjects = null;
+        if (requestId === projectsRequestId) inFlightProjects = null;
       }
     })();
-    return inFlightProjects;
+    inFlightProjects = request;
+    return request;
   },
 
   setPagedTasks: (tasks, total) =>
@@ -1180,7 +1223,28 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   createProject: async (input) => {
     const id = await bxCreateProject(input);
-    await get().loadProjects(true);
+    const project: Bx24Project = {
+      id,
+      name: input.name,
+      description: input.description || '',
+      membersCount: 1,
+      isArchived: false,
+      keywords: input.keywords || '',
+      startDate: input.startDate,
+      finishDate: input.finishDate,
+    };
+    pendingProjects.set(id, { project, createdAt: Date.now() });
+    set((state) => ({
+      projects: [...state.projects.filter((item) => item.id !== id), project],
+    }));
+    try {
+      persist.saveToStorage({
+        projects: get().projects,
+        pendingProjects: Object.fromEntries(pendingProjects),
+      });
+    } catch {}
+    // Справочник догоняет портал в фоне. Модалка не должна ждать людей и сроки всех проектов.
+    void get().loadProjects(true, id);
     return id;
   },
 
@@ -1194,6 +1258,23 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     }));
     try {
       await bxUpdateProject(id, fields);
+      const pending = pendingProjects.get(id);
+      if (pending) {
+        pending.project = {
+          ...pending.project,
+          name: fields.name ?? pending.project.name,
+          description: fields.description ?? pending.project.description,
+          isArchived: fields.archived ?? pending.project.isArchived,
+          startDate: fields.startDate ?? pending.project.startDate,
+          finishDate: fields.finishDate ?? pending.project.finishDate,
+        };
+        try {
+          persist.saveToStorage({
+            projects: get().projects,
+            pendingProjects: Object.fromEntries(pendingProjects),
+          });
+        } catch {}
+      }
       await get().loadProjects(true);
     } catch (error) {
       set((state) => ({
@@ -1209,7 +1290,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
     if (!projectId) return;
 
-    set({ isLoading: reset, isLoadingMore: !reset });
+    set({ isLoading: reset, isLoadingMore: !reset, error: null });
 
     try {
       // Список задач берём из того же зеркала, что и грид. Раньше грид и
@@ -1253,7 +1334,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
   loadAllTasks: async (append = false) => {
     const { isLoadingAllTasks, allTasksLoaded } = get();
     if (isLoadingAllTasks) return;
-    set({ isLoadingAllTasks: true });
+    set({ isLoadingAllTasks: true, error: null });
     try {
       const offset = append ? allTasksLoaded : 0;
       const res = await fetch(`/api/tasks/all?offset=${offset}&limit=50`, {
@@ -1287,7 +1368,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     const { isLoadingMore, hasMoreTasks, selectedProjectId, tasks, taskFilters } = get();
     if (isLoadingMore || !hasMoreTasks || !selectedProjectId) return;
 
-    set({ isLoadingMore: true });
+    set({ isLoadingMore: true, error: null });
 
     try {
       const params = new URLSearchParams({
@@ -2087,6 +2168,11 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           ([scope, values]) => [scope, { ...EMPTY_FILTERS, ...values }],
         ),
       );
+      pendingProjects.clear();
+      for (const [id, pending] of Object.entries(data.pendingProjects || {})) {
+        if (Date.now() - pending.createdAt < 2 * 60_000)
+          pendingProjects.set(id, pending as { project: Bx24Project; createdAt: number });
+      }
       set({
         memberId: localStorage.getItem('bitrix_member_id') || get().memberId,
         projects: data.projects || [],

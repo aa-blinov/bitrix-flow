@@ -19,7 +19,7 @@ function MyTasksInner() {
   const loadProjects = useKanbanStore((state) => state.loadProjects);
   const currentUser = useKanbanStore((state) => state.currentUser);
   const setSelectedTask = useKanbanStore((state) => state.setSelectedTask);
-  const loadError = useKanbanStore((state) => state.error);
+  const loadError = useKanbanStore((state) => state.projectsError);
   const { openTask } = useTaskUrl();
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get('status') || 'all';

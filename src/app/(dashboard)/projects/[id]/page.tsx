@@ -1,5 +1,5 @@
 'use client';
-import { useKanbanStore } from '@/store/kanban';
+import { forgetPendingProject, useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { cn, pluralRu, toLocalInputValue } from '@/lib/utils';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
@@ -164,15 +164,15 @@ export default function ProjectPage() {
       isRehydrated: s.isRehydrated,
       updateProject: s.updateProject,
       users: s.users,
-      isLoading: s.isLoading,
-      projectsError: s.error,
+      isLoading: s.isLoadingProjects,
+      projectsError: s.projectsError,
       projectDatesAvailable: s.projectDatesAvailable,
     })),
   );
 
   useEffect(() => {
     const state = useKanbanStore.getState();
-    if (isRehydrated && state.projects.length === 0 && !state.isLoading) {
+    if (isRehydrated && state.projects.length === 0 && !state.isLoadingProjects) {
       void state.loadProjects();
     }
   }, [isRehydrated]);
@@ -414,6 +414,7 @@ export default function ProjectPage() {
     if (!agreed) return;
     try {
       await deleteProject(currentProject.id);
+      forgetPendingProject(currentProject.id);
       setSettingsOpen(false);
       await useKanbanStore.getState().loadProjects(true);
       router.push('/');

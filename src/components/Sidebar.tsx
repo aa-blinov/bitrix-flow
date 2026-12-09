@@ -68,11 +68,11 @@ export default function Sidebar({
   // CDN Битрикса иногда не отдаёт фото — тогда вместо битой картинки инициалы.
   const [failedPhoto, setFailedPhoto] = useState('');
   const photo = usableAvatar(currentUser.photo);
-  const isLoading = useKanbanStore((s) => s.isLoading);
+  const isLoading = useKanbanStore((s) => s.isLoadingProjects);
   const isRehydrated = useKanbanStore((s) => s.isRehydrated);
   // Крутилка только при пустом списке: фоновое обновление кеша не прячет проекты.
   const projectsLoading = isLoading && !projects.length;
-  const loadError = useKanbanStore((s) => s.error);
+  const loadError = useKanbanStore((s) => s.projectsError);
   const loadProjects = useKanbanStore((s) => s.loadProjects);
   const createProject = useKanbanStore((s) => s.createProject);
 
@@ -108,6 +108,19 @@ export default function Sidebar({
     const timer = window.setTimeout(() => void loadProjects(), 3000);
     return () => window.clearTimeout(timer);
   }, [projectsFailed, loadError, loadProjects]);
+  // Проекты могут создаваться прямо в Bitrix. Не заставляем человека ждать
+  // пятиминутный кэш или искать кнопку обновления: проверяем список раз в минуту.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadProjects(true);
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [loadProjects]);
   const closeMobile = () => setMobileOpen(false);
   const pathname = usePathname();
   // Активный проект может лежать ниже видимой части длинного списка: подводим его в поле зрения.
@@ -408,7 +421,7 @@ export default function Sidebar({
                   className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
                 >
                   <span className="text-danger-text">{t('Не удалось загрузить проекты')}</span>
-                  <Button variant="quiet" size="sm" onClick={() => void loadProjects()}>
+                  <Button variant="quiet" size="sm" onClick={() => void loadProjects(true)}>
                     {t('Повторить')}
                   </Button>
                 </div>

@@ -43,9 +43,9 @@ export default function DashboardPage() {
       useShallow((s) => ({
         projects: s.projects,
         allTasks: s.allTasks,
-        isLoading: s.isLoading,
+        isLoading: s.isLoadingProjects,
         isRehydrated: s.isRehydrated,
-        projectsError: s.error,
+        projectsError: s.projectsError,
         loadProjects: s.loadProjects,
       })),
     );
