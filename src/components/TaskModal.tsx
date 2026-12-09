@@ -1177,7 +1177,7 @@ export default function TaskModal({
         title={task.title}
         closeLabel={t('Закрыть задачу')}
         size="xl"
-        showClose={false}
+        closeSticky
         closeOnBackdrop={!mutating}
         closeOnEscape={!mutating}
         presentation="panel"
@@ -1216,8 +1216,8 @@ export default function TaskModal({
           </div>
         )}
         {/* На телефоне кнопки статуса и фаза не влезали в строку и растягивали
-            карточку вширь, поэтому переносим их. Крестик живёт в этой же липкой
-            строке: он не съезжает по вертикали и остаётся рядом с действиями.
+            карточку вширь, поэтому переносим их. Крестик остаётся в правом верхнем
+            углу карточки и не участвует в переносах этой строки.
             Отрицательный top равен паддингу окна: при top-0 шапка липла под паддингом,
             и над ней в щель просвечивал прокручиваемый текст. */}
         <div className="sticky -top-6 z-10 sm:-top-8 -mx-6 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-6 py-2 sm:-mx-8 sm:px-8">
@@ -1406,15 +1406,6 @@ export default function TaskModal({
               onDelegate={can('delegate') ? () => setEditingField('assigneeId') : undefined}
               onRemove={!isService && can('remove') ? () => void removeTask() : undefined}
             />
-            <IconButton
-              label={t('Закрыть задачу')}
-              variant="outline"
-              size="sm"
-              className="bg-surface"
-              onClick={onClose}
-            >
-              <X size={16} strokeWidth={1.7} />
-            </IconButton>
           </div>
         </div>
 

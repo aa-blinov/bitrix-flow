@@ -124,10 +124,10 @@ export function Modal({
   const closeButton = (
     <IconButton
       label={closeLabel}
-      variant="ghost"
+      variant={closeSticky ? 'outline' : 'ghost'}
       size="sm"
       tooltipText=""
-      className={closeSticky ? 'absolute -top-4 -end-4' : 'absolute end-3 top-3'}
+      className={closeSticky ? 'absolute end-3 top-3 bg-surface' : 'absolute end-3 top-3'}
       onClick={onClose}
     >
       <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">

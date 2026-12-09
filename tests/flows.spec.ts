@@ -61,25 +61,20 @@ test('карточка задачи открывается по названию
   expect(closeBox).toBeTruthy();
   expect(editBox).toBeTruthy();
   expect(closeBox!.x + closeBox!.width).toBeGreaterThan(dialogBox!.x + dialogBox!.width - 64);
-  expect(closeBox!.y + closeBox!.height / 2).toBeCloseTo(editBox!.y + editBox!.height / 2, 0);
+  expect(closeBox!.y).toBeLessThan(dialogBox!.y + 48);
+  expect(closeBox!.x).toBeGreaterThan(editBox!.x);
+  expect(closeBox!.y).toBeLessThan(editBox!.y);
   await dialog.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(close).toBeInViewport();
-  const [scrolledCloseBox, scrolledEditBox] = await Promise.all([
-    close.boundingBox(),
-    editTitle.boundingBox(),
-  ]);
+  const scrolledCloseBox = await close.boundingBox();
   expect(scrolledCloseBox).toBeTruthy();
-  expect(scrolledEditBox).toBeTruthy();
   expect(scrolledCloseBox!.x + scrolledCloseBox!.width).toBeCloseTo(
     closeBox!.x + closeBox!.width,
     0,
   );
-  expect(scrolledCloseBox!.y + scrolledCloseBox!.height / 2).toBeCloseTo(
-    scrolledEditBox!.y + scrolledEditBox!.height / 2,
-    0,
-  );
+  expect(scrolledCloseBox!.y).toBeLessThan(dialogBox!.y + 48);
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
   });
