@@ -304,6 +304,13 @@ export const EN: Record<string, string> = {
   'Ответственный сейчас': 'Current owner',
   'Выберите ответственного': 'Pick an owner',
   'Обновлено:': 'Updated:',
+  Ссылки: 'Links',
+  Онлайн: 'Online',
+  'Папка проекта': 'Project folder',
+  'Чат / каналы': 'Chat / channels',
+  'Борда проекта': 'Project board',
+  'Ссылки сохраняются в Bitrix24, в записи проекта':
+    'Links are saved in the Bitrix24 project record',
   'Не удалось сохранить статус': 'Failed to save the status',
   'Статус, цель, шаг и риск по каждому проекту — как в таблице прода':
     'Status, goal, next step and risk per project',

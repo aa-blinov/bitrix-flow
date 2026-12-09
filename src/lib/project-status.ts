@@ -25,6 +25,10 @@ export type ProjectStatus = {
   stepDeadline: string;
   risk: string;
   ownerId: string;
+  online: string;
+  folder: string;
+  chat: string;
+  board: string;
   updatedAt: string;
 };
 
@@ -43,7 +47,18 @@ export const FIELD_LABELS = {
   risk: 'Главный риск',
   owner: 'Ответственный сейчас',
   project: 'ID проекта',
+  online: 'Онлайн',
+  folder: 'Папка проекта',
+  chat: 'Чат / каналы',
+  board: 'Борда проекта',
 } as const;
+
+export const PROJECT_LINK_FIELDS = [
+  { key: 'online', label: FIELD_LABELS.online },
+  { key: 'folder', label: FIELD_LABELS.folder },
+  { key: 'chat', label: FIELD_LABELS.chat },
+  { key: 'board', label: FIELD_LABELS.board },
+] as const;
 
 export async function buildFieldMap(
   call: (method: string, params: Record<string, unknown>) => Promise<any>,
@@ -85,6 +100,23 @@ function propertyValue(fields: Record<string, unknown>, fieldId: string): string
   return String(raw);
 }
 
+// В поле достаточно вставить «example.com/path»: сохраняем абсолютный http(s)-адрес.
+// Относительные пути и javascript: здесь не нужны, это ссылки на внешние ресурсы проекта.
+export function normalizeProjectLink(value: unknown): string {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (raw.length > 2_000 || /\s/.test(raw)) return '';
+  const hasScheme =
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || /^(javascript|data|mailto|tel):/i.test(raw);
+  const candidate = hasScheme ? raw : raw.startsWith('//') ? `https:${raw}` : `https://${raw}`;
+  try {
+    const url = new URL(candidate);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
 export function mapStatusElement(
   element: Record<string, unknown>,
   map: StatusFieldMap,
@@ -103,6 +135,10 @@ export function mapStatusElement(
     stepDeadline: toIsoDate(propertyValue(fields, map[FIELD_LABELS.stepDeadline])),
     risk: propertyValue(fields, map[FIELD_LABELS.risk]),
     ownerId: propertyValue(fields, map[FIELD_LABELS.owner]),
+    online: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.online])),
+    folder: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.folder])),
+    chat: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.chat])),
+    board: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.board])),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -123,31 +159,89 @@ export type StatusPayload = {
   stepDeadline: string;
   risk: string;
   ownerId: string;
+  online: string;
+  folder: string;
+  chat: string;
+  board: string;
 };
+
+export type StatusPatch = Partial<Omit<StatusPayload, 'projectId'>> & { projectId: string };
 
 // Ключ формы — что вводит пользователь. Валидация отсекает неизвестные статусы
 // и слишком длинные тексты: отказ лучше ловить до запроса в портал.
-export function validateStatusPayload(input: unknown): StatusPayload {
+export function validateStatusPatch(input: unknown): StatusPatch {
   if (typeof input !== 'object' || input === null) throw new Error('VALIDATION_FAILED');
   const body = input as Record<string, unknown>;
   const projectId = String(body.projectId || '').trim();
   if (!/^\d+$/.test(projectId)) throw new Error('VALIDATION_FAILED');
-  const text = (key: string, max: number) => {
+  const patch: StatusPatch = { projectId };
+  const text = (key: keyof StatusPayload, max: number) => {
     const raw = String(body[key] ?? '').trim();
     return raw.length > max ? '' : raw;
   };
-  const status = text('status', 100);
-  return {
-    projectId,
-    client: text('client', 200),
-    status: (STATUS_OPTIONS as readonly string[]).includes(status) ? status : '',
-    goal: text('goal', 10_000),
-    state: text('state', 10_000),
-    step: text('step', 2_000),
-    stepDeadline: toIsoDate(body.stepDeadline),
-    risk: text('risk', 10_000),
-    ownerId: text('ownerId', 32).replace(/\D/g, ''),
+  const link = (key: 'online' | 'folder' | 'chat' | 'board') => {
+    const raw = String(body[key] ?? '').trim();
+    const normalized = normalizeProjectLink(raw);
+    if (raw && !normalized) throw new Error('VALIDATION_FAILED');
+    return normalized;
   };
+  if ('client' in body) patch.client = text('client', 200);
+  if ('status' in body) {
+    const status = text('status', 100);
+    patch.status = (STATUS_OPTIONS as readonly string[]).includes(status) ? status : '';
+  }
+  if ('goal' in body) patch.goal = text('goal', 10_000);
+  if ('state' in body) patch.state = text('state', 10_000);
+  if ('step' in body) patch.step = text('step', 2_000);
+  if ('stepDeadline' in body) patch.stepDeadline = toIsoDate(body.stepDeadline);
+  if ('risk' in body) patch.risk = text('risk', 10_000);
+  if ('ownerId' in body) patch.ownerId = text('ownerId', 32).replace(/\D/g, '');
+  if ('online' in body) patch.online = link('online');
+  if ('folder' in body) patch.folder = link('folder');
+  if ('chat' in body) patch.chat = link('chat');
+  if ('board' in body) patch.board = link('board');
+  return patch;
+}
+
+export function validateStatusPayload(input: unknown): StatusPayload {
+  const patch = validateStatusPatch(input);
+  return {
+    projectId: patch.projectId,
+    client: patch.client || '',
+    status: patch.status || '',
+    goal: patch.goal || '',
+    state: patch.state || '',
+    step: patch.step || '',
+    stepDeadline: patch.stepDeadline || '',
+    risk: patch.risk || '',
+    ownerId: patch.ownerId || '',
+    online: patch.online || '',
+    folder: patch.folder || '',
+    chat: patch.chat || '',
+    board: patch.board || '',
+  };
+}
+
+export function mergeStatusPatch(
+  projectId: string,
+  patch: StatusPatch,
+  current: StatusPayload | null,
+): StatusPayload {
+  return validateStatusPayload({
+    projectId,
+    client: patch.client ?? current?.client ?? '',
+    status: patch.status ?? current?.status ?? '',
+    goal: patch.goal ?? current?.goal ?? '',
+    state: patch.state ?? current?.state ?? '',
+    step: patch.step ?? current?.step ?? '',
+    stepDeadline: patch.stepDeadline ?? current?.stepDeadline ?? '',
+    risk: patch.risk ?? current?.risk ?? '',
+    ownerId: patch.ownerId ?? current?.ownerId ?? '',
+    online: patch.online ?? current?.online ?? '',
+    folder: patch.folder ?? current?.folder ?? '',
+    chat: patch.chat ?? current?.chat ?? '',
+    board: patch.board ?? current?.board ?? '',
+  });
 }
 
 // Формат даты для списков REST — дд.мм.гггг.
@@ -167,12 +261,16 @@ export function elementFields(values: StatusPayload, map: StatusFieldMap) {
     [map[FIELD_LABELS.stepDeadline]]: toPortalDate(values.stepDeadline),
     [map[FIELD_LABELS.risk]]: values.risk,
     [map[FIELD_LABELS.owner]]: values.ownerId,
+    [map[FIELD_LABELS.online]]: values.online,
+    [map[FIELD_LABELS.folder]]: values.folder,
+    [map[FIELD_LABELS.chat]]: values.chat,
+    [map[FIELD_LABELS.board]]: values.board,
   };
 }
 
-// Список и поля создаются один раз за жизнь процесса: у установленного
+// Список и поля создаются один раз на портал за жизнь процесса: у установленного
 // приложения список уже может быть создан руками, лишних вызовов не делаем.
-let listEnsured = false;
+const ensuredLists = new Set<string>();
 
 type BitrixCall = (method: string, params: Record<string, unknown>) => Promise<any>;
 
@@ -189,32 +287,32 @@ const FIELD_DEFS = [
   { code: 'RISK', type: 'S', name: FIELD_LABELS.risk, rows: true },
   { code: 'OWNER', type: 'S', name: FIELD_LABELS.owner },
   { code: 'PROJECT_ID', type: 'N', name: FIELD_LABELS.project },
+  { code: 'ONLINE', type: 'S', name: FIELD_LABELS.online },
+  { code: 'FOLDER', type: 'S', name: FIELD_LABELS.folder },
+  { code: 'CHAT', type: 'S', name: FIELD_LABELS.chat },
+  { code: 'BOARD', type: 'S', name: FIELD_LABELS.board },
 ];
 
 async function ensureFields(
   call: BitrixCall,
   typeParams: Record<string, unknown>,
   iblockId: string,
-): Promise<void> {
-  const existing = await call('lists.field.get', {
-    ...typeParams,
-    IBLOCK_ID: iblockId,
-    IBLOCK_CODE: STATUS_LIST_CODE,
-  });
+): Promise<{ changed: boolean; complete: boolean }> {
+  const fieldParams = { ...typeParams, IBLOCK_ID: iblockId, IBLOCK_CODE: STATUS_LIST_CODE };
+  const existing = await call('lists.field.get', fieldParams);
   const byName = new Map<string, string>();
   for (const field of Object.values(existing || {}) as any[]) {
     if (field?.NAME) byName.set(String(field.NAME), String(field.FIELD_ID));
   }
+  let changed = false;
   for (const def of FIELD_DEFS) {
     if (byName.has(def.name)) continue;
     try {
       // ERROR_SAVE_FIELD в ответе — ложная тревога этой установки: свойство
       // при этом сохраняется. Проверяем не по ответу, а по фактическому
-      // набору полей на следующем чтении.
+      // набору полей после добавления.
       await call('lists.field.add', {
-        ...typeParams,
-        IBLOCK_ID: iblockId,
-        IBLOCK_CODE: STATUS_LIST_CODE,
+        ...fieldParams,
         FIELDS: {
           NAME: def.name,
           FIELD_NAME: def.code,
@@ -224,14 +322,24 @@ async function ensureFields(
           ...(def.rows ? { SETTINGS: { ROW_COUNT: 3, COL_COUNT: 40 } } : {}),
         },
       });
+      changed = true;
     } catch (error) {
       console.warn(`[project-status] поле ${def.code} не создалось:`, error);
     }
   }
+  const verified = await call('lists.field.get', fieldParams);
+  const names = new Set(
+    Object.values(verified || {}).map((field: any) => String(field?.NAME || '')),
+  );
+  return { changed, complete: FIELD_DEFS.every((def) => names.has(def.name)) };
 }
 
-export async function ensureStatusList(call: BitrixCall): Promise<void> {
-  if (listEnsured) return;
+export async function ensureStatusList(
+  call: BitrixCall,
+  portalKey = 'default',
+): Promise<{ changed: boolean; complete: boolean }> {
+  if (ensuredLists.has(portalKey)) return { changed: false, complete: true };
+  let changed = false;
   try {
     const typeParams = { IBLOCK_TYPE_ID: STATUS_LIST_TYPE_ID };
     const lists = await call('lists.get', typeParams);
@@ -248,16 +356,24 @@ export async function ensureStatusList(call: BitrixCall): Promise<void> {
         IBLOCK_CODE: STATUS_LIST_CODE,
         FIELDS: { NAME: STATUS_LIST_TITLE },
       });
+      changed = true;
       const created = await call('lists.get', typeParams);
       const found = (created || []).find(
         (item: any) => item?.CODE === STATUS_LIST_CODE || item?.IBLOCK_CODE === STATUS_LIST_CODE,
       );
       iblockId = found?.ID || found?.IBLOCK_ID;
     }
-    if (iblockId) await ensureFields(call, typeParams, String(iblockId));
-    listEnsured = true;
+    if (!iblockId) throw new Error('STATUS_LIST_MISSING');
+    const fields = await ensureFields(call, typeParams, String(iblockId));
+    changed ||= fields.changed;
+    if (!fields.complete) {
+      console.warn('[project-status] не все поля списка создались, повторим на следующем запросе');
+      return { changed, complete: false };
+    }
+    ensuredLists.add(portalKey);
+    return { changed, complete: true };
   } catch (error) {
     console.warn('[project-status] список статусов не создался:', error);
-    listEnsured = true;
+    return { changed, complete: false };
   }
 }

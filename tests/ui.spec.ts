@@ -306,8 +306,20 @@ test('статусы проектов: таблица, правка, фильт�
   await row.getByRole('button', { name: 'Правка' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Онлайн').fill('https://example.com/online');
+  await dialog.getByLabel('Папка проекта').fill('https://example.com/folder');
+  await dialog.getByLabel('Чат / каналы').fill('https://example.com/chat');
+  await dialog.getByLabel('Борда проекта').fill('https://example.com/board');
   await dialog.getByRole('button', { name: 'Сохранить' }).click();
   await expect(dialog).toBeHidden();
+  await expect(row.getByRole('link', { name: 'Онлайн' })).toHaveAttribute(
+    'href',
+    'https://example.com/online',
+  );
+  await expect(row.getByRole('link', { name: 'Борда проекта' })).toHaveAttribute(
+    'href',
+    'https://example.com/board',
+  );
 
   // Фильтр по клиенту прячет чужие строки и попадает в адрес; сброс возвращает всё.
   const other = page.locator('tr', { hasText: 'Додо Пицца' });

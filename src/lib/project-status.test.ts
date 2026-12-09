@@ -4,8 +4,12 @@ import {
   buildFieldMap,
   elementCode,
   elementFields,
+  ensureStatusList,
   mapStatusElement,
+  mergeStatusPatch,
+  normalizeProjectLink,
   toIsoDate,
+  validateStatusPatch,
   validateStatusPayload,
 } from './project-status';
 
@@ -38,6 +42,64 @@ describe('validateStatusPayload', () => {
   it('обрезает слишком длинные тексты в пустую строку', () => {
     expect(validateStatusPayload({ projectId: '10', risk: 'x'.repeat(10_001) }).risk).toBe('');
   });
+
+  it('приводит ссылки к абсолютному http(s)-адресу', () => {
+    expect(
+      validateStatusPayload({
+        projectId: '10',
+        online: 'example.com/online',
+        folder: '//example.com/folder',
+        chat: 'example.com:8080/chat',
+      }),
+    ).toMatchObject({
+      online: 'https://example.com/online',
+      folder: 'https://example.com/folder',
+      chat: 'https://example.com:8080/chat',
+    });
+  });
+
+  it('не принимает опасные и битые ссылки', () => {
+    expect(normalizeProjectLink('javascript:alert(1)')).toBe('');
+    expect(() => validateStatusPayload({ projectId: '10', online: 'javascript:alert(1)' })).toThrow(
+      'VALIDATION_FAILED',
+    );
+    expect(() => validateStatusPayload({ projectId: '10', chat: 'https://' })).toThrow(
+      'VALIDATION_FAILED',
+    );
+  });
+});
+
+describe('validateStatusPatch и mergeStatusPatch', () => {
+  it('не добавляет отсутствующие поля в частичную правку', () => {
+    expect(validateStatusPatch({ projectId: '10', online: 'example.com' })).toEqual({
+      projectId: '10',
+      online: 'https://example.com/',
+    });
+  });
+
+  it('доливает только изменённые поля к актуальной записи Bitrix', () => {
+    const current = validateStatusPayload({
+      projectId: '10',
+      client: 'БСПБ',
+      online: 'https://example.com/online',
+      board: 'https://example.com/board',
+    });
+    const merged = mergeStatusPatch('10', { projectId: '10', status: 'В работе' }, current);
+    expect(merged).toMatchObject({
+      client: 'БСПБ',
+      status: 'В работе',
+      online: 'https://example.com/online',
+      board: 'https://example.com/board',
+    });
+  });
+
+  it('пустая строка в частичной правке очищает поле', () => {
+    const current = validateStatusPayload({
+      projectId: '10',
+      online: 'https://example.com/online',
+    });
+    expect(mergeStatusPatch('10', { projectId: '10', online: '' }, current).online).toBe('');
+  });
 });
 
 describe('mapStatusElement', () => {
@@ -48,10 +110,18 @@ describe('mapStatusElement', () => {
         PROPERTY_Клиент: 'БСПБ',
         PROPERTY_Статус: 'Ждёт договора',
         PROPERTY_Срок_шага: '20.11.2026',
+        PROPERTY_Онлайн: 'example.com/online',
+        PROPERTY_Папка_проекта: 'https://example.com/folder',
       },
       fieldMap,
     );
-    expect(status).toMatchObject({ projectId: '10', client: 'БСПБ', status: 'Ждёт договора' });
+    expect(status).toMatchObject({
+      projectId: '10',
+      client: 'БСПБ',
+      status: 'Ждёт договора',
+      online: 'https://example.com/online',
+      folder: 'https://example.com/folder',
+    });
     expect(status?.stepDeadline).toBe('2026-11-20T00:00:00.000Z');
   });
 
@@ -71,9 +141,11 @@ describe('elementFields', () => {
     const values = validateStatusPayload({
       projectId: '10',
       stepDeadline: '2026-11-20T00:00:00.000Z',
+      board: 'example.com/board',
     });
     const fields = elementFields(values, fieldMap);
     expect(fields[fieldMap['Срок шага']]).toBe('20.11.2026');
+    expect(fields[fieldMap['Борда проекта']]).toBe('https://example.com/board');
   });
 });
 
@@ -95,5 +167,31 @@ describe('buildFieldMap', () => {
     });
     expect(calls[0]).toMatchObject({ IBLOCK_CODE: 'project_status' });
     expect(map).toEqual({ Клиент: 'PROPERTY_1' });
+  });
+});
+
+describe('ensureStatusList', () => {
+  it('добавляет поля ссылок и проверяет каждый портал отдельно', async () => {
+    const added: string[] = [];
+    const fields: Record<string, { NAME: string; FIELD_ID: string }> = {};
+    let listReads = 0;
+    const call = async (method: string, params: Record<string, unknown>) => {
+      if (method === 'lists.get') {
+        listReads += 1;
+        return [{ ID: '1', CODE: 'project_status' }];
+      }
+      if (method === 'lists.field.get') return fields;
+      if (method === 'lists.field.add') {
+        const values = params.FIELDS as Record<string, string>;
+        added.push(values.FIELD_NAME);
+        fields[values.FIELD_NAME] = { NAME: values.NAME, FIELD_ID: values.FIELD_NAME };
+        return true;
+      }
+      throw new Error(`Unexpected method ${method}`);
+    };
+    await ensureStatusList(call, 'portal-a');
+    await ensureStatusList(call, 'portal-b');
+    expect(added).toEqual(expect.arrayContaining(['ONLINE', 'FOLDER', 'CHAT', 'BOARD']));
+    expect(listReads).toBe(2);
   });
 });

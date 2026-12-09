@@ -25,6 +25,8 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
 - R&D has a separate backlog with states, sources, priorities, time limits, initiator, acceptor, report and
   result decisions. Active research limits are accounted separately from Delivery capacity.
 - Delivery Board and Roadmap cover all projects. Task lists can filter and group by client.
+- Project registry records now keep active links to the online meeting, project folder, chat or
+  channels, and project board. The links live in the existing Bitrix24 project status list.
 - Task workflow now includes draft and blocker flags, an explicit Definition of Done, organizational
   closure and a reasoned return from Delivery to Discovery.
 

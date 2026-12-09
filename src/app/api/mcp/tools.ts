@@ -186,6 +186,10 @@ async function loadProjects(cookie: string) {
               owner: record.ownerId
                 ? { id: record.ownerId, name: people.get(record.ownerId) || null }
                 : null,
+              online: record.online || null,
+              folder: record.folder || null,
+              chat: record.chat || null,
+              board: record.board || null,
               updatedAt: record.updatedAt || null,
             }
           : null,
@@ -222,6 +226,10 @@ const STATUS_FIELDS = {
   step_deadline: { key: 'stepDeadline', description: 'Срок шага, YYYY-MM-DD' },
   risk: { key: 'risk', description: 'Главный риск' },
   owner_id: { key: 'ownerId', description: 'ID ответственного сейчас, его даёт find_user' },
+  online: { key: 'online', description: 'Ссылка на онлайн' },
+  folder: { key: 'folder', description: 'Ссылка на папку проекта' },
+  chat: { key: 'chat', description: 'Ссылка на чат или каналы проекта' },
+  board: { key: 'board', description: 'Ссылка на борду проекта' },
 } as const;
 
 // Справочник людей и проектов для подписей: отчёты и часы отдают только ID.
@@ -567,21 +575,9 @@ export const TOOLS: Tool[] = [
       const projects = await loadProjects(cookie);
       const project = projects.find((item) => item.id === projectId);
       if (!project) throw new ToolError('Проект не найден');
-      // PUT заменяет запись целиком: сначала текущие значения, поверх только переданные.
-      const { statuses } = await callRoute(statusGet, '/api/projects/status', cookie);
-      const current = (statuses as ProjectStatus[]).find((row) => row.projectId === projectId);
-      const record = {
-        projectId,
-        client: current?.client || '',
-        status: current?.status || '',
-        goal: current?.goal || '',
-        state: current?.state || '',
-        step: current?.step || '',
-        stepDeadline: current?.stepDeadline?.slice(0, 10) || '',
-        risk: current?.risk || '',
-        ownerId: current?.ownerId || '',
-        ...changes,
-      };
+      // PUT доливает только переданные поля к актуальной записи Bitrix, поэтому
+      // устаревшее зеркало не может стереть ссылки или остальные реквизиты.
+      const record = { projectId, ...changes };
       const saved = await callRoute(
         statusPut,
         '/api/projects/status',

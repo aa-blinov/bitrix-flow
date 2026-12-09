@@ -4,6 +4,8 @@ import { isMockEnabled } from '@/lib/mock-b24';
 import { postBitrixJson } from '@/lib/bitrix-request';
 import { getAuthorizedMemberId, getAuthorizedPerson } from '@/lib/authorized-member';
 import { sessionCookie } from '@/lib/session';
+import { withSprintLock } from '@/lib/sprint-lock';
+import { SprintError } from '@/lib/sprints';
 type TokenRef = { access_token: string; domain: string };
 
 import {
@@ -14,9 +16,11 @@ import {
   elementCode,
   elementFields,
   mapStatusElement,
-  validateStatusPayload,
+  mergeStatusPatch,
+  validateStatusPatch,
   type ProjectStatus,
   type StatusFieldMap,
+  type StatusPatch,
 } from '@/lib/project-status';
 
 // Один агрегированный запрос на открытие сводки: списки REST отдают все
@@ -97,6 +101,10 @@ async function readMirror(): Promise<ProjectStatus[]> {
     stepDeadline: row.stepDeadline ? new Date(row.stepDeadline).toISOString() : '',
     risk: String(row.risk || ''),
     ownerId: String(row.ownerId || ''),
+    online: String(row.online || ''),
+    folder: String(row.folder || ''),
+    chat: String(row.chat || ''),
+    board: String(row.board || ''),
     updatedAt: String(row.updatedAt || row.updated_at || ''),
   }));
 }
@@ -131,6 +139,10 @@ const TRACKED_FIELDS: { key: keyof ProjectStatus; label: string }[] = [
   { key: 'stepDeadline', label: 'Срок шага' },
   { key: 'risk', label: 'Главный риск' },
   { key: 'ownerId', label: 'Ответственный' },
+  { key: 'online', label: 'Онлайн' },
+  { key: 'folder', label: 'Папка проекта' },
+  { key: 'chat', label: 'Чат / каналы' },
+  { key: 'board', label: 'Борда проекта' },
 ];
 
 // userId это человек, сделавший правку. Раньше писался только memberId, а он один на весь
@@ -211,7 +223,12 @@ function refreshStatuses(token: Parameters<typeof fetchStatuses>[0], memberId: s
   if (job) return job;
   job = (async () => {
     try {
-      await ensureStatusList((method, params) => listElements(token, method, params as any));
+      const ensured = await ensureStatusList(
+        (method, params) => listElements(token, method, params as any),
+        token.domain,
+      );
+      if (ensured.changed) iblockCache.delete(token.domain);
+      if (!ensured.complete) throw new Error('STATUS_FIELDS_MISSING');
       // Список портала не отдаёт время правки элемента: его помнит только зеркало.
       // Без этого «Обновлено» в форме всегда показывало момент открытия страницы.
       const [mirror, fresh] = await Promise.all([readMirror(), fetchStatuses(token)]);
@@ -285,67 +302,93 @@ export async function PUT(req: NextRequest) {
   if (!person) return NextResponse.json({ error: 'AUTHORIZATION_REQUIRED' }, { status: 401 });
   const { memberId, userId } = person;
 
-  let values: ReturnType<typeof validateStatusPayload>;
+  let patch: StatusPatch;
   try {
-    values = validateStatusPayload(await req.json());
+    patch = validateStatusPatch(await req.json());
   } catch {
     return NextResponse.json({ error: 'VALIDATION_FAILED' }, { status: 400 });
   }
 
-  const record: ProjectStatus = { ...values, updatedAt: new Date().toISOString() };
-  const db = await getDb();
+  const save = async () => {
+    const db = await getDb();
 
-  if (isMockEnabled()) {
-    const previous = await readMirror();
-    const before = previous.find((row) => row.projectId === values.projectId) || null;
-    await db
-      .collection('project_status')
-      .updateOne({ projectId: values.projectId }, { $set: record }, { upsert: true });
-    await appendHistory(memberId, userId, before, record);
-    return NextResponse.json({ status: record });
-  }
+    if (isMockEnabled()) {
+      const previous = await readMirror();
+      const before = previous.find((row) => row.projectId === patch.projectId) || null;
+      const values = mergeStatusPatch(patch.projectId, patch, before);
+      const record: ProjectStatus = { ...values, updatedAt: new Date().toISOString() };
+      await db
+        .collection('project_status')
+        .updateOne({ projectId: patch.projectId }, { $set: record }, { upsert: true });
+      await appendHistory(memberId, userId, before, record);
+      return NextResponse.json({ status: record });
+    }
+
+    try {
+      const token = await getMemberToken(memberId);
+      if (!token?.access_token || !token.domain)
+        return NextResponse.json({ error: 'NO_TOKEN' }, { status: 401 });
+      const ensured = await ensureStatusList(
+        (method, params) => listElements(token, method, params as any),
+        token.domain,
+      );
+      if (ensured.changed) iblockCache.delete(token.domain);
+      if (!ensured.complete) throw new Error('STATUS_FIELDS_MISSING');
+      const iblock = await findIblock(token);
+      if (!iblock) throw new Error('STATUS_LIST_MISSING');
+      const code = elementCode(patch.projectId);
+      const existing = await listElements(token, 'lists.element.get', {
+        IBLOCK_TYPE_ID: STATUS_LIST_TYPE_ID,
+        IBLOCK_ID: iblock.id,
+        IBLOCK_CODE: STATUS_LIST_CODE,
+        ELEMENT_CODE: code,
+      });
+      const before = existing?.length ? mapStatusElement(existing[0], iblock.fieldMap) : null;
+      const values = mergeStatusPatch(patch.projectId, patch, before);
+      const record: ProjectStatus = { ...values, updatedAt: new Date().toISOString() };
+      // Мутация ровно одна за запрос (правило одиночных мутаций): сначала
+      // ищем элемент, потом по результату update или add.
+      const payload = {
+        IBLOCK_TYPE_ID: STATUS_LIST_TYPE_ID,
+        IBLOCK_ID: iblock.id,
+        IBLOCK_CODE: STATUS_LIST_CODE,
+        ELEMENT_CODE: code,
+      };
+      if (existing && existing.length) {
+        await listElements(token, 'lists.element.update', {
+          ...payload,
+          ELEMENT_ID: String(existing[0].ID),
+          FIELDS: elementFields(values, iblock.fieldMap),
+        });
+      } else {
+        await listElements(token, 'lists.element.add', {
+          ...payload,
+          FIELDS: elementFields(values, iblock.fieldMap),
+        });
+      }
+      await appendHistory(memberId, userId, before, record);
+      await writeMirror([record]);
+      return NextResponse.json({ status: record });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'SAVE_FAILED';
+      console.warn('[project-status] сохранение не прошло:', message);
+      return NextResponse.json({ error: 'SAVE_FAILED', message }, { status: 502 });
+    }
+  };
 
   try {
-    const token = await getMemberToken(memberId);
-    if (!token?.access_token || !token.domain)
-      return NextResponse.json({ error: 'NO_TOKEN' }, { status: 401 });
-    await ensureStatusList((method, params) => listElements(token, method, params as any));
-    const iblock = await findIblock(token);
-    if (!iblock) throw new Error('STATUS_LIST_MISSING');
-    const code = elementCode(values.projectId);
-    const existing = await listElements(token, 'lists.element.get', {
-      IBLOCK_TYPE_ID: STATUS_LIST_TYPE_ID,
-      IBLOCK_ID: iblock.id,
-      IBLOCK_CODE: STATUS_LIST_CODE,
-      ELEMENT_CODE: code,
+    // Полная запись элемента списка заменяет все поля. Lease на проект не даёт
+    // двум частичным правкам прочитать одно старое состояние и стереть друг друга.
+    return await withSprintLock(memberId, `project-status:${patch.projectId}`, save, {
+      code: 'PROJECT_STATUS_BUSY',
+      message: 'Запись проекта уже меняется, повторите через секунду',
     });
-    // Мутация ровно одна за запрос (правило одиночных мутаций): сначала
-    // ищем элемент, потом по результату update или add.
-    const payload = {
-      IBLOCK_TYPE_ID: STATUS_LIST_TYPE_ID,
-      IBLOCK_ID: iblock.id,
-      IBLOCK_CODE: STATUS_LIST_CODE,
-      ELEMENT_CODE: code,
-    };
-    if (existing && existing.length) {
-      await listElements(token, 'lists.element.update', {
-        ...payload,
-        ELEMENT_ID: String(existing[0].ID),
-        FIELDS: elementFields(values, iblock.fieldMap),
-      });
-    } else {
-      await listElements(token, 'lists.element.add', {
-        ...payload,
-        FIELDS: elementFields(values, iblock.fieldMap),
-      });
-    }
-    const before = (await readMirror()).find((row) => row.projectId === values.projectId) || null;
-    await appendHistory(memberId, userId, before, record);
-    await writeMirror([record]);
-    return NextResponse.json({ status: record });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'SAVE_FAILED';
-    console.warn('[project-status] сохранение не прошло:', message);
-    return NextResponse.json({ error: 'SAVE_FAILED', message }, { status: 502 });
+    if (error instanceof SprintError && error.portalCode === 'PROJECT_STATUS_BUSY')
+      return NextResponse.json(
+        { error: error.portalCode, message: error.message },
+        { status: 409 },
+      );
+    throw error;
   }
 }

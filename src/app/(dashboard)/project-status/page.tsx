@@ -16,21 +16,11 @@ import { TextField } from '@/components/monos/TextField';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import { useKanbanStore } from '@/store/kanban';
-import { STATUS_OPTIONS } from '@/lib/project-status';
+import { PROJECT_LINK_FIELDS, STATUS_OPTIONS, type ProjectStatus } from '@/lib/project-status';
 import { dateFormat, t } from '@/lib/i18n';
+import { safeHref } from '@/lib/safe-url';
 
-type ProjectStatusRow = {
-  projectId: string;
-  client: string;
-  status: string;
-  goal: string;
-  state: string;
-  step: string;
-  stepDeadline: string;
-  risk: string;
-  ownerId: string;
-  updatedAt: string;
-};
+type ProjectStatusRow = ProjectStatus;
 
 // Цвет только ролью: подписи статусов соответствуют палитре приложения.
 const STATUS_TONE: Record<string, 'accent' | 'warning' | 'success' | 'danger' | 'neutral'> = {
@@ -54,8 +44,24 @@ const EMPTY_FORM: ProjectStatusRow = {
   stepDeadline: '',
   risk: '',
   ownerId: '',
+  online: '',
+  folder: '',
+  chat: '',
+  board: '',
   updatedAt: '',
 };
+
+const FORM_FIELDS = [
+  'client',
+  'status',
+  'goal',
+  'state',
+  'step',
+  'stepDeadline',
+  'risk',
+  'ownerId',
+  ...PROJECT_LINK_FIELDS.map((field) => field.key),
+] as const;
 
 export default function ProjectStatusPage() {
   const memberId = useKanbanStore((state) => state.memberId);
@@ -68,6 +74,7 @@ export default function ProjectStatusPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [editing, setEditing] = useState<ProjectStatusRow | null>(null);
+  const [editingBaseline, setEditingBaseline] = useState<ProjectStatusRow | null>(null);
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
@@ -145,20 +152,14 @@ export default function ProjectStatusPage() {
     setSaving(true);
     setSaveError('');
     try {
+      const patch: Record<string, string> = { projectId: editing.projectId };
+      for (const field of FORM_FIELDS) {
+        if (editing[field] !== (editingBaseline?.[field] ?? '')) patch[field] = editing[field];
+      }
       const response = await fetch('/api/projects/status', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-Member-Id': memberId },
-        body: JSON.stringify({
-          projectId: editing.projectId,
-          client: editing.client,
-          status: editing.status,
-          goal: editing.goal,
-          state: editing.state,
-          step: editing.step,
-          stepDeadline: editing.stepDeadline,
-          risk: editing.risk,
-          ownerId: editing.ownerId,
-        }),
+        body: JSON.stringify(patch),
       });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
@@ -178,7 +179,7 @@ export default function ProjectStatusPage() {
     } finally {
       setSaving(false);
     }
-  }, [editing, loadProjects, memberId]);
+  }, [editing, editingBaseline, loadProjects, memberId]);
 
   const projectKey = useMemo(
     () => new Map(projects.map((project) => [String(project.id), project.name])),
@@ -247,6 +248,33 @@ export default function ProjectStatusPage() {
       cell: (row) => projectName(String(asRow(row).projectId)),
     },
     {
+      key: 'links',
+      label: t('Ссылки'),
+      cell: (row) => {
+        const item = asRow(row);
+        const links = PROJECT_LINK_FIELDS.map((field) => ({
+          ...field,
+          href: safeHref(item[field.key]),
+        })).filter((field) => field.href);
+        if (!links.length) return <span className="text-ink-faint">—</span>;
+        return (
+          <div className="flex min-w-44 flex-col items-start gap-1">
+            {links.map((field) => (
+              <a
+                key={field.key}
+                href={field.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-accent-text underline underline-offset-2 hover:opacity-70"
+              >
+                {t(field.label)}
+              </a>
+            ))}
+          </div>
+        );
+      },
+    },
+    {
       key: 'status',
       label: t('Статус'),
       cell: (row) => {
@@ -303,6 +331,7 @@ export default function ProjectStatusPage() {
               className="max-sm:min-w-11"
               onClick={() => {
                 setSaveError('');
+                setEditingBaseline({ ...status });
                 setEditing({ ...status });
               }}
             >
@@ -334,6 +363,7 @@ export default function ProjectStatusPage() {
             size="sm"
             onClick={() => {
               setSaveError('');
+              setEditingBaseline({ ...EMPTY_FORM });
               setEditing({ ...EMPTY_FORM });
             }}
           >
@@ -498,20 +528,32 @@ export default function ProjectStatusPage() {
               value={editing.projectId}
               // У проекта одна запись: выбор проекта с заведённым статусом
               // подставляет её в форму, иначе сохранение молча затирало бы поля пустыми.
-              onChange={(event) =>
-                setEditing(
-                  statuses.find((row) => row.projectId === event.target.value) || {
-                    ...editing,
-                    projectId: event.target.value,
-                  },
-                )
-              }
+              onChange={(event) => {
+                const existing = statuses.find((row) => row.projectId === event.target.value);
+                const next = existing || { ...editing, projectId: event.target.value };
+                setEditingBaseline(existing || { ...EMPTY_FORM, projectId: event.target.value });
+                setEditing({ ...next });
+              }}
             />
             <TextField
               label={t('Клиент')}
               value={editing.client}
               onChange={(value) => setEditing({ ...editing, client: value.target.value })}
             />
+            <p className="text-xs text-ink-faint sm:col-span-2">
+              {t('Ссылки сохраняются в Bitrix24, в записи проекта')}
+            </p>
+            {PROJECT_LINK_FIELDS.map((field) => (
+              <TextField
+                key={field.key}
+                label={t(field.label)}
+                type="url"
+                inputMode="url"
+                placeholder="https://"
+                value={editing[field.key]}
+                onChange={(value) => setEditing({ ...editing, [field.key]: value.target.value })}
+              />
+            ))}
             <SelectField
               label={t('Статус')}
               options={STATUS_OPTIONS.map((option) => ({ value: option, label: t(option) }))}
