@@ -49,6 +49,7 @@ import {
   withPrioTag,
   withKindTag,
   withSprintTag,
+  compareSprintTasks,
   type Sprint,
   type SprintBoard,
   type TaskSize,
@@ -1665,7 +1666,9 @@ export default function ProjectSprints({
     );
   };
   const matchesWeek = (task: SprintTask) => matches(task, weekFilters);
-  const weekTasks = shown?.tasks.filter(matchesWeek) || [];
+  // Локальный перенос кладёт задачу в начало недели; без сортировки она прыгала бы на своё
+  // место при следующей перечитке доски.
+  const weekTasks = shown?.tasks.filter(matchesWeek).sort(compareSprintTasks) || [];
   const matchesBacklog = (task: SprintTask) => matches(task, backlogFilters);
   const backlogTasks = (board?.backlog || []).filter(matchesBacklog);
   const query = search.trim().toLowerCase();

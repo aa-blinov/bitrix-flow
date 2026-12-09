@@ -5,6 +5,7 @@ import { invalidateByPrefix } from './server-cache';
 import { invalidateTaskMirrorVersion, taskMirrorStages } from './task-mirror-query';
 import { bitrixTaskTags, tagKey } from './task-tags';
 import {
+  compareSprintTasks,
   hoursOfSize,
   SIZE_HOURS,
   SPRINT_GROUP_KEYWORD,
@@ -272,7 +273,7 @@ export function buildSprintBoard(
   }
 
   const sprints: Sprint[] = serviceRows.map((row) => {
-    const sprintTasks = bySprint.get(String(row.taskId)) || [];
+    const sprintTasks = (bySprint.get(String(row.taskId)) || []).sort(compareSprintTasks);
     return {
       id: String(row.taskId),
       name: String(row.title || ''),
@@ -298,12 +299,16 @@ export function buildSprintBoard(
   // Удалённый спринт не должен прятать открытые задачи: тег остаётся в Битриксе,
   // но на доске такие задачи возвращаются в бэклог. Завершённые без спринта
   // остаются только в истории портала, отдельной истории в приложении у них нет.
-  const backlog = tasks.filter(
-    (task) =>
-      !task.done &&
-      (!task.sprintId || !knownSprints.has(task.sprintId)) &&
-      !(hasDiscoveryStatusTag(task.tags || []) || hasRndTag(task.tags || [])),
-  );
+  // Порядок совпадает с сортировкой бэклога по умолчанию: страница, отданная HTML-ом,
+  // это первые задачи списка, а не случайные строки зеркала.
+  const backlog = tasks
+    .filter(
+      (task) =>
+        !task.done &&
+        (!task.sprintId || !knownSprints.has(task.sprintId)) &&
+        !(hasDiscoveryStatusTag(task.tags || []) || hasRndTag(task.tags || [])),
+    )
+    .sort(compareSprintTasks);
   return {
     scope,
     projectId,
@@ -693,11 +698,18 @@ export async function loadMySprint(
   }
   const accessible = await accessibleSprintTaskIds(call, memberId, userId);
   rows = rows.filter((row) => accessible.has(String(row.taskId)));
-  const active = rows.find(
-    (row) =>
-      (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
-      sprintStatus(String(row.rawStatus || '1')) === 'active',
-  );
+  // Если активных недель две, берём ту же, что экран спринтов: раньше начатую.
+  const active = rows
+    .filter(
+      (row) =>
+        (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+        sprintStatus(String(row.rawStatus || '1')) === 'active',
+    )
+    .sort(
+      (a, b) =>
+        String(a.planStart || '').localeCompare(String(b.planStart || '')) ||
+        String(a.taskId).localeCompare(String(b.taskId), undefined, { numeric: true }),
+    )[0];
   if (!active) return { sprint: null };
   const id = String(active.taskId);
   const hours = await sizeHoursSettings();
@@ -709,7 +721,8 @@ export async function loadMySprint(
         sprintIdFromTags(row.bitrixTags || []) === id &&
         personId(row.responsibleId) === userId,
     )
-    .map((row) => toSprintTask(row, hours));
+    .map((row) => toSprintTask(row, hours))
+    .sort(compareSprintTasks);
   if (!tasks.length) return { sprint: null };
   return {
     sprint: {

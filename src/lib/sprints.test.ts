@@ -198,6 +198,46 @@ describe('discovery partition', () => {
 });
 
 describe('buildSprintBoard', () => {
+  it('orders sprint tasks the same way whatever order the mirror returns', () => {
+    const sprint = row({
+      taskId: '100',
+      rawStatus: '3',
+      bitrixTags: ['bitrixflow:sprint'],
+      isSprintTask: true,
+    });
+    const tasks = [
+      row({ taskId: '11', title: 'Б', bitrixTags: ['sprint:100'] }),
+      row({ taskId: '12', title: 'А', bitrixTags: ['sprint:100'] }),
+      row({ taskId: '9', title: 'А', bitrixTags: ['sprint:100'] }),
+      row({
+        taskId: '13',
+        title: 'Я',
+        deadline: '2026-12-10T19:00:00+03:00',
+        bitrixTags: ['sprint:100'],
+      }),
+      row({ taskId: '14', title: 'Я', bitrixTags: ['sprint:100', 'P2'] }),
+      row({ taskId: '15', title: 'Я', bitrixTags: ['sprint:100', 'P1'] }),
+    ];
+    const order = (rows: SprintMirrorRow[]) =>
+      buildSprintBoard('10', [sprint, ...rows]).sprints[0].tasks.map((task) => task.id);
+
+    expect(order(tasks)).toEqual(['15', '14', '13', '9', '12', '11']);
+    expect(order([...tasks].reverse())).toEqual(['15', '14', '13', '9', '12', '11']);
+  });
+
+  it('orders the backlog the same way so its first page does not depend on mirror order', () => {
+    const tasks = [
+      row({ taskId: '21', title: 'Б', bitrixTags: ['project'] }),
+      row({ taskId: '22', title: 'А', bitrixTags: ['project', 'P3'] }),
+      row({ taskId: '23', title: 'В', bitrixTags: ['project'] }),
+    ];
+    const order = (rows: SprintMirrorRow[]) =>
+      buildSprintBoard('10', rows).backlog.map((task) => task.id);
+
+    expect(order(tasks)).toEqual(['22', '21', '23']);
+    expect(order([...tasks].reverse())).toEqual(['22', '21', '23']);
+  });
+
   it('keeps completed sprint history, maps service fields and builds the backlog', () => {
     const board = buildSprintBoard('10', [
       row({
@@ -362,6 +402,57 @@ describe('loadMySprint', () => {
     expect(result.sprint?.stats).toMatchObject({ tasks: 1, plannedHours: 6, doneHours: 0 });
     expect(result.sprint?.stats.people.map((person) => person.id)).toEqual(['7']);
     expect(result.sprint?.canManage).toBe(false);
+  });
+  it('показывает одну и ту же неделю и порядок задач при любом порядке зеркала', async () => {
+    const rows = [
+      ...[
+        ['101', '2026-12-07T00:00:00+03:00'],
+        ['100', '2026-11-30T00:00:00+03:00'],
+      ].map(([taskId, planStart]) =>
+        row({
+          taskId,
+          title: `Неделя ${taskId}`,
+          isSprintTask: true,
+          rawStatus: '3',
+          groupId: '99',
+          planStart,
+          bitrixTags: ['bitrixflow:sprint'],
+        }),
+      ),
+      ...['100', '101'].flatMap((sprintId) => [
+        row({
+          taskId: `${sprintId}1`,
+          title: 'Б',
+          responsibleId: '7',
+          bitrixTags: [`sprint:${sprintId}`],
+        }),
+        row({
+          taskId: `${sprintId}2`,
+          title: 'В',
+          responsibleId: '7',
+          bitrixTags: [`sprint:${sprintId}`, 'P1'],
+        }),
+      ]),
+    ];
+    const call = vi.fn(async (method: string, params: any = {}) => {
+      if (method === 'sonet_group.get')
+        return [{ ID: '99', NAME: 'BitrixFlow: Спринты', KEYWORDS: 'bitrixflow:sprints' }];
+      if (method === 'sonet_group.user.get') return [{ USER_ID: '7' }];
+      if (method === 'tasks.task.list')
+        return { tasks: params.start ? [] : rows.map((item) => ({ id: item.taskId })) };
+      throw new Error(`Unexpected method ${method}`);
+    });
+    const load = async (list: SprintMirrorRow[]) => {
+      taskMirrorStages.mockResolvedValue({
+        db: { collection: () => ({ aggregate: () => ({ toArray: async () => list }) }) },
+        stages: [],
+      });
+      const result = await loadMySprint(call as unknown as Call, 'member-order', '7');
+      return [result.sprint?.id, ...(result.sprint?.tasks.map((task) => task.id) || [])];
+    };
+
+    expect(await load(rows)).toEqual(['100', '1002', '1001']);
+    expect(await load([...rows].reverse())).toEqual(['100', '1002', '1001']);
   });
   it('не даёт управлять старой неделей без ответственного без админских прав', async () => {
     const rows = [

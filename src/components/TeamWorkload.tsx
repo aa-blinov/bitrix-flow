@@ -292,7 +292,13 @@ export default function TeamWorkload() {
       if (known) known.seconds += entry.seconds;
       else byTask.set(entry.taskId, { taskId: entry.taskId, seconds: entry.seconds });
     }
-    return [...byTask.values()].sort((left, right) => right.seconds - left.seconds);
+    // Номер задачи добивает порядок: списания приходят из портала в разном порядке, и задачи
+    // с равным временем менялись местами при опросе во время пересчёта.
+    return [...byTask.values()].sort(
+      (left, right) =>
+        right.seconds - left.seconds ||
+        left.taskId.localeCompare(right.taskId, undefined, { numeric: true }),
+    );
   })();
 
   const todayKey = calendarDayKey(new Date());

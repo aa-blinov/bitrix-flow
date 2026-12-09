@@ -267,6 +267,20 @@ export function withSprintTag(tags: string[], sprintId: string | null): string[]
   return next;
 }
 
+// Склеенное зеркало пересобирается через $group при каждом событии портала и отдаёт
+// строки в случайном порядке: без явного порядка карточки недели перемешивались на каждой
+// перечитке. Номер задачи в конце делает порядок полным.
+export function compareSprintTasks(a: SprintTask, b: SprintTask) {
+  const prio = (task: SprintTask) =>
+    task.prio ? TASK_PRIOS.indexOf(task.prio) : TASK_PRIOS.length;
+  return (
+    prio(a) - prio(b) ||
+    (a.deadline || '9').localeCompare(b.deadline || '9') ||
+    a.title.localeCompare(b.title, 'ru') ||
+    a.id.localeCompare(b.id, undefined, { numeric: true })
+  );
+}
+
 export function sprintStats(tasks: SprintTask[]): SprintStats {
   const people = new Map<string, SprintPerson>();
   let plannedHours = 0;
@@ -312,7 +326,15 @@ export function sprintStats(tasks: SprintTask[]): SprintStats {
     technicalHours: round(technicalHours),
     unclassifiedHours: round(unclassifiedHours),
     unclassified,
-    people: [...people.values()].sort((a, b) => b.hours - a.hours || b.tasks - a.tasks),
+    // Имя и id добивают порядок: после локальной правки задачи идут в другом порядке, и люди
+    // с равной нагрузкой менялись местами.
+    people: [...people.values()].sort(
+      (a, b) =>
+        b.hours - a.hours ||
+        b.tasks - a.tasks ||
+        a.name.localeCompare(b.name, 'ru') ||
+        a.id.localeCompare(b.id),
+    ),
   };
 }
 
