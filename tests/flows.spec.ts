@@ -49,23 +49,37 @@ test('карточка задачи открывается по названию
   await expect(dialog).toHaveClass(/animate-slide-in-right/);
   await expect(dialog).toContainText('Перевести справочники на GraphQL');
   const close = dialog.getByRole('button', { name: 'Закрыть задачу' });
+  const editTitle = dialog.getByRole('button', { name: 'Изменить название' });
   await expect(close).toBeVisible();
-  const [dialogBox, closeBox] = await Promise.all([dialog.boundingBox(), close.boundingBox()]);
+  await expect(close).toHaveClass(/border-line-control/);
+  const [dialogBox, closeBox, editBox] = await Promise.all([
+    dialog.boundingBox(),
+    close.boundingBox(),
+    editTitle.boundingBox(),
+  ]);
   expect(dialogBox).toBeTruthy();
   expect(closeBox).toBeTruthy();
+  expect(editBox).toBeTruthy();
   expect(closeBox!.x + closeBox!.width).toBeGreaterThan(dialogBox!.x + dialogBox!.width - 64);
-  expect(closeBox!.y).toBeLessThan(dialogBox!.y + 48);
+  expect(closeBox!.y + closeBox!.height / 2).toBeCloseTo(editBox!.y + editBox!.height / 2, 0);
   await dialog.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(close).toBeInViewport();
-  const scrolledCloseBox = await close.boundingBox();
+  const [scrolledCloseBox, scrolledEditBox] = await Promise.all([
+    close.boundingBox(),
+    editTitle.boundingBox(),
+  ]);
   expect(scrolledCloseBox).toBeTruthy();
+  expect(scrolledEditBox).toBeTruthy();
   expect(scrolledCloseBox!.x + scrolledCloseBox!.width).toBeCloseTo(
     closeBox!.x + closeBox!.width,
     0,
   );
-  expect(scrolledCloseBox!.y).toBeLessThan(dialogBox!.y + 48);
+  expect(scrolledCloseBox!.y + scrolledCloseBox!.height / 2).toBeCloseTo(
+    scrolledEditBox!.y + scrolledEditBox!.height / 2,
+    0,
+  );
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
   });
