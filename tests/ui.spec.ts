@@ -53,6 +53,11 @@ for (const screen of SCREENS) {
   });
 
   test(`${screen.name}: совпадает с эталоном`, { tag: '@mobile' }, async ({ page }) => {
+    // Раскладка таблицы хранится на сервере по пользователю: чужие тесты того же
+    // потока, меняющие колонки, иначе попадают в эталон. Пинним дефолтную раскладку.
+    await page.route('**/api/task-grid-preferences**', (route) =>
+      route.fulfill({ json: { preference: null } }),
+    );
     await page.goto(screen.path);
     await settle(page);
     await expect(page).toHaveScreenshot(`${screen.name}.png`, {

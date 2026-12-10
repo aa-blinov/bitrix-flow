@@ -370,6 +370,10 @@ test('перенос в другой проект не закрывает кар
 });
 
 test('фильтр по исполнителю сузает список и ставит чип', { tag: '@mobile' }, async ({ page }) => {
+  // Иначе в снимок попадает раскладка, сохранённая чужими тестами этого же потока.
+  await page.route('**/api/task-grid-preferences**', (route) =>
+    route.fulfill({ json: { preference: null } }),
+  );
   await page.goto('/all-tasks');
   await settle(page);
   // Задачам исполнителя теперь дефолтом скрывают закрытые: снимаем «Только

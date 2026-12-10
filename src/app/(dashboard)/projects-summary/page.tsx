@@ -548,7 +548,11 @@ export default function ProjectsSummaryPage() {
         </Card>
         {calculatedAt ? (
           <p className="text-xs text-ink-soft">
-            {t('Рассчитано:')} {dateFormat({ timeStyle: 'medium' }).format(new Date(calculatedAt))}
+            {t('Рассчитано:')}{' '}
+            {/* <time>, чтобы скриншот-тесты могли маскировать текущее время как остальные даты. */}
+            <time dateTime={new Date(calculatedAt).toISOString()}>
+              {dateFormat({ timeStyle: 'medium' }).format(new Date(calculatedAt))}
+            </time>
           </p>
         ) : null}
       </div>
