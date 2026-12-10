@@ -70,15 +70,7 @@ function documentUrl(domain: string, id: number) {
   return `https://${domain}/note/document/${id}/`;
 }
 
-async function fetchDocument(memberId: string, id: number): Promise<WikiDocument> {
-  if (!positiveId(id)) throw new Error('WIKI_DOCUMENT_ID_INVALID');
-  const data = await bx24OAuth(
-    memberId,
-    'note.document.get',
-    { id },
-    { v3: true, json: true, parallel: true },
-  );
-  const item = (data?.item || data) as WikiItem;
+async function mapDocument(memberId: string, item: WikiItem, id: number): Promise<WikiDocument> {
   if (!positiveId(item?.id) || typeof item.markdown !== 'string')
     throw new Error('WIKI_DOCUMENT_EMPTY');
   if (Number(item.id) !== id) throw new Error('WIKI_DOCUMENT_ID_MISMATCH');
@@ -96,6 +88,17 @@ async function fetchDocument(memberId: string, id: number): Promise<WikiDocument
     updatedAt: String(item.updatedAt || item.contentUpdatedAt || ''),
     url: documentUrl(domain, id),
   };
+}
+
+async function fetchDocument(memberId: string, id: number): Promise<WikiDocument> {
+  if (!positiveId(id)) throw new Error('WIKI_DOCUMENT_ID_INVALID');
+  const data = await bx24OAuth(
+    memberId,
+    'note.document.get',
+    { id },
+    { v3: true, json: true, parallel: true },
+  );
+  return mapDocument(memberId, (data?.item || data) as WikiItem, id);
 }
 
 async function fetchTree(memberId: string, kind: WikiKind): Promise<WikiTreeNode[]> {
@@ -327,6 +330,69 @@ export async function updateWikiDocument(
       title,
       markdown,
       headings: extractWikiHeadings(markdown),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+}
+
+export async function moveWikiDocument(
+  memberId: string,
+  userId: string,
+  id: number,
+  parentId: number | null,
+): Promise<WikiDocument> {
+  if (!positiveId(id)) throw new Error('WIKI_DOCUMENT_ID_INVALID');
+  const nextParentId = parentId === null ? null : positiveId(parentId);
+  if (parentId !== null && !nextParentId) throw new Error('WIKI_DOCUMENT_ID_INVALID');
+  if (Object.values(DOCUMENT_IDS).includes(id)) throw new Error('WIKI_ROOT_MOVE_FORBIDDEN');
+
+  const previous = await assertWikiDocument(memberId, id);
+  if (!previous.collectionId) throw new Error('WIKI_COLLECTION_MISSING');
+  if (nextParentId === previous.parentId) return previous;
+
+  if (nextParentId) {
+    const seen = new Set<number>();
+    let cursor: number | null = nextParentId;
+    while (cursor) {
+      if (cursor === id) throw new Error('WIKI_MOVE_CYCLE');
+      if (seen.has(cursor)) throw new Error('WIKI_MOVE_CYCLE');
+      seen.add(cursor);
+      const document = await loadWikiDocumentById(memberId, cursor, true);
+      if (document.collectionId !== previous.collectionId)
+        throw new Error('WIKI_PARENT_COLLECTION_MISMATCH');
+      cursor = document.parentId;
+    }
+  }
+
+  const result = await bx24OAuth(
+    memberId,
+    'note.document.move',
+    {
+      id,
+      collectionId: previous.collectionId,
+      ...(nextParentId ? { parentId: nextParentId } : {}),
+    },
+    { v3: true, json: true, asUser: userId, parallel: false },
+  );
+  invalidateByPrefix(`${memberId}:wiki:`);
+
+  // Ответ move уже содержит документ. Если он неполный, пробуем перечитать его,
+  // а при сетевом сбое возвращаем известное состояние: перемещение уже выполнено.
+  try {
+    const document = await mapDocument(memberId, (result?.item || result) as WikiItem, id);
+    if (document.collectionId !== previous.collectionId)
+      throw new Error('WIKI_DOCUMENT_OUT_OF_SCOPE');
+    return document;
+  } catch (error) {
+    console.warn('[wiki] ответ move не содержит полный документ:', error);
+  }
+  try {
+    return await loadWikiDocumentById(memberId, id, true);
+  } catch (error) {
+    console.warn('[wiki] перемещённая статья недоступна для повторного чтения:', error);
+    return {
+      ...previous,
+      parentId: nextParentId,
       updatedAt: new Date().toISOString(),
     };
   }

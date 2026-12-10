@@ -16,6 +16,7 @@ import {
   loadWikiDocument,
   loadWikiDocuments,
   loadWikiTree,
+  moveWikiDocument,
   updateWikiDocument,
 } from './wiki';
 
@@ -255,6 +256,128 @@ describe('wiki writes', () => {
       expect.anything(),
       expect.anything(),
     );
+  });
+
+  it('moves a document under a new parent with the user token', async () => {
+    vi.mocked(bx24OAuth).mockImplementation(async (_member, method, params) => {
+      if (method === 'note.document.get')
+        return { item: item(Number((params as Record<string, number>).id)) };
+      if (method === 'note.document.move') return { item: item(6, { parentId: 8 }) };
+      return {};
+    });
+
+    const document = await moveWikiDocument('wiki-move-member', '17', 6, 8);
+
+    expect(bx24OAuth).toHaveBeenCalledWith(
+      'wiki-move-member',
+      'note.document.move',
+      { id: 6, collectionId: 42, parentId: 8 },
+      { v3: true, json: true, asUser: '17', parallel: false },
+    );
+    expect(document.parentId).toBe(8);
+  });
+
+  it('moves a document to the top level without parentId', async () => {
+    vi.mocked(bx24OAuth).mockImplementation(async (_member, method, params) => {
+      if (method === 'note.document.get')
+        return { item: item(Number((params as Record<string, number>).id)) };
+      if (method === 'note.document.move') return { item: item(6, { parentId: null }) };
+      return {};
+    });
+
+    const document = await moveWikiDocument('wiki-move-root-member', '17', 6, null);
+
+    expect(bx24OAuth).toHaveBeenCalledWith(
+      'wiki-move-root-member',
+      'note.document.move',
+      { id: 6, collectionId: 42 },
+      { v3: true, json: true, asUser: '17', parallel: false },
+    );
+    expect(document.parentId).toBeNull();
+  });
+
+  it('rejects a parent from another knowledge base', async () => {
+    vi.mocked(bx24OAuth).mockImplementation(async (_member, method, params) => {
+      if (method === 'note.document.get') {
+        const id = Number((params as Record<string, number>).id);
+        return { item: item(id, id === 8 ? { collectionId: 99 } : {}) };
+      }
+      return {};
+    });
+
+    await expect(moveWikiDocument('wiki-move-collection-member', '17', 6, 8)).rejects.toThrow(
+      'WIKI_PARENT_COLLECTION_MISMATCH',
+    );
+    expect(bx24OAuth).not.toHaveBeenCalledWith(
+      'wiki-move-collection-member',
+      'note.document.move',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('rejects moving a document into its descendant', async () => {
+    vi.mocked(bx24OAuth).mockImplementation(async (_member, method, params) => {
+      if (method === 'note.document.get') {
+        const id = Number((params as Record<string, number>).id);
+        return { item: item(id, id === 8 ? { parentId: 6 } : {}) };
+      }
+      return {};
+    });
+
+    await expect(moveWikiDocument('wiki-move-cycle-member', '17', 6, 8)).rejects.toThrow(
+      'WIKI_MOVE_CYCLE',
+    );
+    expect(bx24OAuth).not.toHaveBeenCalledWith(
+      'wiki-move-cycle-member',
+      'note.document.move',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('rejects moving a configured root document', async () => {
+    await expect(moveWikiDocument('wiki-move-forbidden-member', '17', 5, 8)).rejects.toThrow(
+      'WIKI_ROOT_MOVE_FORBIDDEN',
+    );
+    expect(bx24OAuth).not.toHaveBeenCalled();
+  });
+
+  it('does not call Bitrix when the parent is unchanged', async () => {
+    vi.mocked(bx24OAuth).mockImplementation(async (_member, method, params) => {
+      if (method === 'note.document.get')
+        return { item: item(Number((params as Record<string, number>).id)) };
+      return {};
+    });
+
+    const document = await moveWikiDocument('wiki-move-same-member', '17', 6, 5);
+
+    expect(document.parentId).toBe(5);
+    expect(bx24OAuth).not.toHaveBeenCalledWith(
+      'wiki-move-same-member',
+      'note.document.move',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('keeps the moved state when the response and follow-up read are incomplete', async () => {
+    let moved = false;
+    vi.mocked(bx24OAuth).mockImplementation(async (_member, method, params) => {
+      if (method === 'note.document.move') {
+        moved = true;
+        return {};
+      }
+      if (method === 'note.document.get') {
+        if (moved) throw new Error('BITRIX24_HTTP_503');
+        return { item: item(Number((params as Record<string, number>).id)) };
+      }
+      return {};
+    });
+
+    const document = await moveWikiDocument('wiki-move-read-failure-member', '17', 6, 8);
+
+    expect(document).toMatchObject({ id: 6, parentId: 8 });
   });
 
   it('validates title and Markdown size before calling Bitrix', async () => {

@@ -4,6 +4,7 @@ import {
   createWikiDocument,
   loadWikiDocumentById,
   loadWikiDocuments,
+  moveWikiDocument,
   updateWikiDocument,
 } from '@/lib/wiki';
 import { sessionCookie } from '@/lib/session';
@@ -19,6 +20,8 @@ function errorStatus(error: unknown) {
       'WIKI_PARENT_COLLECTION_MISMATCH',
       'WIKI_DOCUMENT_OUT_OF_SCOPE',
       'WIKI_PAGINATION_LOOP',
+      'WIKI_ROOT_MOVE_FORBIDDEN',
+      'WIKI_MOVE_CYCLE',
     ].includes(code)
   )
     return 400;
@@ -84,6 +87,21 @@ export async function POST(req: NextRequest) {
           title: body.title,
           markdown: body.markdown,
         },
+      );
+      return NextResponse.json({ document });
+    }
+    if (body.action === 'move') {
+      let parentId: number | null = null;
+      if (body.parentId !== undefined && body.parentId !== null && body.parentId !== '') {
+        if (!/^[1-9]\d{0,11}$/.test(String(body.parentId)))
+          return NextResponse.json({ error: 'WIKI_DOCUMENT_ID_INVALID' }, { status: 400 });
+        parentId = Number(body.parentId);
+      }
+      const document = await moveWikiDocument(
+        person.memberId,
+        String(person.userId),
+        Number(body.id),
+        parentId,
       );
       return NextResponse.json({ document });
     }

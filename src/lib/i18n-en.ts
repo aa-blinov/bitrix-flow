@@ -316,6 +316,14 @@ export const EN: Record<string, string> = {
     'The parent article belongs to another documentation section.',
   'Статья не принадлежит выбранному разделу документации.':
     'The article does not belong to the selected documentation section.',
+  'Корневую статью раздела перемещать нельзя.': 'The root article of a section cannot be moved.',
+  'Нельзя переместить статью внутрь себя или вложенной страницы.':
+    'An article cannot be moved into itself or one of its nested pages.',
+  'Переместить статью': 'Move article',
+  'Вместе со статьёй перемещаются все вложенные страницы.':
+    'All nested pages will move together with the article.',
+  'Новый родитель': 'New parent',
+  Переместить: 'Move',
   'Не удалось сохранить статью. Попробуйте ещё раз.': 'Could not save the article. Try again.',
   'Не удалось загрузить статью': 'Failed to load the article',
   'Без родителя': 'No parent',

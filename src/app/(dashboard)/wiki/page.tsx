@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ExternalLink, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { ExternalLink, FolderInput, Pencil, Plus, RefreshCw } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import { WikiMarkdown } from '@/components/WikiMarkdown';
 import { WikiCreateDialog } from '@/components/wiki/WikiCreateDialog';
 import { WikiEditor } from '@/components/wiki/WikiEditor';
+import { WikiMoveDialog } from '@/components/wiki/WikiMoveDialog';
 import { WikiToc, WikiTocToggle } from '@/components/wiki/WikiToc';
 import { WikiTree } from '@/components/wiki/WikiTree';
 import { Button } from '@/components/monos/Button';
@@ -35,6 +36,9 @@ function errorMessage(code: unknown) {
     return t('Родительская статья принадлежит другому разделу документации.');
   if (code === 'WIKI_DOCUMENT_OUT_OF_SCOPE')
     return t('Статья не принадлежит выбранному разделу документации.');
+  if (code === 'WIKI_ROOT_MOVE_FORBIDDEN') return t('Корневую статью раздела перемещать нельзя.');
+  if (code === 'WIKI_MOVE_CYCLE')
+    return t('Нельзя переместить статью внутрь себя или вложенной страницы.');
   if (code === 'NOTE_DOCUMENT_HAS_UNSAVED_CHANGES')
     return t('Документ уже редактируется в Битриксе. Сохраните изменения там и повторите.');
   if (typeof code === 'string' && /ACCESS|FORBIDDEN|DENIED/i.test(code))
@@ -57,6 +61,7 @@ export default function WikiPage() {
   const [draftMarkdown, setDraftMarkdown] = useState('');
   const [tocOpen, setTocOpen] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
 
   const load = useCallback(
     async (force = false, preferredId?: number) => {
@@ -203,6 +208,31 @@ export default function WikiPage() {
     }
   };
 
+  const move = async (parentId: number | null) => {
+    if (!current) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const response = await fetch('/api/wiki', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'move', id: current.id, parentId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || data.error || 'WIKI_FAILED');
+      setCurrent(data.document);
+      setMoveOpen(false);
+      await load(true, current.id);
+    } catch (reason) {
+      setSaveError(errorMessage(reason instanceof Error ? reason.message : reason));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const canMove = Boolean(
+    payload && current && current.id !== payload.product.id && current.id !== payload.technical.id,
+  );
   const toc = useMemo(
     () => (current?.headings.length ? <WikiToc headings={current.headings} /> : null),
     [current],
@@ -290,6 +320,19 @@ export default function WikiPage() {
                     {t('Правка')}
                   </Button>
                 )}
+                {!editing && canMove && (
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    icon={<FolderInput size={14} strokeWidth={1.7} />}
+                    onClick={() => {
+                      setSaveError('');
+                      setMoveOpen(true);
+                    }}
+                  >
+                    {t('Переместить')}
+                  </Button>
+                )}
                 <Button
                   variant="quiet"
                   size="sm"
@@ -361,6 +404,21 @@ export default function WikiPage() {
             setSaveError('');
           }}
           onCreate={(input) => void create(input)}
+        />
+      )}
+
+      {moveOpen && current && (
+        <WikiMoveDialog
+          open
+          trees={payload?.trees || null}
+          document={current}
+          saving={saving}
+          error={saveError}
+          onClose={() => {
+            setMoveOpen(false);
+            setSaveError('');
+          }}
+          onMove={(parentId) => void move(parentId)}
         />
       )}
     </div>
