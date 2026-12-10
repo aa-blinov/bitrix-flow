@@ -1,12 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { sprintsGet, sprintsPost } = vi.hoisted(() => ({
+const { sprintsGet, sprintsPost, getSessionPerson, findOne } = vi.hoisted(() => ({
   sprintsGet: vi.fn(),
   sprintsPost: vi.fn(),
+  getSessionPerson: vi.fn(),
+  findOne: vi.fn(),
 }));
 vi.mock('@/app/api/sprints/route', () => ({
   GET: sprintsGet,
   POST: sprintsPost,
+}));
+vi.mock('@/lib/people', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/people')>()),
+  getSessionPerson,
+}));
+vi.mock('@/lib/mongo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/mongo')>()),
+  getDb: async () => ({ collection: () => ({ findOne }) }),
 }));
 
 import { TOOLS } from './tools';
@@ -15,6 +25,8 @@ describe('MCP sprint tools', () => {
   beforeEach(() => {
     sprintsGet.mockReset();
     sprintsPost.mockReset();
+    getSessionPerson.mockReset();
+    findOne.mockReset();
   });
 
   it('отдаёт актуальные часы размеров и признак неполного бэклога', async () => {
@@ -64,6 +76,23 @@ describe('MCP sprint tools', () => {
       to: '2',
       moved: false,
       historySaved: true,
+    });
+  });
+
+  it('ищет задачу в кэше только внутри портала владельца токена', async () => {
+    getSessionPerson.mockResolvedValue({ memberId: 'member-1', userId: '1', user: {} });
+    findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      data: { id: '7', title: 'Задача из кэша' },
+    });
+    const tool = TOOLS.find((item) => item.name === 'get_task')!;
+
+    await expect(tool.run({ id: '7' }, 'cookie')).resolves.toMatchObject({
+      id: '7',
+      title: 'Задача из кэша',
+    });
+    expect(findOne).toHaveBeenNthCalledWith(2, {
+      member_id: 'member-1',
+      id: { $in: ['7', 7] },
     });
   });
 });

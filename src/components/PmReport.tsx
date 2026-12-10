@@ -256,7 +256,9 @@ function ReportTableView({
           CSV
         </Button>
       </div>
-      {isMobile ? (
+      {isMobile === null ? (
+        <LoadingState />
+      ) : isMobile ? (
         <MobileRows meta={meta} rows={rows} />
       ) : (
         <DataTable
@@ -273,7 +275,7 @@ function ReportTableView({
           emptyLabel={meta.empty()}
           // 300 строк по восемь ячеек давали почти 5 тысяч узлов и долгую задачу на переходе;
           // остальное догружает «Показать ещё».
-          pageSize={100}
+          pageSize={50}
         />
       )}
     </section>
@@ -281,7 +283,7 @@ function ReportTableView({
 }
 
 // На телефоне таблица в восемь колонок не читается: строка становится карточкой.
-const MOBILE_PAGE = 100;
+const MOBILE_PAGE = 50;
 
 function MobileRows({ meta, rows }: { meta: TableMeta; rows: ReportRow[] }) {
   const [shown, setShown] = useState(MOBILE_PAGE);

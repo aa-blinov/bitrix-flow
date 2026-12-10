@@ -1,7 +1,7 @@
 'use client';
 
 import { Bell, CheckCircle2, MessageSquareText, Pencil, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BitrixText from '@/components/BitrixText';
 import { IconButton } from '@/components/monos/IconButton';
 import { Popover } from '@/components/monos/Popover';
@@ -58,6 +58,8 @@ export default function Notifications({
 } = {}) {
   const [items, setItems] = useState<Notice[]>([]);
   const itemsRef = useRef<Notice[]>([]);
+  const historyRequest = useRef(0);
+  const fullHistoryStarted = useRef(false);
   const [open, setOpen] = useState(false);
   const [seenAt, setSeenAt] = useState(0);
   const seenAtRef = useRef(0);
@@ -69,35 +71,49 @@ export default function Notifications({
 
   const [historyFailed, setHistoryFailed] = useState(false);
   const [importantOnly, setImportantOnly] = useState(false);
-  const visibleItems = groupNotices(items).filter(
-    (item) => !importantOnly || isImportantNotice(item),
+  const visibleItems = useMemo(
+    () => groupNotices(items).filter((item) => !importantOnly || isImportantNotice(item)),
+    [items, importantOnly],
   );
 
-  const loadHistory = useCallback(async () => {
-    if (!memberId || !seenReady) return false;
-    try {
-      const response = await fetch(
-        `/api/notifications?member_id=${encodeURIComponent(memberId)}&since=${seenAtRef.current}`,
-        { headers: { 'X-Member-Id': memberId } },
-      );
-      if (!response.ok) throw new Error();
-      const data = await response.json();
-      const next = data.notifications || [];
-      itemsRef.current = next;
-      setItems(next);
-      setUnreadCount(Number(data.unread) || 0);
-      setHistoryFailed(false);
-      return true;
-    } catch {
-      // Поповер скажет о сбое вместо «изменений нет», а при открытии окно
-      // отметит прочитанным только после загрузки.
-      setHistoryFailed(true);
-      return false;
-    }
-  }, [memberId, seenReady]);
+  const loadHistory = useCallback(
+    async (summary = false) => {
+      if (!memberId || !seenReady) return false;
+      if (summary && fullHistoryStarted.current) return false;
+      if (!summary) fullHistoryStarted.current = true;
+      const request = ++historyRequest.current;
+      try {
+        const response = await fetch(
+          `/api/notifications?member_id=${encodeURIComponent(memberId)}&since=${seenAtRef.current}${
+            summary ? '&summary=1' : ''
+          }`,
+          { headers: { 'X-Member-Id': memberId } },
+        );
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (request !== historyRequest.current) return false;
+        if (!summary) {
+          const next = data.notifications || [];
+          itemsRef.current = next;
+          setItems(next);
+        }
+        setUnreadCount(Number(data.unread) || 0);
+        setHistoryFailed(false);
+        return true;
+      } catch {
+        if (request !== historyRequest.current) return false;
+        // Поповер скажет о сбое вместо «изменений нет», а при открытии окно
+        // отметит прочитанным только после загрузки.
+        setHistoryFailed(true);
+        return false;
+      }
+    },
+    [memberId, seenReady],
+  );
 
   useEffect(() => {
     if (!memberId) return;
+    fullHistoryStarted.current = false;
     setSeenReady(false);
     try {
       const saved = Number(localStorage.getItem(`bitrix-notifications-seen:${memberId}`));
@@ -112,11 +128,12 @@ export default function Notifications({
     setSeenReady(true);
   }, [memberId]);
 
-  // История нужна сразу после монтирования: до первого открытия окна бейдж
-  // непрочитанных считается по пустому списку, и колокольчик молчит.
+  // Счётчик нужен сразу, но полная лента из 50 записей не должна задерживать
+  // гидратацию любого экрана. Сначала спрашиваем только unread, список — при открытии.
   useEffect(() => {
     if (!memberId) return;
-    void loadHistory();
+    const timer = window.setTimeout(() => void loadHistory(true), 1000);
+    return () => window.clearTimeout(timer);
   }, [loadHistory, memberId]);
 
   const markAsSeen = useCallback(() => {

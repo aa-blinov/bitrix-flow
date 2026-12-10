@@ -262,7 +262,7 @@ export async function POST(req: NextRequest) {
     // Без taskId нечего синхронизировать. Заглушка нужна, чтобы пустое событие
     // не помечалось как «все задачи устарели» в сводке.
     if (raw.taskId) {
-      await db.collection('tasks').deleteOne({ id: raw.taskId });
+      await db.collection('tasks').deleteOne({ member_id: memberId, id: raw.taskId });
       await enqueueTaskMirrorSync(memberId, raw.taskId, event);
     }
     // До ответа только проверка и постановка в очередь. Текст комментария и название задачи

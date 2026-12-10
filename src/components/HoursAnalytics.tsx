@@ -1001,7 +1001,9 @@ function HoursAnalyticsView() {
                 {projectFilter &&
                   ` ${t('Сводная и её итог по всем проектам; выбранный проект в детализации ниже.')}`}
               </p>
-              {isMobile ? (
+              {isMobile === null ? (
+                <LoadingState />
+              ) : isMobile ? (
                 <PivotCards
                   rows={mobilePivot.rows}
                   totals={mobilePivot.totals}

@@ -55,6 +55,7 @@ function hasTaskListFiltersBeyondGroup(params: Record<string, string>): boolean 
 }
 
 async function mongoTasksCacheRead(
+  memberId: string,
   method: string,
   params: Record<string, string>,
 ): Promise<any | null> {
@@ -75,14 +76,14 @@ async function mongoTasksCacheRead(
     // часами), клиент бесконечно получал старый список и обойти это не мог.
     const freshest = await db
       .collection('tasks')
-      .find({ groupId })
+      .find({ member_id: memberId, groupId })
       .sort({ updated_at: -1 })
       .limit(1)
       .toArray();
     const updatedAt = freshest[0]?.updated_at ? new Date(freshest[0].updated_at).getTime() : 0;
     if (Date.now() - updatedAt > TASKS_CACHE_MAX_AGE_MS) return null;
     if (since) {
-      const docs = await db.collection('tasks').find({ groupId }).toArray();
+      const docs = await db.collection('tasks').find({ member_id: memberId, groupId }).toArray();
       if (docs.length === 0) return null;
       const sinceDate = new Date(since);
       const tasks = docs
@@ -93,7 +94,7 @@ async function mongoTasksCacheRead(
         });
       return { tasks, next: undefined, total: tasks.length };
     }
-    const docs = await db.collection('tasks').find({ groupId }).toArray();
+    const docs = await db.collection('tasks').find({ member_id: memberId, groupId }).toArray();
     if (docs.length === 0) return null;
     const pageSize = 50;
     const tasks = docs.slice(offset, offset + pageSize).map((d) => d.data);
@@ -108,6 +109,7 @@ async function mongoTasksCacheRead(
 }
 
 async function mongoTasksCacheWrite(
+  memberId: string,
   method: string,
   params: Record<string, string>,
   data: any,
@@ -128,9 +130,9 @@ async function mongoTasksCacheWrite(
       const id = String(t.id ?? t.ID);
       return {
         updateOne: {
-          filter: { groupId, id },
+          filter: { member_id: memberId, groupId, id },
           update: {
-            $set: { groupId, id, data: t, updated_at: new Date() },
+            $set: { member_id: memberId, groupId, id, data: t, updated_at: new Date() },
           },
           upsert: true,
         },
@@ -779,7 +781,7 @@ async function handleRequest(req: NextRequest, method: string) {
       // в Битрикс напрямую (10+ проектов × 200-800мс = секунды на первый рендер).
       // Сначала проверяем MongoDB-кэш (он переживает рестарт) — если данные есть,
       // Битрикс вообще не трогаем. Это и есть причина медленного первого апдейта.
-      const cached = await mongoTasksCacheRead(method, params);
+      const cached = await mongoTasksCacheRead(memberId, method, params);
       if (cached) {
         result = cached;
       } else {
@@ -790,7 +792,7 @@ async function handleRequest(req: NextRequest, method: string) {
           async () => {
             const data = await callBitrix24(token, method, params);
             // Фоновая запись в MongoDB — чтобы следующий запрос попал в кэш
-            void mongoTasksCacheWrite(method, params, data).catch(() => {});
+            void mongoTasksCacheWrite(memberId, method, params, data).catch(() => {});
             return data;
           },
           getCacheTtl(method),

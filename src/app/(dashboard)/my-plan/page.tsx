@@ -160,7 +160,7 @@ export default function MyPlanPage() {
                     >
                       <button
                         type="button"
-                        draggable={!isMobile}
+                        draggable={isMobile === false}
                         onDragStart={() => setDragId(task.id)}
                         onDragEnd={() => {
                           setDragId(null);

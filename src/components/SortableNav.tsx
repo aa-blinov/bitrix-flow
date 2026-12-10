@@ -30,7 +30,7 @@ import {
   Rocket,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   DndContext,
   KeyboardSensor,
@@ -356,7 +356,9 @@ export function useNavOrder() {
 // Постоянное меню с 1024px: только тогда справа от него есть место для выплывающей группы.
 export function useWideScreen() {
   const [wide, setWide] = useState(false);
-  useEffect(() => {
+  // Сайдбар на десктопе должен появиться до первой отрисовки после гидратации:
+  // место под него уже зарезервировано, поэтому лишнего сдвига контента не будет.
+  useLayoutEffect(() => {
     const query = window.matchMedia('(min-width: 1024px)');
     const apply = () => setWide(query.matches);
     apply();

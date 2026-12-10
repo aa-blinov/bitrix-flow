@@ -33,7 +33,8 @@ export default function UpdateNotice() {
   }, []);
 
   useEffect(() => {
-    void check();
+    // Проверка версии не критична первому экрану: не отнимаем сеть и main thread у гидратации.
+    const first = window.setTimeout(() => void check(), 5000);
     const timer = window.setInterval(() => void check(), CHECK_INTERVAL_MS);
     // Вернулись на вкладку после часа в стороне — проверяем сразу, а не через интервал.
     const onVisible = () => {
@@ -41,6 +42,7 @@ export default function UpdateNotice() {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      window.clearTimeout(first);
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };

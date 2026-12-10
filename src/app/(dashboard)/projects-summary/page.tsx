@@ -488,7 +488,7 @@ export default function ProjectsSummaryPage() {
           ) : null}
           {error ? (
             <p className="p-6 text-sm text-danger-text">{error}</p>
-          ) : isLoading ? (
+          ) : isLoading || isMobile === null ? (
             <LoadingState />
           ) : (
             <>

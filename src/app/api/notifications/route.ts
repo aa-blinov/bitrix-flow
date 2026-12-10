@@ -33,6 +33,14 @@ export async function GET(req: NextRequest) {
   const sinceValue = Number(params.get('since'));
   const since = Number.isFinite(sinceValue) && sinceValue > 0 ? new Date(sinceValue) : null;
   const unreadFilter = since ? { ...filter, created_at: { $gt: since } } : filter;
+  // Колокольчику в оболочке нужен только счётчик: полная лента грузится при открытии.
+  if (params.get('summary') === '1') {
+    const unread = await collection.countDocuments(unreadFilter);
+    return NextResponse.json(
+      { notifications: [], total: 0, unread },
+      { headers: { 'Cache-Control': 'private, max-age=10' } },
+    );
+  }
   const [rows, total, unread] = await Promise.all([
     collection
       .find(filter, { projection: { raw_event: 0, groupKey: 0 } })

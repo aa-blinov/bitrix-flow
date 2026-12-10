@@ -995,7 +995,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         setTaskSearch('');
         if (isMobile) setShowFilters(false);
       }}
-      stacked={isMobile}
+      stacked={isMobile === true}
     />
   );
 
@@ -1123,7 +1123,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         </div>
 
         {/* Filters panel — на телефоне уезжает в боковой ящик */}
-        {showFilters && !isMobile && (
+        {showFilters && isMobile === false && (
           <div className={`mt-3 animate-slide-up ${toolbarPanel}`}>{filterControls}</div>
         )}
       </header>
@@ -1203,10 +1203,12 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       )}
 
       {/* Board */}
-      {(!boardReady || (isLoading && !filteredTasks.length)) && <LoadingState className="flex-1" />}
+      {(!boardReady || isMobile === null || (isLoading && !filteredTasks.length)) && (
+        <LoadingState className="flex-1" />
+      )}
       {/* На телефоне горизонтальный скролл колонок неудобен: показываем
           вертикальные секции по фазам, перенос — из меню карточки. */}
-      {isMobile && boardReady && (!isLoading || filteredTasks.length > 0) && (
+      {isMobile === true && boardReady && (!isLoading || filteredTasks.length > 0) && (
         <div className="flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
           {!filteredTasks.length && !boardError && (
             <EmptyState
@@ -1328,7 +1330,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         </div>
       )}
       <div
-        hidden={!boardReady || (isLoading && !filteredTasks.length) || isMobile}
+        hidden={!boardReady || (isLoading && !filteredTasks.length) || isMobile !== false}
         ref={boardScrollRef}
         onScroll={(event) => syncScroll(event.currentTarget, topScrollRef.current)}
         // Без scroll-snap: в окне уже lg (iframe портала) доску притягивало к краю колонки,

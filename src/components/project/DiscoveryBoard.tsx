@@ -411,6 +411,10 @@ export default function DiscoveryBoard() {
             )}
           </Notice>
         </div>
+      ) : isMobile === null ? (
+        <div className="flex flex-1 items-center justify-center gap-2 text-sm text-ink-soft">
+          <Spinner size="sm" /> {t('Загрузка…')}
+        </div>
       ) : isMobile ? (
         <div className="space-y-3 p-3">
           {DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) =>

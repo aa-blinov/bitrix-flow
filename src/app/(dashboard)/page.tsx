@@ -1,7 +1,7 @@
 'use client';
 import { useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -117,35 +117,49 @@ export default function DashboardPage() {
 
   // «Без проекта» — такой же вход, как в левой панели: у портала 69 задач вне
   // групп, и без этой карточки с главной до них было не добраться.
-  const noProject = {
-    id: NO_PROJECT_ID,
-    name: t(NO_PROJECT_NAME),
-    description: '',
-    membersCount: 0,
-    isArchived: false,
-  };
-  const projectsWithStats = [noProject, ...projects].map((project) => {
-    const row = stats?.projects[project.id];
-    const projectTasks = allTasks.filter((task) => task.projectId === project.id);
-    return {
-      ...project,
-      taskCount: row?.total ?? projectTasks.length,
-      completed: row?.done ?? projectTasks.filter((task) => task.status === 'done').length,
-      overdue: row?.overdue ?? 0,
-      inProgress: projectTasks.filter((task) => task.status === 'in_progress').length,
+  const projectsWithStats = useMemo(() => {
+    const localStats = new Map<string, { total: number; done: number; inProgress: number }>();
+    for (const task of allTasks) {
+      const row = localStats.get(task.projectId) || { total: 0, done: 0, inProgress: 0 };
+      row.total += 1;
+      if (task.status === 'done') row.done += 1;
+      if (task.status === 'in_progress') row.inProgress += 1;
+      localStats.set(task.projectId, row);
+    }
+    const noProject = {
+      id: NO_PROJECT_ID,
+      name: t(NO_PROJECT_NAME),
+      description: '',
+      membersCount: 0,
+      isArchived: false,
     };
-  });
+    return [noProject, ...projects].map((project) => {
+      const row = stats?.projects[project.id];
+      const local = localStats.get(project.id);
+      return {
+        ...project,
+        taskCount: row?.total ?? local?.total ?? 0,
+        completed: row?.done ?? local?.done ?? 0,
+        overdue: row?.overdue ?? 0,
+        inProgress: local?.inProgress ?? 0,
+      };
+    });
+  }, [allTasks, projects, stats]);
 
-  const filteredProjects = projectsWithStats
-    .filter(
-      (project) =>
-        (archiveFilter === 'all' ||
-          (archiveFilter === 'archived') === Boolean(project.isArchived)) &&
-        project.name.toLocaleLowerCase('ru').includes(searchQuery.toLocaleLowerCase('ru')),
-    )
-    // Проблемные проекты — наверх: главная для контроля, и проект с 22
-    // просрочками не должен теряться посреди списка. Остальные — как были.
-    .sort((left, right) => right.overdue - left.overdue);
+  const filteredProjects = useMemo(
+    () =>
+      projectsWithStats
+        .filter(
+          (project) =>
+            (archiveFilter === 'all' ||
+              (archiveFilter === 'archived') === Boolean(project.isArchived)) &&
+            project.name.toLocaleLowerCase('ru').includes(searchQuery.toLocaleLowerCase('ru')),
+        )
+        // Проблемные проекты — наверх: главная для контроля, и проект с 22
+        // просрочек не должен теряться посреди списка. Остальные — как были.
+        .sort((left, right) => right.overdue - left.overdue),
+    [projectsWithStats, archiveFilter, searchQuery],
+  );
 
   const totals = stats?.totals;
 

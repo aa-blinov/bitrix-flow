@@ -361,10 +361,13 @@ export const TOOLS: Tool[] = [
       if (!person) throw new ToolError('MEMBER_ID_REQUIRED');
       const db = await getDb();
       // Зеркало обновляют события задачи. tasks нужен для новой задачи, которую зеркало ещё не
-      // догнало: кэш проекта пишет id как пришёл из портала, строкой или числом, и без member_id.
+      // догнало: id в кэше может быть строкой или числом, но портал всегда один.
       const [mirrored, cached] = await Promise.all([
         db.collection('task_mirror').findOne({ member_id: person.memberId, id: taskId }),
-        db.collection('tasks').findOne({ id: { $in: [taskId, Number(taskId)] } }),
+        db.collection('tasks').findOne({
+          member_id: person.memberId,
+          id: { $in: [taskId, Number(taskId)] },
+        }),
       ]);
       const task = mirrored?.data || cached?.data;
       if (!task) throw new ToolError('Задача не найдена в зеркале');

@@ -79,35 +79,24 @@ function rememberRecent(task: TaskHit) {
   } catch {}
 }
 
-export default function CommandPalette() {
+export default function CommandPalette({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
   const recentTasks = useKanbanStore((state) => state.allTasks);
   const projects = useKanbanStore((state) => state.projects);
-  const [open, setOpen] = useState(false);
+  const setOpen = onOpenChange;
   const [query, setQuery] = useState('');
   const [tasks, setTasks] = useState<TaskHit[]>([]);
-  const [recentItems, setRecentItems] = useState<TaskHit[]>([]);
+  const [recentItems, setRecentItems] = useState<TaskHit[]>(() => readRecents());
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setQuery('');
-        setTasks([]);
-        setRecentItems(readRecents());
-        setFailed(false);
-        setLoading(false);
-        setActive(0);
-        setOpen((value) => !value);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   useEffect(() => {
     if (!open) return;

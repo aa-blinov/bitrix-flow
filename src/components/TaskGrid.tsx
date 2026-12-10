@@ -1194,7 +1194,7 @@ export default function TaskGrid({
   const isMobile = useIsMobile();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreWrap = moreOpen ? 'contents' : 'max-sm:hidden sm:contents';
-  const pageSize = isMobile ? MOBILE_PAGE_SIZE : PAGE_SIZE;
+  const pageSize = isMobile === false ? PAGE_SIZE : MOBILE_PAGE_SIZE;
   const [groupBy, setGroupBy] = useState<GroupBy>(
     isGroupBy(linkState.group) ? linkState.group : initialGroupBy,
   );
@@ -2282,7 +2282,7 @@ export default function TaskGrid({
       onChange={setFilterValue}
       onApplyPreset={applyPreset}
       onReset={resetFilters}
-      stacked={isMobile}
+      stacked={isMobile === true}
     />
   );
 
@@ -2631,7 +2631,7 @@ export default function TaskGrid({
           )}
           {/* Раньше обе разметки жили в DOM одновременно: 50 строк таблицы плюс
               50 карточек — вдвое больше узлов и работы на каждый рендер. */}
-          {isMobile && serverPageReady && !serverPageError && tasks.length > 0 && (
+          {isMobile === true && serverPageReady && !serverPageError && tasks.length > 0 && (
             <div className="divide-y px-4 sm:px-6" inert={blockPageActions}>
               {groupedPageTasks
                 .flatMap((group) => [
@@ -2848,7 +2848,7 @@ export default function TaskGrid({
                 })}
             </div>
           )}
-          {!isMobile && serverPageReady && !serverPageError && tasks.length > 0 && (
+          {isMobile === false && serverPageReady && !serverPageError && tasks.length > 0 && (
             <div
               ref={tableFade.ref}
               inert={blockPageActions}

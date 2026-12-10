@@ -25,7 +25,7 @@ export async function removeTask(memberId: string, id: string) {
   const db = await getDb();
   await Promise.all([
     db.collection('task_mirror').deleteMany({ member_id: memberId, id }),
-    db.collection('tasks').deleteMany({ id }),
+    db.collection('tasks').deleteMany({ member_id: memberId, id }),
   ]);
 }
 

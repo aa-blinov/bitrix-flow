@@ -32,7 +32,26 @@ export default function DashboardShell({
     'checking',
   );
   const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+
+  // Тяжёлые окна не должны грузиться и гидратироваться на каждом экране.
+  // Обработчики остаются в оболочке, а сами компоненты появляются только по действию.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandPaletteOpen((value) => !value);
+      }
+    };
+    const onQuickCreate = () => setQuickCreateOpen(true);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('bitrixflow:quick-create', onQuickCreate);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('bitrixflow:quick-create', onQuickCreate);
+    };
+  }, []);
 
   // Кеш проектов и пользователя поднимаем до первой отрисовки: иначе сайдбар успевал
   // нарисовать «Нет проектов», потом крутилку и только потом список, и подвал прыгал.
@@ -171,14 +190,16 @@ export default function DashboardShell({
       {/* Кнопка меню висит над контентом: снизу оставляем место, иначе она
           перекрывает последнюю карточку списка. */}
       <KeyboardShortcuts />
-      <CommandPalette />
-      <QuickCreateTask
-        defaultProjectId={selectedProjectId || undefined}
-        discoveryStatus={pathname === '/discovery' ? 'initiative' : undefined}
-        open={quickCreateOpen}
-        onOpenChange={setQuickCreateOpen}
-        hideButton
-      />
+      {commandPaletteOpen && <CommandPalette open onOpenChange={setCommandPaletteOpen} />}
+      {quickCreateOpen && (
+        <QuickCreateTask
+          defaultProjectId={selectedProjectId || undefined}
+          discoveryStatus={pathname === '/discovery' ? 'initiative' : undefined}
+          open
+          onOpenChange={setQuickCreateOpen}
+          hideButton
+        />
+      )}
       <ConnectionStatus />
       <UpdateNotice />
       <main

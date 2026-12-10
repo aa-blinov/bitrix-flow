@@ -17,7 +17,7 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/monos/Button';
@@ -159,19 +159,30 @@ export default function Sidebar({
     });
   }, [pathname]);
 
-  const sortedProjects = [...projects]
-    .sort((left, right) => left.name.localeCompare(right.name, 'ru', { sensitivity: 'base' }))
-    .filter((project) =>
-      project.name.toLocaleLowerCase('ru').includes(projectQuery.toLocaleLowerCase('ru')),
-    );
-  const activeProjects = sortedProjects.filter((project) => !project.isArchived);
+  const sortedProjects = useMemo(
+    () =>
+      [...projects]
+        .sort((left, right) => left.name.localeCompare(right.name, 'ru', { sensitivity: 'base' }))
+        .filter((project) =>
+          project.name.toLocaleLowerCase('ru').includes(projectQuery.toLocaleLowerCase('ru')),
+        ),
+    [projects, projectQuery],
+  );
+  const activeProjects = useMemo(
+    () => sortedProjects.filter((project) => !project.isArchived),
+    [sortedProjects],
+  );
   // Недавние показываем отдельным блоком и только когда не идёт поиск —
   // в результатах поиска порядок должен быть предсказуемым.
-  const recentProjects = projectQuery
-    ? []
-    : recentIds
-        .map((id) => activeProjects.find((project) => project.id === id))
-        .filter((project): project is (typeof activeProjects)[number] => Boolean(project));
+  const recentProjects = useMemo(
+    () =>
+      projectQuery
+        ? []
+        : recentIds
+            .map((id) => activeProjects.find((project) => project.id === id))
+            .filter((project): project is (typeof activeProjects)[number] => Boolean(project)),
+    [projectQuery, recentIds, activeProjects],
+  );
 
   function getInitials(name: string): string {
     return name
@@ -561,16 +572,18 @@ export default function Sidebar({
         className="h-[85dvh] p-0 pb-[env(safe-area-inset-bottom)] lg:hidden [&>h2]:sr-only"
       >
         <div id={mobileMenuId} className="h-full">
-          {SidebarContent({ compact: false })}
+          {mobileOpen && SidebarContent({ compact: false })}
         </div>
       </Drawer>
 
       {/* Desktop sidebar */}
       {/* Постоянное меню — с 1024px: на планшете в портрете 256px съедали доску. */}
       {/* Выше шапки страниц (z-menu): панель уведомлений выходит за край сайдбара и иначе пряталась под ними. */}
-      <aside className="fixed inset-y-0 left-0 z-[45] hidden h-screen w-[var(--sidebar-w,16rem)] border-r border-line bg-canvas transition-[width] duration-fast lg:flex">
-        {SidebarContent({ compact: rail })}
-      </aside>
+      {wide && (
+        <aside className="fixed inset-y-0 left-0 z-[45] hidden h-screen w-[var(--sidebar-w,16rem)] border-r border-line bg-canvas transition-[width] duration-fast lg:flex">
+          {SidebarContent({ compact: rail })}
+        </aside>
+      )}
 
       {/* Нижняя навигация по Material: пять целей, подпись у каждой, 56px высоты и отступ под
           жестовую панель. Раньше меню было одной плавающей кнопкой, и до сообщений или

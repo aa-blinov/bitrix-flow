@@ -181,8 +181,7 @@ async function syncMember(memberId: string, since: Date): Promise<boolean> {
     updated = await fetchChanged(memberId, since);
   } catch (e) {
     console.error('[task-sync] fetch failed', memberId, e);
-    notify({ type: 'sync-error', memberId, error: String(e) });
-    return false;
+    throw e;
   }
   if (updated.length === 0) return true;
 
@@ -285,6 +284,7 @@ async function reconcileDeleted(memberId: string): Promise<void> {
   const alive = new Set<string>();
   const changed = new Map<string, number>();
   let start = 0;
+  let complete = true;
   for (let page = 0; page < 200; page += 1) {
     let data: any;
     try {
@@ -307,7 +307,16 @@ async function reconcileDeleted(memberId: string): Promise<void> {
       changed.set(id, Date.parse(String(t.changedDate ?? t.CHANGED_DATE ?? '')));
     });
     if (batch.length < PAGE_SIZE) break;
+    if (page === 199) {
+      // Дальше страницы могут быть, а отсутствие в этой выборке ещё не доказывает удаление.
+      complete = false;
+      break;
+    }
     start += PAGE_SIZE;
+  }
+  if (!complete) {
+    console.error('[task-sync] reconcile aborted: список задач превышает лимит сверки', memberId);
+    return;
   }
   if (alive.size === 0) return;
 
@@ -344,7 +353,7 @@ async function reconcileDeleted(memberId: string): Promise<void> {
 
   await Promise.all([
     db.collection('task_mirror').deleteMany({ member_id: memberId, id: { $in: stale } }),
-    db.collection('tasks').deleteMany({ id: { $in: stale } }),
+    db.collection('tasks').deleteMany({ member_id: memberId, id: { $in: stale } }),
   ]);
   await markSummaryStale(memberId);
   console.log(`[task-sync] удалено задач, которых больше нет в Битриксе: ${stale.length}`);
@@ -371,9 +380,10 @@ async function upsertTasks(memberId: string, tasks: any[]): Promise<void> {
     const projectId = String(t.groupId ?? t.group?.id ?? t.GROUP_ID ?? '0');
     return {
       updateOne: {
-        // Ключ только по id: при переносе задачи в другой проект фильтр по
-        // groupId плодил вторую запись, а старая оставалась висеть.
-        filter: { id },
+        // При переносе задачи в другой проект группа не входит в ключ, иначе
+        // старая запись остаётся висеть. Портал в ключе обязателен: id задач
+        // разных порталов могут совпадать.
+        filter: { member_id: memberId, id },
         update: {
           $set: {
             groupId: projectId,
