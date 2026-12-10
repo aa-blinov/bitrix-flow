@@ -1367,66 +1367,60 @@ test(
   },
 );
 
-test('меню: пункты переставляются перетаскиванием, порядок переживает перезагрузку', async ({
+test('меню: фиксированные группы и порядок не меняются после перезагрузки', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'на телефоне меню лежит в выдвижной панели');
   await page.goto('/');
   await page.waitForLoadState('networkidle');
   const nav = page.locator('aside nav');
-  // Во время перезагрузки страницы чтение падает с «контекст уничтожен»: пустой ответ
-  // заставляет poll повторить попытку, а не упасть.
   const order = async () =>
     (
       await nav
         .getByRole('link')
         .allInnerTexts()
         .catch(() => [])
-    ).slice(0, 3);
-  await expect.poll(order).toEqual(['Главная', 'Поиск', 'Сообщения']);
+    ).slice(0, 5);
+  await expect.poll(order).toEqual(['Главная', 'Мои задачи', 'Все задачи', 'Сообщения', 'Поиск']);
+  await expect(nav.getByRole('button', { name: 'Работа' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
 
-  const from = (await nav.getByRole('link', { name: 'Поиск' }).boundingBox())!;
-  const to = (await nav.getByRole('link', { name: 'Главная' }).boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 - 12, { steps: 4 });
-  await page.mouse.move(to.x + to.width / 2, to.y + 2, { steps: 12 });
-  await page.mouse.up();
-
-  await expect.poll(order).toEqual(['Поиск', 'Главная', 'Сообщения']);
   await page.reload();
-  await expect.poll(order).toEqual(['Поиск', 'Главная', 'Сообщения']);
+  await expect.poll(order).toEqual(['Главная', 'Мои задачи', 'Все задачи', 'Сообщения', 'Поиск']);
+  await expect(nav.getByRole('button', { name: 'Работа' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
 });
 
-test('меню: группы выплывают вправо и закрываются после перехода', async ({ page }, testInfo) => {
+test('меню: группы раскрываются в списке и остаются открытыми после перехода', async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'на телефоне меню лежит в выдвижной панели');
   const nav = page.locator('aside nav');
   await page.goto('/');
-  const reports = nav.getByRole('button', { name: 'Отчёты' });
-  await expect(reports).toHaveAttribute('aria-expanded', 'false');
+  const control = nav.getByRole('button', { name: 'Контроль' });
+  await expect(control).toHaveAttribute('aria-expanded', 'false');
   await expect(nav.getByRole('link', { name: 'Аналитика часов' })).toHaveCount(0);
-  await reports.click();
-  await expect(reports).toHaveAttribute('aria-expanded', 'true');
-  // Панель лежит справа от меню: список проектов под группами не сдвигается.
+  await control.click();
+  await expect(control).toHaveAttribute('aria-expanded', 'true');
   const sidebar = await page.locator('aside').boundingBox();
   const panel = await nav.getByRole('link', { name: 'Аналитика часов' }).boundingBox();
-  expect(panel!.x).toBeGreaterThanOrEqual(sidebar!.x + sidebar!.width);
-  await page.keyboard.press('Escape');
-  await expect(reports).toHaveAttribute('aria-expanded', 'false');
-  await reports.click();
+  expect(panel!.x).toBeLessThan(sidebar!.x + sidebar!.width);
   await nav.getByRole('link', { name: 'Аналитика часов' }).click();
   await expect(page).toHaveURL(/\/analytics/);
-  await expect(reports).toHaveAttribute('aria-expanded', 'false');
+  await expect(control).toHaveAttribute('aria-expanded', 'true');
 
   await page.goto('/team-workload');
-  await nav.getByRole('button', { name: 'Отчёты' }).click();
   await expect(nav.getByRole('link', { name: 'Нагрузка команды' })).toHaveAttribute(
     'aria-current',
     'page',
   );
-  await expect(nav.getByRole('button', { name: 'Задачи' })).toHaveAttribute(
+  await expect(nav.getByRole('button', { name: 'Работа' })).toHaveAttribute(
     'aria-expanded',
-    'false',
+    'true',
   );
 });
 
@@ -3247,9 +3241,11 @@ test('счётчик просроченных задач портала виде
     }),
   );
   await page.goto('/all-tasks');
-  // Пункт живёт в группе «Задачи»: свёрнутая группа показывает сумму, раскрытая сам счётчик.
-  await expect(page.getByRole('button', { name: /Задачи\s*3/ })).toBeVisible();
-  await page.getByRole('button', { name: /Задачи\s*3/ }).click();
+  // «Работа» открыта по умолчанию: счётчик стоит на самом пункте.
+  await expect(page.getByRole('link', { name: /Мои задачи\s*3 просрочено/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Работа' }).click();
+  await expect(page.getByRole('button', { name: /Работа\s*3/ })).toBeVisible();
+  await page.getByRole('button', { name: /Работа\s*3/ }).click();
   await expect(page.getByRole('link', { name: /Мои задачи\s*3 просрочено/ })).toBeVisible();
 });
 
@@ -4511,13 +4507,15 @@ test('меню на компьютере сворачивается до ико�
   await page.goto('/');
   const aside = page.getByRole('complementary');
   await expect(aside.getByRole('button', { name: 'Свернуть меню' })).toBeVisible();
-  await expect(aside.getByText('Проекты (')).toBeVisible();
+  await expect(aside.getByText('Проекты', { exact: true })).toBeVisible();
 
   await aside.getByRole('button', { name: 'Свернуть меню' }).click();
-  // Остались иконки: навигация на месте, списка проектов и подписей нет.
+  // Остались иконки: группы открываются панелью, списка проектов и подписей нет.
   await expect(aside.getByRole('button', { name: 'Развернуть меню' })).toBeVisible();
+  await aside.getByRole('button', { name: 'Работа' }).click();
   await expect(aside.getByRole('link', { name: 'Главная' })).toBeVisible();
-  await expect(aside.getByText('Проекты (')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(aside.getByText('Проекты', { exact: true })).toHaveCount(0);
   await expect(aside.getByText('BitrixFlow')).toHaveCount(0);
   expect((await aside.boundingBox())!.width).toBeLessThan(100);
 
@@ -4527,7 +4525,7 @@ test('меню на компьютере сворачивается до ико�
   ).toBeVisible();
 
   await page.getByRole('complementary').getByRole('button', { name: 'Развернуть меню' }).click();
-  await expect(page.getByRole('complementary').getByText('Проекты (')).toBeVisible();
+  await expect(page.getByRole('complementary').getByText('Проекты', { exact: true })).toBeVisible();
 });
 
 test('спринты: при переносе между столбцами подсвечен столбец, а не обводка спринта', async ({

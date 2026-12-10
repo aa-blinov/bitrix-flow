@@ -11,6 +11,7 @@ import {
   LogOut,
   ChevronRight,
   ChevronUp,
+  FolderKanban,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -20,6 +21,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { DateField } from '@/components/monos/DateField';
 import { Checkbox } from '@/components/monos/Checkbox';
@@ -37,7 +39,7 @@ import LanguageSwitcher from '@/components/LanguageSwitcher';
 import ThemeSwitcher from '@/components/ThemeSwitcher';
 import { getProjectInitials, usableAvatar } from '@/lib/utils';
 import LoadingState from '@/components/LoadingState';
-import SortableNav, { useNavOrder, useWideScreen } from '@/components/SortableNav';
+import SidebarNav, { useWideScreen } from '@/components/SidebarNav';
 import { useChatAlerts } from '@/components/messenger/useChatAlerts';
 import { cn, unreadBadge } from '@/lib/utils';
 import { t } from '@/lib/i18n';
@@ -131,33 +133,11 @@ export default function Sidebar({
       ?.scrollIntoView({ block: 'nearest' });
   }, [pathname, projects.length]);
   const router = useRouter();
-  const [navOrder, setNavOrder] = useNavOrder();
   const chatUnread = useChatAlerts();
   const overdue = useOverdueCount(pathname);
   // Постоянное меню с 1024px: только тогда справа от него есть место для панелей подвала.
   // Уже, в выдвижном меню, они открываются вверх.
   const wide = useWideScreen();
-
-  // Недавно открытые — сверху: пятьдесят один проект по алфавиту означает, что
-  // свои три-четыре приходится каждый раз искать заново.
-  const [recentIds, setRecentIds] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('bitrix-flow-recent-projects') || '[]');
-      if (Array.isArray(saved)) setRecentIds(saved.filter((id) => typeof id === 'string'));
-    } catch {}
-  }, []);
-  useEffect(() => {
-    const match = /^\/projects\/([^/?#]+)/.exec(pathname || '');
-    if (!match) return;
-    setRecentIds((current) => {
-      const next = [match[1], ...current.filter((id) => id !== match[1])].slice(0, 4);
-      try {
-        localStorage.setItem('bitrix-flow-recent-projects', JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  }, [pathname]);
 
   const sortedProjects = useMemo(
     () =>
@@ -172,18 +152,6 @@ export default function Sidebar({
     () => sortedProjects.filter((project) => !project.isArchived),
     [sortedProjects],
   );
-  // Недавние показываем отдельным блоком и только когда не идёт поиск —
-  // в результатах поиска порядок должен быть предсказуемым.
-  const recentProjects = useMemo(
-    () =>
-      projectQuery
-        ? []
-        : recentIds
-            .map((id) => activeProjects.find((project) => project.id === id))
-            .filter((project): project is (typeof activeProjects)[number] => Boolean(project)),
-    [projectQuery, recentIds, activeProjects],
-  );
-
   function getInitials(name: string): string {
     return name
       .split(' ')
@@ -282,9 +250,7 @@ export default function Sidebar({
           compact ? 'items-center gap-2 px-1.5 py-3' : 'gap-5 px-3 py-4',
         )}
       >
-        <SortableNav
-          order={navOrder}
-          onReorder={setNavOrder}
+        <SidebarNav
           pathname={pathname}
           onNavigate={closeMobile}
           badges={{ '/messenger': chatUnread, '/my-tasks': overdue }}
@@ -322,14 +288,14 @@ export default function Sidebar({
           </div>
         ) : (
           <div className="flex min-h-64 flex-1 flex-col">
-            <div className="mb-2 flex items-center justify-between px-2.5">
-              <p className="text-whisper font-bold uppercase tracking-widest text-ink-faint">
-                {t('Проекты (')}
+            <div className="mb-2 flex min-h-9 items-center gap-2.5 px-2.5">
+              <FolderKanban size={16} strokeWidth={1.7} className="text-ink-faint" />
+              <p className="min-w-0 flex-1 text-sm font-medium text-ink-soft">{t('Проекты')}</p>
+              <Badge tone="neutral" className="tabular-nums">
                 {!isRehydrated || projectsLoading || projectsFailed
                   ? '…'
                   : projects.filter((project) => !project.isArchived).length}
-                )
-              </p>
+              </Badge>
               <IconButton
                 label={t('Создать проект')}
                 variant="ghost"
@@ -374,36 +340,6 @@ export default function Sidebar({
                       </span>
                       <span className="min-w-0 flex-1 truncate">{t(NO_PROJECT_NAME)}</span>
                     </Link>
-                  ) : null}
-                  {recentProjects.length > 1 ? (
-                    <>
-                      <p className="px-2.5 pt-1 pb-0.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
-                        {t('Недавние')}
-                      </p>
-                      {recentProjects.map((project) => {
-                        const active = pathname === `/projects/${project.id}`;
-                        return (
-                          <Link
-                            key={`recent-${project.id}`}
-                            href={`/projects/${project.id}`}
-                            onClick={closeMobile}
-                            aria-current={active ? 'page' : undefined}
-                            className={projectLinkClass(active)}
-                          >
-                            <span
-                              className="flex size-5 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-whisper font-bold text-ink-soft"
-                              aria-hidden="true"
-                            >
-                              {getInitials(project.name)}
-                            </span>
-                            <span className="truncate" title={project.name}>
-                              {project.name}
-                            </span>
-                          </Link>
-                        );
-                      })}
-                      <Separator className="my-1" />
-                    </>
                   ) : null}
                   {activeProjects.map((project) => {
                     const active = pathname === `/projects/${project.id}`;
