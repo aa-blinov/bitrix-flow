@@ -72,7 +72,7 @@ export default function TaskWorkflowFields({ task }: { task: BxTask }) {
         {task.client && <Badge tone="neutral">{t('Клиент: {0}', task.client)}</Badge>}
       </div>
 
-      <div className="space-y-2">
+      <div className="flex flex-col gap-2">
         <Checkbox
           checked={draft}
           disabled={saving}
@@ -112,7 +112,7 @@ export default function TaskWorkflowFields({ task }: { task: BxTask }) {
       </div>
 
       {delivery && !closed && (
-        <div className="space-y-2 border-t border-line pt-3">
+        <div className="flex flex-col gap-2 border-t border-line pt-3">
           <p className="text-xs font-medium text-ink">{t('Definition of Done')}</p>
           {DOD_CHECKS.map((check) => (
             <Checkbox

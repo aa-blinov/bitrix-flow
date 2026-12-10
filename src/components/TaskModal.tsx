@@ -1908,6 +1908,249 @@ export default function TaskModal({
                 </div>
               </div>
             </Card>
+
+            <Card padding="none" className="overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                  <ClipboardCheck size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
+                  {t('Результаты')}
+                </h3>
+                <Badge tone="neutral" className="tabular-nums">
+                  {(task.results || []).length}
+                </Badge>
+              </div>
+              <div className="max-h-72 space-y-2 overflow-y-auto bg-surface-2/40 p-3">
+                {(task.results || []).length === 0 ? (
+                  <p className="py-3 text-center text-sm text-ink-soft">
+                    {t('Результатов пока нет в этой вкладке.')}
+                    <br />
+                    {t('Полную историю смотрите в Битриксе — список из приложения не читается.')}
+                  </p>
+                ) : (
+                  (task.results || []).map((resultItem) => (
+                    <article
+                      key={resultItem.id}
+                      className="flex gap-2 rounded-ui border border-line bg-canvas p-2.5 shadow-rest"
+                    >
+                      <Avatar name={resultItem.authorName} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-sm font-bold text-ink">
+                            {resultItem.authorName}
+                          </span>
+                          {resultItem.createdAt && (
+                            <time className="text-whisper text-ink-faint">
+                              {formatDate(resultItem.createdAt)}
+                            </time>
+                          )}
+                        </div>
+                        {editingResultId === resultItem.id ? (
+                          <div className="space-y-2">
+                            <TextArea
+                              variant="boxed"
+                              autoFocus
+                              value={editingResultText}
+                              onChange={(event) => setEditingResultText(event.target.value)}
+                              rows={3}
+                              onKeyDown={(event) => {
+                                if (event.key !== 'Escape') return;
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setEditingResultId(null);
+                                setEditingResultText('');
+                                window.requestAnimationFrame(() =>
+                                  document
+                                    .querySelector<HTMLButtonElement>(
+                                      `[data-result-edit="${resultItem.id}"]`,
+                                    )
+                                    ?.focus(),
+                                );
+                              }}
+                              aria-label={t('Изменить результат')}
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                onClick={() => void handleUpdateResult(resultItem.id)}
+                              >
+                                {t('Сохранить')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="quiet"
+                                onClick={() => setEditingResultId(null)}
+                              >
+                                {t('Отмена')}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="break-words text-sm leading-relaxed text-ink">
+                            <BitrixText text={resultItem.text} />
+                          </div>
+                        )}
+                      </div>
+                      {resultItem.authorId === currentUser.id &&
+                        editingResultId !== resultItem.id && (
+                          <div className="flex shrink-0 gap-1">
+                            <IconButton
+                              label={t('Изменить результат')}
+                              variant="ghost"
+                              size="sm"
+                              data-result-edit={resultItem.id}
+                              onClick={() => {
+                                setEditingResultId(resultItem.id);
+                                setEditingResultText(resultItem.text);
+                              }}
+                            >
+                              <Pencil size={14} strokeWidth={1.7} />
+                            </IconButton>
+                            <IconButton
+                              label={t('Удалить результат')}
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void handleDeleteResult(resultItem.id)}
+                            >
+                              <Trash2 size={14} strokeWidth={1.7} />
+                            </IconButton>
+                          </div>
+                        )}
+                    </article>
+                  ))
+                )}
+              </div>
+              <div className="border-t border-line p-3">
+                <div className="flex items-end gap-2">
+                  <TextArea
+                    variant="boxed"
+                    value={taskResultText}
+                    onChange={(event) => setTaskResultText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === 'Enter' &&
+                        event.shiftKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        void handleAddResult();
+                      }
+                    }}
+                    placeholder={t('Что сделано… Shift+Enter — сохранить')}
+                    aria-label={t('Новый результат')}
+                    rows={2}
+                    className="min-w-0 flex-1"
+                  />
+                  <Button
+                    onClick={() => void handleAddResult()}
+                    disabled={!taskResultText.trim() || isSendingResult}
+                    className="h-9 shrink-0 self-end gap-2"
+                    icon={
+                      isSendingResult ? (
+                        <Spinner size="md" />
+                      ) : (
+                        <ClipboardCheck size={16} strokeWidth={1.7} />
+                      )
+                    }
+                    aria-label={t('Сохранить результат')}
+                  >
+                    <span className="hidden sm:inline">{t('Сохранить')}</span>
+                  </Button>
+                </div>
+                {resultError && <p className="mt-2 text-sm text-danger-text">{resultError}</p>}
+              </div>
+            </Card>
+
+            <Card padding="none" className="overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                  <MessageSquare size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
+                  {t('Комментарии')}
+                </h3>
+                <div className="flex items-center gap-2">
+                  {task.chatId && (
+                    <Link
+                      href={`/messenger?dialog=chat${task.chatId}`}
+                      className="text-xs text-ink-soft transition-colors duration-fast hover:text-ink hover:underline"
+                    >
+                      {t('Обсудить в чате')}
+                    </Link>
+                  )}
+                  <Badge tone="neutral" className="tabular-nums">
+                    {task.comments.length}
+                  </Badge>
+                </div>
+              </div>
+              <div
+                ref={commentsRef}
+                className="max-h-72 space-y-2 overflow-y-auto bg-surface-2/40 p-3"
+              >
+                <TaskCommentList comments={task.comments} isLoading={isLoadingTask} />
+              </div>
+              <div className="border-t border-line p-3">
+                <div className="flex items-end gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <TextArea
+                      ref={commentRef}
+                      variant="boxed"
+                      value={comment}
+                      onChange={(event) => setComment(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'Enter' &&
+                          event.shiftKey &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          void handleAddComment();
+                        }
+                      }}
+                      placeholder={t(
+                        'Написать комментарий… Shift+Enter — отправить, @ — упомянуть',
+                      )}
+                      aria-label={t('Комментарий')}
+                      rows={2}
+                    />
+                    {mentionUsers.length > 0 && (
+                      <div className="absolute bottom-full left-0 z-menu mb-1 w-full rounded-ui border border-line bg-canvas p-1 shadow-overlay">
+                        {mentionUsers.map((user) => (
+                          <Button
+                            key={user.id}
+                            variant="quiet"
+                            size="sm"
+                            className="h-auto w-full justify-start px-2 py-1.5"
+                            onClick={() => {
+                              restoreCommentFocus.current = true;
+                              setComment((text) =>
+                                text.replace(/@[^\s]*$/, `[USER=${user.id}]${user.name}[/USER] `),
+                              );
+                            }}
+                          >
+                            {user.name}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <Button
+                    onClick={() => void handleAddComment()}
+                    disabled={!comment.trim() || isSendingComment}
+                    className="h-9 shrink-0 self-end gap-2"
+                    icon={
+                      isSendingComment ? (
+                        <Spinner size="md" />
+                      ) : (
+                        <Send size={16} strokeWidth={1.7} />
+                      )
+                    }
+                    // На узком экране остаётся одна иконка — подпись нужна вслух.
+                    aria-label={t('Отправить комментарий')}
+                  >
+                    <span className="hidden sm:inline">{t('Отправить')}</span>
+                  </Button>
+                </div>
+                {commentError && <p className="mt-2 text-sm text-danger-text">{commentError}</p>}
+              </div>
+            </Card>
           </div>
 
           {/* Sidebar */}
@@ -2460,227 +2703,6 @@ export default function TaskModal({
             </Card>
           </div>
         </div>
-
-        <Card padding="none" className="mt-4 overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
-              <ClipboardCheck size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
-              {t('Результаты')}
-            </h3>
-            <Badge tone="neutral" className="tabular-nums">
-              {(task.results || []).length}
-            </Badge>
-          </div>
-          <div className="max-h-72 space-y-2 overflow-y-auto bg-surface-2/40 p-3">
-            {(task.results || []).length === 0 ? (
-              <p className="py-3 text-center text-sm text-ink-soft">
-                {t('Результатов пока нет в этой вкладке.')}
-                <br />
-                {t('Полную историю смотрите в Битриксе — список из приложения не читается.')}
-              </p>
-            ) : (
-              (task.results || []).map((resultItem) => (
-                <article
-                  key={resultItem.id}
-                  className="flex gap-2 rounded-ui border border-line bg-canvas p-2.5 shadow-rest"
-                >
-                  <Avatar name={resultItem.authorName} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span className="text-sm font-bold text-ink">{resultItem.authorName}</span>
-                      {resultItem.createdAt && (
-                        <time className="text-whisper text-ink-faint">
-                          {formatDate(resultItem.createdAt)}
-                        </time>
-                      )}
-                    </div>
-                    {editingResultId === resultItem.id ? (
-                      <div className="space-y-2">
-                        <TextArea
-                          variant="boxed"
-                          autoFocus
-                          value={editingResultText}
-                          onChange={(event) => setEditingResultText(event.target.value)}
-                          rows={3}
-                          onKeyDown={(event) => {
-                            if (event.key !== 'Escape') return;
-                            event.preventDefault();
-                            event.stopPropagation();
-                            setEditingResultId(null);
-                            setEditingResultText('');
-                            window.requestAnimationFrame(() =>
-                              document
-                                .querySelector<HTMLButtonElement>(
-                                  `[data-result-edit="${resultItem.id}"]`,
-                                )
-                                ?.focus(),
-                            );
-                          }}
-                          aria-label={t('Изменить результат')}
-                        />
-                        <div className="flex gap-2">
-                          <Button size="sm" onClick={() => void handleUpdateResult(resultItem.id)}>
-                            {t('Сохранить')}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="quiet"
-                            onClick={() => setEditingResultId(null)}
-                          >
-                            {t('Отмена')}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="break-words text-sm leading-relaxed text-ink">
-                        <BitrixText text={resultItem.text} />
-                      </div>
-                    )}
-                  </div>
-                  {resultItem.authorId === currentUser.id && editingResultId !== resultItem.id && (
-                    <div className="flex shrink-0 gap-1">
-                      <IconButton
-                        label={t('Изменить результат')}
-                        variant="ghost"
-                        size="sm"
-                        data-result-edit={resultItem.id}
-                        onClick={() => {
-                          setEditingResultId(resultItem.id);
-                          setEditingResultText(resultItem.text);
-                        }}
-                      >
-                        <Pencil size={14} strokeWidth={1.7} />
-                      </IconButton>
-                      <IconButton
-                        label={t('Удалить результат')}
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleDeleteResult(resultItem.id)}
-                      >
-                        <Trash2 size={14} strokeWidth={1.7} />
-                      </IconButton>
-                    </div>
-                  )}
-                </article>
-              ))
-            )}
-          </div>
-          <div className="border-t border-line p-3">
-            <div className="flex items-end gap-2">
-              <TextArea
-                variant="boxed"
-                value={taskResultText}
-                onChange={(event) => setTaskResultText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    void handleAddResult();
-                  }
-                }}
-                placeholder={t('Что сделано… Shift+Enter — сохранить')}
-                aria-label={t('Новый результат')}
-                rows={2}
-                className="min-h-16 flex-1"
-              />
-              <Button
-                onClick={() => void handleAddResult()}
-                disabled={!taskResultText.trim() || isSendingResult}
-                className="h-9 shrink-0 gap-2"
-                icon={
-                  isSendingResult ? (
-                    <Spinner size="md" />
-                  ) : (
-                    <ClipboardCheck size={16} strokeWidth={1.7} />
-                  )
-                }
-                aria-label={t('Сохранить результат')}
-              >
-                <span className="hidden sm:inline">{t('Сохранить')}</span>
-              </Button>
-            </div>
-            {resultError && <p className="mt-2 text-sm text-danger-text">{resultError}</p>}
-          </div>
-        </Card>
-
-        <Card padding="none" className="mt-4 overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
-              <MessageSquare size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
-              {t('Комментарии')}
-            </h3>
-            <div className="flex items-center gap-2">
-              {task.chatId && (
-                <Link
-                  href={`/messenger?dialog=chat${task.chatId}`}
-                  className="text-xs text-ink-soft transition-colors duration-fast hover:text-ink hover:underline"
-                >
-                  {t('Обсудить в чате')}
-                </Link>
-              )}
-              <Badge tone="neutral" className="tabular-nums">
-                {task.comments.length}
-              </Badge>
-            </div>
-          </div>
-          <div ref={commentsRef} className="max-h-72 space-y-2 overflow-y-auto bg-surface-2/40 p-3">
-            <TaskCommentList comments={task.comments} isLoading={isLoadingTask} />
-          </div>
-          <div className="border-t border-line p-3">
-            <div className="flex items-end gap-2">
-              <div className="relative flex-1">
-                <TextArea
-                  ref={commentRef}
-                  variant="boxed"
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && event.shiftKey && !event.nativeEvent.isComposing) {
-                      event.preventDefault();
-                      void handleAddComment();
-                    }
-                  }}
-                  placeholder={t('Написать комментарий… Shift+Enter — отправить, @ — упомянуть')}
-                  aria-label={t('Комментарий')}
-                  rows={2}
-                  className="min-h-16"
-                />
-                {mentionUsers.length > 0 && (
-                  <div className="absolute bottom-full left-0 z-menu mb-1 w-full rounded-ui border border-line bg-canvas p-1 shadow-overlay">
-                    {mentionUsers.map((user) => (
-                      <Button
-                        key={user.id}
-                        variant="quiet"
-                        size="sm"
-                        className="h-auto w-full justify-start px-2 py-1.5"
-                        onClick={() => {
-                          restoreCommentFocus.current = true;
-                          setComment((text) =>
-                            text.replace(/@[^\s]*$/, `[USER=${user.id}]${user.name}[/USER] `),
-                          );
-                        }}
-                      >
-                        {user.name}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <Button
-                onClick={() => void handleAddComment()}
-                disabled={!comment.trim() || isSendingComment}
-                className="h-9 shrink-0 gap-2"
-                icon={
-                  isSendingComment ? <Spinner size="md" /> : <Send size={16} strokeWidth={1.7} />
-                }
-                // На узком экране остаётся одна иконка — подпись нужна вслух.
-                aria-label={t('Отправить комментарий')}
-              >
-                <span className="hidden sm:inline">{t('Отправить')}</span>
-              </Button>
-            </div>
-            {commentError && <p className="mt-2 text-sm text-danger-text">{commentError}</p>}
-          </div>
-        </Card>
 
         <MemoTaskHistory key={task.id} taskId={task.id} />
       </Modal>
