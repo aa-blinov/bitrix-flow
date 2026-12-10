@@ -159,6 +159,8 @@ for (const dbName of dbNames) {
       message: 'Перевести справочники на GraphQL',
       taskId: '101',
       projectId: '10',
+      // Лента личная: адресат это тестовый пользователь 1.
+      userIds: ['1'],
       created_at: new Date(notifyDay(-1)),
     },
     {
@@ -169,6 +171,7 @@ for (const dbName of dbNames) {
       message: 'Уточните лимиты, пожалуйста',
       taskId: '103',
       projectId: '10',
+      userIds: ['1'],
       created_at: new Date(notifyDay(-2)),
     },
   ]);

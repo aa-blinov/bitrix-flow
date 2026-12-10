@@ -5,7 +5,12 @@ import { getDb } from '@/lib/mongo';
 import { invalidateByPrefix } from '@/lib/server-cache';
 import { bx24OAuth } from '@/lib/oauth-client';
 import { checkSprintOverload } from '@/lib/sprint-overload';
-import { isNoisySprintComment, notificationGroupKey } from '@/lib/notifications';
+import {
+  isNoisySprintComment,
+  mentionedUserIds,
+  notificationGroupKey,
+  taskParticipantIds,
+} from '@/lib/notifications';
 import { enqueueTaskMirrorSync, processTaskMirrorJobs } from '@/lib/task-mirror';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -83,7 +88,9 @@ function eventDetails(event: string, raw: any) {
   };
 }
 
-async function enrichComment(memberId: string, details: ReturnType<typeof eventDetails>) {
+type EventDetails = ReturnType<typeof eventDetails> & { userIds?: string[] };
+
+async function enrichComment(memberId: string, details: EventDetails) {
   if (details.type !== 'comment_added' || !details.taskId) return details;
   // The event can arrive just before the chat message becomes visible in REST.
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -117,17 +124,19 @@ async function enrichComment(memberId: string, details: ReturnType<typeof eventD
   return details;
 }
 
-async function enrichTaskTitle(memberId: string, details: ReturnType<typeof eventDetails>) {
+async function enrichTaskTitle(memberId: string, details: EventDetails): Promise<EventDetails> {
   if (!details.taskId || details.type === 'task_deleted') return details;
   try {
     const taskResult = await bx24OAuth(memberId, 'tasks.task.get', { taskId: details.taskId });
     const task = taskResult?.task || taskResult;
+    const userIds = taskParticipantIds(task);
+    const withUsers = userIds.length ? { ...details, userIds } : details;
     const taskTitle = task?.title || task?.TITLE;
-    if (!taskTitle) return details;
+    if (!taskTitle) return withUsers;
     const projectId = String(task?.group?.id || task?.groupId || task?.group_id || '');
     return details.type === 'comment_added'
-      ? { ...details, title: `Комментарий к задаче «${taskTitle}»`, projectId }
-      : { ...details, message: taskTitle, projectId };
+      ? { ...withUsers, title: `Комментарий к задаче «${taskTitle}»`, projectId }
+      : { ...withUsers, message: taskTitle, projectId };
   } catch {
     return details;
   }
@@ -137,11 +146,24 @@ async function recordEvent(
   db: Awaited<ReturnType<typeof getDb>>,
   memberId: string,
   event: string,
-  raw: ReturnType<typeof eventDetails>,
+  raw: EventDetails,
   now: Date,
 ) {
-  const details = await enrichTaskTitle(memberId, await enrichComment(memberId, raw));
-  if (details.type === 'comment_added' && isNoisySprintComment(details.message)) return;
+  const enriched = await enrichTaskTitle(memberId, await enrichComment(memberId, raw));
+  if (enriched.type === 'comment_added' && isNoisySprintComment(enriched.message)) return;
+  // Портал не ответил: участников берём из зеркала, иначе уведомление не дойдёт никому.
+  let participants = enriched.userIds;
+  if (!participants && enriched.taskId) {
+    const known = await db
+      .collection('task_mirror')
+      .findOne({ member_id: memberId, id: enriched.taskId }, { projection: { data: 1 } });
+    participants = taskParticipantIds(known?.data);
+  }
+  const mentioned = enriched.type === 'comment_added' ? mentionedUserIds(enriched.message) : [];
+  const details = {
+    ...enriched,
+    userIds: [...new Set([...(participants || []), ...mentioned])],
+  };
   if (details.type === 'task_updated' && details.taskId) {
     const groupKey = notificationGroupKey(details.taskId, now.getTime());
     const notice = await db.collection('notifications').findOneAndUpdate(
@@ -246,13 +268,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'INVALID_EVENT_AUTH' }, { status: 403 });
     }
 
-    const raw = eventDetails(event, body.data);
-    // Название удалённой задачи портал не присылает, а зеркало сотрёт её в фоне: берём сейчас.
+    const raw: EventDetails = eventDetails(event, body.data);
+    // Название и участников удалённой задачи портал не присылает, а зеркало сотрёт её в
+    // фоне: берём сейчас.
     if (raw.type === 'task_deleted' && raw.taskId) {
       const known = await db
         .collection('task_mirror')
-        .findOne({ member_id: memberId, id: raw.taskId }, { projection: { 'data.title': 1 } });
+        .findOne({ member_id: memberId, id: raw.taskId }, { projection: { data: 1 } });
       if (known?.data?.title) raw.message = String(known.data.title);
+      raw.userIds = taskParticipantIds(known?.data);
     }
     const now = new Date();
     invalidateByPrefix(`${memberId}:`);

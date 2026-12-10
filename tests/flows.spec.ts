@@ -2077,6 +2077,7 @@ test('бейдж уведомлений считает всю историю, а
     type: 'task_updated',
     title: `Событие ${index}`,
     message: 'Проверка счётчика',
+    userIds: ['1'],
     created_at: new Date(`2099-04-01T00:00:${String(index).padStart(2, '0')}.000Z`),
   }));
   try {

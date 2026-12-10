@@ -3,7 +3,11 @@ import {
   groupNotices,
   isImportantNotice,
   isNoisySprintComment,
+  isNoticeFor,
+  mentionedUserIds,
   notificationGroupKey,
+  personalNoticeFilter,
+  taskParticipantIds,
 } from './notifications';
 
 const notice = (id: string, at: string, message = 'Задача') => ({
@@ -52,5 +56,49 @@ describe('quiet notifications', () => {
   it('даёт стабильный ключ внутри окна и новый на границе', () => {
     expect(notificationGroupKey('1', 0)).toBe(notificationGroupKey('1', 299_999));
     expect(notificationGroupKey('1', 0)).not.toBe(notificationGroupKey('1', 300_000));
+  });
+});
+
+describe('личные уведомления', () => {
+  it('собирает ответственного, постановщика, соисполнителей и наблюдателей', () => {
+    expect(
+      taskParticipantIds({
+        responsibleId: '5',
+        createdBy: 7,
+        accomplices: ['8', '5'],
+        auditors: ['9'],
+      }).sort(),
+    ).toEqual(['5', '7', '8', '9']);
+  });
+
+  it('понимает старый формат и вложенные объекты портала', () => {
+    expect(
+      taskParticipantIds({
+        RESPONSIBLE_ID: '3',
+        creator: { id: '4' },
+        ACCOMPLICES: ['6'],
+        AUDITORS: [],
+      }).sort(),
+    ).toEqual(['3', '4', '6']);
+    expect(taskParticipantIds(null)).toEqual([]);
+    expect(taskParticipantIds({ responsibleId: '0', accomplices: {} })).toEqual([]);
+  });
+
+  it('находит упомянутых в комментарии', () => {
+    expect(
+      mentionedUserIds('[USER=12]Анна[/USER], [user=15]Олег[/user] и снова [USER=12]'),
+    ).toEqual(['12', '15']);
+    expect(mentionedUserIds('@Анна без разметки')).toEqual([]);
+  });
+
+  it('адресует уведомление только участникам, а перегруз всем', () => {
+    const base = { id: '1', type: 'task_updated', title: '', message: '' };
+    expect(isNoticeFor({ ...base, userIds: ['5'] }, '5')).toBe(true);
+    expect(isNoticeFor({ ...base, userIds: ['6'] }, '5')).toBe(false);
+    expect(isNoticeFor(base, '5')).toBe(false);
+    expect(isNoticeFor({ ...base, type: 'sprint_overload' }, '5')).toBe(true);
+    expect(personalNoticeFilter('5')).toEqual({
+      $or: [{ userIds: '5' }, { type: 'sprint_overload' }],
+    });
   });
 });

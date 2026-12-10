@@ -153,7 +153,9 @@ export default function Notifications({
     (event: Notice) => {
       // Служебные сигналы синка (tasks-changed из events_stream) приходят без
       // title/message: в ленте им не место, но перечитывать список задач нужно.
-      const isNotice = typeof event.title === 'string' && typeof event.message === 'string';
+      // Чужие события задач тоже только обновляют список: в колокольчике лишь личные.
+      const isNotice =
+        typeof event.title === 'string' && typeof event.message === 'string' && event.forMe;
       if (isNotice) {
         const incomingId = String(event.id || `${event.createdAt || Date.now()}-${event.type}`);
         const existingIndex = itemsRef.current.findIndex((item) => String(item.id) === incomingId);
