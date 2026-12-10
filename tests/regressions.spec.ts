@@ -529,6 +529,7 @@ test('очистка уведомлений подтверждает всю ис
     title: `Событие ${index}`,
     message: 'Проверка очистки',
     projectId: index % 2 ? '11' : '10',
+    userIds: ['1'],
     created_at: new Date(`2099-04-01T00:00:${String(index).padStart(2, '0')}.000Z`),
   }));
   try {
@@ -543,6 +544,39 @@ test('очистка уведомлений подтверждает всю ис
       .db(testDb)
       .collection('notifications')
       .deleteMany({ id: /^clear-count-/ });
+    await client.close();
+  }
+});
+
+test('лента уведомлений личная, весь портал по переключателю', async ({ page, testDb }) => {
+  const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
+  const doc = (id: string, title: string, userIds: string[]) => ({
+    member_id: 'test-member',
+    id,
+    type: 'task_updated',
+    title,
+    message: 'Проверка адресата',
+    userIds,
+    created_at: new Date('2099-04-02T00:00:00.000Z'),
+  });
+  try {
+    await client
+      .db(testDb)
+      .collection('notifications')
+      .insertMany([
+        doc('scope-mine', 'Моя задача изменилась', ['1']),
+        doc('scope-foreign', 'Чужая задача изменилась', ['2']),
+      ]);
+    await page.goto('/notifications');
+    await expect(page.getByText('Моя задача изменилась')).toBeVisible();
+    await expect(page.getByText('Чужая задача изменилась')).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'Весь портал' }).check();
+    await expect(page.getByText('Чужая задача изменилась')).toBeVisible();
+  } finally {
+    await client
+      .db(testDb)
+      .collection('notifications')
+      .deleteMany({ id: /^scope-/ });
     await client.close();
   }
 });

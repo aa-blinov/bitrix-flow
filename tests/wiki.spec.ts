@@ -24,6 +24,33 @@ test('вики показывает продуктовую и техническ
           updatedAt: '2026-12-09T11:00:00+03:00',
           url: 'https://eora.bitrix24.ru/note/document/7/',
         },
+        // Страница читает деревья из ответа: без них load() падает в ошибку уведомления.
+        trees: {
+          product: [
+            {
+              id: 5,
+              title: 'Продуктовая документация',
+              parentId: null,
+              collectionId: null,
+              position: 0,
+              updatedAt: '2026-12-09T10:00:00+03:00',
+              url: 'https://eora.bitrix24.ru/note/document/5/',
+              children: [],
+            },
+          ],
+          technical: [
+            {
+              id: 7,
+              title: 'Техническая документация',
+              parentId: null,
+              collectionId: null,
+              position: 0,
+              updatedAt: '2026-12-09T11:00:00+03:00',
+              url: 'https://eora.bitrix24.ru/note/document/7/',
+              children: [],
+            },
+          ],
+        },
       },
     }),
   );
@@ -35,20 +62,26 @@ test('вики показывает продуктовую и техническ
     'id',
     'разделы',
   );
-  await expect(page.getByRole('link', { name: 'Разделы', exact: true })).toHaveAttribute(
-    'href',
-    '#разделы',
-  );
+  // Оглавление рендерится дважды: мобильным блоком над статьёй и десктопным aside.
+  await expect(
+    page.locator('#wiki-toc').getByRole('link', { name: 'Разделы', exact: true }),
+  ).toHaveAttribute('href', '#разделы');
   await expect(page.getByRole('table')).toContainText('Проекты');
   await expect(page.getByRole('link', { name: 'Проекты', exact: true })).toHaveAttribute(
     'href',
     '/projects',
   );
 
-  await page.getByRole('tab', { name: 'Техническая документация' }).click();
+  // Переход между разделами теперь через дерево статей, а не вкладки. Деревьев в разметке
+  // два (мобильное details и десктопный aside), кликаем видимое.
+  await page
+    .locator('nav[aria-label="Иерархия статей"]')
+    .filter({ visible: true })
+    .getByRole('link', { name: 'Техническая документация' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Техническая часть', level: 1 })).toBeVisible();
-  await expect(page.getByText('Bitrix24', { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Открыть в Bitrix24' })).toHaveAttribute(
+  await expect(page.locator('article').getByText('Bitrix24', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Bitrix24', exact: true })).toHaveAttribute(
     'href',
     'https://eora.bitrix24.ru/note/document/7/',
   );

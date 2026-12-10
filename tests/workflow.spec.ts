@@ -1,6 +1,21 @@
 import { test, expect, type Page } from './fixtures';
+import { MongoClient } from 'mongodb';
 
 const title = (prefix: string) => `${prefix} ${Date.now()}`;
+
+// Созданные задачи живут в зеркале общей базы потока и попадают в снимки
+// чужих тестов (списки, тёмная тема): сносим их после каждого теста файла.
+test.afterEach(async ({ testDb }) => {
+  const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
+  try {
+    const pattern = /^(R&D поток|Delivery из пустого|Delivery задача|Возврат в Discovery) /;
+    const db = client.db(testDb);
+    await db.collection('task_mirror').deleteMany({ 'data.title': pattern });
+    await db.collection('tasks').deleteMany({ title: pattern });
+  } finally {
+    await client.close();
+  }
+});
 
 async function createFromUi(page: Page, name: string, deadline = '') {
   await page.getByRole('button', { name: 'Новая задача', exact: true }).click();

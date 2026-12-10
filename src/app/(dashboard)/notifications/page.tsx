@@ -83,13 +83,14 @@ const TYPE_OPTIONS = [
 
 async function fetchPage(
   page: number,
-  filters: { projectId: string; type: string; important: boolean },
+  filters: { projectId: string; type: string; important: boolean; wholePortal: boolean },
   signal?: AbortSignal,
 ): Promise<{ notifications: Notice[]; total: number }> {
   const params = new URLSearchParams({ limit: String(PAGE_SIZE), page: String(page) });
   if (filters.projectId !== 'all') params.set('projectId', filters.projectId);
   if (filters.type !== 'all') params.set('type', filters.type);
   if (filters.important) params.set('important', '1');
+  if (filters.wholePortal) params.set('scope', 'all');
   const response = await fetch(`/api/notifications?${params}`, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
@@ -117,7 +118,8 @@ export default function NotificationsPage() {
   const [projectFilter, setProjectFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [importantOnly, setImportantOnly] = useState(false);
-  const requestKey = `${page}|${projectFilter}|${typeFilter}|${importantOnly}`;
+  const [wholePortal, setWholePortal] = useState(false);
+  const requestKey = `${page}|${projectFilter}|${typeFilter}|${importantOnly}|${wholePortal}`;
   const [loadedKey, setLoadedKey] = useState('');
   const pageLoading = loadedKey !== requestKey;
   const goToPage = (next: number) => {
@@ -140,7 +142,7 @@ export default function NotificationsPage() {
     const controller = new AbortController();
     void fetchPage(
       page,
-      { projectId: projectFilter, type: typeFilter, important: importantOnly },
+      { projectId: projectFilter, type: typeFilter, important: importantOnly, wholePortal },
       controller.signal,
     )
       .then((data) => {
@@ -155,11 +157,11 @@ export default function NotificationsPage() {
       .finally(() => {
         if (!controller.signal.aborted) {
           setLoading(false);
-          setLoadedKey(`${page}|${projectFilter}|${typeFilter}|${importantOnly}`);
+          setLoadedKey(`${page}|${projectFilter}|${typeFilter}|${importantOnly}|${wholePortal}`);
         }
       });
     return () => controller.abort();
-  }, [page, projectFilter, typeFilter, importantOnly]);
+  }, [page, projectFilter, typeFilter, importantOnly, wholePortal]);
 
   async function clearHistory() {
     if (!total || clearing) return;
@@ -236,20 +238,34 @@ export default function NotificationsPage() {
             onChange={(value) => setSource(value as 'events' | 'portal')}
           />
           {source === 'events' && (
-            <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
-              <Checkbox
-                checked={importantOnly}
-                onChange={(event) =>
-                  changeFilter(() => setImportantOnly(event.currentTarget.checked))
-                }
-                ariaLabel={t('Только важные')}
-              >
-                {t('Только важные')}
-              </Checkbox>
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
+              {/* На телефоне два чекбокса и два фильтра в одну строку сжимали фильтры до «Вс…»:
+                  чекбоксы идут своей строкой, фильтры под ними. */}
+              <div className="flex w-full items-center gap-4 sm:w-auto sm:gap-2">
+                <Checkbox
+                  checked={importantOnly}
+                  onChange={(event) =>
+                    changeFilter(() => setImportantOnly(event.currentTarget.checked))
+                  }
+                  ariaLabel={t('Только важные')}
+                >
+                  {t('Только важные')}
+                </Checkbox>
+                {/* По умолчанию лента личная; весь портал нужен, чтобы оглядеть чужие задачи. */}
+                <Checkbox
+                  checked={wholePortal}
+                  onChange={(event) =>
+                    changeFilter(() => setWholePortal(event.currentTarget.checked))
+                  }
+                  ariaLabel={t('Весь портал')}
+                >
+                  {t('Весь портал')}
+                </Checkbox>
+              </div>
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} min-w-0 flex-1 sm:w-56 sm:flex-none [&_button]:h-full`}
+                className={`${toolbarSelect} min-w-0 flex-1 sm:w-48 sm:flex-none [&_button]:h-full`}
                 aria-label={t('Проект')}
                 value={projectFilter}
                 onChange={(event) => changeFilter(() => setProjectFilter(event.target.value))}
@@ -263,7 +279,7 @@ export default function NotificationsPage() {
               <SelectField
                 size="sm"
                 variant="boxed"
-                className={`${toolbarSelect} min-w-0 flex-1 sm:w-44 sm:flex-none [&_button]:h-full`}
+                className={`${toolbarSelect} min-w-0 flex-1 sm:w-40 sm:flex-none [&_button]:h-full`}
                 aria-label={t('Тип события')}
                 value={typeFilter}
                 onChange={(event) => changeFilter(() => setTypeFilter(event.target.value))}

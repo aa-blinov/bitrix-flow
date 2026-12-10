@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongo';
-import { getAuthorizedMemberId } from '@/lib/authorized-member';
+import { getAuthorizedPerson } from '@/lib/authorized-member';
+import { personalNoticeFilter } from '@/lib/notifications';
 import { sessionCookie } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
-async function getMemberId(req: NextRequest) {
-  return getAuthorizedMemberId(req.cookies.get(sessionCookie.name)?.value);
+async function getPerson(req: NextRequest) {
+  return getAuthorizedPerson(req.cookies.get(sessionCookie.name)?.value);
 }
 
 // Лента постранично, как списки задач: page + limit, в ответе total.
 export async function GET(req: NextRequest) {
-  const memberId = await getMemberId(req);
-  if (!memberId) return NextResponse.json({ error: 'MEMBER_ID_REQUIRED' }, { status: 400 });
+  const person = await getPerson(req);
+  if (!person) return NextResponse.json({ error: 'MEMBER_ID_REQUIRED' }, { status: 400 });
+  const { memberId, userId } = person;
   const db = await getDb();
   const params = req.nextUrl.searchParams;
   const limit = Math.min(Math.max(Number(params.get('limit')) || 50, 1), 200);
@@ -24,11 +26,17 @@ export async function GET(req: NextRequest) {
   if (projectId && /^\d+$/.test(projectId)) filter.projectId = projectId;
   const type = params.get('type');
   if (type && /^[a-z_]+$/.test(type)) filter.type = type;
+  const conditions: Record<string, unknown>[] = [];
+  // По умолчанию лента личная: портал шлёт события по всем задачам компании.
+  if (params.get('scope') !== 'all') conditions.push(personalNoticeFilter(userId));
   if (params.get('important') === '1')
-    filter.$or = [
-      { type: { $in: ['task_added', 'task_deleted', 'sprint_overload', 'task_updated'] } },
-      { type: 'comment_added', message: { $regex: '@|\\[USER=', $options: 'i' } },
-    ];
+    conditions.push({
+      $or: [
+        { type: { $in: ['task_added', 'task_deleted', 'sprint_overload', 'task_updated'] } },
+        { type: 'comment_added', message: { $regex: '@|\\[USER=', $options: 'i' } },
+      ],
+    });
+  if (conditions.length) filter.$and = conditions;
   const collection = db.collection('notifications');
   const sinceValue = Number(params.get('since'));
   const since = Number.isFinite(sinceValue) && sinceValue > 0 ? new Date(sinceValue) : null;
@@ -43,7 +51,7 @@ export async function GET(req: NextRequest) {
   }
   const [rows, total, unread] = await Promise.all([
     collection
-      .find(filter, { projection: { raw_event: 0, groupKey: 0 } })
+      .find(filter, { projection: { raw_event: 0, groupKey: 0, userIds: 0 } })
       .sort({ created_at: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
@@ -64,13 +72,17 @@ export async function GET(req: NextRequest) {
   );
 }
 
+// Запись общая для всех адресатов, поэтому очистка убирает из адресатов только себя.
 export async function DELETE(req: NextRequest) {
-  const memberId = await getMemberId(req);
-  if (!memberId) return NextResponse.json({ error: 'MEMBER_ID_REQUIRED' }, { status: 400 });
+  const person = await getPerson(req);
+  if (!person) return NextResponse.json({ error: 'MEMBER_ID_REQUIRED' }, { status: 400 });
   const result = await (
     await getDb()
   )
-    .collection('notifications')
-    .deleteMany({ member_id: memberId });
-  return NextResponse.json({ deleted: result.deletedCount });
+    .collection<{ member_id: string; userIds: string[] }>('notifications')
+    .updateMany(
+      { member_id: person.memberId, userIds: person.userId },
+      { $pull: { userIds: person.userId } },
+    );
+  return NextResponse.json({ deleted: result.modifiedCount });
 }

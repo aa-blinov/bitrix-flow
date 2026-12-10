@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { ObjectId } from 'mongodb';
 import { getDb } from '@/lib/mongo';
 import { getAuthorizedPerson } from '@/lib/authorized-member';
+import { isNoticeFor } from '@/lib/notifications';
 import { sessionCookie } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -87,13 +88,18 @@ async function pumpOnce() {
             console.error('SSE poll error:', error);
             return;
           }
+          // События задач нужны всем вкладкам для обновления списков, а в колокольчик
+          // попадают только адресованные человеку.
+          const payloads = events.map((event) =>
+            JSON.stringify({ ...event.event, forMe: isNoticeFor(event.event, userId) }),
+          );
           for (const subscriber of list) {
-            for (const event of events) {
+            for (const [index, event] of events.entries()) {
               if (subscriber.lastSentId && event._id <= subscriber.lastSentId) continue;
               subscriber.lastSentId = event._id;
               try {
                 // id нужен браузеру: после разрыва он сам пришлёт Last-Event-ID.
-                subscriber.enqueue(`id: ${event._id}\ndata: ${JSON.stringify(event.event)}\n\n`);
+                subscriber.enqueue(`id: ${event._id}\ndata: ${payloads[index]}\n\n`);
               } catch {
                 // Подписчик отключился между выборкой и отправкой.
               }

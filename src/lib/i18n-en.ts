@@ -408,6 +408,7 @@ export const EN: Record<string, string> = {
   Исполнитель: 'Assignee',
   'История изменений': 'Change history',
   'Только важные': 'Important only',
+  'Весь портал': 'Whole portal',
   '{0} изменений': '{0} changes',
   'К нагрузке': 'To workload',
   'К последним сообщениям': 'To the latest messages',

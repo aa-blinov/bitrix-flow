@@ -121,7 +121,10 @@ test('Discovery Board показывает статусы, ссылку на R&D
   await expect(page.getByRole('heading', { name: 'Discovery Board', level: 1 })).toBeVisible();
   for (const name of ['Инициатива', 'Requirements', 'UI/UX', 'Готово в разработку'])
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'R&D', exact: true })).toBeVisible();
+  // Ссылка R&D есть и в сайдбаре (#nav-planning), и в шапке доски: берём ту, что в контенте.
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'R&D', exact: true }),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: `Открыть задачу ${TASK_TITLE}` }).click();
   const dialog = page.getByRole('dialog');
@@ -204,7 +207,10 @@ test('@mobile Discovery не обрезается по горизонтали', 
   await page.goto('/discovery');
   for (const name of ['Инициатива', 'Requirements', 'UI/UX', 'Готово в разработку'])
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'R&D', exact: true })).toBeVisible();
+  // Ссылка R&D есть и в сайдбаре (#nav-planning), и в шапке доски: берём ту, что в контенте.
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'R&D', exact: true }),
+  ).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
