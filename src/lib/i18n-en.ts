@@ -289,6 +289,7 @@ export const EN: Record<string, string> = {
   Правка: 'Edit',
   'Статусы проектов': 'Project statuses',
   Документация: 'Documentation',
+  Вики: 'Wiki',
   'Продуктовая документация': 'Product documentation',
   'Техническая документация': 'Technical documentation',
   'Не удалось загрузить документацию': 'Failed to load documentation',

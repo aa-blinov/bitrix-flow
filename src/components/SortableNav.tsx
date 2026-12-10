@@ -2,7 +2,6 @@
 
 import {
   Activity,
-  Bell,
   Bug,
   BookOpen,
   CalendarClock,
@@ -80,14 +79,6 @@ export const NAV_ITEMS = [
     section: 'main',
     get label() {
       return t('Сообщения');
-    },
-  },
-  {
-    href: '/notifications',
-    icon: Bell,
-    section: 'main',
-    get label() {
-      return t('Уведомления');
     },
   },
   {
@@ -203,14 +194,6 @@ export const NAV_ITEMS = [
     },
   },
   {
-    href: '/wiki',
-    icon: BookOpen,
-    section: 'control',
-    get label() {
-      return t('Документация');
-    },
-  },
-  {
     href: '/dashboards',
     icon: PanelsTopLeft,
     section: 'control',
@@ -288,6 +271,14 @@ export const NAV_ITEMS = [
     section: 'control',
     get label() {
       return t('Отчёт клиенту');
+    },
+  },
+  {
+    href: '/wiki',
+    icon: BookOpen,
+    section: 'wiki',
+    get label() {
+      return t('Вики');
     },
   },
 ] as const;
@@ -502,7 +493,7 @@ export default function SortableNav({
   const activeSection = sectionOf(pathname);
   const [open, setOpen] = useState<string[]>(() => (activeSection ? [activeSection] : []));
   useEffect(() => {
-    if (activeSection && activeSection !== 'main')
+    if (activeSection && GROUPS.some((group) => group.key === activeSection))
       setOpen((current) =>
         current.includes(activeSection) ? current : [...current, activeSection],
       );
@@ -564,9 +555,9 @@ export default function SortableNav({
       >
         <div
           id={id}
-          className={`space-y-0.5 ${section === 'main' || flat || compact ? '' : 'pl-3'} ${
-            compact ? 'flex flex-col items-center' : ''
-          }`}
+          className={`space-y-0.5 ${
+            section === 'main' || section === 'wiki' || flat || compact ? '' : 'pl-3'
+          } ${compact ? 'flex flex-col items-center' : ''}`}
         >
           {items.map((item) => (
             <SortableNavLink
@@ -688,6 +679,7 @@ export default function SortableNav({
             </div>
           );
         })}
+        {list('wiki')}
       </div>
     </DndContext>
   );

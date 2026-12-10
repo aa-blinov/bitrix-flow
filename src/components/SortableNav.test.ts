@@ -15,4 +15,10 @@ describe('resolveNavOrder', () => {
     expect(resolveNavOrder(null)).toEqual(all);
     expect(resolveNavOrder('nope')).toEqual(all);
   });
+
+  it('keeps notifications out of the sidebar and wiki after the groups', () => {
+    expect(all).not.toContain('/notifications');
+    expect(all.at(-1)).toBe('/wiki');
+    expect(NAV_ITEMS.find((item) => item.href === '/wiki')?.section).toBe('wiki');
+  });
 });
