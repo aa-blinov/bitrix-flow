@@ -41,9 +41,12 @@ export function WikiMoveDialog({
   );
   const options = useMemo(() => {
     const all = flatten([...(trees?.product || []), ...(trees?.technical || [])]);
-    const current = all.find(({ node }) => node.id === document.id)?.node;
+    const unique = new Map<number, FlatNode>();
+    for (const entry of all) if (!unique.has(entry.node.id)) unique.set(entry.node.id, entry);
+    const candidates = [...unique.values()];
+    const current = candidates.find(({ node }) => node.id === document.id)?.node;
     const excluded = current ? collectSubtree(current) : new Set([document.id]);
-    return all
+    return candidates
       .filter(({ node }) => node.collectionId === document.collectionId && !excluded.has(node.id))
       .map(({ node, depth }) => ({
         value: String(node.id),
