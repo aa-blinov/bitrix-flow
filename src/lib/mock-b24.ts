@@ -178,6 +178,7 @@ const TASKS_10 = [
     id: '1001',
     title: 'Спроектировать схему GraphQL',
     description: 'Описать основные типы и запросы для публичного API.',
+    parentId: '101',
     status: '2',
     subStatus: '-1',
     priority: '2',
@@ -591,6 +592,9 @@ const TIME_LOG: Record<string, any[]> = {
     },
   ],
 };
+
+const CHECKLISTS: Record<string, any[]> = {};
+const RESULTS: Record<string, any[]> = {};
 
 const MOCK_DIALOGS = {
   hasMore: true,
@@ -1037,18 +1041,21 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
         const tasks = all.filter((task) => (DEPENDS[String(task.id)] || []).includes(id));
         return { tasks, next: undefined, total: tasks.length };
       }
-      if (params['filter[ID]']) {
-        const ids = params['filter[ID]'].split(',');
-        const tasks = all.filter((task) => ids.includes(String(task.id)));
-        return { tasks, next: undefined, total: tasks.length };
-      }
       const groupId =
         params['filter[GROUP_ID]'] || params.groupId || (params.filter as any)?.GROUP_ID;
       const status = params['filter[STATUS]'] || (params.filter as any)?.STATUS;
+      const parentId = params['filter[PARENT_ID]'] || (params.filter as any)?.PARENT_ID;
+      const idFilter = params['filter[ID]'] || (params.filter as any)?.ID;
+      const titleFilter = params['filter[%TITLE]'] || (params.filter as any)?.['%TITLE'];
+      const ids = idFilter ? String(idFilter).split(',') : [];
+      const title = titleFilter ? String(titleFilter).toLocaleLowerCase('ru') : '';
       const tasks = all.filter(
         (task) =>
           (!groupId || String(task.groupId) === String(groupId)) &&
-          (!status || String(task.status) === String(status)),
+          (!status || String(task.status) === String(status)) &&
+          (!parentId || String(task.parentId) === String(parentId)) &&
+          (!ids.length || ids.includes(String(task.id))) &&
+          (!title || String(task.title).toLocaleLowerCase('ru').includes(title)),
       );
       return { tasks, next: undefined, total: tasks.length };
     }
@@ -1151,8 +1158,19 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
       return { task: { id: taskId } };
     }
 
-    case 'tasks.task.chat.message.send':
+    case 'tasks.task.chat.message.send': {
+      const taskId = String(params.taskId || '');
+      const comments = (COMMENTS[taskId] ||= []);
+      const id = String(Math.max(0, ...comments.map((comment) => Number(comment.id))) + 1);
+      comments.push({
+        id,
+        author_id: '1',
+        author_name: 'Анна Кузнецова',
+        text: String(params.text || ''),
+        date: new Date().toISOString(),
+      });
       return { result: true };
+    }
 
     case 'tasks.task.get': {
       const id = params.taskId || params['filter[ID]'];
@@ -1599,9 +1617,117 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
       return { messages: comments };
     }
 
-    case 'task.elapseditem.getlist': {
-      return TIME_LOG[params.TASKID] || [];
+    case 'task.commentitem.getlist':
+      return (COMMENTS[params.TASKID] || []).map((comment) => ({
+        ID: comment.id,
+        AUTHOR_ID: comment.author_id,
+        AUTHOR_NAME: comment.author_name,
+        POST_MESSAGE: comment.text,
+        POST_DATE: comment.date,
+      }));
+
+    case 'task.checklistitem.getlist':
+      return CHECKLISTS[params.TASKID] || [];
+
+    case 'task.checklistitem.add': {
+      const taskId = String(params.TASKID);
+      const list = (CHECKLISTS[taskId] ||= []);
+      const id = String(Math.max(0, ...list.map((item) => Number(item.ID))) + 1);
+      list.push({
+        ID: id,
+        PARENT_ID: String(params['FIELDS[PARENT_ID]'] || '0'),
+        TITLE: String(params['fields[TITLE]'] || ''),
+        IS_COMPLETE: 'N',
+        SORT_INDEX: list.length + 1,
+      });
+      return id;
     }
+
+    case 'task.checklistitem.update': {
+      const item = (CHECKLISTS[params.TASKID] || []).find(
+        (entry) => String(entry.ID) === String(params.ITEMID),
+      );
+      if (item) item.TITLE = String(params['FIELDS[TITLE]'] || '');
+      return true;
+    }
+
+    case 'task.checklistitem.complete':
+    case 'task.checklistitem.renew': {
+      const item = (CHECKLISTS[params.TASKID] || []).find(
+        (entry) => String(entry.ID) === String(params.ITEMID),
+      );
+      if (item) item.IS_COMPLETE = method === 'task.checklistitem.complete' ? 'Y' : 'N';
+      return true;
+    }
+
+    case 'task.checklistitem.delete':
+      CHECKLISTS[params.TASKID] = (CHECKLISTS[params.TASKID] || []).filter(
+        (entry) => String(entry.ID) !== String(params.ITEMID),
+      );
+      return true;
+
+    case 'task.elapseditem.getlist':
+      return TIME_LOG[params.TASKID] || [];
+
+    case 'task.elapseditem.add': {
+      const taskId = String(params.TASKID);
+      const list = (TIME_LOG[taskId] ||= []);
+      const id = String(Math.max(0, ...list.map((entry) => Number(entry.ID))) + 1);
+      list.push({
+        ID: id,
+        USER_ID: '1',
+        USER_NAME: 'Анна Кузнецова',
+        DATE_PLAN: new Date().toISOString().slice(0, 10),
+        SECONDS: String(params['fields[SECONDS]'] || '0'),
+        COMMENT_TEXT: String(params['fields[COMMENT_TEXT]'] || ''),
+      });
+      return id;
+    }
+
+    case 'task.elapseditem.update': {
+      const entry = (TIME_LOG[params.TASKID] || []).find(
+        (item) => String(item.ID) === String(params.ELAPSEDITEMID),
+      );
+      if (entry) {
+        entry.SECONDS = String(params['fields[SECONDS]'] || '0');
+        entry.COMMENT_TEXT = String(params['fields[COMMENT_TEXT]'] || '');
+      }
+      return true;
+    }
+
+    case 'task.elapseditem.delete':
+      TIME_LOG[params.TASKID] = (TIME_LOG[params.TASKID] || []).filter(
+        (entry) => String(entry.ID) !== String(params.ELAPSEDITEMID),
+      );
+      return true;
+
+    case 'tasks.task.result.add': {
+      const taskId = String(params.taskId);
+      const list = (RESULTS[taskId] ||= []);
+      const id = String(Math.max(0, ...list.map((item) => Number(item.ID))) + 1);
+      const item = {
+        ID: id,
+        AUTHOR_ID: '1',
+        TEXT: String(params.text || ''),
+        CREATED_AT: new Date().toISOString(),
+      };
+      list.push(item);
+      return { item };
+    }
+
+    case 'tasks.task.result.update': {
+      const item = Object.values(RESULTS)
+        .flat()
+        .find((entry) => String(entry.ID) === String(params.resultId));
+      if (item) item.TEXT = String(params.text || '');
+      return true;
+    }
+
+    case 'tasks.task.result.delete':
+      for (const [taskId, list] of Object.entries(RESULTS)) {
+        RESULTS[taskId] = list.filter((entry) => String(entry.ID) !== String(params.resultId));
+      }
+      return true;
 
     default:
       return null;

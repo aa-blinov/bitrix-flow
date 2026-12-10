@@ -589,7 +589,9 @@ export async function fetchTaskComments(
 
   try {
     // New Bitrix task cards store comments in the linked IM chat.
-    const taskResult = knownChatId ? null : await bx24('tasks.task.get', { taskId });
+    const taskResult = knownChatId
+      ? null
+      : await bx24('tasks.task.get', { taskId }).catch(() => null);
     const task = taskResult?.task || taskResult;
     const chatId = knownChatId || task?.chatId || task?.CHAT_ID;
 

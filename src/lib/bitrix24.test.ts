@@ -201,6 +201,37 @@ describe('комментарии задачи', () => {
     expect(comments[1]?.id).toBe('chat-55');
   });
 
+  it('старые комментарии читаются, даже если задача для поиска чата недоступна', async () => {
+    global.fetch = vi.fn(async (url: any) => {
+      const target = String(url || '');
+      if (target.includes('tasks.task.get')) {
+        return { ok: false, json: async () => ({ error: 'TASK_NOT_FOUND' }) } as Response;
+      }
+      if (target.includes('task.commentitem.getlist')) {
+        return {
+          ok: true,
+          json: async () => ({
+            result: [
+              {
+                ID: '21',
+                AUTHOR_ID: '9',
+                AUTHOR_NAME: 'Александр',
+                POST_DATE: '2026-03-19T10:00:00+03:00',
+                POST_MESSAGE: 'Старый комментарий',
+              },
+            ],
+          }),
+        } as Response;
+      }
+      return { ok: true, json: async () => ({ result: {} }) } as Response;
+    }) as any;
+
+    const comments = await fetchTaskComments('82');
+
+    expect(comments).toHaveLength(1);
+    expect(comments[0]).toMatchObject({ id: 'legacy-21', text: 'Старый комментарий' });
+  });
+
   it('служебные сообщения чата не считаются комментариями', async () => {
     mockSources(
       [],

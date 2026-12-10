@@ -324,3 +324,74 @@ describe('updateTaskField: отфильтрованные списки пере�
     expect(useKanbanStore.getState().tasksVersion).toBe(1);
   });
 });
+
+describe('updateTaskField: подзадачи обновляются во всех кэшах', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    const subtask = {
+      id: '2',
+      parentId: '1',
+      projectId: '10',
+      title: 'Подзадача',
+      status: 'new',
+      comments: [],
+      checklist: [],
+      timeEntries: [],
+      subtasks: [],
+      results: [],
+    } as any;
+    const parent = {
+      id: '1',
+      projectId: '10',
+      title: 'Родитель',
+      status: 'new',
+      subtasks: [subtask],
+      comments: [],
+      checklist: [],
+      timeEntries: [],
+      results: [],
+    } as any;
+    useKanbanStore.setState({
+      tasks: [parent],
+      allTasks: [parent],
+      subtasks: { '1': [subtask] },
+      users: [],
+      taskFilters: { ...EMPTY_FILTERS },
+      tasksVersion: 0,
+    });
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it('галка подзадачи сразу меняет состояние и откатывается через undo', async () => {
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ result: true }) })) as any;
+
+    const undo = await useKanbanStore.getState().moveTask('2', 'done');
+
+    expect(undo).toMatchObject({ taskId: '2', field: 'status', before: 'new', after: 'done' });
+    expect(useKanbanStore.getState().subtasks['1'][0].status).toBe('done');
+    expect(useKanbanStore.getState().tasks[0].subtasks[0].status).toBe('done');
+    expect(useKanbanStore.getState().allTasks[0].subtasks[0].status).toBe('done');
+
+    await useKanbanStore.getState().undoTaskField('2', undo!);
+
+    expect(useKanbanStore.getState().subtasks['1'][0].status).toBe('new');
+    expect(useKanbanStore.getState().tasks[0].subtasks[0].status).toBe('new');
+  });
+
+  it('ошибка портала возвращает подзадачу в прежнее состояние', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch = vi.fn(async () => {
+      throw new Error('network');
+    }) as any;
+
+    await expect(useKanbanStore.getState().moveTask('2', 'done')).rejects.toThrow('network');
+
+    expect(useKanbanStore.getState().subtasks['1'][0].status).toBe('new');
+    expect(useKanbanStore.getState().tasks[0].subtasks[0].status).toBe('new');
+  });
+});

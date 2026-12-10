@@ -316,6 +316,42 @@ function mapBoth(state: { tasks: BxTask[]; allTasks: BxTask[] }, fn: (task: BxTa
   return { tasks: state.tasks.map(fn), allTasks: state.allTasks.map(fn) };
 }
 
+type TaskCopiesState = Pick<KanbanStore, 'tasks' | 'allTasks' | 'subtasks'>;
+
+function findTaskCopy(state: TaskCopiesState, taskId: string): BxTask | undefined {
+  const direct =
+    state.tasks.find((task) => task.id === taskId) ||
+    state.allTasks.find((task) => task.id === taskId);
+  if (direct) return direct;
+  for (const list of Object.values(state.subtasks)) {
+    const found = list.find((task) => task.id === taskId);
+    if (found) return found;
+  }
+  for (const task of [...state.tasks, ...state.allTasks]) {
+    const found = task.subtasks?.find((subtask) => subtask.id === taskId);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+// Подзадача живёт одновременно в отдельном кэше и внутри родителя. Правка должна
+// обновлять все копии, иначе галка в карточке остаётся в старом состоянии.
+function mapTaskCopies(state: TaskCopiesState, taskId: string, fn: (task: BxTask) => BxTask) {
+  const mapOne = (task: BxTask) => (task.id === taskId ? fn(task) : task);
+  const mapTask = (task: BxTask) => {
+    const next = mapOne(task);
+    if (!next.subtasks?.some((subtask) => subtask.id === taskId)) return next;
+    return { ...next, subtasks: next.subtasks.map(mapOne) };
+  };
+  return {
+    tasks: state.tasks.map(mapTask),
+    allTasks: state.allTasks.map(mapTask),
+    subtasks: Object.fromEntries(
+      Object.entries(state.subtasks).map(([parentId, list]) => [parentId, list.map(mapOne)]),
+    ),
+  };
+}
+
 // Версия поля не даёт старому успеху или откату перезаписать более новую правку.
 const taskMutationVersions = new Map<string, number>();
 const activeTaskMutations = new Map<string, number>();
@@ -517,38 +553,20 @@ async function updateTaskField(
 ) {
   const [id, field, value, currentStatus] = args;
   if (field === 'tags') await get().loadTaskById(id);
-  const { tasks, allTasks, users } = get();
-  const previous = tasks.find((task) => task.id === id) || allTasks.find((task) => task.id === id);
+  const state = get();
+  const previous = findTaskCopy(state, id);
   if (!previous) return null;
   const beforeValue = taskFieldValue(previous, field);
-
-  if (['assigneeId', 'accompliceIds', 'auditorIds'].includes(field)) {
-    let projectId = previous.projectId;
-    let members: Awaited<ReturnType<typeof fetchProjectMembers>>;
-    for (;;) {
-      members = await fetchProjectMembers(projectId);
-      const current = await get().loadTaskById(id);
-      // Пока проверялись участники, задачу могли перенести в другой проект.
-      if (!current || current.projectId === projectId) break;
-      projectId = current.projectId;
-    }
-    const memberIds = new Set(
-      (Array.isArray(members) ? members : []).map((member: any) => String(member.USER_ID)),
-    );
-    const requested = field === 'assigneeId' ? (value ? [value] : []) : value;
-    if (requested.some((id: string) => !memberIds.has(String(id))))
-      throw new Error(t('Можно назначать только участников проекта'));
-  }
 
   // Optimistic update
   const update: Partial<BxTask> = {};
   if (field === 'assigneeId') {
-    const user = users.find((item) => item.id === value);
+    const user = state.users.find((item) => item.id === value);
     update.assigneeId = value;
     update.assigneeName = user?.name || t('Не назначен');
   } else if (field === 'creatorId') {
     update.creatorId = value;
-    update.creatorName = users.find((item) => item.id === value)?.name;
+    update.creatorName = state.users.find((item) => item.id === value)?.name;
   } else if (field === 'priority') update.priority = value;
   else if (field === 'deadline') update.dueDate = value;
   else if (field === 'estimate') update.estimate = value;
@@ -568,14 +586,10 @@ async function updateTaskField(
   const mutationKey = `${id}:${field}`;
   const mutationVersion = nextTaskMutation(mutationKey);
   const afterValue = taskFieldValue({ ...previous, ...update } as BxTask, field);
-  set((state) => ({
-    tasks: state.tasks.map((t) =>
-      t.id === id ? { ...t, ...update, updatedDate: new Date().toISOString() } : t,
-    ),
-    allTasks: state.allTasks.map((t) =>
-      t.id === id ? { ...t, ...update, updatedDate: new Date().toISOString() } : t,
-    ),
-  }));
+  const updatedAt = new Date().toISOString();
+  set((state) =>
+    mapTaskCopies(state, id, (task) => ({ ...task, ...update, updatedDate: updatedAt })),
+  );
 
   // Sync
   const bxFields: Record<string, any> = {};
@@ -593,6 +607,23 @@ async function updateTaskField(
   else if (field === 'projectId') bxFields.groupId = value;
 
   try {
+    if (['assigneeId', 'accompliceIds', 'auditorIds'].includes(field)) {
+      let projectId = previous.projectId;
+      let members: Awaited<ReturnType<typeof fetchProjectMembers>>;
+      for (;;) {
+        members = await fetchProjectMembers(projectId);
+        const current = await get().loadTaskById(id);
+        // Пока проверялись участники, задачу могли перенести в другой проект.
+        if (!current || current.projectId === projectId) break;
+        projectId = current.projectId;
+      }
+      const memberIds = new Set(
+        (Array.isArray(members) ? members : []).map((member: any) => String(member.USER_ID)),
+      );
+      const requested = field === 'assigneeId' ? (value ? [value] : []) : value;
+      if (requested.some((id: string) => !memberIds.has(String(id))))
+        throw new Error(t('Можно назначать только участников проекта'));
+    }
     if (Object.keys(bxFields).length > 0) await bxUpdateTaskFull(id, bxFields);
     // Bitrix keeps its status transitions behind dedicated methods. Do not emulate
     // them by writing STATUS/SUB_STATUS directly: that bypasses its permissions and history.
@@ -619,11 +650,11 @@ async function updateTaskField(
     // Пока шло сохранение, список мог перезапросить страницу по событию синка
     // и положить в стор задачу из зеркала ещё со старым значением.
     if (isCurrentTaskMutation(mutationKey, mutationVersion))
-      set((state) => ({
-        allTasks: state.allTasks.map((task) =>
-          task.id === id ? reapplyTaskFieldIfCurrent(task, field, afterValue, update) : task,
+      set((state) =>
+        mapTaskCopies(state, id, (task) =>
+          reapplyTaskFieldIfCurrent(task, field, afterValue, update),
         ),
-      }));
+      );
     // Серверные списки отфильтрованы на бэкенде: после правки задача может
     // выпасть из выборки. Перечитываем только когда меняется поле активного
     // фильтра, иначе каждая правка тегов или описания дала бы лишний запрос.
@@ -639,14 +670,9 @@ async function updateTaskField(
   } catch (error) {
     console.error('Task field update failed:', error);
     if (isCurrentTaskMutation(mutationKey, mutationVersion))
-      set((state) => ({
-        tasks: state.tasks.map((task) =>
-          task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
-        ),
-        allTasks: state.allTasks.map((task) =>
-          task.id === id ? restoreTaskField(task, field, afterValue, previous) : task,
-        ),
-      }));
+      set((state) =>
+        mapTaskCopies(state, id, (task) => restoreTaskField(task, field, afterValue, previous)),
+      );
     throw error;
   } finally {
     finishTaskMutation(mutationKey, mutationVersion);
@@ -1631,9 +1657,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     enqueueTaskMutation(id, () => changeTaskRelease(set, get, id, releaseId)),
 
   undoTaskField: async (taskId, undo) => {
-    const current =
-      get().tasks.find((task) => task.id === taskId) ||
-      get().allTasks.find((task) => task.id === taskId);
+    const current = findTaskCopy(get(), taskId);
     if (!current || !canUndoTaskField(current, undo.field, undo.after))
       throw new Error(t('Задача изменилась, отмена не применена'));
     await get().updateTaskField(taskId, undo.field, undo.before);
@@ -1760,12 +1784,18 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           !previousIds.has(comment.id),
       );
       const saved = candidates.length === 1 ? candidates[0] : null;
+      // Портал подтвердил отправку, но чтение может отстать. Если совпадения ещё
+      // нет, оставляем оптимистичную запись видимой, а не делаем вид, что комментарий
+      // потерялся. Неоднозначные совпадения, наоборот, заменяем реальными записями.
+      const keepOptimistic = candidates.length === 0;
       set((state) => {
         const mergeComments = (task: BxTask) => {
           if (task.id !== taskId) return task;
           const merged = saved
             ? task.comments.map((comment) => (comment.id === tempId ? saved : comment))
-            : task.comments.filter((comment) => comment.id !== tempId);
+            : keepOptimistic
+              ? task.comments
+              : task.comments.filter((comment) => comment.id !== tempId);
           const known = new Set(merged.map((comment) => comment.id));
           return {
             ...task,

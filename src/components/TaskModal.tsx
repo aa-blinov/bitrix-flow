@@ -1195,7 +1195,7 @@ export default function TaskModal({
         closeOnBackdrop={!mutating}
         closeOnEscape={!mutating}
         presentation="panel"
-        className="max-w-2xl"
+        className="max-w-5xl"
       >
         {canNavigate && (
           <div className="mb-3 flex items-center justify-between gap-3 border-b border-line pb-3">
@@ -2461,8 +2461,8 @@ export default function TaskModal({
           </div>
         </div>
 
-        <Card padding="none" className="mt-6 overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-4 py-2">
+        <Card padding="none" className="mt-4 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
               <ClipboardCheck size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
               {t('Результаты')}
@@ -2471,9 +2471,9 @@ export default function TaskModal({
               {(task.results || []).length}
             </Badge>
           </div>
-          <div className="max-h-80 space-y-3 overflow-y-auto bg-surface-2/40 p-3 sm:p-4">
+          <div className="max-h-72 space-y-2 overflow-y-auto bg-surface-2/40 p-3">
             {(task.results || []).length === 0 ? (
-              <p className="py-6 text-center text-sm text-ink-soft">
+              <p className="py-3 text-center text-sm text-ink-soft">
                 {t('Результатов пока нет в этой вкладке.')}
                 <br />
                 {t('Полную историю смотрите в Битриксе — список из приложения не читается.')}
@@ -2482,7 +2482,7 @@ export default function TaskModal({
               (task.results || []).map((resultItem) => (
                 <article
                   key={resultItem.id}
-                  className="flex gap-3 rounded-ui border border-line bg-canvas p-3 shadow-rest"
+                  className="flex gap-2 rounded-ui border border-line bg-canvas p-2.5 shadow-rest"
                 >
                   <Avatar name={resultItem.authorName} size="sm" />
                   <div className="min-w-0 flex-1">
@@ -2565,7 +2565,7 @@ export default function TaskModal({
               ))
             )}
           </div>
-          <div className="border-t border-line p-3 sm:p-4">
+          <div className="border-t border-line p-3">
             <div className="flex items-end gap-2">
               <TextArea
                 variant="boxed"
@@ -2579,8 +2579,8 @@ export default function TaskModal({
                 }}
                 placeholder={t('Что сделано… Shift+Enter — сохранить')}
                 aria-label={t('Новый результат')}
-                rows={3}
-                className="min-h-24 flex-1"
+                rows={2}
+                className="min-h-16 flex-1"
               />
               <Button
                 onClick={() => void handleAddResult()}
@@ -2602,8 +2602,8 @@ export default function TaskModal({
           </div>
         </Card>
 
-        <Card padding="none" className="mt-6 overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-4 py-2">
+        <Card padding="none" className="mt-4 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
               <MessageSquare size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
               {t('Комментарии')}
@@ -2622,13 +2622,10 @@ export default function TaskModal({
               </Badge>
             </div>
           </div>
-          <div
-            ref={commentsRef}
-            className="max-h-80 space-y-3 overflow-y-auto bg-surface-2/40 p-3 sm:p-4"
-          >
+          <div ref={commentsRef} className="max-h-72 space-y-2 overflow-y-auto bg-surface-2/40 p-3">
             <TaskCommentList comments={task.comments} isLoading={isLoadingTask} />
           </div>
-          <div className="border-t border-line p-3 sm:p-4">
+          <div className="border-t border-line p-3">
             <div className="flex items-end gap-2">
               <div className="relative flex-1">
                 <TextArea
@@ -2644,8 +2641,8 @@ export default function TaskModal({
                   }}
                   placeholder={t('Написать комментарий… Shift+Enter — отправить, @ — упомянуть')}
                   aria-label={t('Комментарий')}
-                  rows={3}
-                  className="min-h-24"
+                  rows={2}
+                  className="min-h-16"
                 />
                 {mentionUsers.length > 0 && (
                   <div className="absolute bottom-full left-0 z-menu mb-1 w-full rounded-ui border border-line bg-canvas p-1 shadow-overlay">

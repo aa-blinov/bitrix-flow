@@ -334,6 +334,18 @@ describe('safe task undo', () => {
     expect(undo).toBeNull();
   });
 
+  it('отправленный комментарий не исчезает, если чтение ещё не вернуло его', async () => {
+    vi.mocked(addTaskComment).mockResolvedValueOnce(undefined);
+    vi.mocked(fetchTaskComments).mockResolvedValueOnce([]);
+
+    const undo = await useKanbanStore.getState().addComment('1', 'Комментарий');
+
+    expect(undo).toBeNull();
+    expect(useKanbanStore.getState().tasks[0].comments).toHaveLength(1);
+    expect(useKanbanStore.getState().tasks[0].comments[0].id).toMatch(/^temp-/);
+    expect(useKanbanStore.getState().tasks[0].comments[0].text).toBe('Комментарий');
+  });
+
   it('удаление комментария превращает chat-123 в числовой ID', async () => {
     const originalFetch = global.fetch;
     const fetchMock = vi.fn(
