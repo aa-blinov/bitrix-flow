@@ -1410,6 +1410,8 @@ test('меню: группы раскрываются в списке и ост�
   await expect(nav.getByRole('link', { name: 'Аналитика часов' })).toHaveCount(0);
   await control.click();
   await expect(control).toHaveAttribute('aria-expanded', 'true');
+  // Подраздел «Отчёты» подписан один раз, а не перед каждым из девяти пунктов.
+  await expect(nav.getByText('Отчёты', { exact: true })).toHaveCount(1);
   const sidebar = await page.locator('aside').boundingBox();
   const panel = await nav.getByRole('link', { name: 'Аналитика часов' }).boundingBox();
   expect(panel!.x).toBeLessThan(sidebar!.x + sidebar!.width);
@@ -3347,6 +3349,7 @@ test('проект: сроки, календарь и лента', async ({ page
   await page.getByRole('tab', { name: 'Лента' }).click();
   const feed = page.getByRole('list', { name: 'Лента проекта' });
   await expect(feed).toContainText('Демо в пятницу');
+  await expect(feed.getByRole('heading', { name: 'Демо в пятницу', level: 2 })).toBeVisible();
   await page.getByLabel('Текст поста').fill('Релиз переносим на вторник');
   await page.getByRole('button', { name: 'Опубликовать' }).click();
   await expect(feed.getByRole('listitem').first()).toContainText('Релиз переносим на вторник');
@@ -3355,6 +3358,14 @@ test('проект: сроки, календарь и лента', async ({ page
 test('проект: Гант связывает задачи и снимает связь', async ({ page }) => {
   await page.goto('/projects/10?view=gantt');
   await settle(page);
+  // Вид открывается на задачах, а не на пустом хвосте шкалы: сегодня далеко за датами
+  // проекта, и прокрутка к нему уводила полосы за левый край.
+  const bar = page.getByRole('button', {
+    name: 'Открыть задачу Перевести справочники на GraphQL',
+  });
+  await expect(bar).toBeVisible();
+  const scrollLeft = await bar.evaluate((el) => el.closest('.overflow-x-auto')?.scrollLeft ?? -1);
+  expect(scrollLeft).toBeLessThan(200);
   await page
     .getByRole('button', { name: 'Связать: после «Перевести справочники на GraphQL»' })
     .click();

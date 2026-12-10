@@ -1,6 +1,6 @@
-import { test, expect } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 
-test('вики показывает продуктовую и техническую документацию', async ({ page }) => {
+async function mockWiki(page: Page) {
   await page.route('**/api/wiki', (route) =>
     route.fulfill({
       json: {
@@ -54,6 +54,10 @@ test('вики показывает продуктовую и техническ
       },
     }),
   );
+}
+
+test('вики показывает продуктовую и техническую документацию', async ({ page }) => {
+  await mockWiki(page);
 
   await page.goto('/wiki');
   await expect(page.getByRole('heading', { name: 'Документация', level: 1 })).toBeVisible();
@@ -85,4 +89,34 @@ test('вики показывает продуктовую и техническ
     'href',
     'https://eora.bitrix24.ru/note/document/7/',
   );
+});
+
+test('вики: сырой код ошибки портала не показывается человеку', async ({ page }) => {
+  await page.route('**/api/wiki', (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: 'WIKI_FAILED', message: 'BITRIX24_INVALID_RESPONSE (403)' },
+    }),
+  );
+
+  await page.goto('/wiki');
+  await expect(page.getByText('Не удалось загрузить документацию')).toBeVisible();
+  await expect(page.getByText(/BITRIX24_INVALID_RESPONSE/)).toHaveCount(0);
+});
+
+test('вики: заголовок на телефоне не сжимается кнопками шапки', async ({ page }) => {
+  await mockWiki(page);
+  await page.setViewportSize({ width: 412, height: 915 });
+
+  await page.goto('/wiki');
+  const heading = page.getByRole('heading', { name: 'Документация', level: 1 });
+  await expect(heading).toBeVisible();
+  // Обрезанный заголовок («Документац..») шире своего бокса: текст не влезает целиком.
+  const [clientWidth, scrollWidth] = await heading.evaluate((el) => [
+    el.clientWidth,
+    el.scrollWidth,
+  ]);
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1);
+  // Обновление осталось доступным по имени, хотя текст кнопки на телефоне свёрнут в иконку.
+  await expect(page.getByRole('button', { name: 'Обновить' })).toBeVisible();
 });

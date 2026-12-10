@@ -125,12 +125,20 @@ export default function ProjectGantt({
   // на пустом июле. Прокручиваем к сегодняшнему дню, если он на шкале.
   const scroller = useRef<HTMLDivElement>(null);
   const rangeStart = range?.start;
+  const rangeDays = range?.days;
   useEffect(() => {
     const element = scroller.current;
-    if (!element || rangeStart === undefined) return;
+    if (!element || rangeStart === undefined || rangeDays === undefined) return;
     const today = ((now - rangeStart) / DAY) * DAY_WIDTH;
-    element.scrollLeft = Math.max(0, today - element.clientWidth / 2);
-  }, [rangeStart, now]);
+    // Сегодня за шкалой у старых проектов: без проверки вид открывался на пустом хвосте
+    // после последней задачи, полос на экране не было вообще.
+    if (today < 0 || today > rangeDays * DAY_WIDTH) {
+      element.scrollLeft = 0;
+      return;
+    }
+    const maxScroll = Math.max(0, rangeDays * DAY_WIDTH - element.clientWidth);
+    element.scrollLeft = Math.min(Math.max(0, today - element.clientWidth / 2), maxScroll);
+  }, [rangeStart, rangeDays, now]);
   const rowIndex = new Map(rows.map((row, index) => [row.task.id, index]));
   const days = range ? Array.from({ length: range.days }, (_, i) => range.start + i * DAY) : [];
   const width = days.length * DAY_WIDTH;

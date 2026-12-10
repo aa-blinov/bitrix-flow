@@ -46,6 +46,17 @@ function errorMessage(code: unknown) {
   return t('Не удалось сохранить статью. Попробуйте ещё раз.');
 }
 
+// Сервер отдаёт сырой код портала в message: человеку он ни о чём не говорит,
+// поэтому загрузка переводит его в общий текст, а не показывает BITRIX24_… (403).
+function loadErrorMessage(code: unknown, fallback = t('Не удалось загрузить документацию')) {
+  if (
+    code === 'AUTHORIZATION_REQUIRED' ||
+    (typeof code === 'string' && /ACCESS|FORBIDDEN|DENIED/i.test(code))
+  )
+    return t('Недостаточно прав для чтения документации.');
+  return fallback;
+}
+
 export default function WikiPage() {
   const searchParams = useSearchParams();
   const requestedDoc = Number(searchParams.get('doc') || '');
@@ -70,7 +81,7 @@ export default function WikiPage() {
       try {
         const response = await fetch(`/api/wiki${force ? '?force=1' : ''}`);
         const data = await response.json();
-        if (!response.ok) throw new Error(data.message || t('Не удалось загрузить документацию'));
+        if (!response.ok) throw new Error(loadErrorMessage(data.message));
         setPayload(data);
         const ids = [...flattenTree(data.trees.product), ...flattenTree(data.trees.technical)];
         const nextId =
@@ -83,7 +94,9 @@ export default function WikiPage() {
           const documentResponse = await fetch(`/api/wiki?doc=${nextId}`);
           const documentData = await documentResponse.json();
           if (!documentResponse.ok)
-            throw new Error(documentData.message || t('Не удалось загрузить статью'));
+            throw new Error(
+              loadErrorMessage(documentData.message, t('Не удалось загрузить статью')),
+            );
           setCurrent(documentData.document);
         }
       } catch (reason) {
@@ -120,7 +133,8 @@ export default function WikiPage() {
       try {
         const response = await fetch(`/api/wiki?doc=${id}`);
         const data = await response.json();
-        if (!response.ok) throw new Error(data.message || t('Не удалось загрузить статью'));
+        if (!response.ok)
+          throw new Error(loadErrorMessage(data.message, t('Не удалось загрузить статью')));
         setCurrent(data.document);
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : t('Не удалось загрузить статью'));
@@ -254,9 +268,12 @@ export default function WikiPage() {
               size="sm"
               icon={<RefreshCw className="size-4" strokeWidth={1.7} />}
               loading={isLoading}
+              title={t('Обновить')}
+              aria-label={t('Обновить')}
               onClick={() => void load(true)}
             >
-              {t('Обновить')}
+              {/* На телефоне две текстовые кнопки сжимали заголовок до «Документац..»: как у CSV на сводке, оставляем иконку. */}
+              <span className="hidden sm:inline">{t('Обновить')}</span>
             </Button>
             <Button
               size="sm"

@@ -453,23 +453,31 @@ export default function SidebarNav({
           compact ? 'flex flex-col items-center' : ''
         }`}
       >
-        {items.map((item, index) => (
-          <div key={item.href}>
-            {'subsection' in item && item.subsection === 'reports' && index > 0 && !compact && (
-              <p className="px-2.5 pt-2 pb-1 text-whisper font-bold uppercase tracking-widest text-ink-faint">
-                {t('Отчёты')}
-              </p>
-            )}
-            <NavLink
-              item={item}
-              pathname={pathname}
-              onNavigate={flat ? navigate : onNavigate}
-              badge={badges[item.href]}
-              alert={alerts[item.href]}
-              compact={compact && !flat}
-            />
-          </div>
-        ))}
+        {items.map((item, index) => {
+          const prev = items[index - 1];
+          // Подпись подраздела один раз перед первым отчётом, а не перед каждым пунктом.
+          const firstReport =
+            'subsection' in item &&
+            item.subsection === 'reports' &&
+            !(prev && 'subsection' in prev && prev.subsection === 'reports');
+          return (
+            <div key={item.href}>
+              {firstReport && !compact && (
+                <p className="px-2.5 pt-2 pb-1 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                  {t('Отчёты')}
+                </p>
+              )}
+              <NavLink
+                item={item}
+                pathname={pathname}
+                onNavigate={flat ? navigate : onNavigate}
+                badge={badges[item.href]}
+                alert={alerts[item.href]}
+                compact={compact && !flat}
+              />
+            </div>
+          );
+        })}
       </div>
     );
   };

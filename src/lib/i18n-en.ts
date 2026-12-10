@@ -308,6 +308,8 @@ export const EN: Record<string, string> = {
   'Развернуть раздел {0}': 'Expand section {0}',
   'Недостаточно прав для редактирования этой статьи.':
     'You do not have permission to edit this article.',
+  'Недостаточно прав для чтения документации.':
+    'You do not have permission to read the documentation.',
   'Документ уже редактируется в Битриксе. Сохраните изменения там и повторите.':
     'The document is already being edited in Bitrix. Save your changes there and try again.',
   'Текст статьи слишком большой.': 'The article text is too large.',

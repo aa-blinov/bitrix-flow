@@ -153,7 +153,7 @@ export default function ProjectFeed({
                       </span>
                     )}
                   </div>
-                  {post.title && <h3 className="mb-1 font-bold text-ink">{post.title}</h3>}
+                  {post.title && <h2 className="mb-1 font-bold text-ink">{post.title}</h2>}
                   <div className="text-sm break-words text-ink">
                     <BitrixText text={post.text} />
                   </div>
