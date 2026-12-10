@@ -1,74 +1,216 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
-import { Button } from '@/components/monos/Button';
-import { Card } from '@/components/monos/Card';
-import { Tabs } from '@/components/monos/Tabs';
+import { ExternalLink, Pencil, Plus, RefreshCw } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import { WikiMarkdown } from '@/components/WikiMarkdown';
-import type { WikiDocument, WikiKind } from '@/lib/wiki';
+import { WikiCreateDialog } from '@/components/wiki/WikiCreateDialog';
+import { WikiEditor } from '@/components/wiki/WikiEditor';
+import { WikiToc, WikiTocToggle } from '@/components/wiki/WikiToc';
+import { WikiTree } from '@/components/wiki/WikiTree';
+import { Button } from '@/components/monos/Button';
+import { Card } from '@/components/monos/Card';
+import { Notice } from '@/components/monos/Notice';
+import type { WikiDocument, WikiKind, WikiTrees } from '@/lib/wiki';
 import { dateFormat, t } from '@/lib/i18n';
-
-type WikiDocuments = Record<WikiKind, WikiDocument>;
 
 const UPDATED_FORMAT = dateFormat({ dateStyle: 'medium', timeStyle: 'short' });
 
+type WikiPayload = {
+  product: WikiDocument;
+  technical: WikiDocument;
+  trees: WikiTrees;
+};
+
+function flattenTree(nodes: WikiTrees['product']): WikiDocument['id'][] {
+  return nodes.flatMap((node) => [node.id, ...flattenTree(node.children)]);
+}
+
+function errorMessage(code: unknown) {
+  if (code === 'WIKI_TITLE_INVALID') return t('Введите название длиной до 255 символов.');
+  if (code === 'WIKI_MARKDOWN_INVALID') return t('Текст статьи слишком большой.');
+  if (code === 'WIKI_PARENT_COLLECTION_MISMATCH')
+    return t('Родительская статья принадлежит другому разделу документации.');
+  if (code === 'WIKI_DOCUMENT_OUT_OF_SCOPE')
+    return t('Статья не принадлежит выбранному разделу документации.');
+  if (code === 'NOTE_DOCUMENT_HAS_UNSAVED_CHANGES')
+    return t('Документ уже редактируется в Битриксе. Сохраните изменения там и повторите.');
+  if (typeof code === 'string' && /ACCESS|FORBIDDEN|DENIED/i.test(code))
+    return t('Недостаточно прав для редактирования этой статьи.');
+  return t('Не удалось сохранить статью. Попробуйте ещё раз.');
+}
+
 export default function WikiPage() {
   const searchParams = useSearchParams();
-  const requestedDoc = searchParams.get('doc');
-  const [active, setActive] = useState<WikiKind>(() =>
-    requestedDoc === 'technical' ? 'technical' : 'product',
-  );
-  const [documents, setDocuments] = useState<WikiDocuments | null>(null);
+  const requestedDoc = Number(searchParams.get('doc') || '');
+  const [payload, setPayload] = useState<WikiPayload | null>(null);
+  const [current, setCurrent] = useState<WikiDocument | null>(null);
+  const [activeId, setActiveId] = useState<number | null>(requestedDoc || null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftMarkdown, setDraftMarkdown] = useState('');
+  const [tocOpen, setTocOpen] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
 
-  const load = useCallback(async (force = false) => {
-    setIsLoading(true);
-    setError('');
-    try {
-      const response = await fetch(`/api/wiki${force ? '?force=1' : ''}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || t('Не удалось загрузить документацию'));
-      setDocuments(data);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('Не удалось загрузить документацию'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    async (force = false, preferredId?: number) => {
+      setIsLoading(true);
+      setError('');
+      try {
+        const response = await fetch(`/api/wiki${force ? '?force=1' : ''}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || t('Не удалось загрузить документацию'));
+        setPayload(data);
+        const ids = [...flattenTree(data.trees.product), ...flattenTree(data.trees.technical)];
+        const nextId =
+          preferredId ||
+          (requestedDoc && ids.includes(requestedDoc) ? requestedDoc : data.product.id);
+        setActiveId(nextId);
+        if (nextId === data.product.id) setCurrent(data.product);
+        else if (nextId === data.technical.id) setCurrent(data.technical);
+        else {
+          const documentResponse = await fetch(`/api/wiki?doc=${nextId}`);
+          const documentData = await documentResponse.json();
+          if (!documentResponse.ok)
+            throw new Error(documentData.message || t('Не удалось загрузить статью'));
+          setCurrent(documentData.document);
+        }
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : t('Не удалось загрузить документацию'));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [requestedDoc],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const select = (kind: string) => {
-    if (kind !== 'product' && kind !== 'technical') return;
-    setActive(kind);
-    const params = new URLSearchParams(window.location.search);
-    params.set('doc', kind);
-    window.history.replaceState(null, '', `?${params.toString()}`);
+  const selectDocument = useCallback(
+    async (id: number) => {
+      if (id === activeId) return;
+      setActiveId(id);
+      setEditing(false);
+      setSaveError('');
+      const params = new URLSearchParams(window.location.search);
+      params.set('doc', String(id));
+      window.history.replaceState(null, '', `?${params.toString()}`);
+      if (payload?.product.id === id) {
+        setCurrent(payload.product);
+        return;
+      }
+      if (payload?.technical.id === id) {
+        setCurrent(payload.technical);
+        return;
+      }
+      setIsLoading(true);
+      try {
+        const response = await fetch(`/api/wiki?doc=${id}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || t('Не удалось загрузить статью'));
+        setCurrent(data.document);
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : t('Не удалось загрузить статью'));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [activeId, payload],
+  );
+
+  const startEdit = () => {
+    if (!current) return;
+    setDraftTitle(current.title);
+    setDraftMarkdown(current.markdown);
+    setSaveError('');
+    setEditing(true);
   };
 
-  const current = documents?.[active];
-  const headings = current?.headings || [];
-  const toc = headings.length ? (
-    <nav aria-label={t('Содержание')} className="space-y-1 text-sm">
-      {headings.map((heading) => (
-        <a
-          key={heading.id}
-          href={`#${heading.id}`}
-          style={{ paddingLeft: `${Math.max(0, heading.level - 1) * 12}px` }}
-          className="block rounded-ui px-2 py-1 text-ink-soft hover:bg-surface-2 hover:text-ink"
-        >
-          {heading.text}
-        </a>
-      ))}
-    </nav>
-  ) : null;
+  const save = async () => {
+    if (!current) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const response = await fetch('/api/wiki', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update',
+          id: current.id,
+          title: draftTitle,
+          markdown: draftMarkdown,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || data.error || 'WIKI_FAILED');
+      setCurrent(data.document);
+      setPayload((value) =>
+        value
+          ? {
+              ...value,
+              product: value.product.id === data.document.id ? data.document : value.product,
+              technical: value.technical.id === data.document.id ? data.document : value.technical,
+            }
+          : value,
+      );
+      setEditing(false);
+      await load(true, current.id);
+    } catch (reason) {
+      setSaveError(errorMessage(reason instanceof Error ? reason.message : reason));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const create = async (input: {
+    kind: WikiKind;
+    parentId: number | null;
+    title: string;
+    markdown: string;
+  }) => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const response = await fetch('/api/wiki', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create', ...input }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || data.error || 'WIKI_FAILED');
+      setCreateOpen(false);
+      if (data.document?.id) {
+        setCurrent(data.document);
+        const params = new URLSearchParams(window.location.search);
+        params.set('doc', String(data.document.id));
+        window.history.replaceState(null, '', `?${params.toString()}`);
+        await load(true, data.document.id);
+      } else {
+        await load(true);
+      }
+    } catch (reason) {
+      setSaveError(errorMessage(reason instanceof Error ? reason.message : reason));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toc = useMemo(
+    () => (current?.headings.length ? <WikiToc headings={current.headings} /> : null),
+    [current],
+  );
+  const gridClass =
+    toc && tocOpen
+      ? 'lg:grid-cols-[240px_minmax(0,1fr)_240px]'
+      : 'lg:grid-cols-[240px_minmax(0,1fr)]';
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -76,61 +218,56 @@ export default function WikiPage() {
         title={t('Документация')}
         description={t('Источник: база знаний Bitrix24')}
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<RefreshCw className="size-4" strokeWidth={1.7} />}
-            loading={isLoading}
-            onClick={() => void load(true)}
-          >
-            {t('Обновить')}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw className="size-4" strokeWidth={1.7} />}
+              loading={isLoading}
+              onClick={() => void load(true)}
+            >
+              {t('Обновить')}
+            </Button>
+            <Button
+              size="sm"
+              icon={<Plus className="size-4" strokeWidth={1.7} />}
+              onClick={() => {
+                setSaveError('');
+                setCreateOpen(true);
+              }}
+            >
+              {t('Новая статья')}
+            </Button>
+          </div>
         }
       />
 
-      <Tabs
-        items={[
-          { id: 'product', label: t('Продуктовая документация') },
-          { id: 'technical', label: t('Техническая документация') },
-        ]}
-        value={active}
-        onChange={select}
-        label={t('Документация')}
-        variant="pill"
-        className="px-4 sm:px-6"
-      />
-
-      {error && documents && (
-        <p role="alert" className="px-4 text-sm text-danger-text sm:px-6">
+      {error && (
+        <Notice tone="danger" className="mx-4 sm:mx-6">
           {error}
-        </p>
+        </Notice>
       )}
 
-      {isLoading && !documents ? (
+      {isLoading && !payload ? (
         <LoadingState />
-      ) : error && !documents ? (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <p role="alert" className="text-sm text-danger-text">
-              {error}
-            </p>
-            <Button variant="secondary" size="sm" onClick={() => void load(true)}>
-              {t('Повторить')}
-            </Button>
-          </div>
-        </Card>
-      ) : current ? (
-        <div className="mx-4 mb-6 grid min-w-0 gap-4 sm:mx-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-          {toc && (
-            <aside className="hidden lg:block">
-              <div className="sticky top-[var(--page-header-h,80px)] max-h-[calc(100vh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3">
-                <p className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                  {t('Содержание')}
-                </p>
-                {toc}
+      ) : payload && current ? (
+        <div className={`mx-4 mb-6 grid min-w-0 gap-4 sm:mx-6 ${gridClass}`}>
+          <aside className="min-w-0">
+            <div className="lg:sticky lg:top-[var(--page-header-h,80px)]">
+              <details open className="rounded-ui border border-line bg-surface p-3 lg:open:hidden">
+                <summary className="cursor-pointer text-sm font-bold text-ink">
+                  {t('Иерархия статей')}
+                </summary>
+                <div className="mt-3 max-h-[50vh] overflow-y-auto">
+                  <WikiTree trees={payload.trees} activeId={current.id} onSelect={() => {}} />
+                </div>
+              </details>
+              <div className="hidden max-h-[calc(100vh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3 lg:block">
+                <WikiTree trees={payload.trees} activeId={current.id} onSelect={() => {}} />
               </div>
-            </aside>
-          )}
+            </div>
+          </aside>
+
           <Card padding="none" className="min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
               <div className="min-w-0">
@@ -141,30 +278,91 @@ export default function WikiPage() {
                   </p>
                 )}
               </div>
-              <Button
-                variant="quiet"
-                size="sm"
-                href={current.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {t('Открыть в Bitrix24')}
-              </Button>
+              <div className="flex items-center gap-1">
+                <WikiTocToggle open={tocOpen} onClick={() => setTocOpen((value) => !value)} />
+                {!editing && (
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    icon={<Pencil size={14} strokeWidth={1.7} />}
+                    onClick={startEdit}
+                  >
+                    {t('Правка')}
+                  </Button>
+                )}
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  href={current.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  icon={<ExternalLink size={14} strokeWidth={1.7} />}
+                >
+                  {t('Bitrix24')}
+                </Button>
+              </div>
             </div>
-            {toc && (
-              <details className="border-b border-line px-4 py-3 lg:hidden">
-                <summary className="cursor-pointer text-sm font-medium text-ink">
+
+            {toc && tocOpen && (
+              <div className="border-b border-line px-4 py-3 lg:hidden">
+                <p className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
                   {t('Содержание')}
-                </summary>
-                <div className="mt-2">{toc}</div>
-              </details>
+                </p>
+                {toc}
+              </div>
             )}
-            <article className="px-4 py-5 sm:px-6 sm:py-6">
-              <WikiMarkdown markdown={current.markdown} headings={current.headings || []} />
-            </article>
+
+            <div className="p-4 sm:p-6">
+              {editing ? (
+                <WikiEditor
+                  title={draftTitle}
+                  markdown={draftMarkdown}
+                  saving={saving}
+                  error={saveError}
+                  onChange={(next) => {
+                    setDraftTitle(next.title);
+                    setDraftMarkdown(next.markdown);
+                  }}
+                  onSave={() => void save()}
+                  onCancel={() => {
+                    setEditing(false);
+                    setSaveError('');
+                  }}
+                />
+              ) : (
+                <article>
+                  <WikiMarkdown markdown={current.markdown} headings={current.headings} />
+                </article>
+              )}
+            </div>
           </Card>
+
+          {toc && tocOpen && (
+            <aside id="wiki-toc" className="hidden min-w-0 lg:block">
+              <div className="sticky top-[var(--page-header-h,80px)] max-h-[calc(100vh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3">
+                <p className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                  {t('Содержание')}
+                </p>
+                {toc}
+              </div>
+            </aside>
+          )}
         </div>
       ) : null}
+
+      {createOpen && (
+        <WikiCreateDialog
+          open
+          trees={payload?.trees || null}
+          saving={saving}
+          error={saveError}
+          onClose={() => {
+            setCreateOpen(false);
+            setSaveError('');
+          }}
+          onCreate={(input) => void create(input)}
+        />
+      )}
     </div>
   );
 }
