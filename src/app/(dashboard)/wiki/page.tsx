@@ -308,7 +308,7 @@ export default function WikiPage() {
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
                 <WikiTocToggle open={tocOpen} onClick={() => setTocOpen((value) => !value)} />
                 {!editing && (
                   <Button
