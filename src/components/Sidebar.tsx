@@ -44,6 +44,7 @@ import { useChatAlerts } from '@/components/messenger/useChatAlerts';
 import { cn, unreadBadge } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { fetchTaskCounters } from '@/lib/bitrix24';
+import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 
 // Подписи идут через t() при показе: язык известен только после монтирования.
 const BOTTOM_NAV = [
@@ -92,6 +93,8 @@ export default function Sidebar({
   const [createError, setCreateError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  // С клавиатурой нижняя навигация висит над ней и крадёт место у композера.
+  const keyboardOpen = useKeyboardOpen();
 
   // Раньше эффект перезапускал загрузку сразу после каждой ошибки: пока сервер
   // перезапускался, это был плотный цикл запросов, а в панели висело «Нет
@@ -516,7 +519,7 @@ export default function Sidebar({
       {/* Постоянное меню — с 1024px: на планшете в портрете 256px съедали доску. */}
       {/* Выше шапки страниц (z-menu): панель уведомлений выходит за край сайдбара и иначе пряталась под ними. */}
       {wide && (
-        <aside className="fixed inset-y-0 left-0 z-[45] hidden h-screen w-[var(--sidebar-w,16rem)] border-r border-line bg-canvas transition-[width] duration-fast lg:flex">
+        <aside className="fixed inset-y-0 left-0 z-[45] hidden h-dvh w-[var(--sidebar-w,16rem)] border-r border-line bg-canvas transition-[width] duration-fast lg:flex">
           {SidebarContent({ compact: rail })}
         </aside>
       )}
@@ -526,7 +529,10 @@ export default function Sidebar({
           задач надо было открывать панель. */}
       <nav
         aria-label={t('Основная навигация')}
-        className="fixed inset-x-0 bottom-0 z-menu flex border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className={cn(
+          'fixed inset-x-0 bottom-0 z-menu flex border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden',
+          keyboardOpen && 'hidden',
+        )}
       >
         {BOTTOM_NAV.map(({ href, label, Icon }) => {
           const active = href === '/' ? pathname === '/' : pathname.startsWith(href);

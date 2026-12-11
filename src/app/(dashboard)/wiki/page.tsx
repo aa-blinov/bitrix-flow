@@ -309,7 +309,7 @@ export default function WikiPage() {
                   <WikiTree trees={payload.trees} activeId={current.id} onSelect={() => {}} />
                 </div>
               </details>
-              <div className="hidden max-h-[calc(100vh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3 lg:block">
+              <div className="hidden max-h-[calc(100dvh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3 lg:block">
                 <WikiTree trees={payload.trees} activeId={current.id} onSelect={() => {}} />
               </div>
             </div>
@@ -399,7 +399,7 @@ export default function WikiPage() {
 
           {toc && tocOpen && (
             <aside id="wiki-toc" className="hidden min-w-0 lg:block">
-              <div className="sticky top-[var(--page-header-h,80px)] max-h-[calc(100vh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3">
+              <div className="sticky top-[var(--page-header-h,80px)] max-h-[calc(100dvh-var(--page-header-h,80px)-2rem)] overflow-y-auto rounded-ui border border-line bg-surface p-3">
                 <p className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
                   {t('Содержание')}
                 </p>

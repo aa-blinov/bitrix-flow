@@ -31,7 +31,7 @@ export default function ConnectionHelpPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas p-4">
       <Card padding="none" className="w-full max-w-xl">
         <div className="border-b border-line p-4">
           <div className="mb-2 flex size-11 items-center justify-center rounded-ui bg-surface-2 text-warning-text">

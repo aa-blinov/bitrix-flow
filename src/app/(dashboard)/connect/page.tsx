@@ -63,7 +63,7 @@ export default function ConnectPage() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas p-4 lg:p-8">
+    <div className="min-h-dvh bg-canvas p-4 lg:p-8">
       <div className="mx-auto max-w-2xl">
         <h1 className="mb-2 text-xl font-bold tracking-tight text-ink">
           {t('Подключение к Битрикс24')}

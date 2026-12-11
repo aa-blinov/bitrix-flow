@@ -124,7 +124,7 @@ export default function TemplatesPage() {
   const project = (id: string) => projects.find((item) => item.id === id)?.name || '';
 
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('Шаблоны')}
         description={t('Шаблоны задач из Битрикс24: задача по шаблону и регулярные задачи')}

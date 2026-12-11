@@ -9,7 +9,7 @@ import { t } from '@/lib/i18n';
 
 export default function RndPage() {
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('R&D')}
         description={t('Отдельная очередь исследований с целями, лимитами и решениями')}

@@ -494,7 +494,7 @@ function PmReportView({ kind }: { kind: ReportKind }) {
   );
 
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader title={meta.title()} description={meta.description()} />
       <div className="space-y-3 px-4 py-4 lg:px-6">
         <Card padding="none">

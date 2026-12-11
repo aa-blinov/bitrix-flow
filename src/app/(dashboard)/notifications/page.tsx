@@ -202,7 +202,7 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-dvh bg-canvas">
       <PageHeader
         title={t('Уведомления')}
         description={t('Последние изменения в задачах Битрикс24')}

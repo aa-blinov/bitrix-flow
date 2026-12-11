@@ -95,7 +95,7 @@ export default function AccountsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-dvh bg-canvas">
       <PageHeader
         title={t('Учётные записи')}
         description={t(

@@ -3,7 +3,7 @@ import { t } from '@/lib/i18n';
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas p-6">
       <div className="w-full max-w-md rounded-ui border border-line bg-surface p-6 text-center">
         <p className="text-whisper font-bold uppercase tracking-widest text-ink-faint">
           {t('Ошибка 404')}

@@ -26,7 +26,7 @@ export default function SettingsPage() {
   const allReady = ready.size === 4;
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-dvh bg-canvas">
       <PageHeader
         title={t('Настройки')}
         description={t('Общие настройки команды меняет администратор, токены MCP у каждого свои')}

@@ -255,7 +255,7 @@ export default function AdminPage() {
 
   if (!status)
     return (
-      <div className="min-h-screen bg-canvas">
+      <div className="min-h-dvh bg-canvas">
         {header}
         <div className="mx-auto max-w-6xl p-4 lg:p-6">
           {forbidden ? (
@@ -281,7 +281,7 @@ export default function AdminPage() {
     value ? <span title={WHEN.format(new Date(value))}>{ago(value, now)}</span> : '—';
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-dvh bg-canvas">
       {header}
       <div className="mx-auto max-w-6xl space-y-6 p-4 lg:p-6">
         {failed && (

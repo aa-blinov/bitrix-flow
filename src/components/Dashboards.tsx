@@ -1246,7 +1246,7 @@ function DashboardsView() {
   });
 
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('Дашборды')}
         description={t(

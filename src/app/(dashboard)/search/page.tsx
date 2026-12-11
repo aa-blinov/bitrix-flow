@@ -118,7 +118,7 @@ function SearchPageContent() {
   const closeTask = () => setTaskInUrl(null);
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-dvh bg-canvas">
       <PageHeader title={t('Поиск')} description={t('Задачи во всех доступных проектах')} />
 
       <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
@@ -214,7 +214,7 @@ function SearchPageContent() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
+    <Suspense fallback={<div className="min-h-dvh bg-canvas" />}>
       <SearchPageContent />
     </Suspense>
   );

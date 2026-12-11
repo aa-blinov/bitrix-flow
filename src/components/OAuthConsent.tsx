@@ -60,7 +60,7 @@ export default function OAuthConsent({
   }
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-12 sm:flex sm:items-center sm:justify-center">
+    <main className="min-h-dvh bg-canvas px-4 py-12 sm:flex sm:items-center sm:justify-center">
       <Card padding="lg" className="mx-auto w-full max-w-md">
         <div className="flex flex-col gap-6">
           <div className="flex items-center gap-3">

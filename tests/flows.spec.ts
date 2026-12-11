@@ -771,6 +771,37 @@ async function openDmitry(page: import('@playwright/test').Page) {
 }
 
 test(
+  'телефон: клавиатура не перекрывает композер и прячет нижнюю навигацию',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    // Узкий вьюпорт до загрузки: иначе на десктопном проекте мобильная навигация скрыта по брейкпоинту.
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto('/messenger');
+    // Мета обещает Android Chrome сжимать layout viewport при открытой клавиатуре:
+    // dvh-раскладка тогда ужимается вместе с видимой зоной, а не прячется под клавиатуру.
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+      'content',
+      /interactive-widget=resizes-content/,
+    );
+    const chat = await openDmitry(page);
+    const composer = chat.getByRole('textbox', { name: 'Сообщение' });
+    await composer.click();
+    await composer.fill('пишу с телефона');
+    await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeVisible();
+
+    // Симуляция клавиатуры: видимая высота меньше полной.
+    await page.setViewportSize({ width: 412, height: 520 });
+    await page.waitForTimeout(600);
+    await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeHidden();
+    await expect(composer).toBeVisible();
+    const box = await composer.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(520);
+  },
+);
+
+test(
   'мои задачи: на телефоне статус и переименование доступны в карточке',
   { tag: '@mobile' },
   async ({ page }, testInfo) => {

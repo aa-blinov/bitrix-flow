@@ -817,7 +817,7 @@ function HoursAnalyticsView() {
   const partial = report?.partialWeeks ?? [];
 
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('Аналитика часов')}
         description={t('Куда уходят часы: пять классов и то, что ещё не размечено')}

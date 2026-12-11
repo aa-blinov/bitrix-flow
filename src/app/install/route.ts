@@ -114,7 +114,7 @@ function getInstallHtml(domain: string, lang: 'ru' | 'en') {
         --shadow: rgba(0,0,0,0.3);
       }
     }
-    body { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; padding: 20px; }
+    body { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--ink); min-height: 100dvh; display: flex; align-items: center; justify-content: center; margin: 0; padding: 20px; }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 40px; box-shadow: 0 1px 2px var(--shadow); max-width: 480px; width: 100%; text-align: center; }
     .icon { width: 64px; height: 64px; margin: 0 auto 20px; background: var(--surface-2); color: var(--ink); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; }
     .icon svg { width: 32px; height: 32px; fill: currentColor; }

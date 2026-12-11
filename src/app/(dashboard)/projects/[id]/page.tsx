@@ -478,7 +478,7 @@ export default function ProjectPage() {
     // Пока список проектов ещё грузится, «не найден» — ложь: показаем загрузку,
     // а не тупик с кнопкой «На главную».
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas">
+      <div className="flex min-h-dvh items-center justify-center bg-canvas">
         <div className="text-center">
           <p className="mb-4 text-ink-soft">
             {projectsError && projects.length === 0
@@ -508,7 +508,7 @@ export default function ProjectPage() {
   );
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-canvas" suppressHydrationWarning>
+    <div className="min-h-dvh overflow-x-clip bg-canvas" suppressHydrationWarning>
       {/* Project Header */}
       <div className="border-b border-line bg-canvas">
         <div className="px-4 pt-3 pb-2 max-sm:pt-0 max-sm:pb-0 lg:px-6">

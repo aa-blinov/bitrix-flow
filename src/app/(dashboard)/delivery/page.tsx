@@ -27,7 +27,7 @@ function DeliveryInner() {
   }, [taskFromUrl, setSelectedTask]);
 
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('Delivery Board')}
         description={t('Единая очередь готовых задач всех проектов и клиентов')}

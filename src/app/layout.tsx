@@ -33,6 +33,10 @@ export const viewport: Viewport = {
   initialScale: 1,
   // Под вырез и жестовую панель: отступы берутся из env(safe-area-inset-*).
   viewportFit: 'cover',
+  // Клавиатура сжимает layout viewport (Android Chrome): dvh-раскладка уменьшается
+  // вместе с видимой зоной, и композер/диалоги остаются над клавиатурой, а не под ней.
+  // Без этого режим resizes-visual клал клавиатуру поверх вёрстки.
+  interactiveWidget: 'resizes-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#fbf1c7' },
     { media: '(prefers-color-scheme: dark)', color: '#282828' },

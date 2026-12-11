@@ -397,7 +397,7 @@ export default function TeamWorkload() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('Нагрузка команды')}
         description={t('План по срокам: количество задач и часы на каждого исполнителя')}

@@ -19,7 +19,7 @@ export default function BitrixConnectGate({ children }: { children: React.ReactN
   const next = searchParams.get('next') || current;
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-12 sm:flex sm:items-center sm:justify-center">
+    <main className="min-h-dvh bg-canvas px-4 py-12 sm:flex sm:items-center sm:justify-center">
       <Card padding="lg" className="mx-auto flex w-full max-w-sm flex-col gap-5">
         <div className="flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-ui bg-ink text-canvas">

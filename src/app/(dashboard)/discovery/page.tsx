@@ -12,7 +12,7 @@ const DiscoveryBoard = dynamic(() => import('@/components/project/DiscoveryBoard
 
 export default function DiscoveryPage() {
   return (
-    <div className="min-h-screen bg-canvas pb-4">
+    <div className="min-h-dvh bg-canvas pb-4">
       <PageHeader
         title={t('Discovery Board')}
         description={t('Инициативы, исследования и подготовка задач к разработке')}

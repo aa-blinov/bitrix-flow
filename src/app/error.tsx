@@ -33,7 +33,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas p-6">
       <div className="w-full max-w-md rounded-ui border border-line bg-surface p-6 text-center">
         <h1 className="text-xl font-bold text-ink">{t('Что-то пошло не так')}</h1>
         <p className="mt-2 text-sm text-ink-soft">

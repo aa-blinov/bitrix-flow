@@ -101,7 +101,7 @@ export default function MyPlanPage() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('Мой план')}
         description={t('Личные колонки из Битрикс24: как вы сами планируете свои задачи')}

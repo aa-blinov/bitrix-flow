@@ -340,7 +340,7 @@ export default function ProjectsSummaryPage() {
 
   const datesEmpty = !fromDate && !toDate;
   return (
-    <div className="min-h-screen bg-canvas pb-12">
+    <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
         title={t('Сводка по проектам')}
         description={

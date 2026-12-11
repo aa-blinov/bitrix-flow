@@ -8,6 +8,7 @@ import { useKanbanStore } from '@/store/kanban';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSSE } from '@/hooks/useSSE';
+import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 import { primeDialogs } from '@/components/messenger/dialog-cache';
 import { Button } from '@/components/monos/Button';
 import { Notice } from '@/components/monos/Notice';
@@ -166,6 +167,18 @@ export default function DashboardShell({
       return next;
     });
   };
+
+  // С открытой клавиатурой таб-бар спрятан (Sidebar), и отступ под него не нужен:
+  // композер мессенджера и липкие панели встанут вплотную к клавиатуре.
+  const keyboardOpen = useKeyboardOpen();
+  useEffect(() => {
+    const root = document.documentElement;
+    if (keyboardOpen) root.style.setProperty('--bottom-nav', '0px');
+    else root.style.removeProperty('--bottom-nav');
+    return () => {
+      root.style.removeProperty('--bottom-nav');
+    };
+  }, [keyboardOpen]);
 
   // Список сам перезапрашивает открытую страницу. Раньше здесь грузилась первая
   // полусотня задач и заменяла стор: строки других страниц и сортировок не

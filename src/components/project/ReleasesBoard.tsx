@@ -202,7 +202,7 @@ export default function ReleasesBoard() {
   );
 
   return (
-    <div className="min-h-screen bg-canvas pb-6">
+    <div className="min-h-dvh bg-canvas pb-6">
       <PageHeader
         title={t('Релизы')}
         description={t('Состав, готовность и сроки релизов')}
