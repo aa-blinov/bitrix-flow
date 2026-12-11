@@ -348,7 +348,6 @@ export const EN: Record<string, string> = {
   'Выберите ответственного': 'Pick an owner',
   'Обновлено:': 'Updated:',
   Ссылки: 'Links',
-  Онлайн: 'Online',
   'Папка проекта': 'Project folder',
   'Чат / каналы': 'Chat / channels',
   'Борда проекта': 'Project board',

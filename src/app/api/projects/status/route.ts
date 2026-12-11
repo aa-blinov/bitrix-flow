@@ -101,7 +101,8 @@ async function readMirror(): Promise<ProjectStatus[]> {
     stepDeadline: row.stepDeadline ? new Date(row.stepDeadline).toISOString() : '',
     risk: String(row.risk || ''),
     ownerId: String(row.ownerId || ''),
-    online: String(row.online || ''),
+    // Зеркало до переименования поля хранило ссылку ключом online.
+    wiki: String(row.wiki || row.online || ''),
     folder: String(row.folder || ''),
     chat: String(row.chat || ''),
     board: String(row.board || ''),

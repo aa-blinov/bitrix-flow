@@ -25,7 +25,7 @@ export type ProjectStatus = {
   stepDeadline: string;
   risk: string;
   ownerId: string;
-  online: string;
+  wiki: string;
   folder: string;
   chat: string;
   board: string;
@@ -47,14 +47,19 @@ export const FIELD_LABELS = {
   risk: 'Главный риск',
   owner: 'Ответственный сейчас',
   project: 'ID проекта',
-  online: 'Онлайн',
+  wiki: 'Вики',
   folder: 'Папка проекта',
   chat: 'Чат / каналы',
   board: 'Борда проекта',
 } as const;
 
+// Поле ссылок называлось «Онлайн» до переименования в «Вики»: на уже созданных
+// порталах значение лежит в свойстве со старым названием. Читаем его запасным,
+// а при записи значение переезжает в «Вики» и старое свойство чистится.
+export const LEGACY_ONLINE_LABEL = 'Онлайн';
+
 export const PROJECT_LINK_FIELDS = [
-  { key: 'online', label: FIELD_LABELS.online },
+  { key: 'wiki', label: FIELD_LABELS.wiki },
   { key: 'folder', label: FIELD_LABELS.folder },
   { key: 'chat', label: FIELD_LABELS.chat },
   { key: 'board', label: FIELD_LABELS.board },
@@ -135,7 +140,10 @@ export function mapStatusElement(
     stepDeadline: toIsoDate(propertyValue(fields, map[FIELD_LABELS.stepDeadline])),
     risk: propertyValue(fields, map[FIELD_LABELS.risk]),
     ownerId: propertyValue(fields, map[FIELD_LABELS.owner]),
-    online: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.online])),
+    wiki: normalizeProjectLink(
+      propertyValue(fields, map[FIELD_LABELS.wiki]) ||
+        propertyValue(fields, map[LEGACY_ONLINE_LABEL]),
+    ),
     folder: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.folder])),
     chat: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.chat])),
     board: normalizeProjectLink(propertyValue(fields, map[FIELD_LABELS.board])),
@@ -159,7 +167,7 @@ export type StatusPayload = {
   stepDeadline: string;
   risk: string;
   ownerId: string;
-  online: string;
+  wiki: string;
   folder: string;
   chat: string;
   board: string;
@@ -179,7 +187,7 @@ export function validateStatusPatch(input: unknown): StatusPatch {
     const raw = String(body[key] ?? '').trim();
     return raw.length > max ? '' : raw;
   };
-  const link = (key: 'online' | 'folder' | 'chat' | 'board') => {
+  const link = (key: 'wiki' | 'folder' | 'chat' | 'board') => {
     const raw = String(body[key] ?? '').trim();
     const normalized = normalizeProjectLink(raw);
     if (raw && !normalized) throw new Error('VALIDATION_FAILED');
@@ -196,7 +204,7 @@ export function validateStatusPatch(input: unknown): StatusPatch {
   if ('stepDeadline' in body) patch.stepDeadline = toIsoDate(body.stepDeadline);
   if ('risk' in body) patch.risk = text('risk', 10_000);
   if ('ownerId' in body) patch.ownerId = text('ownerId', 32).replace(/\D/g, '');
-  if ('online' in body) patch.online = link('online');
+  if ('wiki' in body) patch.wiki = link('wiki');
   if ('folder' in body) patch.folder = link('folder');
   if ('chat' in body) patch.chat = link('chat');
   if ('board' in body) patch.board = link('board');
@@ -215,7 +223,7 @@ export function validateStatusPayload(input: unknown): StatusPayload {
     stepDeadline: patch.stepDeadline || '',
     risk: patch.risk || '',
     ownerId: patch.ownerId || '',
-    online: patch.online || '',
+    wiki: patch.wiki || '',
     folder: patch.folder || '',
     chat: patch.chat || '',
     board: patch.board || '',
@@ -237,7 +245,7 @@ export function mergeStatusPatch(
     stepDeadline: patch.stepDeadline ?? current?.stepDeadline ?? '',
     risk: patch.risk ?? current?.risk ?? '',
     ownerId: patch.ownerId ?? current?.ownerId ?? '',
-    online: patch.online ?? current?.online ?? '',
+    wiki: patch.wiki ?? current?.wiki ?? '',
     folder: patch.folder ?? current?.folder ?? '',
     chat: patch.chat ?? current?.chat ?? '',
     board: patch.board ?? current?.board ?? '',
@@ -261,7 +269,10 @@ export function elementFields(values: StatusPayload, map: StatusFieldMap) {
     [map[FIELD_LABELS.stepDeadline]]: toPortalDate(values.stepDeadline),
     [map[FIELD_LABELS.risk]]: values.risk,
     [map[FIELD_LABELS.owner]]: values.ownerId,
-    [map[FIELD_LABELS.online]]: values.online,
+    [map[FIELD_LABELS.wiki]]: values.wiki,
+    // Значение переехало из «Онлайн» в «Вики»: старое свойство чистим, иначе
+    // очистка вики при чтении подтягивала бы прежнюю ссылку обратно.
+    ...(map[LEGACY_ONLINE_LABEL] ? { [map[LEGACY_ONLINE_LABEL]]: '' } : {}),
     [map[FIELD_LABELS.folder]]: values.folder,
     [map[FIELD_LABELS.chat]]: values.chat,
     [map[FIELD_LABELS.board]]: values.board,
@@ -287,7 +298,7 @@ const FIELD_DEFS = [
   { code: 'RISK', type: 'S', name: FIELD_LABELS.risk, rows: true },
   { code: 'OWNER', type: 'S', name: FIELD_LABELS.owner },
   { code: 'PROJECT_ID', type: 'N', name: FIELD_LABELS.project },
-  { code: 'ONLINE', type: 'S', name: FIELD_LABELS.online },
+  { code: 'WIKI', type: 'S', name: FIELD_LABELS.wiki },
   { code: 'FOLDER', type: 'S', name: FIELD_LABELS.folder },
   { code: 'CHAT', type: 'S', name: FIELD_LABELS.chat },
   { code: 'BOARD', type: 'S', name: FIELD_LABELS.board },

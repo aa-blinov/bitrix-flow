@@ -44,7 +44,7 @@ const EMPTY_FORM: ProjectStatusRow = {
   stepDeadline: '',
   risk: '',
   ownerId: '',
-  online: '',
+  wiki: '',
   folder: '',
   chat: '',
   board: '',

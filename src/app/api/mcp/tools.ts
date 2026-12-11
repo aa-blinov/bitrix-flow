@@ -186,7 +186,7 @@ async function loadProjects(cookie: string) {
               owner: record.ownerId
                 ? { id: record.ownerId, name: people.get(record.ownerId) || null }
                 : null,
-              online: record.online || null,
+              wiki: record.wiki || null,
               folder: record.folder || null,
               chat: record.chat || null,
               board: record.board || null,
@@ -226,7 +226,7 @@ const STATUS_FIELDS = {
   step_deadline: { key: 'stepDeadline', description: 'Срок шага, YYYY-MM-DD' },
   risk: { key: 'risk', description: 'Главный риск' },
   owner_id: { key: 'ownerId', description: 'ID ответственного сейчас, его даёт find_user' },
-  online: { key: 'online', description: 'Ссылка на онлайн' },
+  wiki: { key: 'wiki', description: 'Ссылка на вики проекта (статья базы знаний)' },
   folder: { key: 'folder', description: 'Ссылка на папку проекта' },
   chat: { key: 'chat', description: 'Ссылка на чат или каналы проекта' },
   board: { key: 'board', description: 'Ссылка на борду проекта' },

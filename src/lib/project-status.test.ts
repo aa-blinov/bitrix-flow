@@ -47,12 +47,12 @@ describe('validateStatusPayload', () => {
     expect(
       validateStatusPayload({
         projectId: '10',
-        online: 'example.com/online',
+        wiki: 'example.com/wiki',
         folder: '//example.com/folder',
         chat: 'example.com:8080/chat',
       }),
     ).toMatchObject({
-      online: 'https://example.com/online',
+      wiki: 'https://example.com/wiki',
       folder: 'https://example.com/folder',
       chat: 'https://example.com:8080/chat',
     });
@@ -60,7 +60,7 @@ describe('validateStatusPayload', () => {
 
   it('не принимает опасные и битые ссылки', () => {
     expect(normalizeProjectLink('javascript:alert(1)')).toBe('');
-    expect(() => validateStatusPayload({ projectId: '10', online: 'javascript:alert(1)' })).toThrow(
+    expect(() => validateStatusPayload({ projectId: '10', wiki: 'javascript:alert(1)' })).toThrow(
       'VALIDATION_FAILED',
     );
     expect(() => validateStatusPayload({ projectId: '10', chat: 'https://' })).toThrow(
@@ -71,9 +71,9 @@ describe('validateStatusPayload', () => {
 
 describe('validateStatusPatch и mergeStatusPatch', () => {
   it('не добавляет отсутствующие поля в частичную правку', () => {
-    expect(validateStatusPatch({ projectId: '10', online: 'example.com' })).toEqual({
+    expect(validateStatusPatch({ projectId: '10', wiki: 'example.com' })).toEqual({
       projectId: '10',
-      online: 'https://example.com/',
+      wiki: 'https://example.com/',
     });
   });
 
@@ -81,14 +81,14 @@ describe('validateStatusPatch и mergeStatusPatch', () => {
     const current = validateStatusPayload({
       projectId: '10',
       client: 'БСПБ',
-      online: 'https://example.com/online',
+      wiki: 'https://example.com/wiki',
       board: 'https://example.com/board',
     });
     const merged = mergeStatusPatch('10', { projectId: '10', status: 'В работе' }, current);
     expect(merged).toMatchObject({
       client: 'БСПБ',
       status: 'В работе',
-      online: 'https://example.com/online',
+      wiki: 'https://example.com/wiki',
       board: 'https://example.com/board',
     });
   });
@@ -96,9 +96,9 @@ describe('validateStatusPatch и mergeStatusPatch', () => {
   it('пустая строка в частичной правке очищает поле', () => {
     const current = validateStatusPayload({
       projectId: '10',
-      online: 'https://example.com/online',
+      wiki: 'https://example.com/wiki',
     });
-    expect(mergeStatusPatch('10', { projectId: '10', online: '' }, current).online).toBe('');
+    expect(mergeStatusPatch('10', { projectId: '10', wiki: '' }, current).wiki).toBe('');
   });
 });
 
@@ -110,7 +110,7 @@ describe('mapStatusElement', () => {
         PROPERTY_Клиент: 'БСПБ',
         PROPERTY_Статус: 'Ждёт договора',
         PROPERTY_Срок_шага: '20.11.2026',
-        PROPERTY_Онлайн: 'example.com/online',
+        PROPERTY_Вики: 'example.com/wiki',
         PROPERTY_Папка_проекта: 'https://example.com/folder',
       },
       fieldMap,
@@ -119,10 +119,22 @@ describe('mapStatusElement', () => {
       projectId: '10',
       client: 'БСПБ',
       status: 'Ждёт договора',
-      online: 'https://example.com/online',
+      wiki: 'https://example.com/wiki',
       folder: 'https://example.com/folder',
     });
     expect(status?.stepDeadline).toBe('2026-11-20T00:00:00.000Z');
+  });
+
+  it('ссылка из старого поля «Онлайн» читается как вики, пока поле не переименовано в портале', () => {
+    const legacyMap = { ...fieldMap, Онлайн: 'PROPERTY_Онлайн' };
+    const status = mapStatusElement(
+      {
+        PROPERTY_ID_проекта: '10',
+        PROPERTY_Онлайн: 'example.com/legacy',
+      },
+      legacyMap,
+    );
+    expect(status?.wiki).toBe('https://example.com/legacy');
   });
 
   it('элемент без проекта не попадает в сводку', () => {
@@ -141,11 +153,15 @@ describe('elementFields', () => {
     const values = validateStatusPayload({
       projectId: '10',
       stepDeadline: '2026-11-20T00:00:00.000Z',
+      wiki: 'example.com/wiki',
       board: 'example.com/board',
     });
-    const fields = elementFields(values, fieldMap);
+    const fields = elementFields(values, { ...fieldMap, Онлайн: 'PROPERTY_Онлайн' });
     expect(fields[fieldMap['Срок шага']]).toBe('20.11.2026');
+    expect(fields[fieldMap['Вики']]).toBe('https://example.com/wiki');
     expect(fields[fieldMap['Борда проекта']]).toBe('https://example.com/board');
+    // Старое поле чистится при записи: иначе очистка вики воскрешала бы старую ссылку.
+    expect(fields['PROPERTY_Онлайн']).toBe('');
   });
 });
 
@@ -191,7 +207,7 @@ describe('ensureStatusList', () => {
     };
     await ensureStatusList(call, 'portal-a');
     await ensureStatusList(call, 'portal-b');
-    expect(added).toEqual(expect.arrayContaining(['ONLINE', 'FOLDER', 'CHAT', 'BOARD']));
+    expect(added).toEqual(expect.arrayContaining(['WIKI', 'FOLDER', 'CHAT', 'BOARD']));
     expect(listReads).toBe(2);
   });
 });
