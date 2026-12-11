@@ -120,6 +120,9 @@ export type Sprint = {
   result?: string;
 };
 
+/** Неделя в выпадающем списке окна задачи: без задач и цифр, только выбор. */
+export type SprintOption = Pick<Sprint, 'id' | 'name' | 'status'>;
+
 // Первая серверная порция и шаг «Показать ещё» одинаковые, чтобы счётчик не врал.
 export const SPRINT_BACKLOG_PAGE = 20;
 

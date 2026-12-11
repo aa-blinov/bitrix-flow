@@ -40,6 +40,13 @@ export const EN: Record<string, string> = {
     'Sprint and release service tags are edited in their own sections.',
   'Релиз задачи': 'Task release',
   'Релиз задачи изменён': 'Task release changed',
+  'Спринт задачи': 'Task sprint',
+  'Бэклог (без спринта)': 'Backlog (no sprint)',
+  'Спринт задачи изменён': 'Task sprint changed',
+  'Не удалось изменить спринт задачи': 'Could not change the task sprint',
+  'Неделя завершена: её состав остаётся в истории.':
+    'The week is completed: its scope stays in history.',
+  'Задача из Discovery попадает в спринт после DoR.': 'A Discovery task enters a sprint after DoR.',
   'Не удалось изменить релиз задачи': 'Could not change the task release',
   Релизы: 'Releases',
   'Не удалось загрузить релизы': 'Could not load releases',

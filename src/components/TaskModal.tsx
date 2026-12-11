@@ -61,6 +61,7 @@ import LoadingState from '@/components/LoadingState';
 import DiscoveryTaskFields from '@/components/DiscoveryTaskFields';
 import RndTaskFields from '@/components/RndTaskFields';
 import ReleaseTaskFields from '@/components/ReleaseTaskFields';
+import SprintTaskFields from '@/components/SprintTaskFields';
 import TaskWorkflowFields from '@/components/TaskWorkflowFields';
 import BitrixText from '@/components/BitrixText';
 import { StableImage } from '@/components/monos/MediaFrame';
@@ -2178,6 +2179,7 @@ export default function TaskModal({
 
               {showDetails && (
                 <div id={detailsPanelId} className="space-y-4 p-4">
+                  <SprintTaskFields task={task} />
                   <ReleaseTaskFields task={task} />
                   <DiscoveryTaskFields task={task} />
                   {isRnd ? <RndTaskFields task={task} /> : <TaskWorkflowFields task={task} />}
