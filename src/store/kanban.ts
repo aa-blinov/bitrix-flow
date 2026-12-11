@@ -83,6 +83,8 @@ import {
   withKindTag,
   withPrioTag,
   withSizeTag,
+  withSprintTag,
+  type SprintOption,
   type TaskKind,
   type TaskPrio,
   type TaskSize,
@@ -237,6 +239,8 @@ interface KanbanStore {
   setTaskSize: (id: string, value: TaskSize | null) => Promise<TaskFieldUndo | null>;
   setTaskKind: (id: string, value: TaskKind | null) => Promise<TaskFieldUndo | null>;
   setTaskRelease: (id: string, releaseId: string | null) => Promise<TaskFieldUndo | null>;
+  /** Без отмены: общий редактор тегов не пишет `sprint:*`, вернуть может только этот же вызов. */
+  setTaskSprint: (id: string, sprint: SprintOption | null) => Promise<void>;
   moveTask: (taskId: string, newStatus: TaskStatus) => Promise<TaskFieldUndo | null>;
   moveTaskToStage: (taskId: string, stageId: string) => Promise<TaskStageUndo | null>;
   moveTaskToProject: (taskId: string, projectId: string) => Promise<TaskProjectUndo | null>;
@@ -875,6 +879,39 @@ async function changeTaskRelease(
     .catch(() => null);
   get().bumpTasksVersion();
   return { taskId: id, field: 'tags', before, after };
+}
+
+// В задаче статус спринта хранится сырым статусом портала, как его отдаёт $lookup списка.
+const SPRINT_RAW_STATUS: Record<SprintOption['status'], string> = {
+  planned: '2',
+  active: '3',
+  completed: '5',
+};
+
+async function changeTaskSprint(get: () => KanbanStore, id: string, sprint: SprintOption | null) {
+  const current =
+    get().tasks.find((task) => task.id === id) || get().allTasks.find((task) => task.id === id);
+  if (!current) return;
+  const response = await fetch('/api/sprints', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'moveTask', taskId: id, to: sprint?.id || 'backlog' }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(data?.message || data?.error || t('Не удалось изменить спринт задачи'));
+  get().rememberTask({
+    ...current,
+    tags: withSprintTag(current.tags || [], sprint?.id || null),
+    sprintId: sprint?.id,
+    sprintName: sprint?.name,
+    sprintStatus: sprint ? SPRINT_RAW_STATUS[sprint.status] : undefined,
+    updatedDate: new Date().toISOString(),
+  });
+  await get()
+    .loadTaskById(id)
+    .catch(() => null);
+  get().bumpTasksVersion();
 }
 
 type MoveTaskToProject = KanbanStore['moveTaskToProject'];
@@ -1655,6 +1692,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
 
   setTaskRelease: (id, releaseId) =>
     enqueueTaskMutation(id, () => changeTaskRelease(set, get, id, releaseId)),
+
+  setTaskSprint: (id, sprint) => enqueueTaskMutation(id, () => changeTaskSprint(get, id, sprint)),
 
   undoTaskField: async (taskId, undo) => {
     const current = findTaskCopy(get(), taskId);

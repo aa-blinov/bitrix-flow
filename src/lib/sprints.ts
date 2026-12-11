@@ -27,6 +27,7 @@ import {
   withSprintTag,
   type Sprint,
   type SprintBoard,
+  type SprintOption,
   type TaskSize,
   type TaskPrio,
   type TaskKind,
@@ -596,6 +597,44 @@ async function fetchProjectMirror(call: Call, memberId: string, projectId?: stri
   invalidateTaskMirrorVersion(memberId);
   const { transitionDiscoveryBackfill } = await import('./task-mirror');
   await transitionDiscoveryBackfill(memberId, tasks);
+}
+
+// Окну задачи нужен только выбор недели. Доска здесь не годится: она перебирает зеркало
+// всех задач и права в портале. Проверка доступа к задачам тоже не нужна: группа
+// спринтов открытая, и ensureGlobalSprintGroup добавляет в неё человека.
+export async function listSprintOptions(
+  call: Call,
+  memberId: string,
+  userId = memberId,
+): Promise<SprintOption[]> {
+  const groupId = await ensureGlobalSprintGroup(call, userId, memberId);
+  const { db, stages } = await taskMirrorStages(memberId, { includeService: true });
+  const rows = (await db
+    .collection('task_mirror')
+    .aggregate([
+      ...stages,
+      { $match: { isSprintTask: true, groupId } },
+      { $project: { _id: 0, taskId: 1, title: 1, rawStatus: 1, planStart: 1 } },
+    ])
+    .toArray()) as unknown as Pick<
+    SprintMirrorRow,
+    'taskId' | 'title' | 'rawStatus' | 'planStart'
+  >[];
+  const statusOrder = { active: 0, planned: 1, completed: 2 };
+  return rows
+    .map((row) => ({
+      id: String(row.taskId),
+      name: String(row.title || ''),
+      status: sprintStatus(String(row.rawStatus || '1')),
+      start: row.planStart ? String(row.planStart) : '',
+    }))
+    .sort(
+      (a, b) =>
+        statusOrder[a.status] - statusOrder[b.status] ||
+        a.start.localeCompare(b.start) ||
+        a.id.localeCompare(b.id, undefined, { numeric: true }),
+    )
+    .map(({ id, name, status }) => ({ id, name, status }));
 }
 
 export async function loadSprintBoard(

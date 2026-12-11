@@ -4,6 +4,7 @@ import {
   SprintError,
   completeSprint,
   createSprint,
+  listSprintOptions,
   loadSprintBoard,
   loadMySprint,
   moveTask,
@@ -40,6 +41,17 @@ export function GET(req: NextRequest) {
   if (scope.error) return Promise.resolve(bad(scope.error));
   return withMessenger(req, async (rawCall, memberId, userId, person) => {
     const call = rawCall as Call;
+    if (req.nextUrl.searchParams.get('options') === '1') {
+      try {
+        return NextResponse.json({ sprints: await listSprintOptions(call, memberId, userId) });
+      } catch (error) {
+        if (!(error instanceof SprintError)) throw error;
+        return NextResponse.json(
+          { error: error.portalCode, message: error.message },
+          { status: error.status },
+        );
+      }
+    }
     if (req.nextUrl.searchParams.get('mine') === '1')
       return NextResponse.json(
         await loadMySprint(call, memberId, userId, person.user.role === 'admin'),

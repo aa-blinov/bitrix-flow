@@ -9,6 +9,7 @@ import {
   completeSprint,
   createSprint,
   ensureGlobalSprintGroup,
+  listSprintOptions,
   loadSprintBoard,
   loadMySprint,
   moveTask,
@@ -480,6 +481,47 @@ describe('loadMySprint', () => {
 
     expect(board.sprints[0].canManage).toBe(false);
     expect(adminBoard.sprints[0].canManage).toBe(true);
+  });
+});
+
+describe('listSprintOptions', () => {
+  it('отдаёт недели служебной группы без доски: активная, план по дате, завершённые', async () => {
+    let pipeline: Record<string, unknown>[] = [];
+    taskMirrorStages.mockResolvedValue({
+      db: {
+        collection: () => ({
+          aggregate: (stages: Record<string, unknown>[]) => {
+            pipeline = stages;
+            return {
+              toArray: async () => [
+                row({ taskId: '30', title: 'Неделя 3', rawStatus: '2', planStart: '2026-12-21' }),
+                row({ taskId: '10', title: 'Неделя 1', rawStatus: '5', planStart: '2026-12-07' }),
+                row({ taskId: '20', title: 'Неделя 2', rawStatus: '3', planStart: '2026-12-14' }),
+                row({ taskId: '40', title: 'Неделя 4', rawStatus: '1', planStart: '2026-12-28' }),
+              ],
+            };
+          },
+        }),
+      },
+      stages: [],
+    });
+    const call = vi.fn(async (method: string) => {
+      if (method === 'sonet_group.get') return [{ ID: '99', KEYWORDS: 'bitrixflow:sprints' }];
+      if (method === 'sonet_group.user.get') return [{ USER_ID: '704' }];
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    const options = await listSprintOptions(call as unknown as Call, 'options-installation', '704');
+
+    expect(pipeline).toContainEqual({ $match: { isSprintTask: true, groupId: '99' } });
+    expect(options).toEqual([
+      { id: '20', name: 'Неделя 2', status: 'active' },
+      { id: '30', name: 'Неделя 3', status: 'planned' },
+      { id: '40', name: 'Неделя 4', status: 'planned' },
+      { id: '10', name: 'Неделя 1', status: 'completed' },
+    ]);
+    // Список для окна задачи не перебирает задачи портала: это делает только доска.
+    expect(call.mock.calls.map(([method]) => method)).not.toContain('tasks.task.list');
   });
 });
 

@@ -106,6 +106,52 @@ describe('Discovery store mutations', () => {
     expect(useKanbanStore.getState().tasks[0].tags).toEqual(['sprint:7', 'P1', 'release:2']);
   });
 
+  it('переносит задачу в спринт через API спринтов и сохраняет тег релиза', async () => {
+    useKanbanStore.setState({ tasks: [task(['release:1', 'P1', 'M'])], allTasks: [] });
+    let body = '';
+    global.fetch = vi.fn(async (url: any, init: any) => {
+      if (String(url).includes('/api/sprints')) {
+        body = String(init?.body || '');
+        return {
+          ok: true,
+          json: async () => ({ taskId: '1', sprintId: '7', moved: true }),
+        } as Response;
+      }
+      return { ok: false, json: async () => ({ error: 'READ_FAILED' }) } as Response;
+    }) as any;
+
+    await useKanbanStore
+      .getState()
+      .setTaskSprint('1', { id: '7', name: 'Неделя 50', status: 'active' });
+
+    expect(JSON.parse(body)).toEqual({ action: 'moveTask', taskId: '1', to: '7' });
+    expect(useKanbanStore.getState().tasks[0]).toMatchObject({
+      tags: ['release:1', 'P1', 'M', 'sprint:7'],
+      sprintId: '7',
+      sprintName: 'Неделя 50',
+      sprintStatus: '3',
+    });
+  });
+
+  it('возвращает задачу в бэклог и не трогает теги при отказе портала', async () => {
+    useKanbanStore.setState({ tasks: [task(['sprint:7', 'XL'])], allTasks: [] });
+    let body = '';
+    global.fetch = vi.fn(async (url: any, init: any) => {
+      body = String(init?.body || '');
+      return {
+        ok: false,
+        json: async () => ({ error: 'XL_NOT_PLANNABLE', message: 'XL в спринт не попадает' }),
+      } as Response;
+    }) as any;
+
+    await expect(useKanbanStore.getState().setTaskSprint('1', null)).rejects.toThrow(
+      'XL в спринт не попадает',
+    );
+
+    expect(JSON.parse(body)).toEqual({ action: 'moveTask', taskId: '1', to: 'backlog' });
+    expect(useKanbanStore.getState().tasks[0].tags).toEqual(['sprint:7', 'XL']);
+  });
+
   it('changes priority from the fresh tag list, preserving a newer Discovery status', async () => {
     useKanbanStore.setState({ tasks: [task(['discovery:initiative', 'P2', 'M'])], allTasks: [] });
     let updateBody = '';
