@@ -1590,8 +1590,8 @@ export const EN: Record<string, string> = {
   'Что считает виджет': 'What this widget counts',
   'На какой вопрос отвечает': 'What question it answers',
   'Новое: дашборды': 'New: dashboards',
-  'Сроки, просрочка, часы и поток задач на одном экране, по клику на число открываются задачи. Раздел «Контроль» в меню слева.':
-    'Deadlines, overdue tasks, hours and task flow on one screen; click a number to open the tasks. Find it under Control in the left menu.',
+  'Сроки, просрочка, часы и поток задач на одном экране, по клику на число открываются задачи. Раздел «Контроль» в меню.':
+    'Deadlines, overdue tasks, hours and task flow on one screen; click a number to open the tasks. Find it under Control in the menu.',
   'Открыть дашборды': 'Open dashboards',
   'Выберите дашборд во вкладках. Под вкладками написано, на какой вопрос он отвечает.':
     'Pick a dashboard in the tabs. The line under the tabs says what question it answers.',

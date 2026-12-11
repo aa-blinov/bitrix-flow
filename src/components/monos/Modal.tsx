@@ -192,7 +192,9 @@ export function Modal({
         ) : null}
 
         {title ? (
-          <h2 id={titleId} className={cn('pr-10', FONT.dialogTitle)}>
+          // Запас под крестик: на телефоне кнопка 44px (touch), на десктопе 28px.
+          // pr-10 на телефоне не хватило, и конец длинного заголовка уезжал под крестик.
+          <h2 id={titleId} className={cn(showClose && 'pr-16 sm:pr-12', FONT.dialogTitle)}>
             {title}
           </h2>
         ) : null}
