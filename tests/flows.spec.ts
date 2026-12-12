@@ -494,6 +494,50 @@ test('доска проекта раскладывает задачи по ко�
   await expect(page).toHaveScreenshot('board.png', { mask: [page.locator('time')] });
 });
 
+test(
+  'телефон: колонки доски проекта едут вбок свайпом',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'mobile',
+      'на десктопе доска едет колесом, это проверяет отдельный тест',
+    );
+    await page.goto('/projects/10');
+    await settle(page);
+    await expect(page.getByRole('heading', { name: 'Бэклог', level: 2 })).toBeVisible();
+    const board = page
+      .locator('[data-stage]')
+      .first()
+      .locator('xpath=ancestor::*[contains(@class,"overflow-x-auto")][1]');
+    expect(await board.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await board.evaluate((el) => el.scrollLeft)).toBe(0);
+
+    // Свайп начинаем на карточке: именно с неё рука трогает доску на телефоне.
+    const card = page.locator('[data-task-id]').first();
+    const cardBox = await card.boundingBox();
+    expect(cardBox).toBeTruthy();
+    const startX = cardBox!.x + cardBox!.width - 40;
+    const startY = cardBox!.y + cardBox!.height / 2;
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: startX, y: startY, id: 1 }],
+    });
+    for (let i = 1; i <= 12; i++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: startX - (240 * i) / 12, y: startY, id: 1 }],
+      });
+      await page.waitForTimeout(25);
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await session.detach().catch(() => {});
+    await page.waitForTimeout(600);
+    expect(await board.evaluate((el) => el.scrollLeft)).toBeGreaterThan(50);
+    await expect(page.getByRole('heading', { name: 'В работе', level: 2 })).toBeVisible();
+  },
+);
+
 test('доска: карточка открывается панелью и листается j/k', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');
   await page.goto('/projects/10');

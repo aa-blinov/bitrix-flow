@@ -1206,62 +1206,122 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
       {(!boardReady || isMobile === null || (isLoading && !filteredTasks.length)) && (
         <LoadingState className="flex-1" />
       )}
-      {/* На телефоне горизонтальный скролл колонок неудобен: показываем
-          вертикальные секции по фазам, перенос — из меню карточки. */}
+      {/* На телефоне колонки едут вбок свайпом, как в «Моём плане»: следующая
+          колонка выглядывает краем и прилипает по snap. Вертикальная стопка секций
+          прятала соседние фазы под длинной прокруткой всей страницы. */}
       {isMobile === true && boardReady && (!isLoading || filteredTasks.length > 0) && (
-        <div className="flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
-          {!filteredTasks.length && !boardError && (
-            <EmptyState
-              icon={<Search size={28} strokeWidth={1.7} />}
-              title={t('Нет задач')}
-              description={
-                activeFiltersCount > 0 || taskSearch
-                  ? t('По выбранным фильтрам ничего не найдено.')
-                  : t('Здесь пока пусто — создайте первую задачу.')
-              }
-              actions={
-                activeFiltersCount > 0 || taskSearch ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setTaskFilters(EMPTY_FILTERS);
-                      setTaskSearch('');
-                    }}
-                  >
-                    {t('Сбросить фильтры')}
-                  </Button>
-                ) : undefined
-              }
-            />
-          )}
-          {allStages.map((stage) => {
-            const colTasks = tasksByStage.get(stage.id) || [];
-            const hasMore = (stagePages[stage.id]?.next ?? null) !== null;
-            const isRest = stage.id === REST_STAGES_COLUMN;
-            if (!colTasks.length && !hasMore) return null;
+        <>
+          {!filteredTasks.length && !boardError ? (
+            <div className="px-4 py-4">
+              <EmptyState
+                icon={<Search size={28} strokeWidth={1.7} />}
+                title={t('Нет задач')}
+                description={
+                  activeFiltersCount > 0 || taskSearch
+                    ? t('По выбранным фильтрам ничего не найдено.')
+                    : t('Здесь пока пусто — создайте первую задачу.')
+                }
+                actions={
+                  activeFiltersCount > 0 || taskSearch ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setTaskFilters(EMPTY_FILTERS);
+                        setTaskSearch('');
+                      }}
+                    >
+                      {t('Сбросить фильтры')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : null}
+          <div className="flex gap-3 overflow-x-auto overscroll-x-contain bg-canvas px-4 py-4">
+            {allStages.map((stage) => {
+              const colTasks = tasksByStage.get(stage.id) || [];
+              const hasMore = (stagePages[stage.id]?.next ?? null) !== null;
+              const isRest = stage.id === REST_STAGES_COLUMN;
+              if (!colTasks.length && !hasMore) return null;
 
-            return (
-              <Card key={stage.id} padding="none" data-stage={stage.id} className="bg-surface-2">
-                <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-                  <div
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      isRest ? 'bg-ink-muted' : getStageDotColor(stage.color)
-                    }`}
-                  />
-                  <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-ink">
-                    {isRest ? t('Остальные фазы') : stage.name}
-                  </h2>
-                  <span className="shrink-0 whitespace-nowrap text-xs text-ink-faint">
-                    {colTasks.length}
-                    {/* Дробь только пока колонка догружается: «1 / 1» повторяло само себя. */}
-                    {(stagePages[stage.id]?.total ?? 0) > colTasks.length
-                      ? ` / ${stagePages[stage.id].total}`
-                      : ''}
-                  </span>
+              return (
+                <Card
+                  key={stage.id}
+                  padding="none"
+                  data-stage={stage.id}
+                  className="flex max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] w-[85vw] max-w-80 shrink-0 flex-col bg-surface-2"
+                >
+                  <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
+                    <div
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        isRest ? 'bg-ink-muted' : getStageDotColor(stage.color)
+                      }`}
+                    />
+                    <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-ink">
+                      {isRest ? t('Остальные фазы') : stage.name}
+                    </h2>
+                    <span className="shrink-0 whitespace-nowrap text-xs text-ink-faint">
+                      {colTasks.length}
+                      {/* Дробь только пока колонка догружается: «1 / 1» повторяло само себя. */}
+                      {(stagePages[stage.id]?.total ?? 0) > colTasks.length
+                        ? ` / ${stagePages[stage.id].total}`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
+                    {colTasks.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
+                        onDragStart={handleDragStart}
+                        isDragging={draggedTask === task.id}
+                        stages={allStages}
+                        onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
+                        onClick={() => {
+                          useKanbanStore.getState().rememberTask(task);
+                          void openTask(task.id);
+                        }}
+                      />
+                    ))}
+                    {hasMore && (
+                      <Button
+                        variant="quiet"
+                        size="md"
+                        full
+                        disabled={stagePages[stage.id]?.loading}
+                        onClick={() =>
+                          void (isRest
+                            ? loadStagePage(
+                                REST_STAGES_COLUMN,
+                                stagePages[REST_STAGES_COLUMN]?.next || 0,
+                                false,
+                                stageRequestVersion.current,
+                                restStageIds,
+                              )
+                            : loadStagePage(stage.id, stagePages[stage.id]?.next || 0))
+                        }
+                      >
+                        {stagePages[stage.id]?.loading ? t('Загружаем…') : t('Показать ещё')}
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+            {orphanTasks.length > 0 && (
+              <Card
+                padding="none"
+                className="flex max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] w-[85vw] max-w-80 shrink-0 flex-col border-dashed bg-surface-2 opacity-80"
+              >
+                <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
+                  <div className="h-2 w-2 rounded-full bg-ink-muted" />
+                  <h2 className="flex-1 text-sm font-bold text-ink">{t('Без фазы')}</h2>
+                  <span className="text-xs text-ink-faint">{orphanTasks.length}</span>
                 </div>
-                <div className="space-y-1.5 p-2">
-                  {colTasks.map((task) => (
+                <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
+                  {orphanTasks.map((task) => (
                     <TaskCard
                       key={task.id}
                       task={task}
@@ -1276,58 +1336,11 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                       }}
                     />
                   ))}
-                  {hasMore && (
-                    <Button
-                      variant="quiet"
-                      size="md"
-                      full
-                      disabled={stagePages[stage.id]?.loading}
-                      onClick={() =>
-                        void (isRest
-                          ? loadStagePage(
-                              REST_STAGES_COLUMN,
-                              stagePages[REST_STAGES_COLUMN]?.next || 0,
-                              false,
-                              stageRequestVersion.current,
-                              restStageIds,
-                            )
-                          : loadStagePage(stage.id, stagePages[stage.id]?.next || 0))
-                      }
-                    >
-                      {stagePages[stage.id]?.loading ? t('Загружаем…') : t('Показать ещё')}
-                    </Button>
-                  )}
                 </div>
               </Card>
-            );
-          })}
-          {orphanTasks.length > 0 && (
-            <Card padding="none" className="border-dashed bg-surface-2 opacity-80">
-              <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-                <div className="h-2 w-2 rounded-full bg-ink-muted" />
-                <h2 className="flex-1 text-sm font-bold text-ink">{t('Без фазы')}</h2>
-                <span className="text-xs text-ink-faint">{orphanTasks.length}</span>
-              </div>
-              <div className="space-y-1.5 p-2">
-                {orphanTasks.map((task) => (
-                  <TaskCard
-                    key={task.id}
-                    task={task}
-                    avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
-                    onDragStart={handleDragStart}
-                    isDragging={draggedTask === task.id}
-                    stages={allStages}
-                    onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
-                    onClick={() => {
-                      useKanbanStore.getState().rememberTask(task);
-                      void openTask(task.id);
-                    }}
-                  />
-                ))}
-              </div>
-            </Card>
-          )}
-        </div>
+            )}
+          </div>
+        </>
       )}
       <div
         hidden={!boardReady || (isLoading && !filteredTasks.length) || isMobile !== false}
