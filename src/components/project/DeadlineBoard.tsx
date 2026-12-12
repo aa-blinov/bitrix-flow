@@ -127,7 +127,7 @@ export default function DeadlineBoard({
                       <span className="line-clamp-2">{task.title}</span>
                       <TaskTypePriority tags={task.tags} className="mt-1" />
                       <span className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-soft">
-                        <span className="truncate">{task.assigneeName || t('Не назначен')}</span>
+                        <span className="min-w-0">{task.assigneeName || t('Не назначен')}</span>
                         {task.dueDate && (
                           <span
                             className={`shrink-0 ${bucket === 'overdue' ? 'text-danger-text' : ''}`}

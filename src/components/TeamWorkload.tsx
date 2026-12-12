@@ -588,11 +588,9 @@ export default function TeamWorkload() {
                       <div className="z-[2] flex min-w-0 items-center gap-2 border-r border-line bg-surface px-4 py-3 sm:sticky sm:left-0">
                         <UserAvatar user={assignee} />
                         <div className="min-w-0">
-                          {/* Имя обрезается колонкой — полное показываем подсказкой. */}
-                          <span
-                            className="block truncate text-sm font-medium"
-                            title={assignee.name}
-                          >
+                          {/* Имя переносится на вторую строку: обрезка в узкой липкой колонке
+                              прятала фамилию, а именно по ней строку и ищут при прокрутке дней. */}
+                          <span className="block text-sm leading-snug font-medium">
                             {assignee.name}
                           </span>
                           {/* На телефоне колонка 150px: строка в одну линию вылезала поверх

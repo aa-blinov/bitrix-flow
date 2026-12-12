@@ -319,7 +319,9 @@ function ViewerMedia({ item, onClose }: { item: ViewerItem; onClose: () => void 
                 ready
                   ? {
                       aspectRatio: `${natural.width} / ${natural.height}`,
-                      width: `min(calc(100cqw * ${zoom}), calc(100cqh * ${zoom} * ${ratio}), calc(${natural.width}px * ${zoom}))`,
+                      // Кадр вписывается в экран и для мелких картинок: потолок в натуральную
+                      // ширину оставлял скриншот или мелкое фото точкой в центре просмотрщика.
+                      width: `min(calc(100cqw * ${zoom}), calc(100cqh * ${zoom} * ${ratio}))`,
                     }
                   : undefined
               }
