@@ -39,7 +39,9 @@ export function Checkbox({
     <label
       htmlFor={fieldId}
       className={cn(
-        'group inline-flex min-h-6 select-none items-center gap-2.5 max-sm:min-h-11 touch:min-h-11',
+        // min-w-11: одиночная галка без подписи иначе остаётся полосой 16px шириной,
+        // по которой пальцем не попасть, хотя высотой строка уже 44px.
+        'group inline-flex min-h-6 min-w-11 select-none items-center justify-center gap-2.5 max-sm:min-h-11 touch:min-h-11',
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         className,
       )}

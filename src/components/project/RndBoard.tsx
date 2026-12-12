@@ -231,7 +231,7 @@ export default function RndBoard() {
           <Spinner size="sm" /> {t('Загружаем R&D…')}
         </div>
       ) : tasks.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center p-6">
+        <div className="px-4 pt-8 sm:px-6">
           <Notice>
             {t('В очереди R&D пока нет задач. Создайте первую или переведите инициативу в R&D.')}
           </Notice>

@@ -192,9 +192,15 @@ export default function ProjectGantt({
                 style={{ height: ROW }}
                 className="block w-full truncate border-b border-line px-3 text-left text-sm text-ink hover:bg-surface-2"
               >
-                {projectId === 'all' && task.projectName
-                  ? `${task.projectName} · ${task.title}`
-                  : task.title}
+                {projectId === 'all' && task.projectName ? (
+                  <>
+                    {/* На телефоне колонка названий узкая: префикс проекта съедал всё место, оставляя обрезанное имя проекта вместо названия задачи. */}
+                    <span className="max-sm:hidden">{task.projectName} · </span>
+                    {task.title}
+                  </>
+                ) : (
+                  task.title
+                )}
               </button>
             ))}
           </div>

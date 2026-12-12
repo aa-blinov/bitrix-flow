@@ -268,7 +268,7 @@ export const EN: Record<string, string> = {
   'Добавить тег': 'Add tag',
   'Добавить тег…': 'Add tag…',
   'Добавить участника': 'Add member',
-  'Добавить участника (от двух букв)': 'Add member (from two letters)',
+  'Добавить участника…': 'Add member…',
   'Доступ приложения к порталу истёк. Откройте приложение из Битрикс24 заново.':
     "The app's access to the portal has expired. Open the app from Bitrix24 again.",
   'Есть срок': 'Has due date',

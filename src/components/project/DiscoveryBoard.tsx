@@ -365,6 +365,8 @@ export default function DiscoveryBoard() {
               ...projects.map((project) => ({ value: project.id, label: project.name })),
             ]}
           />
+          {/* Обновление сразу за поиском: в конце строки на телефоне оно оставалось сиротой на отдельной строке. */}
+          <RefreshButton onRefresh={load} busy={loading} />
           <SelectField
             variant="boxed"
             size="sm"
@@ -395,7 +397,6 @@ export default function DiscoveryBoard() {
           >
             {t('R&D')}
           </Link>
-          <RefreshButton onRefresh={load} busy={loading} />
         </div>
       </div>
 
@@ -404,7 +405,7 @@ export default function DiscoveryBoard() {
           <Spinner size="sm" /> {t('Загружаем Discovery…')}
         </div>
       ) : total === 0 && !Object.values(columns).some((column) => column.error) ? (
-        <div className="flex flex-1 items-center justify-center p-6">
+        <div className="px-4 pt-8 sm:px-6">
           <Notice>
             {t(
               'В Discovery пока нет задач. Создайте первую или выберите статус в карточке задачи.',

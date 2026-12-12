@@ -122,7 +122,9 @@ export default function TaskFilterBar({
         <div
           className={`${stacked ? 'flex flex-wrap gap-2' : 'flex items-center gap-1.5'} ${
             scrollOnMobile
-              ? 'max-sm:w-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1 [&>*]:shrink-0'
+              ? // Пресеты делят строку с кнопкой «Фильтр»: контейнер тянется и крутится вбок,
+                // а w-full уводил кнопку на вторую строку даже когда пресеты влезали целиком.
+                'max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1 [&>*]:shrink-0'
               : ''
           }`}
         >

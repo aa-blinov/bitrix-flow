@@ -387,7 +387,7 @@ export function ChatSettingsModal({
             <SearchField
               id="chat-settings-add"
               label={t('Добавить участника')}
-              placeholder={t('Добавить участника (от двух букв)')}
+              placeholder={t('Добавить участника…')}
               size="sm"
               value={query}
               onChange={setQuery}
