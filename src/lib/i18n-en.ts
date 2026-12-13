@@ -1067,7 +1067,7 @@ export const EN: Record<string, string> = {
   'Неделя B': 'Week B',
   Показатель: 'Metric',
   'Готово задач': 'Tasks done',
-  'Задач: {0} из {1}, часов: {2} из {3}': 'Tasks: {0} of {1}, hours: {2} of {3}',
+  'Часы: {0} из {1}': 'Hours: {0} of {1}',
   'Часы считаются по размерам задач, у завершённых недель по замороженной карте.':
     'Hours come from task sizes; completed weeks use the frozen hours map.',
   'Задача сразу попадёт в «{0}»': 'The task goes straight into "{0}"',

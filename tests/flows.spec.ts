@@ -5249,7 +5249,8 @@ test('спринты: история показывает часы недели 
 
   const history = page.getByRole('region', { name: 'История недель' });
   // В свёрнутой строке уже видно, сколько сделано из плана.
-  await expect(history).toContainText('Задач: 2 из 2, часов: 24 из 24');
+  await expect(history).toContainText('Задачи: 2 из 2');
+  await expect(history).toContainText('Часы: 24 из 24');
 
   await history.locator('summary').filter({ hasText: 'Неделя 01.12' }).click();
   await expect(history).toContainText('Итог: Закрыли отчёт и ленту');

@@ -2,12 +2,13 @@
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Copy, GripVertical } from 'lucide-react';
+import { ChevronDown, CircleCheck, Copy, GripVertical, RotateCcw } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Checkbox } from '@/components/monos/Checkbox';
+import { Chip } from '@/components/monos/Chip';
 import { DateField } from '@/components/monos/DateField';
 import { Modal } from '@/components/monos/Modal';
 import { Notice } from '@/components/monos/Notice';
@@ -30,6 +31,7 @@ import { mapBxPriority } from '@/lib/bitrix24';
 import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { dateFormat, t } from '@/lib/i18n';
 import { mapBitrixTaskStatus } from '@/lib/task-status';
+import { cn } from '@/lib/utils';
 import type { BxTask } from '@/types/bitrix';
 import {
   SIZE_HOURS,
@@ -653,6 +655,136 @@ function SprintCompare({ sprints }: { sprints: Sprint[] }) {
         <p className="text-xs text-ink-soft">
           {t('Часы считаются по размерам задач, у завершённых недель по замороженной карте.')}
         </p>
+      </div>
+    </details>
+  );
+}
+
+// Завершённая неделя в истории: сводка в шапке карточки, прогресс и задачи внутри.
+// История должна читаться как лента итогов, а не как сырой перечень строк.
+function SprintHistoryCard({
+  sprint,
+  busy,
+  onReopen,
+  onOpen,
+}: {
+  sprint: Sprint;
+  busy: boolean;
+  onReopen: (sprint: Sprint) => void;
+  onOpen: (taskId: string) => void;
+}) {
+  const canManage = sprint.canManage === true;
+  const taskLabel = t('Задачи: {0} из {1}', sprint.stats.done, sprint.stats.tasks);
+  const hoursLabel = t(
+    'Часы: {0} из {1}',
+    round(sprint.stats.doneHours),
+    round(sprint.stats.plannedHours),
+  );
+  const tasksDone = sprint.stats.tasks > 0 && sprint.stats.done >= sprint.stats.tasks;
+  const hoursDone =
+    sprint.stats.plannedHours > 0 && sprint.stats.doneHours >= sprint.stats.plannedHours;
+  return (
+    <details className="group rounded-ui border border-line bg-surface p-3">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 [&::-webkit-details-marker]:hidden">
+        <ChevronDown
+          className="h-4 w-4 shrink-0 text-ink-faint transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{sprint.name}</span>
+        <Badge tone="success" dot>
+          {statusLabel().completed}
+        </Badge>
+        {range(sprint) && <span className="text-xs text-ink-soft">{range(sprint)}</span>}
+        <span className="text-xs tabular-nums text-ink-faint">{taskLabel}</span>
+      </summary>
+      <div className="mt-3 space-y-3 border-t border-line pt-3">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs text-ink-soft">{taskLabel}</p>
+            <Progress
+              value={sprint.stats.done}
+              max={sprint.stats.tasks}
+              label={taskLabel}
+              showValue
+              size="sm"
+              tone={tasksDone ? 'success' : 'accent'}
+            />
+          </div>
+          <div>
+            <p className="mb-1 text-xs text-ink-soft">{hoursLabel}</p>
+            <Progress
+              value={sprint.stats.doneHours}
+              max={sprint.stats.plannedHours}
+              label={hoursLabel}
+              showValue
+              size="sm"
+              tone={hoursDone ? 'success' : 'accent'}
+            />
+          </div>
+        </div>
+        {sprint.goal && (
+          <p className="text-sm text-ink-soft">
+            <span className="font-bold text-ink">{t('Цель недели')}: </span>
+            {sprint.goal}
+          </p>
+        )}
+        {sprint.result && (
+          <p className="rounded-ui bg-canvas p-2 text-sm text-ink">
+            {t('Итог: {0}', sprint.result)}
+          </p>
+        )}
+        {sprint.tasks.length > 0 && (
+          <ul className="max-h-64 space-y-1 overflow-y-auto">
+            {sprint.tasks.map((task) => (
+              <li key={task.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(task.id)}
+                  className="flex w-full items-center gap-2 rounded-ui px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+                >
+                  {task.done ? (
+                    <CircleCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                  ) : (
+                    <span
+                      className="h-4 w-4 shrink-0 rounded-full border border-line"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 truncate',
+                      task.done ? 'text-ink-soft line-through' : 'text-ink',
+                    )}
+                  >
+                    {taskTitle(task)}
+                  </span>
+                  {task.size && (
+                    <Chip size="sm" className="shrink-0">
+                      {task.size === 'XL' ? 'XL' : `${task.size} · ${hours(task.sizeHours)}`}
+                    </Chip>
+                  )}
+                  {task.responsibleName && (
+                    <span className="hidden shrink-0 text-xs text-ink-faint sm:inline">
+                      {task.responsibleName}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex justify-end border-t border-line pt-2">
+          <Button
+            size="sm"
+            variant="quiet"
+            disabled={busy || !canManage}
+            title={canManage ? undefined : t('Управлять неделей может только администратор')}
+            onClick={() => onReopen(sprint)}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('Вернуть из завершённых')}
+          </Button>
+        </div>
       </div>
     </details>
   );
@@ -3421,56 +3553,13 @@ export default function ProjectSprints({
                   <>
                     <SprintCompare sprints={completed} />
                     {completed.map((sprint) => (
-                      <details
+                      <SprintHistoryCard
                         key={sprint.id}
-                        className="rounded-ui border border-line bg-surface p-3"
-                      >
-                        <summary className="cursor-pointer text-sm font-medium text-ink">
-                          {sprint.name} · {statusLabel().completed} · {range(sprint)} ·{' '}
-                          {t(
-                            'Задач: {0} из {1}, часов: {2} из {3}',
-                            sprint.stats.done,
-                            sprint.stats.tasks,
-                            sprint.stats.doneHours,
-                            sprint.stats.plannedHours,
-                          )}
-                        </summary>
-                        {sprint.goal && <p className="mt-2 text-sm text-ink-soft">{sprint.goal}</p>}
-                        {sprint.result && (
-                          <p className="mt-2 text-sm text-ink">{t('Итог: {0}', sprint.result)}</p>
-                        )}
-                        <div className="mt-2">
-                          <Button
-                            size="sm"
-                            variant="quiet"
-                            disabled={busy || sprint.canManage !== true}
-                            title={
-                              sprint.canManage !== true
-                                ? t('Управлять неделей может только администратор')
-                                : undefined
-                            }
-                            onClick={() => void reopenCompleted(sprint)}
-                          >
-                            {t('Вернуть из завершённых')}
-                          </Button>
-                        </div>
-                        <ul className="mt-2 space-y-1 text-sm text-ink-soft">
-                          {sprint.tasks.map((task) => (
-                            <li key={task.id}>
-                              <button
-                                type="button"
-                                onClick={() => void open(task.id)}
-                                className="text-left hover:underline"
-                              >
-                                {taskTitle(task)}
-                              </button>
-                              {task.size
-                                ? ` · ${task.size === 'XL' ? 'XL' : `${task.size} (${hours(task.sizeHours)})`}`
-                                : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
+                        sprint={sprint}
+                        busy={busy}
+                        onReopen={(item) => void reopenCompleted(item)}
+                        onOpen={(taskId) => void open(taskId)}
+                      />
                     ))}
                   </>
                 ) : (
