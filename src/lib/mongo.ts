@@ -141,6 +141,16 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
   }
 }
 
+/** Запись кэша как есть, в том числе просроченную: для stale-while-revalidate. */
+export async function cacheGetEntry<T>(key: string): Promise<CachedItem<T> | null> {
+  try {
+    const database = await getDb();
+    return await database.collection<CachedItem<T>>('cache').findOne({ key });
+  } catch {
+    return null;
+  }
+}
+
 export async function cacheSet<T>(key: string, data: T, ttlSeconds: number): Promise<void> {
   try {
     const database = await getDb();

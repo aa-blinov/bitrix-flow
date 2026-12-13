@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet } from './mongo';
+import { cacheGetEntry, cacheSet } from './mongo';
 import { SprintError } from './sprints';
 import type { Call } from './sprints';
 
@@ -90,15 +90,7 @@ async function computeAndCache(key: string, call: Call): Promise<Set<string>> {
   return ids;
 }
 
-export async function accessibleSprintTaskIds(
-  call: Call,
-  memberId: string,
-  userId: string,
-): Promise<Set<string>> {
-  const key = `sprint-acl:${memberId}:${userId}`;
-  const cached = await cacheGet<string[]>(key);
-  if (cached !== null) return new Set(cached);
-
+function refresh(key: string, call: Call): Promise<Set<string>> {
   const pending = inflight.get(key);
   if (pending) return pending;
   const job = computeAndCache(key, call)
@@ -108,4 +100,22 @@ export async function accessibleSprintTaskIds(
     .finally(() => inflight.delete(key));
   inflight.set(key, job);
   return job;
+}
+
+export async function accessibleSprintTaskIds(
+  call: Call,
+  memberId: string,
+  userId: string,
+): Promise<Set<string>> {
+  const key = `sprint-acl:${memberId}:${userId}`;
+  const entry = await cacheGetEntry<string[]>(key);
+  if (entry && entry.expiresAt > new Date()) return new Set(entry.data);
+  if (entry) {
+    // Просроченный список лучше, чем ждать полный пересчёт: доступы меняются редко,
+    // а экран спринтов из-за них выглядел зависшим. Свежий список досчитаем в фоне;
+    // его сбой не роняет показ по устаревшему списку.
+    void refresh(key, call).catch(() => {});
+    return new Set(entry.data);
+  }
+  return refresh(key, call);
 }

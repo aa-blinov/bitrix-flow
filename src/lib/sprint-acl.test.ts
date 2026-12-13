@@ -2,37 +2,58 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { accessibleSprintTaskIds } from './sprint-acl';
 import { SprintError, type Call } from './sprints';
 
-const { cacheGet, cacheSet } = vi.hoisted(() => ({
-  cacheGet: vi.fn(),
+const { cacheGetEntry, cacheSet } = vi.hoisted(() => ({
+  cacheGetEntry: vi.fn(),
   cacheSet: vi.fn(),
 }));
 
 vi.mock('./mongo', () => ({
-  cacheGet,
+  cacheGetEntry,
   cacheSet,
   getDb: vi.fn(),
 }));
+
+const freshEntry = (data: string[]) => ({
+  key: 'k',
+  data,
+  expiresAt: new Date(Date.now() + 60_000),
+});
+const staleEntry = (data: string[]) => ({
+  key: 'k',
+  data,
+  expiresAt: new Date(Date.now() - 60_000),
+});
 
 const portalCall = () => vi.fn() as unknown as Call & ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  cacheGet.mockResolvedValue(null);
+  cacheGetEntry.mockResolvedValue(null);
   cacheSet.mockResolvedValue(undefined);
 });
 
 describe('accessibleSprintTaskIds', () => {
   it('на попадании в кэш не вызывает портал', async () => {
-    cacheGet.mockResolvedValue(['1', '2']);
+    cacheGetEntry.mockResolvedValue(freshEntry(['1', '2']));
     const call = portalCall();
 
     await expect(accessibleSprintTaskIds(call, 'member', 'user')).resolves.toEqual(
       new Set(['1', '2']),
     );
 
-    expect(cacheGet).toHaveBeenCalledWith('sprint-acl:member:user');
+    expect(cacheGetEntry).toHaveBeenCalledWith('sprint-acl:member:user');
     expect(call).not.toHaveBeenCalled();
     expect(cacheSet).not.toHaveBeenCalled();
+  });
+
+  it('просроченный кэш отдаёт сразу и пересчитывается в фоне', async () => {
+    cacheGetEntry.mockResolvedValue(staleEntry(['1']));
+    const call = portalCall().mockResolvedValue({ tasks: [{ id: '2' }] });
+
+    await expect(accessibleSprintTaskIds(call, 'member', 'user')).resolves.toEqual(new Set(['1']));
+    await vi.waitFor(() =>
+      expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:user', ['2'], 600),
+    );
   });
 
   it('на промахе кэша пагинирует задачи и кэширует все ID', async () => {
@@ -95,7 +116,10 @@ describe('accessibleSprintTaskIds', () => {
 
   it('не делит кэш между пользователями', async () => {
     const values = new Map<string, string[]>();
-    cacheGet.mockImplementation(async (key: string) => values.get(key) ?? null);
+    cacheGetEntry.mockImplementation(async (key: string) => {
+      const data = values.get(key);
+      return data ? freshEntry(data) : null;
+    });
     cacheSet.mockImplementation(async (key: string, ids: string[]) => {
       values.set(key, ids);
     });
@@ -114,8 +138,8 @@ describe('accessibleSprintTaskIds', () => {
 
     expect(firstUserCall).toHaveBeenCalledTimes(1);
     expect(secondUserCall).toHaveBeenCalledTimes(1);
-    expect(cacheGet).toHaveBeenCalledWith('sprint-acl:member:first');
-    expect(cacheGet).toHaveBeenCalledWith('sprint-acl:member:second');
+    expect(cacheGetEntry).toHaveBeenCalledWith('sprint-acl:member:first');
+    expect(cacheGetEntry).toHaveBeenCalledWith('sprint-acl:member:second');
     expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:first', ['1'], 600);
     expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:second', ['2'], 600);
   });

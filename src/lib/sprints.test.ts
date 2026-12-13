@@ -28,6 +28,7 @@ const {
   updateOne,
   bulkWrite,
   cacheGet,
+  cacheGetEntry,
   cacheSet,
   lockInsertOne,
   lockFindOneAndUpdate,
@@ -46,6 +47,7 @@ const {
   updateOne: vi.fn(),
   bulkWrite: vi.fn(),
   cacheGet: vi.fn(),
+  cacheGetEntry: vi.fn(),
   cacheSet: vi.fn(),
   lockInsertOne: vi.fn(),
   lockFindOneAndUpdate: vi.fn(),
@@ -63,6 +65,7 @@ const {
 }));
 vi.mock('./mongo', () => ({
   cacheGet,
+  cacheGetEntry,
   cacheSet,
   getDb: async () => ({
     collection: (name: string) => {
@@ -132,6 +135,7 @@ beforeEach(() => {
   updateOne.mockResolvedValue({ acknowledged: true });
   bulkWrite.mockResolvedValue({ acknowledged: true });
   cacheGet.mockResolvedValue(null);
+  cacheGetEntry.mockResolvedValue(null);
   cacheSet.mockResolvedValue(undefined);
   lockInsertOne.mockResolvedValue({ acknowledged: true });
   lockFindOneAndUpdate.mockResolvedValue(null);
