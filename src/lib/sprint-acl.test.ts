@@ -37,22 +37,19 @@ describe('accessibleSprintTaskIds', () => {
 
   it('на промахе кэша пагинирует задачи и кэширует все ID', async () => {
     const firstPage = Array.from({ length: 50 }, (_, index) => ({ id: String(index + 1) }));
-    const call = portalCall()
-      .mockResolvedValueOnce({ tasks: firstPage, next: 50 })
-      .mockResolvedValueOnce({ tasks: [{ ID: '51' }] });
+    const call = portalCall().mockImplementation(
+      async (_method: string, params: { start: number }) => {
+        if (params.start === 0) return { tasks: firstPage, next: 50 };
+        if (params.start === 50) return { tasks: [{ ID: '51' }] };
+        return { tasks: [] };
+      },
+    );
 
     const ids = await accessibleSprintTaskIds(call, 'member', 'user');
 
     expect(ids).toEqual(new Set([...firstPage.map((task) => task.id), '51']));
-    expect(call).toHaveBeenNthCalledWith(
-      1,
-      'tasks.task.list',
-      { select: ['ID'], start: 0 },
-      false,
-      true,
-    );
-    expect(call).toHaveBeenNthCalledWith(
-      2,
+    expect(call).toHaveBeenCalledWith('tasks.task.list', { select: ['ID'], start: 0 }, false, true);
+    expect(call).toHaveBeenCalledWith(
       'tasks.task.list',
       { select: ['ID'], start: 50 },
       false,
@@ -61,8 +58,25 @@ describe('accessibleSprintTaskIds', () => {
     expect(cacheSet).toHaveBeenCalledWith(
       'sprint-acl:member:user',
       [...firstPage.map((task) => task.id), '51'],
-      5,
+      600,
     );
+  });
+
+  it('параллельные запросы одного человека делят один расчёт', async () => {
+    let release: (value: unknown) => void = () => {};
+    const gate = new Promise<unknown>((resolve) => (release = resolve));
+    const call = portalCall().mockImplementation(async () => {
+      await gate;
+      return { tasks: [{ id: '1' }] };
+    });
+
+    const first = accessibleSprintTaskIds(call, 'member', 'user');
+    const second = accessibleSprintTaskIds(call, 'member', 'user');
+    release(null);
+
+    await expect(first).resolves.toEqual(new Set(['1']));
+    await expect(second).resolves.toEqual(new Set(['1']));
+    expect(call).toHaveBeenCalledTimes(1);
   });
 
   it('при ошибке портала отклоняет запрос и не кэширует частичный результат', async () => {
@@ -102,7 +116,7 @@ describe('accessibleSprintTaskIds', () => {
     expect(secondUserCall).toHaveBeenCalledTimes(1);
     expect(cacheGet).toHaveBeenCalledWith('sprint-acl:member:first');
     expect(cacheGet).toHaveBeenCalledWith('sprint-acl:member:second');
-    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:first', ['1'], 5);
-    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:second', ['2'], 5);
+    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:first', ['1'], 600);
+    expect(cacheSet).toHaveBeenCalledWith('sprint-acl:member:second', ['2'], 600);
   });
 });

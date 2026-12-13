@@ -1206,11 +1206,13 @@ function useNarrowScreen() {
 const BACKLOG_PAGE = SPRINT_BACKLOG_PAGE;
 
 type SprintTab = 'week' | 'plan' | 'backlog' | 'history';
-const sprintTabs = (): Array<{ id: SprintTab; label: string }> => [
+const sprintTabs = (completedCount = 0): Array<{ id: SprintTab; label: string }> => [
   { id: 'week', label: t('Неделя') },
   { id: 'plan', label: t('Планировать') },
   { id: 'backlog', label: t('Бэклог') },
-  { id: 'history', label: t('История') },
+  // Число завершённых недель в подписи: иначе во вкладку «История» не заглядывают,
+  // пока не попробуют угадать, что там вообще что-то есть.
+  { id: 'history', label: completedCount ? `${t('История')} (${completedCount})` : t('История') },
 ];
 const sprintTabFromUrl = (value: string | null): SprintTab =>
   value === 'plan' || value === 'backlog' || value === 'history' ? value : 'week';
@@ -1318,6 +1320,13 @@ export default function ProjectSprints({
         (!startedDuringMutation &&
           startedAt === mutationSeq.current &&
           activeMutations.current === 0);
+      // Длинный холодный ACL в /api/sprints раньше держал спиннер минутами:
+      // по таймауту показываем ошибку с повтором, а не вечную загрузку.
+      let timedOut = false;
+      const timer = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 90_000);
       try {
         const response = await fetch('/api/sprints', { signal: controller.signal });
         if (!response.ok) throw new Error(`HTTP_${response.status}`);
@@ -1327,7 +1336,9 @@ export default function ProjectSprints({
           setFailed(false);
         }
       } catch {
-        if (!controller.signal.aborted && isCurrent()) setFailed(true);
+        if ((!controller.signal.aborted || timedOut) && isCurrent()) setFailed(true);
+      } finally {
+        window.clearTimeout(timer);
       }
     },
     [commit],
@@ -2567,12 +2578,14 @@ export default function ProjectSprints({
   return (
     <div>
       <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 max-lg:static lg:px-6">
+        {/* На телефоне вкладки занимают всю строку: рядом с кнопкой «Новая неделя»
+            четвёртая вкладка «История» уезжала за край без всякого намёка. */}
         <Tabs
-          items={sprintTabs()}
+          items={sprintTabs(completed.length)}
           value={tab}
           onChange={selectTab}
           label={t('Раздел спринтов')}
-          className="min-w-0 flex-1"
+          className="min-w-0 flex-1 max-sm:order-first max-sm:w-full max-sm:flex-none [&_[role=tablist]]:max-sm:gap-4"
         />
         <Button
           size="sm"
@@ -3413,7 +3426,7 @@ export default function ProjectSprints({
                         className="rounded-ui border border-line bg-surface p-3"
                       >
                         <summary className="cursor-pointer text-sm font-medium text-ink">
-                          {sprint.name} · {range(sprint)} ·{' '}
+                          {sprint.name} · {statusLabel().completed} · {range(sprint)} ·{' '}
                           {t(
                             'Задач: {0} из {1}, часов: {2} из {3}',
                             sprint.stats.done,
