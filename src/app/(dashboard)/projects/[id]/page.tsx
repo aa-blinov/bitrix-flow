@@ -511,7 +511,9 @@ export default function ProjectPage() {
     <div className="min-h-dvh overflow-x-clip bg-canvas" suppressHydrationWarning>
       {/* Project Header */}
       <div className="border-b border-line bg-canvas">
-        <div className="px-4 pt-3 pb-2 max-sm:pt-0 max-sm:pb-0 lg:px-6">
+        {/* Крошки на телефоне съедали 44px высоты ради дублирующего заголовок имени:
+            назад ведёт таб-бар и кнопка «Меню», проект подписан своим h1 ниже. */}
+        <div className="px-4 pt-3 pb-2 max-sm:hidden lg:px-6">
           <div className="flex items-center gap-1 overflow-x-auto text-xs text-ink-faint scrollbar-hide">
             <Button
               variant="quiet"
@@ -526,23 +528,23 @@ export default function ProjectPage() {
           </div>
         </div>
 
-        <div className="px-4 pb-4 lg:px-6">
+        <div className="px-4 pb-4 max-sm:pb-2 lg:px-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="flex items-center gap-2 text-xl font-bold text-ink">
-                <span className="rounded-ui bg-accent/10 p-2 text-accent">
+              <h1 className="flex items-center gap-2 text-xl font-bold text-ink max-sm:text-lg">
+                <span className="rounded-ui bg-accent/10 p-2 text-accent max-sm:p-1.5">
                   <FolderKanban size={20} strokeWidth={1.7} />
                 </span>
                 {currentProject.name}
                 {currentProject.isArchived && <Badge tone="neutral">{t('Архив')}</Badge>}
               </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft max-sm:mt-1 max-sm:text-xs">
                 <Button
                   variant="quiet"
                   size="sm"
                   onClick={() => setMembersOpen(true)}
                   // Область касания 44px без роста строки: поля добираются отрицательным отступом.
-                  className="h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm"
+                  className="h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs"
                   icon={<Users size={14} strokeWidth={1.7} />}
                 >
                   {currentProject.membersCount || 0}{' '}
@@ -559,7 +561,7 @@ export default function ProjectPage() {
                     onClick={openSettings}
                     title={t('Сроки проекта')}
                     className={cn(
-                      'h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm',
+                      'h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs',
                       projectOverdue && 'font-medium text-danger-text',
                     )}
                     icon={<CalendarRange size={14} strokeWidth={1.7} />}

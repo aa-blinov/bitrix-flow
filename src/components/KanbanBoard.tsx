@@ -1006,7 +1006,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           становится скролл-контейнером, и браузер прокручивает её, когда
           фокус уходит в выпадающий список фильтров. Строка фильтров с чипами
           уезжала при этом за верхний край, и снять фильтр было нечем. */}
-      <header className="sticky top-[var(--page-header-h,0px)] z-10 overflow-x-clip border-b border-line bg-canvas px-4 py-4 sm:px-6">
+      <header className="sticky top-[var(--page-header-h,0px)] z-10 overflow-x-clip border-b border-line bg-canvas px-4 py-2 sm:px-6 sm:py-4">
         {/* На узком экране скрытый горизонтальный скролл прятал «Фильтр» и
             «Добавить задачу» без всякого намёка — переносим строки. */}
         {/* Второй ряд контролов на 1366px дешевле спрятанного скролла: правые
