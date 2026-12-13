@@ -3717,7 +3717,8 @@ async function mockSprintBoard(
 }
 
 async function openSprintTab(page: Page, name: 'Неделя' | 'Бэклог' | 'История') {
-  await page.getByRole('tab', { name, exact: true }).click();
+  // Подпись «Истории» дополняется числом завершённых недель, поэтому ищем по началу.
+  await page.getByRole('tab', { name, exact: name !== 'История' }).click();
 }
 
 test('спринты: вкладки живут в URL и возвращаются кнопкой Назад', async ({ page }) => {
