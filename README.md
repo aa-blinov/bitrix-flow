@@ -1,25 +1,29 @@
 # BitrixFlow
 
-Рабочее пространство для проектов и задач Bitrix24 в духе Asana. Приложение входит через
-Bitrix24 OAuth, держит зеркало задач в MongoDB и принимает проверенные события задач для
-фонового обновления.
+English | [Русская версия](README.ru.md)
 
-Оформление: набор [@monos/ui](https://github.com/aa-blinov/monos-ui): палитры, токены и
-примитивы берутся из пакета, а не пишутся здесь. Подробности в
-[DESIGN.md](DESIGN.md).
+An Asana-style workspace for Bitrix24 projects and tasks. The app signs in through
+Bitrix24 OAuth, keeps a mirror of tasks in MongoDB and consumes verified task events
+for background updates.
 
-Скрины ниже сняты на фиксированном наборе данных из UI-тестов (`MOCK_B24=1`, раздел
-«UI-тесты» ниже), не на реальном портале: имена, проекты и задачи вымышленные.
+UI is built with [@monos/ui](https://github.com/aa-blinov/monos-ui): palettes, tokens and
+primitives come from the package instead of being written here. See [DESIGN.md](DESIGN.md)
+for details.
 
-Инструмент для внутренней команды EORA: руководители проектов и лиды смотрят сводку по
-проектам, нагрузку команды и дедлайны; исполнители ведут свои задачи в «Моих задачах», на
-канбане проекта и в карточке задачи.
+The screenshots below were taken on the fixed dataset from the UI tests (`MOCK_B24=1`, see
+UI tests below), not on a real portal: names, projects and tasks are fictional.
+
+An internal tool for the EORA team: project managers and leads watch the project summary,
+team workload and deadlines; contributors work their tasks in "My tasks", on the project
+board and in the task card.
 
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)](tsconfig.json)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org)
 
 ---
 
-## Быстрый старт
+## Quick start
 
 ```bash
 cp .env.example .env.local
@@ -27,116 +31,157 @@ npm ci
 npm run dev
 ```
 
-Заполни все обязательные значения в `.env.local`. Файл специально в `.gitignore`: не вставляй
-токены, пароли, строки подключения к Mongo и боевые URL в issues или коммиты.
+Fill in every required value in `.env.local`. The file is in `.gitignore` on purpose: never
+paste tokens, passwords, Mongo connection strings or production URLs into issues or commits.
 
-В репозитории лежит `.npmrc` с `legacy-peer-deps=true`: набор объявляет Tailwind 3
-как peer-зависимость, а приложение живёт на Tailwind 4. Токены и палитры набора от
-Tailwind не зависят, поэтому расхождение безобидное — но `npm ci` без этого флага
-падает на peer-конфликте.
+The repository ships `.npmrc` with `legacy-peer-deps=true`: the UI package declares
+Tailwind 3 as a peer dependency while the app uses Tailwind 4. Tokens and palettes of the
+set do not depend on Tailwind, so the mismatch is harmless — but `npm ci` without the flag
+fails on the peer conflict.
 
-Для продакшена укажи публичный **HTTPS**-адрес в `BITRIX24_APP_URL` и
-`BITRIX24_REDIRECT_URI`. Bitrix24 должен достучаться до `/api/b24/handler`, чтобы доставлять
-события.
+For production, point **HTTPS** URLs in `BITRIX24_APP_URL` and `BITRIX24_REDIRECT_URI` at
+your deployment. Bitrix24 must be able to reach `/api/b24/handler` to deliver events.
 
-Нужны Node.js 24 и MongoDB 7: те же версии, что в Dockerfile и CI.
+You need Node.js 24 and MongoDB 7: the same versions as in the Dockerfile and CI.
 
-## Что умеет
+## Features
 
-- **Вход через Bitrix24.** OAuth-приложение ставится на портал, токен портала хранится в
-  MongoDB, а события задач приходят на `/api/b24/handler`.
-- **Зеркало задач.** Списки и карточки читаются из MongoDB, а не из REST Битрикса на каждый
-  запрос; портал остаётся источником правды.
-- **Проекты и доски.** Канбан и список, стадии проекта, прогресс по стадиям, план и факт
-  часов.
-- **Карточка задачи.** Описание, теги, подзадачи, чек-лист, учёт времени и комментарии.
-- **Гриды и фильтры.** «Мои задачи» и «Все задачи», фильтры по исполнителю, проекту,
-  стадии, сроку, тегу и приоритету, группировки, сохранённые виды и настройки колонок.
-- **Сводка и нагрузка.** План и факт часов по проектам, операционный статус, недельный
-  календарь нагрузки по исполнителям с просрочками и задачами без дедлайна.
-- **Уведомления и поиск.** Лента событий по задачам с фильтрами и поиск сразу по всем
-  проектам.
-- **Темы и клавиатура.** Шесть палитр в светлом и тёмном режиме, горячие клавиши `/`, `n`,
-  `?` и переходы `g`, затем `h`, `t`, `m`, `w` или `s`, быстрое создание задачи.
+- **Sign-in via Bitrix24.** The OAuth app is installed on the portal, the portal token is
+  stored in MongoDB, and task events arrive at `/api/b24/handler`. Local accounts with
+  roles (first administrator from `AUTH_USERNAME`/`AUTH_PASSWORD`) are managed in the UI.
+- **Task mirror.** Lists and cards read from MongoDB instead of calling Bitrix REST on every
+  request; the portal stays the source of truth.
+- **Projects and boards.** Kanban, list, deadlines, calendar, Gantt and feed views; project
+  stages, per-stage progress, planned vs actual hours.
+- **Task card.** Description, tags, subtasks, checklist, time tracking, comments, files,
+  results and history. Sprint membership and release membership are selectable right in the
+  card, on top of the usual fields.
+- **Grids and filters.** "My tasks" and "All tasks" with filters by assignee, project,
+  stage, deadline, tag and priority, server-side grouping, saved views and a persisted
+  column layout.
+- **Sprint planning.** Weekly sprints as ordinary tasks with tags in a hidden group:
+  task sizes (XS–XL), capacity and the 70/30 split, overload alerts into the sprint chat,
+  frozen size-hour history for completed weeks. Sprint membership can also be set from
+  the task window.
+- **Discovery to Delivery workflow.** Discovery statuses and Definition of Ready are plain
+  task tags: initiative, R&D, requirements, UI/UX, ready. An R&D queue with hour limits
+  sits next to it, a Delivery board and a Roadmap show the downstream flow, and releases
+  are service tasks with membership tags.
+- **Summary and workload.** Planned vs actual hours per project, operational status,
+  weekly workload calendar per assignee with overdue and deadline-less tasks, and nine
+  PM reports (plan vs fact, deadlines, throughput, defects, timesheets, stale tasks,
+  deadline shifts, closed-without-time and a client report).
+- **Custom dashboards.** A small builder on top of the same numbers: widgets answer one
+  question each, and clicking a number opens the tasks behind it.
+- **Project registry.** Status, goal, next step, main risk and links (wiki, folder, chat,
+  board) for every project, stored in a Bitrix universal list and mirrored locally.
+- **Messenger.** Bitrix24 chats inside the app: dialogs, files, voice messages, quote
+  replies, search by messages and chat settings. One server poller reads the event queue
+  per portal token, so chats stay live without an extra reader stealing events.
+- **Wiki.** Two Bitrix Knowledge Base 2.0 documents rendered as markdown with headings,
+  anchors, table of contents and tables, plus an in-app hierarchy editor (create, edit,
+  move articles) on top of them.
+- **Personal notifications and push.** The bell and the notifications page default to your
+  own tasks (participants and mentions); a "whole portal" scope is one checkbox away.
+  Live updates arrive over SSE, closed-tab delivery uses Web Push (VAPID), and a weekly
+  digest can go to a Bitrix chat, Telegram, a webhook or email.
+- **Search and keyboard.** Global search across projects, `Ctrl/Cmd+K` command palette,
+  quick create, `j`/`k` navigation through cards and `g` then `h`/`t`/`m`/`w`/`s`
+  go-to shortcuts.
+- **Templates.** Task templates and recurring tasks from the Bitrix side.
+- **My Plan.** Personal columns ("not planned", "this week", "later") for your own tasks,
+  managed by drag-and-drop on desktop and by a select on mobile.
+- **Admin and MCP.** Accounts, app settings (size hours, excluded service accounts, MCP
+  tokens), a health/admin screen with poller and event-queue state, and an MCP server
+  (`/api/mcp`) that answers work-state questions for agents by calling the normal API
+  routes instead of duplicating them.
+- **Mobile PWA.** Installable app with offline page and shortcuts, bottom navigation,
+  safe-area insets, a keyboard-aware viewport (the layout shrinks when the software
+  keyboard opens, so composers and dialogs stay above it), and touch alternatives to
+  drag-and-drop everywhere (move menus, selects, bulk actions).
+- **Themes and languages.** Six palettes in light and dark mode. The UI language is
+  Russian or English: an explicit choice is stored in a cookie, otherwise the browser
+  system locale decides on the first visit.
 
-## Экраны
+## Screens
 
-**Главная**: счётчики просроченных задач и задач без дедлайна, проекты отсортированы:
-самые просроченные наверху.
+**Home**: counters for overdue and deadline-less tasks; projects sorted with the most
+overdue on top.
 
-![Главная](docs/screenshots/home.png)
+![Home](docs/screenshots/home.png)
 
-**Доска проекта**: канбан и список, прогресс по стадиям, план и факт часов.
+**Project board**: kanban and list views, per-stage progress, planned vs actual hours.
 
-![Доска проекта](docs/screenshots/kanban.png)
+![Project board](docs/screenshots/kanban.png)
 
-**Карточка задачи**: описание, теги, подзадачи, чек-лист, учёт времени и комментарии.
-Открывается поверх доски, а URL остаётся единственным источником правды для навигации
-назад и вперёд.
+**Task card**: description, tags, subtasks, checklist, time tracking and comments.
+It opens over the board; the URL stays the single source of truth for back/forward.
 
-![Карточка задачи](docs/screenshots/task-modal.png)
+![Task card](docs/screenshots/task-modal.png)
 
-**Нагрузка команды**: недельный календарь по исполнителям с отдельными блоками для
-просроченных задач и задач без дедлайна.
+**Team workload**: weekly calendar per assignee with separate blocks for overdue tasks
+and tasks without deadlines.
 
-![Нагрузка команды](docs/screenshots/workload.png)
+![Team workload](docs/screenshots/workload.png)
 
-**Сводка проектов**: план и факт часов, статус по каждому проекту, фильтр по периоду.
+**Project summary**: planned vs actual hours, status per project, period filter.
 
-![Сводка проектов](docs/screenshots/projects-summary.png)
+![Project summary](docs/screenshots/projects-summary.png)
 
-**Уведомления**: лента событий по задачам (новая задача, комментарий, смена статуса) с
-фильтром по проекту и типу события, постраничная так же, как таблица задач.
+**Notifications**: task event feed (new task, comment, status change) with project and
+event-type filters, paginated like the task table.
 
-![Уведомления](docs/screenshots/notifications.png)
+![Notifications](docs/screenshots/notifications.png)
 
-**Поиск**: тот же поиск, что в таблице задач, только по всем проектам сразу.
+**Search**: the same search as in the task table, but across all projects at once.
 
-![Поиск](docs/screenshots/search.png)
+![Search](docs/screenshots/search.png)
 
-## Конфигурация и переменные окружения
+## Configuration
 
-Значения берутся из `.env.local`. Шаблон лежит в [.env.example](.env.example), а сам
-`.env.local` не коммитится.
+Values come from `.env.local`. The template lives in [.env.example](.env.example);
+`.env.local` itself is never committed.
 
-| Переменная                                               | По умолчанию                             | Что задаёт                                                                                                          |
-| -------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `BITRIX24_CLIENT_ID`                                     | нет                                      | ID OAuth-приложения Bitrix24.                                                                                       |
-| `BITRIX24_CLIENT_SECRET`                                 | нет                                      | Секрет OAuth-приложения.                                                                                            |
-| `BITRIX24_APP_URL`                                       | `http://localhost:3000` в `.env.example` | Публичный адрес приложения. От него строится URL обработчика событий.                                               |
-| `BITRIX24_REDIRECT_URI`                                  | `http://localhost:3000/api/oauth`        | Адрес callback. Должен совпадать с настройкой приложения в Bitrix24.                                                |
-| `MONGO_URL`                                              | `mongodb://localhost:27017`              | Подключение к MongoDB.                                                                                              |
-| `MONGO_DB`                                               | `bitrix_kanban`                          | Имя базы.                                                                                                           |
-| `MONGO_USERNAME`                                         | нет                                      | Root-пользователь MongoDB для Docker Compose.                                                                       |
-| `MONGO_PASSWORD`                                         | нет                                      | Пароль root-пользователя.                                                                                           |
-| `MONGO_APP_USERNAME`                                     | `bitrix_app`                             | Пользователь приложения в MongoDB. Compose не стартует без него.                                                    |
-| `MONGO_APP_PASSWORD`                                     | нет                                      | Пароль пользователя приложения. Compose не стартует без него.                                                       |
-| `AUTH_USERNAME`                                          | `admin`                                  | Логин первого администратора; дальше учётные записи ведутся в разделе «Учётные записи».                             |
-| `AUTH_PASSWORD`                                          | нет                                      | Пароль первого администратора; после первого входа пароли меняются в приложении.                                    |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | нет                                      | Ключи пушей в закрытую вкладку (`npx web-push generate-vapid-keys`); без них уведомления только в открытой вкладке. |
-| `AUTH_SESSION_SECRET`                                    | нет                                      | Ключ HMAC для подписи сессионной куки.                                                                              |
-| `DUCKDNS_TOKEN`                                          | нет                                      | Токен DuckDNS для TLS-сертификата Caddy.                                                                            |
-| `SENTRY_DSN`                                             | пусто                                    | DSN Sentry. Без него отправка ошибок выключена.                                                                     |
-| `SENTRY_AUTH_TOKEN`                                      | пусто                                    | Токен загрузки source maps на сборке. На работу приложения не влияет.                                               |
-| `APP_RELEASE`                                            | `dev`                                    | Метка релиза в событиях Sentry.                                                                                     |
-| `MOCK_B24`                                               | `0`                                      | Мок Bitrix24 для UI-тестов и скриншотов. В продакшене не включать.                                                  |
-| `BACKUP_PASSPHRASE`                                      | пусто                                    | Пароль шифрования дампа MongoDB.                                                                                    |
-| `KEEP_DAYS`                                              | `14`                                     | Сколько дней хранить дампы.                                                                                         |
-| `HEALTH_URL`                                             | `BITRIX24_APP_URL/api/health`            | Адрес проверки в `scripts/health-watch.sh`.                                                                         |
-| `DIGEST_DIALOG_ID`                                       | пусто (выключено)                        | Чат Битрикса для недельной сводки: число или `chat<число>`. `DIGEST_WEEKDAY` (1 = пн) и `DIGEST_HOUR` по `TZ`.      |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                 | пусто                                    | Сводка в Telegram: токен бота и номер чата.                                                                         |
-| `DIGEST_WEBHOOK_URL`                                     | пусто                                    | Сводка вебхуком (только https), тело `{"text": "..."}`.                                                             |
-| `SMTP_URL`, `DIGEST_EMAIL_TO`, `DIGEST_EMAIL_FROM`       | пусто                                    | Сводка почтой: `smtps://логин:пароль@хост:465`, кому и от кого.                                                     |
-| `TEST_MONGO_URL`                                         | `mongodb://127.0.0.1:27018`              | База UI-тестов.                                                                                                     |
-| `SCREENSHOT_PORT`                                        | `3112`                                   | Порт сборки при съёмке скриншотов.                                                                                  |
+| Variable                                                 | Default                                   | What it sets                                                                                                             |
+| -------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `BITRIX24_CLIENT_ID`                                     | none                                      | Bitrix24 OAuth app ID.                                                                                                   |
+| `BITRIX24_CLIENT_SECRET`                                 | none                                      | Bitrix24 OAuth app secret.                                                                                               |
+| `BITRIX24_APP_URL`                                       | `http://localhost:3000` in `.env.example` | Public app URL. The event handler URL is built from it.                                                                  |
+| `BITRIX24_REDIRECT_URI`                                  | `http://localhost:3000/api/oauth`         | Callback URL. Must match the Bitrix24 app settings.                                                                      |
+| `MONGO_URL`                                              | `mongodb://localhost:27017`               | MongoDB connection string.                                                                                               |
+| `MONGO_DB`                                               | `bitrix_kanban`                           | Database name.                                                                                                           |
+| `MONGO_USERNAME`                                         | none                                      | MongoDB root user for Docker Compose.                                                                                    |
+| `MONGO_PASSWORD`                                         | none                                      | Root password.                                                                                                           |
+| `MONGO_APP_USERNAME`                                     | `bitrix_app`                              | App user in MongoDB. Compose refuses to start without it.                                                                |
+| `MONGO_APP_PASSWORD`                                     | none                                      | App user password.                                                                                                       |
+| `AUTH_USERNAME`                                          | `admin`                                   | First administrator login; accounts are then managed in the Accounts section.                                            |
+| `AUTH_PASSWORD`                                          | none                                      | First administrator password; changed in the app after the first sign-in.                                                |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | none                                      | Web Push keys (`npx web-push generate-vapid-keys`); without them notifications only reach an open tab.                   |
+| `AUTH_SESSION_SECRET`                                    | none                                      | HMAC key for the session cookie signature.                                                                               |
+| `DUCKDNS_TOKEN`                                          | none                                      | DuckDNS token for the Caddy TLS certificate.                                                                             |
+| `SENTRY_DSN`                                             | empty                                     | Sentry DSN. Without it error reporting is off.                                                                           |
+| `SENTRY_AUTH_TOKEN`                                      | empty                                     | Source-map upload token at build time. Does not affect runtime.                                                          |
+| `APP_RELEASE`                                            | `dev`                                     | Release label on Sentry events.                                                                                          |
+| `MOCK_B24`                                               | `0`                                       | Bitrix24 mock for UI tests and screenshots. Never enable in production.                                                  |
+| `BACKUP_PASSPHRASE`                                      | empty                                     | Mongo dump encryption passphrase.                                                                                        |
+| `KEEP_DAYS`                                              | `14`                                      | How many days of dumps to keep.                                                                                          |
+| `HEALTH_URL`                                             | `BITRIX24_APP_URL/api/health`             | Address checked by `scripts/health-watch.sh`.                                                                            |
+| `DIGEST_DIALOG_ID`                                       | empty (off)                               | Bitrix chat for the weekly digest: a number or `chat<number>`. `DIGEST_WEEKDAY` (1 = Mon) and `DIGEST_HOUR` follow `TZ`. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                 | empty                                     | Telegram digest: bot token and chat number.                                                                              |
+| `DIGEST_WEBHOOK_URL`                                     | empty                                     | Webhook digest (https only), body `{"text": "..."}`.                                                                     |
+| `SMTP_URL`, `DIGEST_EMAIL_TO`, `DIGEST_EMAIL_FROM`       | empty                                     | Email digest: `smtps://user:pass@host:465`, recipients and sender.                                                       |
+| `HOURS_EXCLUDED_USER_IDS`                                | empty                                     | Comma-separated service accounts whose time logs are excluded from hour analytics. The UI setting overrides it.          |
+| `WIKI_PRODUCT_DOC_ID`, `WIKI_TECH_DOC_ID`                | none                                      | Bitrix Knowledge Base 2.0 document IDs behind the Wiki section.                                                          |
+| `TEST_MONGO_URL`                                         | `mongodb://127.0.0.1:27018`               | UI-test database.                                                                                                        |
+| `SCREENSHOT_PORT`                                        | `3112`                                    | Port of the build used for screenshots.                                                                                  |
 
-Compose дополнительно задаёт `HOSTNAME`, `PORT` и `MONGO_URL` для контейнера приложения.
-Пароли и токены держи в секретах хостинга или GitHub, не в файлах репозитория.
+Compose additionally sets `HOSTNAME`, `PORT` and `MONGO_URL` for the app container.
+Keep passwords and tokens in hosting or GitHub secrets, not in repository files.
 
-## Как устроено
+## How it works
 
-Приложение собрано на Next.js 16 (App Router, React 19), MongoDB 7 и Caddy в Docker
-Compose. Короткая схема:
+The app is Next.js 16 (App Router, React 19), MongoDB 7 and Caddy in Docker Compose.
+Short version:
 
 ```text
 Bitrix24 OAuth   -> user_tokens
@@ -146,132 +191,140 @@ task_mirror      -> /api/tasks/all   -> React
 events_stream    -> /api/events (SSE) -> React
 ```
 
-1. **OAuth.** `/api/oauth/start` создаёт state и уводит на Bitrix24. `/api/oauth`
-   принимает callback или прямую установку из маркетплейса, меняет код на токены и
-   сохраняет их в `user_tokens`. После этого приложение подписывается на `OnTaskAdd`,
-   `OnTaskUpdate`, `OnTaskDelete` и `OnTaskCommentAdd`.
-2. **Сессия.** `/api/auth/login` проверяет личную учётную запись из `app_users` (первого
-   администратора создаёт из `AUTH_USERNAME` и `AUTH_PASSWORD`), выдаёт
-   подписанную HttpOnly-куку на 8 часов и пишет в MongoDB хэш сессии. `src/proxy.ts`
-   закрывает всё, кроме входа, установки, OAuth, обработчика событий и `/api/health`.
-3. **Зеркало.** Фоновый синк стартует из `src/instrumentation.ts` и раз в 60 секунд
-   запрашивает задачи, изменённые с прошлого прохода, складывая их в `task_mirror`.
-   Раз в 10 минут он сверяет состав задач и удаляет те, которых в Битриксе больше нет.
-4. **События.** Обработчик проверяет `application_token`, пишет уведомление и запись в
-   `events_stream`, помечает сводку устаревшей и ставит задачу на точечное обновление
-   зеркала. Bitrix24 получает ответ до того, как эта задача выполнена.
-5. **Чтение.** `/api/tasks/all` собирает список из `task_mirror` и `tasks` агрегацией
-   MongoDB, с фильтрами, сортировкой и группировкой на сервере. `/api/events` отдаёт
-   SSE-поток из `events_stream`.
+1. **OAuth.** `/api/oauth/start` creates state and redirects to Bitrix24. `/api/oauth`
+   accepts the callback or a marketplace install, exchanges the code for tokens and stores
+   them in `user_tokens`. The app then subscribes to `OnTaskAdd`, `OnTaskUpdate`,
+   `OnTaskDelete` and `OnTaskCommentAdd`.
+2. **Session.** `/api/auth/login` checks a local account from `app_users` (the first
+   administrator is created from `AUTH_USERNAME` and `AUTH_PASSWORD`), issues a signed
+   HttpOnly cookie for 8 hours and stores the session hash in MongoDB. `src/proxy.ts`
+   closes everything except sign-in, install, OAuth, the event handler and `/api/health`.
+3. **Mirror.** A background sync started from `src/instrumentation.ts` polls every 60
+   seconds for tasks changed since the last pass and folds them into `task_mirror`.
+   Every 10 minutes it reconciles the full task set and deletes tasks that no longer
+   exist in Bitrix. A separate poller reads messenger events (one reader per portal
+   token) and sleeps while no tab is open.
+4. **Events.** The handler verifies `application_token`, writes a notification addressed
+   to the task participants (responsible, creator, co-executors, watchers and users
+   mentioned via `[USER=id]`) plus an `events_stream` record, marks summaries stale and
+   queues a point mirror update. Bitrix24 gets its response before that work runs.
+5. **Reading.** `/api/tasks/all` assembles lists from `task_mirror` and `tasks` with a
+   MongoDB aggregation, with server-side filters, sorting and grouping. `/api/events`
+   serves the SSE stream from `events_stream`.
 
-Подробности и причины решений: [docs/architecture.md](docs/architecture.md).
-Как планировать неделю глазами ПМ: [docs/sprints-for-pm.md](docs/sprints-for-pm.md).
+Workflow state (discovery statuses, DoR confirmations, sprint and release membership,
+task sizes) lives in ordinary Bitrix task tags and service tasks in hidden groups, so
+the portal remains the source of truth and the mirror only reflects it.
 
-### Оформление
+Details and the reasons behind decisions: [docs/architecture.md](docs/architecture.md)
+(in Russian). Weekly planning from a PM's chair: [docs/sprints-for-pm.md](docs/sprints-for-pm.md)
+(in Russian).
 
-Язык интерфейса, русский или английский, переключается в боковой панели. Новая строка в коде идёт
-через `t('русский текст')`, а английский вариант добавляется в `src/lib/i18n-en.ts`: без него падает
-`npm test`.
+### Design and i18n
 
-Интерфейс собран на наборе [@monos/ui](https://github.com/aa-blinov/monos-ui): шесть
-палитр в светлом и тёмном режиме, одна гарнитура (JetBrains Mono), один радиус, цвет
-означает состояние, а не украшение.
+The UI language, Russian or English, follows the browser system locale on the first
+visit and an explicit cookie choice after switching in the sidebar. A new string in code
+goes through `t('russian text')`, and the English variant is added to
+`src/lib/i18n-en.ts`: without it `npm test` fails.
 
-| Что              | Как                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| Палитры и режимы | `data-theme` и `data-mode` на `<html>`, выбор в сайдбаре                                    |
-| Токены           | `@monos/ui/styles.css`, подключён в `src/app/globals.css`                                   |
-| Имена в Tailwind | мост `@theme inline`: пресет набора рассчитан на Tailwind 3, приложение живёт на Tailwind 4 |
-| Примитивы        | `src/components/monos/*` — перенос набора в React                                           |
+The UI is built on [@monos/ui](https://github.com/aa-blinov/monos-ui): six palettes in
+light and dark mode, one typeface (JetBrains Mono), one radius, and color means state,
+not decoration.
 
-Выбор палитры хранится в `localStorage` (`bitrix-flow-theme`) и переживает перезагрузку.
-Правила переноса примитивов и таблица замен классов — в
-[docs/monos-ui-porting.md](docs/monos-ui-porting.md).
+| What               | How                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| Palettes and modes | `data-theme` and `data-mode` on `<html>`, chosen in the sidebar                        |
+| Tokens             | `@monos/ui/styles.css`, wired in `src/app/globals.css`                                 |
+| Tailwind names     | `@theme inline` bridge: the set preset targets Tailwind 3, the app lives on Tailwind 4 |
+| Primitives         | `src/components/monos/*` — the set ported to React                                     |
 
-Приглушённые роли в части палитр набора не дотягивают до WCAG AA: в грувбоксе,
-например, `ink-soft` на приподнятой поверхности даёт 3.65:1 вместо 4.5:1. Поэтому
-значения таких ролей переопределены в `src/app/globals.css` — по каждой палитре и
-режиму, сдвигом к чёрному в светлой теме и к белому в тёмной. Характер палитр
-при этом сохраняется. Проверяет это `npm run check:contrast`.
+The palette choice is stored in `localStorage` (`bitrix-flow-theme`) and survives reloads.
+Porting rules and the class-replacement table live in
+[docs/monos-ui-porting.md](docs/monos-ui-porting.md) (in Russian).
 
-## Разработка
+Muted roles in some palettes of the set miss WCAG AA: in gruvbox, for example, `ink-soft`
+on a raised surface gives 3.65:1 instead of 4.5:1. Those roles are therefore overridden
+in `src/app/globals.css` — per palette and mode, shifted towards black in light mode and
+towards white in dark mode. The character of the palettes is preserved.
+`npm run check:contrast` verifies this.
 
-Нужны Node.js 24, MongoDB 7 и npm. Для UI-тестов дополнительно нужен Docker: эталоны
-сверяются в образе Playwright, а не в локальном Chrome.
+## Development
 
-### Команды
+You need Node.js 24, MongoDB 7 and npm. UI tests additionally need Docker: reference
+screenshots are compared in the Playwright image, not in a local Chrome.
+
+### Commands
 
 ```bash
-npm run lint            # ESLint и правила Next.js
-npm run format:check    # проверка Prettier
-npm run format          # применить Prettier
-npm test                # юнит-тесты
-npm run check:contrast  # контраст всех палитр набора (WCAG AA)
-npm run build           # продакшен-сборка и проверка TypeScript
-npm run check:utilities # классы набора действительно попали в CSS
-npm run check:bundle-size # бюджет gzip-размера клиентских chunks
-npm run screenshots     # переснять картинки для README
+npm run lint            # ESLint and Next.js rules
+npm run format:check    # Prettier check
+npm run format          # apply Prettier
+npm test                # unit tests
+npm run check:contrast  # contrast of every palette in the set (WCAG AA)
+npm run build           # production build and TypeScript check
+npm run check:utilities # set classes actually landed in CSS
+npm run check:bundle-size # gzip budget of client chunks
+npm run screenshots     # recapture README pictures
 ```
 
-GitHub Actions гоняет эти проверки на пул-реквестах и на пуше в `main`.
+GitHub Actions runs these checks on pull requests and on pushes to `main`.
 
-### UI-тесты
+### UI tests
 
 ```bash
-./scripts/ui-tests-docker.sh                     # прогон как в CI
-./scripts/ui-tests-docker.sh --update-snapshots  # обновить эталоны
-npm run test:ui                                  # быстрый прогон в системном Chrome
-npm run screenshots                              # переснять картинки для README
+./scripts/ui-tests-docker.sh                     # run like CI
+./scripts/ui-tests-docker.sh --update-snapshots  # refresh reference screenshots
+npm run test:ui                                  # quick run in system Chrome
+npm run screenshots                              # recapture README pictures
 ```
 
-Эталоны снимаются в образе `mcr.microsoft.com/playwright`, том же, что в CI: локальный
-Chrome рисует шрифты чуть иначе, и попиксельное сравнение падало бы без единого изменения
-в коде.
+Reference screenshots are taken in the `mcr.microsoft.com/playwright` image, the same one
+CI uses: a local Chrome draws fonts slightly differently, and pixel comparison would fail
+without a single code change.
 
-Тесты идут против сборки с `MOCK_B24=1` и отдельной базой `bitrix_kanban_test`: данные
-фиксированные, поэтому скриншоты сравниваются попиксельно. Покрыты девять экранов в двух
-вьюпортах (десктоп и телефон) плюс состояния: карточка задачи, фильтр с чипом, пустой
-результат, диалог создания, тёмная тема, доска. Каждый экран заодно проверяется на ошибки
-в консоли.
+Tests run against a build with `MOCK_B24=1` and a separate `bitrix_kanban_test` database:
+the data is fixed, so screenshots compare pixel by pixel. Every screen is covered in both
+viewports (desktop and phone) plus interaction states: task card, filter chip, empty
+result, create dialog, dark theme, boards. Each screen is also checked for console errors.
 
-### Проверки интерфейса
+### Interface checks
 
-Интерфейс проверяется axe-core (WCAG 2.1 A/AA плюс best practice) на всех девяти
-экранах в светлой и тёмной теме: палитра меняет контраст, а тёмный режим — главный
-источник «серых на сером». Порог: ноль нарушений. Элементам управления нужно доступное
-имя, диалогам заголовок, а основной текст должен держать контраст 4.5:1.
+The interface is audited with axe-core (WCAG 2.1 A/AA plus best practice) in both themes:
+a palette changes contrast, and dark mode is the main source of "grey on grey". The bar
+is zero violations. Controls need an accessible name, dialogs need a title, and body text
+must hold 4.5:1 contrast.
 
-Проверка живёт в `tests/ui.spec.ts` и гоняется тем же прогоном, что и скриншоты.
+The checks live in `tests/ui.spec.ts` and run in the same pass as the screenshots.
 
-## Продакшен
+## Production
 
 ```bash
-./scripts/deploy.sh            # релиз = короткий хеш HEAD
-./scripts/deploy.sh 0.3.0      # релиз = версия (имя релиза в Sentry)
+./scripts/deploy.sh            # release = short HEAD hash
+./scripts/deploy.sh 0.3.0      # release = version (Sentry release name)
 ```
 
-Скрипт собирает образ, перезапускает `app` и ждёт, пока контейнер станет `healthy`, а
-`/api/health` ответит `ok`. Если приложение не поднялось, он возвращает образ, который
-работал до выкатки (под именем `bitrix-kanban-app:previous`), и завершается с ошибкой.
-Откат можно проверить без реального сбоя: `DEPLOY_FORCE_FAIL=1 ./scripts/deploy.sh`.
-Прямой `docker compose --env-file .env.local up -d --build` тоже работает, но без проверки
-и без отката.
+The script builds the image, restarts `app` and waits until the container is `healthy`
+and `/api/health` answers `ok`. If the app does not come up, it rolls back to the
+previous image (kept as `bitrix-kanban-app:previous`) and exits with an error.
+Rollback can be verified without a real failure: `DEPLOY_FORCE_FAIL=1 ./scripts/deploy.sh`.
+A plain `docker compose --env-file .env.local up -d --build` also works, but without the
+health check and rollback.
 
-У MongoDB нет проброса порта на хост, она доступна только внутри сети Compose. Держи
-`.env.local` в режиме `0600` на хосте. Сессионная кука приложения `HttpOnly`; записи сессий
-на сервере хранятся в MongoDB в виде хэша, поэтому выход из аккаунта отзывает сессию именно
-этого устройства.
+MongoDB publishes no port to the host; it is reachable only inside the Compose network.
+Keep `.env.local` at mode `0600` on the host. The session cookie is `HttpOnly`; session
+records on the server are stored in MongoDB as hashes, so signing out revokes exactly
+that device's session.
 
-### Бэкапы
+### Backups
 
 ```bash
-./scripts/backup-mongo.sh          # дамп в ./backups, хранит 14 дней
+./scripts/backup-mongo.sh          # dump into ./backups, keeps 14 days
 KEEP_DAYS=30 ./scripts/backup-mongo.sh
 ```
 
-Запускай по cron на хосте. `backups/` в `.gitignore`. Задай `BACKUP_PASSPHRASE` в
-`.env.local`: дамп несёт OAuth-токены портала и хэши сессий, поэтому архив шифруется
-AES-256, если фраза задана. Восстановление:
+Run it from cron on the host. `backups/` is in `.gitignore`. Set `BACKUP_PASSPHRASE` in
+`.env.local`: the dump carries portal OAuth tokens and session hashes, so the archive is
+AES-256 encrypted when a passphrase is set. Restore:
 
 ```bash
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE \
@@ -280,71 +333,72 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE \
   --username "$MONGO_USERNAME" --password "$MONGO_PASSWORD" --authenticationDatabase admin
 ```
 
-### Ошибки и алерты
+### Errors and alerts
 
-Ошибки и трейсы уходят в Sentry: сервер и edge через `@sentry/nextjs`,
-`src/sentry.*.config.ts` и хук `onRequestError`, браузер через ленивый `@sentry/browser`
-в `src/instrumentation-client.ts` и оба error boundary. Задай `SENTRY_DSN` в `.env.local`;
-без него отправка выключена, и локальные запуски с тестами остаются тихими.
+Errors and traces go to Sentry: server and edge via `@sentry/nextjs`,
+`src/sentry.*.config.ts` and the `onRequestError` hook, the browser via the lazy
+`@sentry/browser` in `src/instrumentation-client.ts` and both error boundaries. Set
+`SENTRY_DSN` in `.env.local`; without it reporting is off and local test runs stay quiet.
 
-DSN также зашит в клиентский бандл на этапе сборки (build-arg `NEXT_PUBLIC_SENTRY_DSN`,
-прописан в `docker-compose.yml`). Сорс-мапы загружаются, только если на сборке задан
-`SENTRY_AUTH_TOKEN`; без него сборка всё равно проходит, просто стектрейсы будут указывать
-на минифицированный код. `APP_RELEASE` помечает события релизом, передавай коммит:
+The DSN is also baked into the client bundle at build time (build-arg
+`NEXT_PUBLIC_SENTRY_DSN`, wired in `docker-compose.yml`). Source maps upload only when
+`SENTRY_AUTH_TOKEN` is set at build time; without it the build still passes, stack traces
+just point at minified code. `APP_RELEASE` tags events with the release; pass the commit:
 
 ```bash
 APP_RELEASE=$(git rev-parse --short HEAD) docker compose --env-file .env.local up -d --build
 ```
 
-Внешняя проверка доступности для cron на хосте (лучше с другой машины):
+External availability check for host cron (better from another machine):
 
 ```bash
 */2 * * * * cd /path/to/bitrix-kanban && ./scripts/health-watch.sh >> backups/health.log 2>&1
 ```
 
-Она дёргает `/api/health` и при падении шлёт событие `HealthCheckFailed` в тот же проект,
-дальше алерт идёт обычным маршрутом. Если приложение живо, но встал фоновый поллер (портал
-не отвечает, токен протух, очередь событий чата ушла другому приложению), `/api/health`
-добавляет текст в поле `warnings`, и скрипт шлёт событие `PollerStale`: тот же текст не чаще
-раза в час, без перезапуска, потому что перезапуск такое не лечит.
+It pings `/api/health` and, on failure, sends a `HealthCheckFailed` event to the same
+project; the alert then follows the normal route. If the app is alive but a background
+poller stalled (portal unreachable, token expired, chat event queue taken by another app),
+`/api/health` adds text to the `warnings` field and the script sends `PollerStale`: the
+same text at most once an hour, without a restart, because a restart does not fix it.
 
-### Если сайт отдаёт 502
+### When the site returns 502
 
-Сервисам заданы фиксированные адреса в подсети `172.32.10.0/24`: docker DNS иногда
-переставал резолвить имена контейнеров, и прокси ходит по адресу, а не по имени. Если
-приложение при этом живо (`docker compose exec app wget -qO- localhost:3000/api/health`
-отвечает `ok`), а сайт всё равно недоступен:
+Services have fixed addresses in the `172.32.10.0/24` subnet: docker DNS periodically
+stopped resolving container names, so the proxy talks to addresses, not names. If the app
+itself is alive (`docker compose exec app wget -qO- localhost:3000/api/health` answers
+`ok`) but the site is still unreachable:
 
 ```bash
 docker compose --env-file .env.local down && docker compose --env-file .env.local up -d
 ```
 
-`scripts/health-watch.sh` делает это сам (не чаще раза в 15 минут) и шлёт алерт, только если
-после пересоздания сайт так и не ответил.
+`scripts/health-watch.sh` does this itself (at most once every 15 minutes) and only alerts
+if the site still does not answer after recreation.
 
-### Здоровье и мониторинг
+### Health and monitoring
 
-`GET /api/health` отвечает без сессии и пингует MongoDB, поэтому `docker compose ps` пишет
-`healthy`, только пока приложение реально достаёт до базы. Compose перезапускает сервис
-после трёх подряд неудачных проверок. Состояние поллеров идёт отдельным полем `warnings` и
-на статус не влияет: порог пять минут без успешного прохода у поллера задач и минута у
-чтения событий чата (пока открыта вкладка), логика в `src/lib/health.ts`.
+`GET /api/health` answers without a session and pings MongoDB, so `docker compose ps`
+only reports `healthy` while the app actually reaches the database. Compose restarts the
+service after three consecutive failed checks. Poller state rides in the separate
+`warnings` field and does not affect status: the thresholds are five minutes without a
+successful pass for the task poller and one minute for chat event reading (while a tab is
+open); the logic lives in `src/lib/health.ts`.
 
-### Защита прокси
+### Proxy hardening
 
-Caddy добавляет HSTS, `nosniff`, `Referrer-Policy` и политику `frame-ancestors`, которая
-разрешает встраивание только в собственный origin приложения и порталы Bitrix24. Список
-правится в `caddy/Caddyfile`, если приложению нужно работать внутри другого хоста.
+Caddy adds HSTS, `nosniff`, `Referrer-Policy` and a `frame-ancestors` policy that allows
+embedding only from the app's own origin and Bitrix24 portals. Edit the list in
+`caddy/Caddyfile` if the app must work inside another host.
 
-## Перед публикацией на GitHub
+## Before publishing to GitHub
 
-1. Прогони `git status --ignored` и проверь, что `.env.local`, `.next` и `node_modules`
-   игнорируются.
-2. Прогони команды из раздела **Команды**.
-3. Добавляй remote и делай push только после `git diff --cached`.
-4. Значения для деплоя держи в секретах GitHub или хостинга, никогда в переменных
-   репозитория или файлах воркфлоу.
+1. Run `git status --ignored` and check that `.env.local`, `.next` and `node_modules`
+   are ignored.
+2. Run the commands from **Commands**.
+3. Add the remote and push only after `git diff --cached`.
+4. Keep deployment values in GitHub or hosting secrets, never in repository variables
+   or workflow files.
 
-## Лицензия
+## License
 
-[MIT](LICENSE), © Alexander Blinov, 2025-2026. Условия целиком в файле [LICENSE](LICENSE).
+[MIT](LICENSE), © Alexander Blinov, 2025-2026. Full terms in [LICENSE](LICENSE).

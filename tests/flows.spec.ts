@@ -845,6 +845,26 @@ test(
   },
 );
 
+test('язык интерфейса без cookie берётся из системной локали браузера', async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'проверка не зависит от вьюпорта');
+  const english = await browser.newContext({ locale: 'en-US' });
+  const englishPage = await english.newPage();
+  await englishPage.goto('/login');
+  await expect(englishPage.getByText('Sign in with Bitrix')).toBeVisible({ timeout: 10_000 });
+  await expect(englishPage.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  expect(await englishPage.evaluate(() => document.documentElement.lang)).toBe('en');
+  await english.close();
+
+  const russian = await browser.newContext({ locale: 'ru-RU' });
+  const russianPage = await russian.newPage();
+  await russianPage.goto('/login');
+  await expect(russianPage.getByText('Войти через Битрикс')).toBeVisible({ timeout: 10_000 });
+  expect(await russianPage.evaluate(() => document.documentElement.lang)).toBe('ru');
+  await russian.close();
+});
+
 test(
   'мои задачи: на телефоне статус и переименование доступны в карточке',
   { tag: '@mobile' },

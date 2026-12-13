@@ -40,4 +40,12 @@ describe('i18n', () => {
     expect(readLocale('a=1; bitrix-flow-locale=en')).toBe('en');
     expect(readLocale('')).toBe('ru');
   });
+
+  it('без cookie берёт системную локаль, явный выбор в cookie важнее системы', () => {
+    expect(readLocale('', 'en-US')).toBe('en');
+    expect(readLocale('', 'en')).toBe('en');
+    expect(readLocale('', 'ru-RU')).toBe('ru');
+    expect(readLocale('bitrix-flow-locale=ru', 'en-US')).toBe('ru');
+    expect(readLocale('bitrix-flow-locale=en', 'ru-RU')).toBe('en');
+  });
 });

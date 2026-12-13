@@ -80,7 +80,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script
           dangerouslySetInnerHTML={{
             __html: `(() => { try {
-              if (/(?:^|; )bitrix-flow-locale=en/.test(document.cookie)) {
+              const saved = /(?:^|; )bitrix-flow-locale=(en|ru)/.exec(document.cookie)?.[1];
+              const lang = saved || ((navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'ru');
+              if (lang === 'en') {
                 const el = document.documentElement;
                 el.setAttribute('data-locale-pending', '');
                 setTimeout(() => el.removeAttribute('data-locale-pending'), 3000);

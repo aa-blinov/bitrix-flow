@@ -3,7 +3,8 @@
 // текст как есть, поэтому пропуск виден глазами, а не ломает экран; тест i18n.test.ts не даёт
 // пропустить строку молча.
 //
-// Язык один на вкладку и хранится в cookie. Сервер и первый рендер клиента всегда русские
+// Язык один на вкладку: явный выбор хранится в cookie, без него язык берётся из
+// системной локали браузера (readLocale). Сервер и первый рендер клиента всегда русские
 // (так совпадает гидратация), английский включается сразу после монтирования
 // (LocaleProvider), а до этого страница спрятана, чтобы не мелькал русский.
 import { EN } from './i18n-en';
@@ -42,9 +43,12 @@ export function t(text: string, ...args: unknown[]): string {
 /** Для таблиц на уровне модуля: сохраняет русский текст, а перевод берётся при показе. */
 export const L = (text: string) => text;
 
-export function readLocale(cookie: string): Locale {
+export function readLocale(cookie: string, systemLanguage?: string): Locale {
   const match = new RegExp(`(?:^|; )${LOCALE_COOKIE}=(en|ru)`).exec(cookie);
-  return match?.[1] === 'en' ? 'en' : 'ru';
+  if (match) return match[1] === 'en' ? 'en' : 'ru';
+  // Без явного выбора в переключателе язык берётся из системы: англоязычному
+  // пользователю русский интерфейс показывался до первого визита в настройки.
+  return systemLanguage?.toLowerCase().startsWith('en') ? 'en' : 'ru';
 }
 
 // Форматтеры Intl живут на уровне модуля, а язык известен только после монтирования, поэтому
