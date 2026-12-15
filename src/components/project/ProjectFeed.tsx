@@ -91,7 +91,9 @@ export default function ProjectFeed({
 
   return (
     <div>
-      <div className="flex items-center gap-3 px-4 py-3 lg:px-6">{toolbar}</div>
+      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
+        {toolbar}
+      </div>
       <div className="mx-auto max-w-3xl space-y-4 px-4 pb-8 lg:px-6">
         <form
           aria-label={t('Новый пост')}
@@ -127,9 +129,15 @@ export default function ProjectFeed({
         </form>
 
         {failed ? (
-          <p role="alert" className="py-6 text-center text-danger-text">
-            {t('Не удалось загрузить ленту проекта.')}
-          </p>
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-2 py-6 text-center text-danger-text"
+          >
+            <p>{t('Не удалось загрузить ленту проекта.')}</p>
+            <Button size="sm" variant="secondary" onClick={() => void load()}>
+              {t('Повторить')}
+            </Button>
+          </div>
         ) : !posts ? (
           <LoadingState />
         ) : posts.length === 0 ? (

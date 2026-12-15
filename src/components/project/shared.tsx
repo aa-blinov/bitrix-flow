@@ -10,16 +10,31 @@ import type { BxTask } from '@/types/bitrix';
 // Сервер отдаёт по 100 задач: пять страниц покрывают любой живой проект.
 const MAX_PAGES = 5;
 
+// Вид проекта размонтируется при переключении вкладок, поэтому задачи кэшируются
+// на уровне модуля по ключу проекта: возврат на «Сроки» или «Календарь» не тянет
+// те же страницы из API заново. Инвалидируется сменой tasksVersion после правок.
+const projectTasksCache = new Map<
+  string,
+  { version: number; tasks: BxTask[]; truncated: boolean }
+>();
+
 /** Открытые задачи проекта для видов «Сроки» и «Календарь»: из зеркала, как список. */
 export function useProjectTasks(
   projectId: string,
   options: { roadmap?: boolean; client?: string } = {},
 ) {
-  const [tasks, setTasks] = useState<BxTask[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [truncated, setTruncated] = useState(false);
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
+  const cacheKey = `${projectId}|${options.roadmap ? 'root' : ''}|${options.client || 'all'}`;
+  const cachedInitial = projectTasksCache.get(cacheKey);
+  const [tasks, setTasks] = useState<BxTask[] | null>(() =>
+    cachedInitial && cachedInitial.version === tasksVersion ? cachedInitial.tasks : null,
+  );
+  const [failed, setFailed] = useState(false);
+  const [truncated, setTruncated] = useState(() =>
+    cachedInitial && cachedInitial.version === tasksVersion ? cachedInitial.truncated : false,
+  );
   const activeRequest = useRef<AbortController | null>(null);
+  const previousKey = useRef(cacheKey);
 
   const load = useCallback(async () => {
     activeRequest.current?.abort();
@@ -68,18 +83,36 @@ export function useProjectTasks(
       setTasks(all);
       setTruncated(all.length < first.total);
       setFailed(false);
+      projectTasksCache.set(cacheKey, {
+        version: tasksVersion,
+        tasks: all,
+        truncated: all.length < first.total,
+      });
     } catch {
       if (signal.aborted) return;
       controller.abort();
       setFailed(true);
     }
-  }, [projectId, options.roadmap, options.client]);
+  }, [projectId, options.roadmap, options.client, cacheKey, tasksVersion]);
 
   // tasksVersion растёт после правок в карточке: срок, поменявшийся там, сразу виден здесь.
   useEffect(() => {
+    const keyChanged = previousKey.current !== cacheKey;
+    previousKey.current = cacheKey;
+    const cached = projectTasksCache.get(cacheKey);
+    if (cached && cached.version === tasksVersion) {
+      setTasks(cached.tasks);
+      setTruncated(cached.truncated);
+      setFailed(false);
+      return () => activeRequest.current?.abort();
+    }
+    if (keyChanged) {
+      setTasks(null);
+      setTruncated(false);
+    }
     void load();
     return () => activeRequest.current?.abort();
-  }, [load, tasksVersion]);
+  }, [cacheKey, load, tasksVersion]);
 
   return { tasks, setTasks, failed, truncated, reload: load };
 }

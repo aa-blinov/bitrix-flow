@@ -13,12 +13,18 @@ export type TabsProps = {
   items: TabItem[];
   /** Выбранная вкладка. Если не задана, компонент выбирает первую доступную сам. */
   value?: string;
-  onChange?: (value: string) => void;
+  onChange?: (value: string, meta?: { keyboard?: boolean }) => void;
   label?: string;
   variant?: 'line' | 'pill';
   /** Содержимое панели; получает id активной вкладки. */
   panel?: (active: string) => React.ReactNode;
   className?: string;
+  /** Вернуть фокус на активную вкладку после монтирования (переход вида пересоздаёт вкладки). */
+  autoFocus?: boolean;
+  /** Стабильный префикс id вкладок, чтобы внешняя панель могла сослаться на активную. */
+  idPrefix?: string;
+  /** id внешней панели вида: вкладки свяжутся с ней через aria-controls. */
+  panelId?: string;
 };
 
 /**
@@ -33,11 +39,15 @@ export function Tabs({
   variant = 'line',
   panel,
   className,
+  autoFocus = false,
+  idPrefix,
+  panelId: externalPanelId,
 }: TabsProps) {
   const controlled = value !== undefined;
   const [internal, setInternal] = React.useState('');
-  const baseId = React.useId();
-  const panelId = `${baseId}-panel`;
+  const generatedId = React.useId();
+  const baseId = idPrefix || generatedId;
+  const panelElementId = externalPanelId || `${baseId}-panel`;
   const listEl = React.useRef<HTMLDivElement | null>(null);
   const focusPending = React.useRef(false);
 
@@ -49,10 +59,10 @@ export function Tabs({
   const active = enabled.some((item) => item.id === requested) ? requested : (enabled[0]?.id ?? '');
 
   const select = React.useCallback(
-    (item: TabItem) => {
+    (item: TabItem, keyboard = false) => {
       if (item.disabled || item.id === active) return;
       if (!controlled) setInternal(item.id);
-      onChange?.(item.id);
+      onChange?.(item.id, keyboard ? { keyboard: true } : undefined);
     },
     [active, controlled, onChange],
   );
@@ -72,6 +82,13 @@ export function Tabs({
     listEl.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')?.focus();
   }, [active]);
 
+  // Вкладки проекта живут внутри переключаемого вида и пересоздаются при смене
+  // вида: после стрелок новый экземпляр возвращает фокус на выбранную вкладку.
+  React.useEffect(() => {
+    if (!autoFocus) return;
+    listEl.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [autoFocus]);
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, item: TabItem) => {
     const position = enabled.findIndex((entry) => entry.id === item.id);
     let next = position;
@@ -87,15 +104,15 @@ export function Tabs({
     const target = enabled[wrapped];
     if (!target) return;
     focusPending.current = true;
-    select(target);
+    select(target, true);
   };
 
   const tabClass = (item: TabItem) => {
     const base =
-      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30';
+      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 max-sm:tracking-normal touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30';
     if (variant === 'pill') {
       return cn(
-        'min-h-7 rounded-ui px-3',
+        'min-h-7 rounded-ui px-3 max-sm:px-2',
         base,
         active === item.id ? 'bg-canvas text-ink shadow-rest' : 'text-ink-soft hover:text-ink',
       );
@@ -117,8 +134,8 @@ export function Tabs({
         aria-label={label || undefined}
         className={
           variant === 'pill'
-            ? 'inline-flex max-w-full overflow-x-auto overflow-y-hidden rounded-ui border border-line-control bg-surface p-0.5'
-            : 'flex max-w-full gap-6 overflow-x-auto overflow-y-hidden border-b border-line'
+            ? 'inline-flex max-w-full flex-wrap overflow-y-hidden rounded-ui border border-line-control bg-surface p-0.5 max-sm:w-full sm:flex-nowrap sm:overflow-x-auto'
+            : 'flex max-w-full gap-2 overflow-x-auto overflow-y-hidden border-b border-line sm:gap-6'
         }
       >
         {items.map((item) => (
@@ -128,7 +145,7 @@ export function Tabs({
             role="tab"
             id={`${baseId}-tab-${item.id}`}
             aria-selected={active === item.id}
-            aria-controls={panel ? panelId : undefined}
+            aria-controls={panel || externalPanelId ? panelElementId : undefined}
             tabIndex={active === item.id ? 0 : -1}
             disabled={item.disabled}
             className={tabClass(item)}
@@ -146,7 +163,7 @@ export function Tabs({
       {panel ? (
         <div
           role="tabpanel"
-          id={panelId}
+          id={panelElementId}
           aria-labelledby={`${baseId}-tab-${active}`}
           tabIndex={0}
           className="mt-4 rounded-ui outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"

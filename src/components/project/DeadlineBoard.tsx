@@ -1,7 +1,11 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { Ellipsis } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
+import { Button } from '@/components/monos/Button';
+import { IconButton } from '@/components/monos/IconButton';
+import { Menu } from '@/components/monos/Menu';
 import { updateTaskFull } from '@/lib/bitrix24';
 import {
   BUCKETS,
@@ -33,7 +37,7 @@ export default function DeadlineBoard({
   projectId: string;
   toolbar: ReactNode;
 }) {
-  const { tasks, setTasks, failed, truncated } = useProjectTasks(projectId);
+  const { tasks, setTasks, failed, truncated, reload } = useProjectTasks(projectId);
   const { open, modal } = useTaskModal(tasks);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<DeadlineBucket | null>(null);
@@ -63,7 +67,9 @@ export default function DeadlineBoard({
 
   return (
     <div>
-      <div className="flex items-center gap-3 px-4 py-3 lg:px-6">{toolbar}</div>
+      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
+        {toolbar}
+      </div>
       {truncated && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}
@@ -75,9 +81,15 @@ export default function DeadlineBoard({
         </p>
       )}
       {failed ? (
-        <p role="alert" className="px-4 py-8 text-center text-danger-text lg:px-6">
-          {t('Не удалось загрузить задачи проекта.')}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-2 px-4 py-8 text-center text-danger-text lg:px-6"
+        >
+          <p>{t('Не удалось загрузить задачи проекта.')}</p>
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            {t('Повторить')}
+          </Button>
+        </div>
       ) : !tasks ? (
         <LoadingState />
       ) : (
@@ -114,30 +126,62 @@ export default function DeadlineBoard({
                   <span className="text-ink-soft">{list.length}</span>
                 </h2>
                 <div className="flex min-h-16 flex-col gap-1.5">
-                  {list.map((task) => (
-                    <button
-                      key={task.id}
-                      type="button"
-                      draggable
-                      onDragStart={() => setDragId(task.id)}
-                      onDragEnd={() => setDragId(null)}
-                      onClick={() => void open(task.id)}
-                      className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-left text-sm text-ink hover:border-line-strong [content-visibility:auto] [contain-intrinsic-size:auto_92px]"
-                    >
-                      <span className="line-clamp-2">{task.title}</span>
-                      <TaskTypePriority tags={task.tags} className="mt-1" />
-                      <span className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-soft">
-                        <span className="min-w-0">{task.assigneeName || t('Не назначен')}</span>
-                        {task.dueDate && (
-                          <span
-                            className={`shrink-0 ${bucket === 'overdue' ? 'text-danger-text' : ''}`}
-                          >
-                            {DUE.format(new Date(task.dueDate))}
+                  {list.map((task) => {
+                    const currentBucket = deadlineBucket(task.dueDate);
+                    return (
+                      <div
+                        key={task.id}
+                        className="group relative rounded-ui border border-line bg-canvas hover:border-line-strong [content-visibility:auto] [contain-intrinsic-size:auto_92px]"
+                      >
+                        <button
+                          type="button"
+                          draggable
+                          onDragStart={() => setDragId(task.id)}
+                          onDragEnd={() => setDragId(null)}
+                          onClick={() => void open(task.id)}
+                          className="block w-full rounded-ui px-2.5 py-2 pr-10 text-left text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                        >
+                          <span className="line-clamp-2">{task.title}</span>
+                          <TaskTypePriority tags={task.tags} className="mt-1" />
+                          <span className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-soft">
+                            <span className="min-w-0">{task.assigneeName || t('Не назначен')}</span>
+                            {task.dueDate && (
+                              <span
+                                className={`shrink-0 ${bucket === 'overdue' ? 'text-danger-text' : ''}`}
+                              >
+                                {DUE.format(new Date(task.dueDate))}
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                    </button>
-                  ))}
+                        </button>
+                        <div className="absolute top-1 right-1">
+                          <Menu
+                            portal
+                            align="end"
+                            label={t('Перенести срок')}
+                            trigger={
+                              <IconButton
+                                label={t('Перенести срок')}
+                                variant="ghost"
+                                size="sm"
+                                className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+                              >
+                                <Ellipsis className="size-4" strokeWidth={1.7} />
+                              </IconButton>
+                            }
+                            items={BUCKETS.filter(
+                              (target) =>
+                                target !== currentBucket && bucketDeadline(target) !== undefined,
+                            ).map((target) => ({
+                              value: target,
+                              label: BUCKET_LABELS[target](),
+                              onSelect: () => void move(task.id, target),
+                            }))}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             );

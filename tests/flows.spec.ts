@@ -3421,7 +3421,7 @@ test('проект: страницы сроков грузятся паралл�
   await page.goto('/projects/10?view=deadlines');
   await expect.poll(() => [...requested].sort((a, b) => a - b)).toEqual([1, 2, 3]);
   releaseSecond();
-  const cards = page.locator('section[aria-label="Без срока"] button');
+  const cards = page.locator('section[aria-label="Без срока"] button[draggable="true"]');
   await expect(cards).toHaveCount(250);
   const titles = await cards.allTextContents();
   expect(titles[0]).toContain('Задача 1');

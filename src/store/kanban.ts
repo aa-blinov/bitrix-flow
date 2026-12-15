@@ -2288,6 +2288,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
         { skipDiscovery },
       );
       if (groupId === get().selectedProjectId) await get().loadTasks(true);
+      // Новая задача меняет счётчики шапки и чужие виды: сообщаем всем подписчикам.
+      get().bumpTasksVersion();
       return id;
     } catch (err: any) {
       console.error('Failed to create task:', err);

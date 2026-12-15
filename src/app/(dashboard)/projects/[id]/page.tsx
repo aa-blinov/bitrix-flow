@@ -3,7 +3,7 @@ import { forgetPendingProject, useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { cn, pluralRu, toLocalInputValue } from '@/lib/utils';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { CalendarRange, ChevronRight, Ellipsis, FolderKanban, Settings, Users } from 'lucide-react';
@@ -120,15 +120,28 @@ export default function ProjectPage() {
   const initialStatus = searchParams.get('status') || 'all';
   const requestedView = searchParams.get('view') || '';
   const view = VIEW_IDS.includes(requestedView) ? requestedView : 'kanban';
-  const setView = (nextView: string) => {
-    const params = new URLSearchParams(window.location.search);
-    if (nextView === 'kanban') params.delete('view');
-    else params.set('view', nextView);
+  const tabsFocusRef = useRef(false);
+  const setView = (nextView: string, meta?: { keyboard?: boolean }) => {
+    tabsFocusRef.current = Boolean(meta?.keyboard);
+    // Ссылка вида чистая: фильтры списка не переезжают в адреса других видов.
+    const params = new URLSearchParams();
+    if (nextView !== 'kanban') params.set('view', nextView);
+    const task = new URLSearchParams(window.location.search).get('task');
+    if (task) params.set('task', task);
     const next = params.toString();
     router.replace(next ? `${window.location.pathname}?${next}` : window.location.pathname, {
       scroll: false,
     });
   };
+  useEffect(() => {
+    if (!requestedView || VIEW_IDS.includes(requestedView)) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete('view');
+    const next = params.toString();
+    router.replace(next ? `${window.location.pathname}?${next}` : window.location.pathname, {
+      scroll: false,
+    });
+  }, [requestedView, router]);
   // У задач без проекта нет ни доски, ни стадий, поэтому только список.
   const effectiveView = projectId === NO_PROJECT_ID ? 'grid' : view;
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -153,6 +166,7 @@ export default function ProjectPage() {
     isLoading,
     projectsError,
     projectDatesAvailable,
+    tasksVersion,
   } = useKanbanStore(
     useShallow((s) => ({
       projects: s.projects,
@@ -167,6 +181,7 @@ export default function ProjectPage() {
       isLoading: s.isLoadingProjects,
       projectsError: s.projectsError,
       projectDatesAvailable: s.projectDatesAvailable,
+      tasksVersion: s.tasksVersion,
     })),
   );
 
@@ -255,10 +270,16 @@ export default function ProjectPage() {
   } | null>(null);
   const [statsError, setStatsError] = useState(false);
   const [statsAttempt, setStatsAttempt] = useState(0);
+  const statsProjectRef = useRef('');
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-    setStats(null);
+    // При смене проекта старые цифры не показываем, а после правки задачи
+    // оставляем их до ответа, чтобы шапка не мигала скелетоном.
+    if (statsProjectRef.current !== projectId) {
+      statsProjectRef.current = projectId;
+      setStats(null);
+    }
     setStatsError(false);
     // Счётчики шапки не блокируют контент: на телефоне они отбирали main thread
     // у первого рендера вида проекта.
@@ -280,7 +301,7 @@ export default function ProjectPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectId, statsAttempt]);
+  }, [projectId, statsAttempt, tasksVersion]);
   const completedTasks = stats?.done;
   const totalEstimate = stats?.estimateHours;
   const totalActual = stats?.actualHours;
@@ -504,6 +525,9 @@ export default function ProjectPage() {
       onChange={setView}
       label={t('Вид проекта')}
       variant="pill"
+      autoFocus={tabsFocusRef.current}
+      idPrefix="project-view"
+      panelId="project-view-panel"
     />
   );
 
@@ -539,21 +563,23 @@ export default function ProjectPage() {
                 {currentProject.isArchived && <Badge tone="neutral">{t('Архив')}</Badge>}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft max-sm:mt-1 max-sm:text-xs">
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  onClick={() => setMembersOpen(true)}
-                  // Область касания 44px без роста строки: поля добираются отрицательным отступом.
-                  className="h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs"
-                  icon={<Users size={14} strokeWidth={1.7} />}
-                >
-                  {currentProject.membersCount || 0}{' '}
-                  {pluralRu(currentProject.membersCount || 0, [
-                    t('участник'),
-                    t('участника'),
-                    t('участников'),
-                  ])}
-                </Button>
+                {!isNoProject && (
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    onClick={() => setMembersOpen(true)}
+                    // Область касания 44px без роста строки: поля добираются отрицательным отступом.
+                    className="h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs"
+                    icon={<Users size={14} strokeWidth={1.7} />}
+                  >
+                    {currentProject.membersCount || 0}{' '}
+                    {pluralRu(currentProject.membersCount || 0, [
+                      t('участник'),
+                      t('участника'),
+                      t('участников'),
+                    ])}
+                  </Button>
+                )}
                 {!isNoProject && projectDatesAvailable && (
                   <Button
                     variant="quiet"
@@ -570,7 +596,7 @@ export default function ProjectPage() {
                   </Button>
                 )}
                 {statsError ? (
-                  <span className="flex items-center gap-2 text-danger-text">
+                  <span role="alert" className="flex items-center gap-2 text-danger-text">
                     {t('Не удалось загрузить статистику.')}
                     <Button
                       variant="quiet"
@@ -603,7 +629,14 @@ export default function ProjectPage() {
                     )}
                   </>
                 ) : (
-                  <Skeleton width="14rem" height="0.9rem" />
+                  <span
+                    role="status"
+                    aria-busy="true"
+                    aria-label={t('Загрузка статистики')}
+                    className="inline-block"
+                  >
+                    <Skeleton width="14rem" height="0.9rem" />
+                  </span>
                 )}
               </div>
             </div>
@@ -816,34 +849,42 @@ export default function ProjectPage() {
       </Modal>
 
       <div className="w-full min-w-0 pb-6">
-        {effectiveView === 'deadlines' ? (
-          <DeadlineBoard projectId={projectId} toolbar={viewTabs} />
-        ) : effectiveView === 'calendar' ? (
-          <ProjectCalendar projectId={projectId} toolbar={viewTabs} />
-        ) : effectiveView === 'gantt' ? (
-          <ProjectGantt projectId={projectId} toolbar={viewTabs} />
-        ) : effectiveView === 'feed' ? (
-          <ProjectFeed projectId={projectId} toolbar={viewTabs} />
-        ) : effectiveView === 'kanban' ? (
-          // Пока стор не переключился на проект из адреса, доска успевала запросить
-          // теги и колонки прошлого проекта.
-          selectedProjectId === projectId ? (
-            <KanbanBoard toolbar={viewTabs} />
+        <div
+          id="project-view-panel"
+          role="tabpanel"
+          aria-labelledby={`project-view-tab-${effectiveView}`}
+          tabIndex={0}
+          className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
+          {effectiveView === 'deadlines' ? (
+            <DeadlineBoard projectId={projectId} toolbar={viewTabs} />
+          ) : effectiveView === 'calendar' ? (
+            <ProjectCalendar projectId={projectId} toolbar={viewTabs} />
+          ) : effectiveView === 'gantt' ? (
+            <ProjectGantt projectId={projectId} toolbar={viewTabs} />
+          ) : effectiveView === 'feed' ? (
+            <ProjectFeed projectId={projectId} toolbar={viewTabs} />
+          ) : effectiveView === 'kanban' ? (
+            // Пока стор не переключился на проект из адреса, доска успевала запросить
+            // теги и колонки прошлого проекта.
+            selectedProjectId === projectId ? (
+              <KanbanBoard toolbar={viewTabs} />
+            ) : (
+              <LoadingState />
+            )
           ) : (
-            <LoadingState />
-          )
-        ) : (
-          <TaskGrid
-            initialGroupBy="stage"
-            initialStatus={initialStatus}
-            layoutScope="projects"
-            title={null}
-            loadPage={loadGridPage}
-            tagsProjectId={projectId}
-            filterScope={`project:${projectId}`}
-            toolbarLeading={isNoProject ? null : viewTabs}
-          />
-        )}
+            <TaskGrid
+              initialGroupBy="stage"
+              initialStatus={initialStatus}
+              layoutScope="projects"
+              title={null}
+              loadPage={loadGridPage}
+              tagsProjectId={projectId}
+              filterScope={`project:${projectId}`}
+              toolbarLeading={isNoProject ? null : viewTabs}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

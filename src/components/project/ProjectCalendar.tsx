@@ -53,7 +53,7 @@ export default function ProjectCalendar({
   projectId: string;
   toolbar: ReactNode;
 }) {
-  const { tasks, failed, truncated } = useProjectTasks(projectId);
+  const { tasks, failed, truncated, reload } = useProjectTasks(projectId);
   const { open, modal } = useTaskModal(tasks);
   const [month, setMonth] = useState(() => {
     const now = new Date();
@@ -67,6 +67,30 @@ export default function ProjectCalendar({
   // Граница просрочки берётся при открытии вида: в рендере Date.now() нечист.
   const [now] = useState(() => Date.now());
   const grid = useMemo(() => monthGrid(month), [month]);
+  const monthInitialized = useRef(false);
+
+  // Если в текущем месяце ничего нет, показываем месяц ближайшего срока задачи:
+  // проект февраля-апреля не должен открываться пустым декабрём.
+  useEffect(() => {
+    if (monthInitialized.current || tasks === null) return;
+    monthInitialized.current = true;
+    const dueDates = tasks
+      .map((task) => (task.dueDate ? new Date(task.dueDate) : null))
+      .filter((date): date is Date => Boolean(date && Number.isFinite(date.getTime())));
+    if (!dueDates.length) return;
+    const current = new Date(now);
+    if (
+      dueDates.some(
+        (date) =>
+          date.getFullYear() === current.getFullYear() && date.getMonth() === current.getMonth(),
+      )
+    )
+      return;
+    const nearest = dueDates.sort(
+      (left, right) => Math.abs(left.getTime() - now) - Math.abs(right.getTime() - now),
+    )[0];
+    setMonth(new Date(nearest.getFullYear(), nearest.getMonth(), 1));
+  }, [now, tasks]);
   const loadEvents = useCallback(async () => {
     eventsRequest.current?.abort();
     const controller = new AbortController();
@@ -152,9 +176,13 @@ export default function ProjectCalendar({
     (day) => day.getMonth() === month.getMonth() && byDay.has(dayKey(day)),
   );
 
+  // Кнопка «Встреча» ставит сегодняшний день; конкретный день выбирают
+  // плюсом в ячейке календаря.
+  const meetingDay = () => dayKey(new Date());
+
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
+      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
         {toolbar}
         <div className="ml-auto flex items-center gap-1">
           <IconButton
@@ -180,7 +208,7 @@ export default function ProjectCalendar({
             variant="secondary"
             size="sm"
             icon={<Plus className="size-4" strokeWidth={1.7} />}
-            onClick={() => setCreating(dayKey(month))}
+            onClick={() => setCreating(meetingDay())}
           >
             {t('Встреча')}
           </Button>
@@ -191,14 +219,28 @@ export default function ProjectCalendar({
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}
         </p>
       )}
-      {(failed || eventsFailed) && (
-        <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
-          {failed
-            ? t('Не удалось загрузить задачи проекта.')
-            : t('Не удалось загрузить встречи проекта.')}
-        </p>
+      {eventsFailed && !failed && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 px-4 pb-2 text-sm text-danger-text lg:px-6"
+        >
+          <span>{t('Не удалось загрузить встречи проекта.')}</span>
+          <Button size="sm" variant="secondary" onClick={() => void loadEvents()}>
+            {t('Повторить')}
+          </Button>
+        </div>
       )}
-      {!tasks && !failed ? (
+      {failed ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-danger-text lg:px-6"
+        >
+          <p>{t('Не удалось загрузить задачи проекта.')}</p>
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            {t('Повторить')}
+          </Button>
+        </div>
+      ) : !tasks ? (
         <LoadingState />
       ) : (
         <div className="px-4 pb-6 lg:px-6">
@@ -278,8 +320,13 @@ export default function ProjectCalendar({
           projectId={projectId}
           day={creating}
           onClose={() => setCreating(null)}
-          onCreated={() => {
+          onCreated={(createdDay) => {
             setCreating(null);
+            // Встречу могли создать на сегодня, находясь в другом месяце:
+            // показываем месяц события, иначе оно останется невидимым.
+            const date = new Date(`${createdDay}T00:00:00`);
+            if (Number.isFinite(date.getTime()))
+              setMonth(new Date(date.getFullYear(), date.getMonth(), 1));
             void loadEvents();
           }}
         />
@@ -298,7 +345,7 @@ function EventDialog({
   projectId: string;
   day: string;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (day: string) => void;
 }) {
   const [name, setName] = useState('');
   const [date, setDate] = useState(day);
@@ -334,7 +381,7 @@ function EventDialog({
             ? t('У проекта в портале нет календаря, куда можно добавить встречу.')
             : data.message || t('Не удалось создать встречу'),
         );
-      onCreated();
+      onCreated(date);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('Не удалось создать встречу'));
     } finally {

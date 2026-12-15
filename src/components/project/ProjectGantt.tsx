@@ -13,7 +13,8 @@ const DAY = 86_400_000;
 // Масштаб как в Asana Timeline: день с числами, неделя, месяц одним взглядом.
 const DAY_WIDTHS = { day: 28, week: 12, month: 5 } as const;
 type GanttScale = keyof typeof DAY_WIDTHS;
-const ROW = 32;
+// Строка 44px, чтобы полоса задачи целиком была тач-зоной на телефоне.
+const ROW = 44;
 const BAR_H = 20;
 // Задачи, созданные год назад, растянули бы шкалу на метры: показываем до восьми месяцев.
 const MAX_DAYS = 240;
@@ -38,7 +39,7 @@ export default function ProjectGantt({
   roadmap?: boolean;
   client?: string;
 }) {
-  const { tasks, failed, truncated } = useProjectTasks(projectId, { roadmap, client });
+  const { tasks, failed, truncated, reload } = useProjectTasks(projectId, { roadmap, client });
   const { open, modal } = useTaskModal(tasks);
   const confirm = useConfirm();
   const [links, setLinks] = useState<GanttLink[]>([]);
@@ -153,7 +154,7 @@ export default function ProjectGantt({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
+      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
         {toolbar}
         {range && (
           <div
@@ -173,7 +174,7 @@ export default function ProjectGantt({
                 type="button"
                 aria-pressed={scale === value}
                 onClick={() => setScale(value)}
-                className={`rounded-ui px-2 py-1 text-xs ${
+                className={`rounded-ui px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
                   scale === value
                     ? 'bg-ink text-canvas'
                     : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
@@ -209,9 +210,15 @@ export default function ProjectGantt({
         </p>
       )}
       {failed ? (
-        <p role="alert" className="px-4 py-8 text-center text-danger-text lg:px-6">
-          {t('Не удалось загрузить задачи проекта.')}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-2 px-4 py-8 text-center text-danger-text lg:px-6"
+        >
+          <p>{t('Не удалось загрузить задачи проекта.')}</p>
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            {t('Повторить')}
+          </Button>
+        </div>
       ) : !tasks ? (
         <LoadingState />
       ) : !range ? (
@@ -332,14 +339,16 @@ export default function ProjectGantt({
                     <div
                       key={task.id}
                       style={{
-                        top: index * ROW + (ROW - BAR_H) / 2,
+                        top: index * ROW,
                         left,
                         width: right - left,
+                        height: ROW,
                       }}
-                      className="group absolute"
+                      className="group absolute flex items-center"
                     >
                       {/* Как в Asana Timeline: название живёт только в левой колонке,
-                          полоса сплошная и без текста, детали видны в подсказке. */}
+                          полоса сплошная и без текста, детали видны в подсказке.
+                          Кнопка занимает всю высоту строки: на телефоне в неё легко попасть. */}
                       <button
                         type="button"
                         onClick={() => pick(task.id)}
@@ -351,22 +360,32 @@ export default function ProjectGantt({
                         title={[task.title, rangeText, meta, overdue ? t('Просрочена') : '']
                           .filter(Boolean)
                           .join('\n')}
-                        className={`block h-5 w-full rounded-ui transition-opacity hover:opacity-80 focus-visible:opacity-80 ${
-                          overdue
-                            ? 'bg-danger-text'
-                            : span.planned
-                              ? 'bg-accent'
-                              : 'border border-dashed border-line-strong bg-surface-2'
-                        } ${linkFrom && linkFrom !== task.id ? 'ring-2 ring-ink' : ''}`}
-                      />
+                        className="flex h-full w-full items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      >
+                        <span
+                          style={{ height: BAR_H }}
+                          className={`block w-full rounded-ui transition-opacity hover:opacity-80 ${
+                            overdue
+                              ? 'bg-danger-text'
+                              : span.planned
+                                ? 'bg-accent'
+                                : 'border border-dashed border-line-strong bg-surface-2'
+                          } ${linkFrom && linkFrom !== task.id ? 'ring-2 ring-ink' : ''}`}
+                        />
+                      </button>
                       {!roadmap && !linkFrom && (
                         <button
                           type="button"
                           aria-label={t('Связать: после «{0}»', task.title)}
                           title={t('Связать с задачей, которая начнётся после этой')}
                           onClick={() => setLinkFrom(task.id)}
-                          className="absolute -right-1.5 -bottom-1.5 z-10 size-3 rounded-full border border-line-strong bg-canvas opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
-                        />
+                          className="absolute top-1/2 right-2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full opacity-0 focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100 sm:right-[-0.375rem] sm:size-3 sm:border sm:border-line-strong sm:bg-canvas"
+                        >
+                          <span
+                            className="size-3 rounded-full border border-line-strong bg-canvas sm:hidden"
+                            aria-hidden="true"
+                          />
+                        </button>
                       )}
                     </div>
                   );
