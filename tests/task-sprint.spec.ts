@@ -67,6 +67,33 @@ test('спринт задачи меняется из окна задачи че
   expect(posts[1]).toEqual({ action: 'moveTask', taskId: '1001', to: 'backlog' });
 });
 
+test('незакрытую задачу из завершённой недели можно унести в другую', async ({ page }) => {
+  const posts: Array<Record<string, unknown>> = [];
+  await page.route('**/api/sprints*', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      posts.push(body);
+      await route.fulfill({ json: { taskId: '1001', sprintId: body.to || null, moved: true } });
+      return;
+    }
+    if (route.request().url().includes('options=1')) {
+      await route.fulfill({ json: { sprints: SPRINTS } });
+      return;
+    }
+    await route.continue();
+  });
+  await mockTask(page, () => ['sprint:6', 'P1', 'M']);
+
+  await page.goto('/all-tasks?task=1001');
+  const dialog = page.getByRole('dialog');
+  const select = dialog.getByRole('combobox', { name: 'Спринт задачи' });
+  await expect(select).toBeEnabled();
+  await select.click();
+  await page.getByRole('option', { name: 'Неделя 51', exact: true }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toEqual({ action: 'moveTask', taskId: '1001', to: '8' });
+});
+
 test('XL-задачу окно не даёт поставить в спринт и объясняет почему', async ({ page }) => {
   await page.route('**/api/sprints*', async (route) => {
     if (route.request().url().includes('options=1')) {

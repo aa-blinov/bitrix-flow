@@ -1047,6 +1047,16 @@ export const EN: Record<string, string> = {
     'Tasks: {0}. They move to «{1}», and the old week history gets a move marker.',
   Перенести: 'Move',
   'Перенесено задач: {0}': 'Tasks moved: {0}',
+  'Куда перенести:': 'Move to:',
+  'Перегрузка в новой неделе': 'Overload in the new week',
+  'После переноса будет перегрузка. Всё равно создать?':
+    'Moving the tasks will cause an overload. Create anyway?',
+  'Всё равно создать': 'Create anyway',
+  'Вместе с неделей из других недель вернётся задач: {0}: {1}':
+    'Tasks that will come back from other weeks: {0}: {1}',
+  'Задача завершена: её спринт менять не нужно.':
+    'The task is completed: its week does not need changing.',
+  'без размера': 'no size',
   Ничего: 'None',
   'Ёмкость считается по людям, у которых есть задачи в неделе':
     'Capacity counts only people who have tasks in the week',

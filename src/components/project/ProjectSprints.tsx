@@ -807,6 +807,7 @@ function SprintHistoryCard({
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2">
           {carryTasks.length > 0 && carryTargets.length > 0 && (
             <>
+              <span className="text-xs text-ink-soft">{t('Куда перенести:')}</span>
               <SelectField
                 size="sm"
                 className="w-44"
@@ -1754,6 +1755,20 @@ export default function ProjectSprints({
     .sort((a, b) => (b.dateEnd || '').localeCompare(a.dateEnd || ''))[0];
   // Уже перенесённые в другую неделю хвосты не предлагаем второй раз.
   const carryTasks = carrySource?.tasks.filter((task) => !task.done && !task.carriedTo) || [];
+  const carryOverload = useMemo(() => {
+    const people = new Map<string, { name: string; hours: number }>();
+    for (const task of carryTasks) {
+      if (!carrySelected.has(task.id)) continue;
+      const key = task.responsibleId || 'unassigned';
+      const current = people.get(key) || {
+        name: task.responsibleName || t('Не назначен'),
+        hours: 0,
+      };
+      current.hours += task.sizeHours;
+      people.set(key, current);
+    }
+    return [...people.values()].filter((person) => person.hours > SPRINT_CAPACITY_HOURS);
+  }, [carryTasks, carrySelected]);
   const selectTab = useCallback((next: string) => {
     const value = sprintTabFromUrl(next);
     if (value !== 'backlog') setReturnToWeek(false);
@@ -2356,11 +2371,19 @@ export default function ProjectSprints({
   }
 
   async function reopenCompleted(sprint: Sprint) {
+    const carriedBack = sprint.tasks.filter((task) => task.carriedTo).map((task) => task.title);
+    const baseDescription = t(
+      'Спринт станет запланированным, архивный состав вернётся в него. Удалённые или недоступные задачи останутся в истории.',
+    );
     const agreed = await confirm({
       title: t('Вернуть «{0}» из завершённых?', sprint.name),
-      description: t(
-        'Спринт станет запланированным, архивный состав вернётся в него. Удалённые или недоступные задачи останутся в истории.',
-      ),
+      description: carriedBack.length
+        ? `${baseDescription} ${t(
+            'Вместе с неделей из других недель вернётся задач: {0}: {1}',
+            carriedBack.length,
+            `${carriedBack.slice(0, 5).join(', ')}${carriedBack.length > 5 ? '…' : ''}`,
+          )}`
+        : baseDescription,
       confirmLabel: t('Вернуть'),
     });
     if (!agreed) return;
@@ -2559,6 +2582,17 @@ export default function ProjectSprints({
     if (!dateStart || !dateEnd || dateEnd < dateStart) {
       setCreateError(t('Дата окончания не может быть раньше даты начала.'));
       return;
+    }
+    if (!editing && carryOverload.length) {
+      const details = carryOverload
+        .map((person) => `${person.name}: ${hours(round(person.hours))}`)
+        .join('; ');
+      const agreed = await confirm({
+        title: t('Перегрузка в новой неделе'),
+        description: `${t('После переноса будет перегрузка. Всё равно создать?')} ${details}`,
+        confirmLabel: t('Всё равно создать'),
+      });
+      if (!agreed) return;
     }
     const saved = await act(
       {
@@ -3884,10 +3918,27 @@ export default function ProjectSprints({
                       })
                     }
                   >
-                    {task.title}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">{task.title}</span>
+                      <span className="shrink-0 text-whisper text-ink-soft">
+                        {task.size ? `${task.size} · ${hours(task.sizeHours)}` : t('без размера')} ·{' '}
+                        {task.responsibleName || t('Не назначен')}
+                      </span>
+                    </span>
                   </Checkbox>
                 ))}
               </div>
+              {carryOverload.length > 0 && (
+                <Notice tone="warning">
+                  {t(
+                    'Перегрузка: {0}. Лимит {1} ч на человека.',
+                    carryOverload
+                      .map((person) => `${person.name}: ${hours(round(person.hours))}`)
+                      .join('; '),
+                    SPRINT_CAPACITY_HOURS,
+                  )}
+                </Notice>
+              )}
               <p className="text-xs text-ink-soft">
                 {t('В истории старой недели задачи останутся с пометкой о переносе.')}
               </p>

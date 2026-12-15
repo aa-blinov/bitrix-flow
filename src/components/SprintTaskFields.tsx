@@ -35,10 +35,13 @@ export default function SprintTaskFields({ task }: { task: BxTask }) {
   }, []);
 
   // Причину блокировки показываем заранее: сервер отказал бы в тех же случаях.
+  // Незакрытую задачу из завершённой недели унести можно: сервер пометит её
+  // в снимке истории как перенесённую. Закрытую трогать незачем.
+  const completedSprint = currentSprint?.status === 'completed' || task.sprintStatus === '5';
   const blocked = isServiceTask(tags)
     ? ''
-    : currentSprint?.status === 'completed' || task.sprintStatus === '5'
-      ? t('Неделя завершена: её состав остаётся в истории.')
+    : completedSprint && task.status === 'done'
+      ? t('Задача завершена: её спринт менять не нужно.')
       : !current && sizeFromTags(tags) === 'XL'
         ? t('XL в спринт не попадает: разбейте задачу или поставьте размер меньше.')
         : !current && (hasDiscoveryStatusTag(tags) || hasRndTag(tags))

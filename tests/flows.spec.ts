@@ -4027,6 +4027,42 @@ test('спринты: незакрытые из завершённой неде�
   await expect(page.getByText('Перенесено задач: 1')).toBeVisible();
 });
 
+test('спринты: создание недели с перегрузкой предупреждает и спрашивает', async ({ page }) => {
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', [
+    sprintTask('701', 'Большая задача', { size: 'M', responsibleName: 'Анна Кузнецова' }),
+    sprintTask('702', 'Ещё большая', { size: 'L', responsibleName: 'Анна Кузнецова' }),
+  ]);
+  const api = await mockSprintBoard(page, boardFixture([done], []));
+  await page.goto('/sprints');
+  await page.getByRole('button', { name: 'Новая неделя' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
+  await expect(dialog.getByText('Перегрузка:')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  const warn = page.getByRole('alertdialog');
+  await expect(warn).toContainText('Перегрузка в новой неделе');
+  await expect(warn).toContainText('Анна Кузнецова');
+  await warn.getByRole('button', { name: 'Всё равно создать' }).click();
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({ action: 'createSprint', carryTaskIds: ['701', '702'] });
+});
+
+test('спринты: возврат завершённой недели предупреждает о возвращаемых хвостах', async ({
+  page,
+}) => {
+  const planned = sprintFixture('200', 'Новая неделя', 'planned');
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', [
+    sprintTask('777', 'Перенесённый хвост', { size: 'S', carriedTo: '200' }),
+  ]);
+  await mockSprintBoard(page, boardFixture([planned, done], []));
+  await page.goto('/sprints');
+  await openSprintTab(page, 'История');
+  await page.locator('summary').filter({ hasText: 'Прошлая неделя' }).click();
+  await page.getByRole('button', { name: 'Вернуть из завершённых' }).click();
+  const warn = page.getByRole('alertdialog');
+  await expect(warn).toContainText('из других недель вернётся задач: 1');
+  await expect(warn).toContainText('Перенесённый хвост');
+});
+
 test('спринты: история помечает хвост, перенесённый в другую неделю', async ({ page }) => {
   const next = sprintFixture('200', 'Новая неделя', 'planned');
   const done = sprintFixture('199', 'Прошлая неделя', 'completed', [
