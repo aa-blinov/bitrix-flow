@@ -850,10 +850,10 @@ export default function ProjectPage() {
 
       <div className="w-full min-w-0 pb-6">
         <div
-          id="project-view-panel"
-          role="tabpanel"
-          aria-labelledby={`project-view-tab-${effectiveView}`}
-          tabIndex={0}
+          id={isNoProject ? undefined : 'project-view-panel'}
+          role={isNoProject ? undefined : 'tabpanel'}
+          aria-labelledby={isNoProject ? undefined : `project-view-tab-${effectiveView}`}
+          tabIndex={isNoProject ? undefined : 0}
           className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {effectiveView === 'deadlines' ? (

@@ -57,19 +57,23 @@ test('вкладки вида держат фокус с клавиатуры и
   expect(await panel.getAttribute('aria-labelledby')).toBe(await deadlines.getAttribute('id'));
 });
 
-test('на телефоне все вкладки проекта видны без скрытого края', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/projects/10');
-  for (const name of VIEWS) {
-    const box = await page.getByRole('tab', { name, exact: true }).boundingBox();
-    expect(box, name).not.toBeNull();
-    expect(box!.x, name).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width, name).toBeLessThanOrEqual(390);
-  }
-  const tablist = page.getByRole('tablist');
-  const overflow = await tablist.evaluate((element) => element.scrollWidth - element.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
-});
+test(
+  'на телефоне все вкладки проекта видны без скрытого края',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/projects/10');
+    for (const name of VIEWS) {
+      const box = await page.getByRole('tab', { name, exact: true }).boundingBox();
+      expect(box, name).not.toBeNull();
+      expect(box!.x, name).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, name).toBeLessThanOrEqual(390);
+    }
+    const tablist = page.getByRole('tablist');
+    const overflow = await tablist.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  },
+);
 
 test('счётчики шапки обновляются после создания задачи', async ({ page }) => {
   const name = title('QA экран проекта задача');
@@ -113,6 +117,7 @@ test('ошибки загрузки видов дают повтор и кале
   let allow = false;
   let taskRequests = 0;
   let feedRequests = 0;
+  let calendarFail = true;
   const nowIso = new Date().toISOString();
   const calendarTask = mockTask('601', 'Задача календаря', { deadline: nowIso });
   await page.route('**/api/tasks/all?**', (route) => {
@@ -120,9 +125,11 @@ test('ошибки загрузки видов дают повтор и кале
     if (!allow) return route.fulfill({ status: 500, json: { error: 'boom' } });
     return route.fulfill({ json: { tasks: [calendarTask], total: 1 } });
   });
-  await page.route('**/api/projects/calendar**', (route) =>
-    route.fulfill({ json: { events: [] } }),
-  );
+  await page.route('**/api/projects/calendar**', (route) => {
+    if (route.request().method() === 'POST') return route.fulfill({ json: {} });
+    if (calendarFail) return route.fulfill({ status: 500, json: { error: 'boom' } });
+    return route.fulfill({ json: { events: [] } });
+  });
   await page.route('**/api/projects/feed?**', (route) => {
     feedRequests += 1;
     return route.fulfill({ status: 500, json: { error: 'boom' } });
@@ -139,6 +146,10 @@ test('ошибки загрузки видов дают повтор и кале
   await expect(page.getByText('В этом месяце сроков и встреч нет')).toHaveCount(0);
   allow = true;
   await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByText('Не удалось загрузить встречи проекта.')).toBeVisible();
+  calendarFail = false;
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByText('Не удалось загрузить встречи проекта.')).toHaveCount(0);
   await expect(page.getByText('Задача календаря').first()).toBeVisible();
 
   allow = false;
@@ -161,9 +172,15 @@ test('календарь открывается на месяце ближайш
       changedDate: '2026-03-01T10:00:00.000Z',
     }),
   ]);
-  await page.route('**/api/projects/calendar**', (route) =>
-    route.fulfill({ json: { events: [] } }),
-  );
+  const events: Array<Record<string, unknown>> = [];
+  await page.route('**/api/projects/calendar**', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { name: string; from: string; to: string };
+      events.push({ id: '1', name: body.name, from: body.from, to: body.to, allDay: false });
+      return route.fulfill({ json: { event: { id: '1' } } });
+    }
+    return route.fulfill({ json: { events } });
+  });
   await page.goto('/projects/10?view=calendar');
   await expect(page.getByRole('heading', { name: /март 2026/i })).toBeVisible();
   await page.getByRole('button', { name: 'Встреча', exact: true }).click();
@@ -175,40 +192,93 @@ test('календарь открывается на месяце ближайш
     ).padStart(2, '0')}`;
   });
   await expect(dialog.getByLabel('Дата')).toHaveValue(expected);
+  await dialog.getByLabel('Название').fill('Синк');
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(dialog).toBeHidden();
+  // После создания встреча на сегодня видна: календарь уходит в её месяц.
+  await expect(page.getByRole('heading', { name: /март 2026/i })).toHaveCount(0);
+  await expect(page.getByText('Синк').filter({ visible: true }).first()).toBeVisible();
 });
 
-test('на телефоне Гант и Сроки дают крупные тач-зоны и перенос без drag', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const ganttTask = mockTask('603', 'Задача Ганта', {
-    startDatePlan: '2026-12-10T00:00:00+03:00',
-    endDatePlan: '2026-12-18T00:00:00+03:00',
-  });
-  await mockTasks(page, [ganttTask]);
-  await page.goto('/projects/10?view=gantt');
-  const bar = page.getByRole('button', { name: 'Открыть задачу Задача Ганта' });
-  await expect(bar).toBeVisible();
-  expect((await bar.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  for (const label of ['Дни', 'Недели', 'Месяцы']) {
-    expect(
-      (await page.getByRole('button', { name: label, exact: true }).boundingBox())!.height,
-    ).toBeGreaterThanOrEqual(44);
-  }
-  const linkDot = page.getByRole('button', { name: 'Связать: после «Задача Ганта»' });
-  expect((await linkDot.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+test(
+  'на телефоне Гант и Сроки дают крупные тач-зоны и перенос без drag',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const ganttTask = mockTask('603', 'Задача Ганта', {
+      startDatePlan: '2026-12-10T00:00:00+03:00',
+      endDatePlan: '2026-12-18T00:00:00+03:00',
+    });
+    await mockTasks(page, [ganttTask]);
+    await page.goto('/projects/10?view=gantt');
+    const bar = page.getByRole('button', { name: 'Открыть задачу Задача Ганта' });
+    await expect(bar).toBeVisible();
+    expect((await bar.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const label of ['Дни', 'Недели', 'Месяцы']) {
+      expect(
+        (await page.getByRole('button', { name: label, exact: true }).boundingBox())!.height,
+      ).toBeGreaterThanOrEqual(44);
+    }
+    const linkDot = page.getByRole('button', { name: 'Связать: после «Задача Ганта»' });
+    expect((await linkDot.boundingBox())!.width).toBeGreaterThanOrEqual(44);
 
-  const deadlineTask = mockTask('604', 'Задача сроков', {
-    deadline: '2026-12-16T12:00:00+03:00',
+    const deadlineTask = mockTask('604', 'Задача сроков', {
+      deadline: '2026-12-16T12:00:00+03:00',
+    });
+    await page.unrouteAll();
+    await mockTasks(page, [deadlineTask]);
+    await page.goto('/projects/10?view=deadlines');
+    const moveButton = page.getByRole('button', { name: 'Перенести срок' });
+    await expect(moveButton).toBeVisible();
+    const box = await moveButton.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await moveButton.click();
+    await expect(page.getByRole('menuitem', { name: 'Без срока', exact: true })).toBeVisible();
+  },
+);
+
+test('перенос срока держится после смены вкладок и обновляет шапку', async ({ page, request }) => {
+  const name = title('QA экран проекта срок');
+  const response = await request.post('/api/bitrix/tasks.task.add', {
+    form: {
+      skipDiscovery: '1',
+      fields: JSON.stringify({
+        TITLE: name,
+        GROUP_ID: '10',
+        RESPONSIBLE_ID: '1',
+        DEADLINE: '2020-01-01T10:00:00+03:00',
+        TAGS: ['P1', 'M', 'Фича'],
+      }),
+    },
   });
-  await page.unrouteAll();
-  await mockTasks(page, [deadlineTask]);
+  expect(response.ok()).toBeTruthy();
+  const created = await response.json();
+  const taskId = String(created?.task?.id || created?.result?.task?.id || created?.id || '');
+  expect(taskId).toMatch(/^\d+$/);
+  let statsRequests = 0;
+  await page.route('**/api/tasks/stats?**', async (route) => {
+    statsRequests += 1;
+    await route.continue();
+  });
+
   await page.goto('/projects/10?view=deadlines');
-  const moveButton = page.getByRole('button', { name: 'Перенести срок' });
-  await expect(moveButton).toBeVisible();
-  const box = await moveButton.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  expect(box!.height).toBeGreaterThanOrEqual(44);
-  await moveButton.click();
-  await expect(page.getByRole('menuitem', { name: 'Без срока', exact: true })).toBeVisible();
+  const card = page.locator(`[data-deadline-task="${taskId}"]`);
+  await expect(card).toBeVisible();
+  await expect(page.getByText(/^Задач: \d+$/).first()).toBeVisible({ timeout: 8000 });
+  const statsBefore = statsRequests;
+  await card.getByRole('button', { name: 'Перенести срок', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Сегодня', exact: true }).click();
+  const today = page.getByRole('region', { name: 'Сегодня' });
+  await expect(today.locator(`[data-deadline-task="${taskId}"]`)).toBeVisible();
+  await expect.poll(() => statsRequests, { timeout: 8000 }).toBeGreaterThan(statsBefore);
+
+  await page.getByRole('tab', { name: 'Календарь', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Календарь', exact: true })).toBeFocused();
+  await page.getByRole('tab', { name: 'Сроки', exact: true }).click();
+  await expect(today.locator(`[data-deadline-task="${taskId}"]`)).toBeVisible({
+    timeout: 8000,
+  });
 });
 
 test('вкладки вида липкие на Ганте при прокрутке длинного списка', async ({ page }) => {
@@ -235,6 +305,7 @@ test('вкладки вида липкие на Ганте при прокрут
 test('без проекта нет участников, невалидный вид нормализуется', async ({ page }) => {
   await page.goto('/projects/0');
   await expect(page.getByRole('button', { name: /участник/ })).toHaveCount(0);
+  await expect(page.getByRole('tabpanel')).toHaveCount(0);
   await page.goto('/projects/10?view=wat');
   await expect.poll(() => new URL(page.url()).search).toBe('');
   await expect(page.getByRole('tab', { name: 'Канбан', exact: true })).toHaveAttribute(

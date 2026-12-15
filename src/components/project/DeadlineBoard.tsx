@@ -14,6 +14,7 @@ import {
   type DeadlineBucket,
 } from '@/lib/deadline-buckets';
 import { dateFormat, t } from '@/lib/i18n';
+import { useKanbanStore } from '@/store/kanban';
 import type { BxTask } from '@/types/bitrix';
 import { useProjectTasks, useTaskModal } from './shared';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
@@ -38,6 +39,7 @@ export default function DeadlineBoard({
   toolbar: ReactNode;
 }) {
   const { tasks, setTasks, failed, truncated, reload } = useProjectTasks(projectId);
+  const bumpTasksVersion = useKanbanStore((state) => state.bumpTasksVersion);
   const { open, modal } = useTaskModal(tasks);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<DeadlineBucket | null>(null);
@@ -56,6 +58,9 @@ export default function DeadlineBoard({
     setError('');
     try {
       await updateTaskFull(taskId, { deadline: deadline || '' });
+      // Новый срок видят шапка и кэш видов: без версии возврат на «Сроки»
+      // показал бы старую колонку из кэша.
+      bumpTasksVersion();
     } catch (failure) {
       setTasks(before);
       setError(failure instanceof Error ? failure.message : t('Не удалось перенести срок'));
@@ -131,6 +136,7 @@ export default function DeadlineBoard({
                     return (
                       <div
                         key={task.id}
+                        data-deadline-task={task.id}
                         className="group relative rounded-ui border border-line bg-canvas hover:border-line-strong [content-visibility:auto] [contain-intrinsic-size:auto_92px]"
                       >
                         <button
