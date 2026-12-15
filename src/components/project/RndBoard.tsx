@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { BxTask } from '@/types/bitrix';
 import { convertBxTask, useKanbanStore } from '@/store/kanban';
@@ -13,8 +13,16 @@ import { Notice } from '@/components/monos/Notice';
 import { SelectField } from '@/components/monos/SelectField';
 import { Spinner } from '@/components/monos/Spinner';
 import { TextField } from '@/components/monos/TextField';
+import { useTaskToasts } from '@/components/monos/toast';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
-import { RND_SOURCES, type RndSource, type RndState } from '@/lib/workflow-shared';
+import {
+  RND_DECISIONS,
+  RND_SOURCES,
+  parseRndDescription,
+  type RndDecision,
+  type RndSource,
+  type RndState,
+} from '@/lib/workflow-shared';
 import { SPRINT_CAPACITY_HOURS, prioFromTags } from '@/lib/sprint-shared';
 import { t } from '@/lib/i18n';
 
@@ -31,7 +39,77 @@ const SOURCE_LABELS: Record<RndSource, string> = {
   market: 'Рынок и клиенты',
   tech: 'Технологии',
 };
+const DECISION_LABELS: Record<RndDecision, string> = {
+  requirements: 'В Requirements',
+  initiative: 'Вернуть в Инициативу',
+  delivery: 'Передать в Delivery',
+  closed: 'Закрыть исследование',
+};
 const PRIO_ORDER: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
+const ARCHIVE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+
+type UserOption = { id: string; name: string };
+
+function RndCard({
+  task,
+  users,
+  dragging,
+  onOpen,
+  onDragStart,
+  onDragEnd,
+}: {
+  task: BxTask;
+  users: UserOption[];
+  dragging: boolean;
+  onOpen: (taskId: string) => void;
+  onDragStart: (event: DragEvent, taskId: string) => void;
+  onDragEnd: () => void;
+}) {
+  const state = (task.rndState || 'queue') as RndState;
+  const description = parseRndDescription(task.description || '');
+  const acceptorName = task.rndAcceptorId
+    ? users.find((user) => user.id === task.rndAcceptorId)?.name || `#${task.rndAcceptorId}`
+    : '';
+  const missing: string[] = [];
+  if (!description.goal.trim()) missing.push(t('цель'));
+  if (!description.questions.trim()) missing.push(t('вопросы'));
+  if (!task.rndLimit) missing.push(t('лимит'));
+  if (!task.assigneeId) missing.push(t('исполнитель'));
+  if (!task.rndInitiatorId) missing.push(t('инициатор'));
+  if (!task.rndAcceptorId) missing.push(t('принимающий'));
+  if ((state === 'review' || state === 'done') && !description.report.trim())
+    missing.push(t('отчёт'));
+  return (
+    <button
+      type="button"
+      draggable
+      onDragStart={(event) => onDragStart(event, task.id)}
+      onDragEnd={onDragEnd}
+      onClick={() => onOpen(task.id)}
+      className={`block w-full space-y-2 rounded-ui border border-line bg-surface p-3 text-left hover:border-line-strong ${
+        dragging ? 'opacity-50' : ''
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 flex-1 text-sm font-medium text-ink">{task.title}</span>
+        <TaskTypePriority tags={task.tags} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+        {task.rndDecision && (
+          <Badge tone="neutral">{t(DECISION_LABELS[task.rndDecision as RndDecision])}</Badge>
+        )}
+        {task.rndSource && <span>{t(SOURCE_LABELS[task.rndSource as RndSource])}</span>}
+        {task.rndLimit ? <span>{t('Лимит: {0} ч', task.rndLimit)}</span> : null}
+        {task.assigneeName && <span>{task.assigneeName}</span>}
+        {acceptorName && <span>{t('Принимает: {0}', acceptorName)}</span>}
+        {task.client && <span>{task.client}</span>}
+      </div>
+      {missing.length > 0 && (
+        <p className="text-xs text-warning-text">{t('Не заполнено: {0}', missing.join(', '))}</p>
+      )}
+    </button>
+  );
+}
 
 export default function RndBoard() {
   const projects = useKanbanStore((state) => state.projects);
@@ -40,9 +118,11 @@ export default function RndBoard() {
   const selectedTaskId = useKanbanStore((state) => state.selectedTaskId);
   const setSelectedTask = useKanbanStore((state) => state.setSelectedTask);
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
+  const updateRndTask = useKanbanStore((state) => state.updateRndTask);
   const searchParams = useSearchParams();
   const rememberTask = useKanbanStore((state) => state.rememberTask);
   const { openTask, closeTask } = useTaskUrl();
+  const toasts = useTaskToasts();
   const [tasks, setTasks] = useState<BxTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -51,6 +131,13 @@ export default function RndBoard() {
   const [client, setClient] = useState('all');
   const [assigneeId, setAssigneeId] = useState('all');
   const [source, setSource] = useState('all');
+  const [decisionFilter, setDecisionFilter] = useState<'all' | RndDecision>('all');
+  const [showArchive, setShowArchive] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [over, setOver] = useState<RndState | null>(null);
+  // Дата отсечения архива фиксируется при открытии доски: Date.now() в рендере
+  // нарушает чистоту компонента и ломает lint.
+  const [archiveCutoff] = useState(() => Date.now() - ARCHIVE_AFTER_MS);
   const requestSeq = useRef(0);
   const clients = [
     ...new Set(projects.map((project) => project.client).filter(Boolean)),
@@ -139,8 +226,99 @@ export default function RndBoard() {
     const queue = tasks
       .filter((task) => !task.parentId && task.rndState === 'queue')
       .reduce((sum, task) => sum + (task.rndLimit || 0), 0);
-    return { load, limit, queue, people: assigned };
+    return { load, limit, queue, people: assigned, activeCount: active.length };
   }, [tasks]);
+
+  const userName = useCallback(
+    (id: string) => users.find((user) => user.id === id)?.name || `#${id}`,
+    [users],
+  );
+  const overloaded = capacity.people.filter(([, hours]) => hours > SPRINT_CAPACITY_HOURS);
+  const capacityText =
+    capacity.activeCount === 0
+      ? t('R&D: активных исследований нет, очередь {0} ч', capacity.queue)
+      : capacity.people.length === 0
+        ? t('R&D: активные исследования без исполнителя, очередь {0} ч', capacity.queue)
+        : t('R&D: {0} из {1} ч, очередь {2} ч', capacity.load, capacity.limit, capacity.queue);
+
+  const doneAll = (grouped.get('done') || []).filter(
+    (task) => decisionFilter === 'all' || task.rndDecision === decisionFilter,
+  );
+  const isArchived = (task: BxTask) => {
+    const time = new Date(task.updatedDate || '').getTime();
+    return Number.isFinite(time) && time < archiveCutoff;
+  };
+  const doneActive = doneAll.filter((task) => !isArchived(task));
+  const doneArchive = doneAll.filter(isArchived);
+
+  const dragStart = (event: DragEvent, taskId: string) => {
+    event.dataTransfer.setData('text/plain', taskId);
+    event.dataTransfer.effectAllowed = 'move';
+    setDragId(taskId);
+  };
+  const endDrag = () => {
+    setDragId(null);
+    setOver(null);
+  };
+  const dropOn = async (state: RndState) => {
+    const task = tasks.find((item) => item.id === dragId);
+    const from = dragId;
+    setDragId(null);
+    setOver(null);
+    if (!task || !from || (task.rndState || 'queue') === state) return;
+    try {
+      await updateRndTask(task.id, {
+        state,
+        // Решение относится только к завершённой неделе: при выходе из «Завершено»
+        // оно больше не действует, иначе карточка в работе показывала бы старый бейдж.
+        ...(state !== 'done' ? { decision: null } : {}),
+      });
+      toasts.saved(t('Статус R&D изменён'));
+    } catch (dropError) {
+      toasts.failed(t('Не удалось изменить статус R&D'), dropError);
+      // Переход требует заполненных полей: открываем карточку, чтобы было что исправить.
+      openTask(task.id);
+    }
+  };
+  const dropProps = (state: RndState) => ({
+    onDragOver: (event: DragEvent) => {
+      if (!dragId) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      if (over !== state) setOver(state);
+    },
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      void dropOn(state);
+    },
+  });
+  const renderCard = (task: BxTask) => (
+    <RndCard
+      key={task.id}
+      task={task}
+      users={users}
+      dragging={dragId === task.id}
+      onOpen={openTask}
+      onDragStart={dragStart}
+      onDragEnd={endDrag}
+    />
+  );
+  const renderDoneGroups = (list: BxTask[]) => (
+    <>
+      {([...RND_DECISIONS, ''] as Array<RndDecision | ''>).map((decision) => {
+        const group = list.filter((task) => (task.rndDecision || '') === decision);
+        if (!group.length) return null;
+        return (
+          <Fragment key={decision || 'none'}>
+            <p className="pt-1 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+              {decision ? t(DECISION_LABELS[decision]) : t('Без решения')}
+            </p>
+            {group.map(renderCard)}
+          </Fragment>
+        );
+      })}
+    </>
+  );
 
   const selectedTask =
     tasks.find((task) => task.id === selectedTaskId) ||
@@ -207,12 +385,31 @@ export default function RndBoard() {
               ...RND_SOURCES.map((value) => ({ value, label: t(SOURCE_LABELS[value]) })),
             ]}
           />
+          <SelectField
+            variant="boxed"
+            size="sm"
+            aria-label={t('Решение в завершённых')}
+            value={decisionFilter}
+            onChange={(event) => setDecisionFilter(event.target.value as 'all' | RndDecision)}
+            options={[
+              { value: 'all', label: t('Все решения') },
+              ...RND_DECISIONS.map((value) => ({ value, label: t(DECISION_LABELS[value]) })),
+            ]}
+          />
           <RefreshButton onRefresh={load} busy={loading} />
         </div>
         <p className="text-xs text-ink-soft">
-          {t('R&D: {0} из {1} ч, очередь {2} ч', capacity.load, capacity.limit, capacity.queue)}
-          {capacity.people.some(([, hours]) => hours > SPRINT_CAPACITY_HOURS)
-            ? ` · ${t('Есть перегруз')}`
+          {capacityText}
+          {overloaded.length
+            ? ` · ${t(
+                'Перегруз: {0}',
+                overloaded
+                  .map(
+                    ([id, hours]) =>
+                      `${userName(id)} ${hours} ${t('ч')} ${t('из')} ${SPRINT_CAPACITY_HOURS} ${t('ч')}`,
+                  )
+                  .join(', '),
+              )}`
             : ''}
         </p>
       </div>
@@ -237,40 +434,64 @@ export default function RndBoard() {
           </Notice>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
-          {STATES.map((state) => (
-            <section
-              key={state}
-              aria-label={t(STATE_LABELS[state])}
-              className="w-72 shrink-0 space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-ink">{t(STATE_LABELS[state])}</h2>
-                <Badge tone="neutral">{grouped.get(state)?.length || 0}</Badge>
-              </div>
-              {(grouped.get(state) || []).map((task) => (
-                <button
-                  key={task.id}
-                  type="button"
-                  onClick={() => openTask(task.id)}
-                  className="block w-full space-y-2 rounded-ui border border-line bg-surface p-3 text-left hover:border-line-strong"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 flex-1 text-sm font-medium text-ink">
-                      {task.title}
-                    </span>
-                    <TaskTypePriority tags={task.tags} />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-                    {task.rndSource && <span>{t(SOURCE_LABELS[task.rndSource as RndSource])}</span>}
-                    {task.rndLimit ? <span>{t('Лимит: {0} ч', task.rndLimit)}</span> : null}
-                    {task.assigneeName && <span>{task.assigneeName}</span>}
-                    {task.client && <span>{task.client}</span>}
-                  </div>
-                </button>
-              ))}
-            </section>
-          ))}
+        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-4">
+          {STATES.map((state) => {
+            const count =
+              state === 'done'
+                ? showArchive
+                  ? doneAll.length
+                  : doneActive.length
+                : grouped.get(state)?.length || 0;
+            return (
+              <section
+                key={state}
+                aria-label={t(STATE_LABELS[state])}
+                {...dropProps(state)}
+                className={`w-72 shrink-0 space-y-2 rounded-ui p-1 -m-1 transition-colors ${
+                  over === state ? 'bg-accent/5 ring-1 ring-accent' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-ink">{t(STATE_LABELS[state])}</h2>
+                  <Badge tone="neutral">{count}</Badge>
+                </div>
+                {state === 'done' ? (
+                  <>
+                    {doneActive.length > 0
+                      ? renderDoneGroups(doneActive)
+                      : doneAll.length === 0 && (
+                          <p className="text-xs text-ink-soft">
+                            {t('Завершённых исследований нет')}
+                          </p>
+                        )}
+                    {doneArchive.length > 0 && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="quiet"
+                          onClick={() => setShowArchive((current) => !current)}
+                        >
+                          {showArchive
+                            ? t('Скрыть архив ({0})', doneArchive.length)
+                            : t('Показать архив ({0})', doneArchive.length)}
+                        </Button>
+                        {showArchive && (
+                          <>
+                            <p className="pt-1 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                              {t('Архив старше 30 дней')}
+                            </p>
+                            {renderDoneGroups(doneArchive)}
+                          </>
+                        )}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  (grouped.get(state) || []).map(renderCard)
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
       <LazyTaskModal

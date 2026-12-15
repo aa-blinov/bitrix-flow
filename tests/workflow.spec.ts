@@ -43,10 +43,14 @@ test('workflow: R&D от очереди до Delivery и DoD', async ({ page, re
   await createFromUi(page, name);
   const card = page.getByRole('button', { name: new RegExp(name) });
   await expect(card).toBeVisible();
-  await card.click();
+  await expect(card.getByText(/Не заполнено: цель/)).toBeVisible();
+  // Карточку можно перетащить в следующую колонку, но без обязательных полей
+  // переход не пройдёт: открывается карточка, чтобы было что заполнить.
+  await card.dragTo(page.getByRole('region', { name: 'В работе' }));
 
   const dialog = page.getByRole('dialog');
   const rnd = dialog.getByRole('region', { name: 'R&D' });
+  await expect(dialog).toBeVisible();
   await expect(rnd).toBeVisible();
   await expect(page).toHaveURL(/\/rnd\?task=/);
   await page.reload();
@@ -66,10 +70,24 @@ test('workflow: R&D от очереди до Delivery и DoD', async ({ page, re
   await expect(dialog.getByText(/\[RND_GOAL\]/)).toHaveCount(0);
 
   await rnd.getByLabel('Отчёт об исследовании').fill('Решение работает, нужен прототип');
+  await rnd.getByLabel('Принимающий результат').click();
+  await page.getByRole('option', { name: 'Дмитрий Соколов' }).click();
   await rnd.getByRole('button', { name: 'На приёмку' }).click();
   await expect(rnd.getByText('На приёмке', { exact: true })).toBeVisible();
+  // Принимающий не текущий пользователь: кнопка серая и объясняет причину.
+  await expect(rnd.getByRole('button', { name: 'Завершить исследование' })).toBeDisabled();
+  await expect(
+    rnd.getByText('Завершить может только принимающий результат: Дмитрий Соколов'),
+  ).toBeVisible();
+  await rnd.getByLabel('Принимающий результат').click();
+  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
+  await rnd.getByRole('button', { name: 'Сохранить R&D' }).click();
+  await expect(rnd.getByRole('button', { name: 'Завершить исследование' })).toBeEnabled();
   await rnd.getByRole('button', { name: 'Завершить исследование' }).click();
   await expect(rnd.getByText('Завершено', { exact: true })).toBeVisible();
+  await rnd.getByLabel('Решение по R&D').click();
+  await page.getByRole('option', { name: 'Передать в Delivery' }).click();
+  await expect(rnd.getByText(/Для передачи в Delivery не хватает:/)).toBeVisible();
   await rnd.getByLabel('Решение по R&D').click();
   await page.getByRole('option', { name: 'В Requirements' }).click();
   await rnd.getByRole('button', { name: 'Применить решение' }).click();
@@ -114,6 +132,73 @@ test('workflow: R&D от очереди до Delivery и DoD', async ({ page, re
   expect(completed.ok()).toBeTruthy();
   await page.goto(`/all-tasks?task=${taskId}`);
   await expect(dialog.getByText('Готово', { exact: true })).toBeVisible();
+});
+
+test('workflow: R&D доска показывает ёмкость, архив, решения и недостающие поля', async ({
+  page,
+}) => {
+  const now = new Date().toISOString();
+  const old = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
+  const base = {
+    description: '',
+    status: '2',
+    priority: '1',
+    groupId: '10',
+    responsibleId: '1',
+    responsibleName: 'Анна Кузнецова',
+    tags: ['discovery:rnd', 'P1', 'M', 'Фича'],
+    discoveryStatus: 'rnd',
+    rndInitiatorId: '1',
+    rndAcceptorId: '2',
+  };
+  const tasks = [
+    {
+      ...base,
+      id: '501',
+      title: 'Активное исследование',
+      changedDate: now,
+      rndState: 'active',
+      rndLimit: 35,
+    },
+    {
+      ...base,
+      id: '502',
+      title: 'Свежее завершённое',
+      changedDate: now,
+      rndState: 'done',
+      rndLimit: 10,
+      rndDecision: 'delivery',
+    },
+    {
+      ...base,
+      id: '503',
+      title: 'Архивное закрытое',
+      changedDate: old,
+      rndState: 'done',
+      rndLimit: 6,
+      rndDecision: 'closed',
+    },
+  ];
+  await page.route('**/api/tasks/all?**', (route) =>
+    route.fulfill({ json: { tasks, total: tasks.length } }),
+  );
+  await page.goto('/rnd');
+  await expect(page.getByText(/R&D: 35 из 30 ч/)).toBeVisible();
+  await expect(page.getByText(/Перегруз: .*35 ч/)).toBeVisible();
+  await expect(page.getByText('Не заполнено: цель, вопросы').first()).toBeVisible();
+
+  const done = page.getByRole('region', { name: 'Завершено' });
+  await expect(done.getByText('Свежее завершённое')).toBeVisible();
+  await expect(done.getByText('Передать в Delivery').first()).toBeVisible();
+  await expect(done.getByText('Архивное закрытое')).toHaveCount(0);
+  await done.getByRole('button', { name: 'Показать архив (1)' }).click();
+  await expect(done.getByText('Закрыть исследование').first()).toBeVisible();
+  await expect(done.getByText('Архивное закрытое')).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Решение в завершённых' }).click();
+  await page.getByRole('option', { name: 'Закрыть исследование' }).click();
+  await expect(done.getByText('Свежее завершённое')).toHaveCount(0);
+  await expect(done.getByText('Архивное закрытое')).toBeVisible();
 });
 
 test('workflow: пустой Delivery создаёт задачу без Discovery', async ({ page }) => {

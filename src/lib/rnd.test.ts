@@ -156,6 +156,19 @@ describe('R&D workflow', () => {
     ).rejects.toMatchObject({ portalCode: 'RND_STATE_CONFLICT' });
   });
 
+  it('clears the decision tag when research leaves done', async () => {
+    const { call, tags } = portal();
+    await updateRndTask(call, 'member-1', '1', {
+      ...brief,
+      state: 'done',
+      report: 'Гипотеза не подтверждена',
+      decision: 'closed',
+    });
+    const result = await updateRndTask(call, 'member-1', '1', { state: 'active' });
+    expect(result.rndDecision).toBeNull();
+    expect([...tags]).not.toContain('rnd:decision:closed');
+  });
+
   it('blocks generic status, estimate and description edits', async () => {
     const { call } = portal({ tags: ['discovery:rnd', 'discovery:ready', 'rnd:state:active'] });
     await expect(assertRndFieldsUnchanged(call, '1', { status: true })).rejects.toMatchObject({

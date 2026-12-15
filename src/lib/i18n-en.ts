@@ -1057,6 +1057,37 @@ export const EN: Record<string, string> = {
   'Задача завершена: её спринт менять не нужно.':
     'The task is completed: its week does not need changing.',
   'без размера': 'no size',
+  'Статус R&D изменён': 'R&D status changed',
+  'Не удалось изменить статус R&D': 'Could not change R&D status',
+  цель: 'goal',
+  вопросы: 'questions',
+  лимит: 'limit',
+  исполнитель: 'assignee',
+  инициатор: 'initiator',
+  принимающий: 'acceptor',
+  отчёт: 'report',
+  'Принимает: {0}': 'Accepts: {0}',
+  'Не заполнено: {0}': 'Missing: {0}',
+  'Без решения': 'No decision',
+  'R&D: активных исследований нет, очередь {0} ч': 'R&D: no active research, queue {0} h',
+  'R&D: активные исследования без исполнителя, очередь {0} ч':
+    'R&D: active research has no assignee, queue {0} h',
+  'Решение в завершённых': 'Decision in completed',
+  'Все решения': 'All decisions',
+  'Завершённых исследований нет': 'No completed research',
+  'Показать архив ({0})': 'Show archive ({0})',
+  'Скрыть архив ({0})': 'Hide archive ({0})',
+  'Архив старше 30 дней': 'Archive older than 30 days',
+  'Задача переведена в Ready: для Delivery не хватает DoR':
+    'Task moved to Ready: DoR is not ready for Delivery',
+  'DoR готов: после решения задача перейдёт в Delivery':
+    'DoR is ready: after the decision the task moves to Delivery',
+  'Для передачи в Delivery не хватает: {0}. Задача получит статус Ready.':
+    'Missing for Delivery: {0}. The task will get Ready status.',
+  'Завершить может только принимающий результат: {0}': 'Only the result acceptor can complete: {0}',
+  'Требования в описании': 'Requirements in description',
+  'Блокеры проверены': 'Blockers checked',
+  'Снять черновик': 'Remove draft',
   Ничего: 'None',
   'Ёмкость считается по людям, у которых есть задачи в неделе':
     'Capacity counts only people who have tasks in the week',

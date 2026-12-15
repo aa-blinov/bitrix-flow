@@ -24,6 +24,7 @@ import {
   type RndSource,
   type RndState,
 } from '@/lib/workflow-shared';
+import { discoveryDoR, type DiscoveryDoRMissing } from '@/lib/discovery-shared';
 import { t } from '@/lib/i18n';
 
 const STATE_LABELS: Record<RndState, string> = {
@@ -47,12 +48,24 @@ const DECISION_LABELS: Record<RndDecision, string> = {
   closed: 'Закрыть исследование',
 };
 
+const DOR_MISSING_LABELS: Record<DiscoveryDoRMissing, string> = {
+  project: 'Проект',
+  kind: 'Тип задачи',
+  prio: 'Приоритет',
+  requirements: 'Требования в описании',
+  acceptance: 'Критерии приёмки',
+  dependencies: 'Зависимости проверены',
+  blockers: 'Блокеры проверены',
+  size: 'Размер',
+  draft: 'Снять черновик',
+};
+
 export default function RndTaskFields({ task }: { task: BxTask }) {
   const updateRndTask = useKanbanStore((state) => state.updateRndTask);
   const currentUser = useKanbanStore((state) => state.currentUser);
   const users = useUserDirectory();
   const toasts = useTaskToasts();
-  const tags = task.tags || [];
+  const tags = useMemo(() => task.tags || [], [task.tags]);
   const state = rndStateFromTags(tags) || 'queue';
   const source = rndSourceFromTags(tags);
   const limit = rndLimitFromTags(tags);
@@ -91,6 +104,12 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
     () => users.map((user) => ({ value: user.id, label: user.name })),
     [users],
   );
+  const acceptorName = users.find((user) => user.id === acceptor)?.name || acceptor;
+  const acceptorMismatch = Boolean(acceptor && currentUser.id && acceptor !== currentUser.id);
+  const dor = useMemo(
+    () => discoveryDoR({ projectId: task.projectId, description: description.base, tags }),
+    [description.base, tags, task.projectId],
+  );
 
   const save = async (patch: Record<string, unknown>) => {
     if (saving) return;
@@ -109,6 +128,8 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
       });
       if (result.transitioned) toasts.saved(t('R&D завершён, задача передана в Delivery'));
       else if (result.completed) toasts.saved(t('R&D завершён, задача закрыта'));
+      else if (patch.decision === 'delivery' && !dor.ready)
+        toasts.saved(t('Задача переведена в Ready: для Delivery не хватает DoR'));
       else toasts.saved(t('R&D обновлён'));
     } catch (error) {
       toasts.failed(t('Не удалось сохранить R&D'), error);
@@ -118,7 +139,7 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
   };
 
   const move = (next: RndState) =>
-    void save({ state: next, ...(next === 'queue' ? { decision: null } : {}) });
+    void save({ state: next, ...(next !== 'done' ? { decision: null } : {}) });
 
   return (
     <section
@@ -225,6 +246,19 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
               ...RND_DECISIONS.map((value) => ({ value, label: t(DECISION_LABELS[value]) })),
             ]}
           />
+          {form.decision === 'delivery' &&
+            (dor.ready ? (
+              <Notice tone="success">
+                {t('DoR готов: после решения задача перейдёт в Delivery')}
+              </Notice>
+            ) : (
+              <Notice tone="warning">
+                {t(
+                  'Для передачи в Delivery не хватает: {0}. Задача получит статус Ready.',
+                  dor.missing.map((item) => t(DOR_MISSING_LABELS[item])).join(', '),
+                )}
+              </Notice>
+            ))}
         </>
       )}
 
@@ -254,8 +288,12 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
             </Button>
             <Button
               size="sm"
-              disabled={
-                saving || Boolean(acceptor && currentUser.id && acceptor !== currentUser.id)
+              disabled={saving || acceptorMismatch}
+              aria-describedby={acceptorMismatch ? 'rnd-acceptor-hint' : undefined}
+              title={
+                acceptorMismatch
+                  ? t('Завершить может только принимающий результат: {0}', acceptorName)
+                  : undefined
               }
               onClick={() => move('done')}
             >
@@ -278,6 +316,12 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
           </Button>
         )}
       </div>
+
+      {state === 'review' && acceptorMismatch && (
+        <Notice id="rnd-acceptor-hint" tone="warning">
+          {t('Завершить может только принимающий результат: {0}', acceptorName)}
+        </Notice>
+      )}
 
       {state === 'queue' && (
         <Notice>

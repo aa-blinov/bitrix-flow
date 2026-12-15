@@ -1,4 +1,4 @@
-import { bitrixTaskTags, tagKey } from './task-tags';
+import { bitrixTaskTags } from './task-tags';
 import { saveTaskMirror, syncTaskMirror } from './task-mirror';
 import { isMockEnabled, mockHandle } from './mock-b24';
 import { invalidateByPrefix } from './server-cache';
@@ -198,6 +198,10 @@ export async function updateRndTask(
         'Сначала переведите исследование в «Завершено»',
         409,
       );
+    // Решение живёт только у завершённого исследования: при уходе из done старый
+    // тег решения не должен переезжать в работу или очередь.
+    if (state !== 'done' && input.decision === undefined)
+      nextTags = withRndDecision(nextTags, null);
     const limit = rndLimitFromTags(nextTags);
     const initiator = rndPersonFromTags(nextTags, 'initiator');
     const acceptor = rndPersonFromTags(nextTags, 'acceptor');
