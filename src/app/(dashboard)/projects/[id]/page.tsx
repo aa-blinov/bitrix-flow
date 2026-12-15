@@ -121,8 +121,10 @@ export default function ProjectPage() {
   const requestedView = searchParams.get('view') || '';
   const view = VIEW_IDS.includes(requestedView) ? requestedView : 'kanban';
   const tabsFocusRef = useRef(false);
-  const setView = (nextView: string, meta?: { keyboard?: boolean }) => {
-    tabsFocusRef.current = Boolean(meta?.keyboard);
+  const setView = (nextView: string) => {
+    // После смены вида вкладки монтируются заново: возвращаем фокус на выбранную,
+    // чтобы и стрелки, и клик не роняли его в body.
+    tabsFocusRef.current = true;
     // Ссылка вида чистая: фильтры списка не переезжают в адреса других видов.
     const params = new URLSearchParams();
     if (nextView !== 'kanban') params.set('view', nextView);

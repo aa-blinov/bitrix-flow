@@ -68,28 +68,31 @@ export default function ProjectCalendar({
   const [now] = useState(() => Date.now());
   const grid = useMemo(() => monthGrid(month), [month]);
   const monthInitialized = useRef(false);
+  const [monthReady, setMonthReady] = useState(false);
 
   // Если в текущем месяце ничего нет, показываем месяц ближайшего срока задачи:
-  // проект февраля-апреля не должен открываться пустым декабрём.
+  // проект февраля-апреля не должен открываться пустым декабрём. Запрос встреч
+  // ждёт этого решения, иначе первый месяц успевает сходить в API впустую.
   useEffect(() => {
     if (monthInitialized.current || tasks === null) return;
     monthInitialized.current = true;
     const dueDates = tasks
       .map((task) => (task.dueDate ? new Date(task.dueDate) : null))
       .filter((date): date is Date => Boolean(date && Number.isFinite(date.getTime())));
-    if (!dueDates.length) return;
-    const current = new Date(now);
-    if (
-      dueDates.some(
+    if (dueDates.length) {
+      const current = new Date(now);
+      const hasCurrent = dueDates.some(
         (date) =>
           date.getFullYear() === current.getFullYear() && date.getMonth() === current.getMonth(),
-      )
-    )
-      return;
-    const nearest = dueDates.sort(
-      (left, right) => Math.abs(left.getTime() - now) - Math.abs(right.getTime() - now),
-    )[0];
-    setMonth(new Date(nearest.getFullYear(), nearest.getMonth(), 1));
+      );
+      if (!hasCurrent) {
+        const nearest = dueDates.sort(
+          (left, right) => Math.abs(left.getTime() - now) - Math.abs(right.getTime() - now),
+        )[0];
+        setMonth(new Date(nearest.getFullYear(), nearest.getMonth(), 1));
+      }
+    }
+    setMonthReady(true);
   }, [now, tasks]);
   const loadEvents = useCallback(async () => {
     eventsRequest.current?.abort();
@@ -112,9 +115,10 @@ export default function ProjectCalendar({
     }
   }, [grid, projectId]);
   useEffect(() => {
+    if (!monthReady && !failed) return;
     void loadEvents();
     return () => eventsRequest.current?.abort();
-  }, [loadEvents]);
+  }, [loadEvents, monthReady, failed]);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Item[]>();

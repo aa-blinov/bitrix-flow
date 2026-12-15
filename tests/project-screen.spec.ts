@@ -173,16 +173,21 @@ test('календарь открывается на месяце ближайш
     }),
   ]);
   const events: Array<Record<string, unknown>> = [];
+  let calendarGets = 0;
   await page.route('**/api/projects/calendar**', (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as { name: string; from: string; to: string };
       events.push({ id: '1', name: body.name, from: body.from, to: body.to, allDay: false });
       return route.fulfill({ json: { event: { id: '1' } } });
     }
+    calendarGets += 1;
     return route.fulfill({ json: { events } });
   });
   await page.goto('/projects/10?view=calendar');
   await expect(page.getByRole('heading', { name: /март 2026/i })).toBeVisible();
+  await expect.poll(() => calendarGets).toBe(1);
+  await page.waitForTimeout(250);
+  expect(calendarGets).toBe(1);
   await page.getByRole('button', { name: 'Встреча', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Встреча в календаре проекта' });
   const expected = await page.evaluate(() => {
