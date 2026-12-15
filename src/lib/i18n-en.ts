@@ -1034,6 +1034,20 @@ export const EN: Record<string, string> = {
   'Цель недели': 'Week goal',
   'Завершить неделю': 'Complete week',
   'Все в следующую неделю': 'All into the next week',
+  'Перенести из «{0}»': 'Carry over from «{0}»',
+  'В истории старой недели задачи останутся с пометкой о переносе.':
+    'Tasks stay in the old week history with a move note.',
+  'Перенесено незавершённых задач: {0}': 'Unfinished tasks carried over: {0}',
+  'Не удалось перенести задач: {0}': 'Tasks not carried over: {0}',
+  'Перенесена в «{0}»': 'Carried over to «{0}»',
+  'Куда перенести незакрытые недели «{0}»': 'Where to move unfinished tasks of «{0}»',
+  'Перенести незакрытые ({0})': 'Move unfinished ({0})',
+  'Перенести незакрытые из «{0}»?': 'Move unfinished tasks from «{0}»?',
+  'Задач: {0}. Они переедут в «{1}», а в истории старой недели появится пометка о переносе.':
+    'Tasks: {0}. They move to «{1}», and the old week history gets a move marker.',
+  Перенести: 'Move',
+  'Перенесено задач: {0}': 'Tasks moved: {0}',
+  Ничего: 'None',
   'Ёмкость считается по людям, у которых есть задачи в неделе':
     'Capacity counts only people who have tasks in the week',
   'Осталось работы': 'Work left',
@@ -1245,6 +1259,9 @@ export const EN: Record<string, string> = {
   'Списаний за выбранный период нет: измените период или фильтры.':
     'No hours logged for the selected period: change the period or filters.',
   Месяцы: 'Months',
+  Дни: 'Days',
+  Недели: 'Weeks',
+  'Масштаб шкалы': 'Timeline scale',
   Классы: 'Classes',
   'Детализация часов': 'Hours breakdown',
   Отклонение: 'Variance',

@@ -399,7 +399,12 @@ export async function loadReleaseBoard(
       },
     ])
     .toArray()) as unknown as ReleaseMirrorRow[];
-  const allowed = await accessibleSprintTaskIds(call, memberId, userId);
+  const allowed = await accessibleSprintTaskIds(
+    call,
+    memberId,
+    userId,
+    rows.map((row) => String(row.taskId)),
+  );
   const statuses = await db.collection('project_status').find({}).toArray();
   const clients = new Map(statuses.map((row) => [String(row.projectId), String(row.client || '')]));
   const hours = await sizeHoursSettings();

@@ -337,6 +337,14 @@ body {
   outline: none;
 }
 
+/* Строчные поля уже показывают фокус цветом своей линии. Глобальный
+   прямоугольный outline вокруг них выглядит рамкой посреди формы. */
+input:focus-visible:not([type='checkbox']):not([type='radio']),
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
 ::selection {
   background: var(--ui-selection);
   color: var(--ui-ink);

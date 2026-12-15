@@ -10,11 +10,15 @@ import { useProjectTasks, useTaskModal } from './shared';
 import { taskMetaText } from '@/components/TaskTypePriority';
 
 const DAY = 86_400_000;
-const DAY_WIDTH = 28;
-const ROW = 40;
+// Масштаб как в Asana Timeline: день с числами, неделя, месяц одним взглядом.
+const DAY_WIDTHS = { day: 28, week: 12, month: 5 } as const;
+type GanttScale = keyof typeof DAY_WIDTHS;
+const ROW = 32;
+const BAR_H = 20;
 // Задачи, созданные год назад, растянули бы шкалу на метры: показываем до восьми месяцев.
 const MAX_DAYS = 240;
 const MONTH = dateFormat({ month: 'long', year: 'numeric' });
+const DAY_MONTH = dateFormat({ day: 'numeric', month: 'short' });
 
 const startOfDay = (time: number) => {
   const day = new Date(time);
@@ -39,6 +43,8 @@ export default function ProjectGantt({
   const confirm = useConfirm();
   const [links, setLinks] = useState<GanttLink[]>([]);
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
+  const [scale, setScale] = useState<GanttScale>('day');
+  const dayWidth = DAY_WIDTHS[scale];
   const [error, setError] = useState('');
   const [now] = useState(() => Date.now());
 
@@ -119,7 +125,7 @@ export default function ProjectGantt({
     if (agreed) await changeLink('DELETE', link.from, link.to);
   };
 
-  const x = (time: number) => ((time - (range?.start || 0)) / DAY) * DAY_WIDTH;
+  const x = (time: number) => ((time - (range?.start || 0)) / DAY) * dayWidth;
 
   // Шкала начинается со старейшей задачи: в живом проекте это месяцы назад, и вид открывался
   // на пустом июле. Прокручиваем к сегодняшнему дню, если он на шкале.
@@ -129,24 +135,56 @@ export default function ProjectGantt({
   useEffect(() => {
     const element = scroller.current;
     if (!element || rangeStart === undefined || rangeDays === undefined) return;
-    const today = ((now - rangeStart) / DAY) * DAY_WIDTH;
+    const today = ((now - rangeStart) / DAY) * dayWidth;
     // Сегодня за шкалой у старых проектов: без проверки вид открывался на пустом хвосте
     // после последней задачи, полос на экране не было вообще.
-    if (today < 0 || today > rangeDays * DAY_WIDTH) {
+    if (today < 0 || today > rangeDays * dayWidth) {
       element.scrollLeft = 0;
       return;
     }
-    const maxScroll = Math.max(0, rangeDays * DAY_WIDTH - element.clientWidth);
+    const maxScroll = Math.max(0, rangeDays * dayWidth - element.clientWidth);
     element.scrollLeft = Math.min(Math.max(0, today - element.clientWidth / 2), maxScroll);
-  }, [rangeStart, rangeDays, now]);
+  }, [rangeStart, rangeDays, now, dayWidth]);
   const rowIndex = new Map(rows.map((row, index) => [row.task.id, index]));
   const days = range ? Array.from({ length: range.days }, (_, i) => range.start + i * DAY) : [];
-  const width = days.length * DAY_WIDTH;
+  const width = days.length * dayWidth;
+  const todayX = x(now);
   const fromTitle = rows.find((row) => row.task.id === linkFrom)?.task.title;
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">{toolbar}</div>
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
+        {toolbar}
+        {range && (
+          <div
+            role="group"
+            aria-label={t('Масштаб шкалы')}
+            className="ml-auto flex items-center gap-0.5 rounded-ui border border-line bg-surface p-0.5"
+          >
+            {(
+              [
+                ['day', t('Дни')],
+                ['week', t('Недели')],
+                ['month', t('Месяцы')],
+              ] as Array<[GanttScale, string]>
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={scale === value}
+                onClick={() => setScale(value)}
+                className={`rounded-ui px-2 py-1 text-xs ${
+                  scale === value
+                    ? 'bg-ink text-canvas'
+                    : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {truncated && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}
@@ -181,32 +219,70 @@ export default function ProjectGantt({
           {t('У открытых задач проекта нет дат, Ганту нечего показать.')}
         </p>
       ) : (
-        <div className="mx-4 mb-6 flex overflow-hidden rounded-ui border border-line lg:mx-6">
-          <div className="w-56 shrink-0 border-r border-line bg-surface max-sm:w-36">
+        <div className="mx-4 mb-6 flex overflow-hidden rounded-ui border border-line bg-surface lg:mx-6">
+          <div className="w-72 shrink-0 border-r border-line max-sm:w-32">
             <div className="h-12 border-b border-line" />
-            {rows.map(({ task }) => (
-              <button
-                key={task.id}
-                type="button"
-                onClick={() => void open(task.id)}
-                style={{ height: ROW }}
-                className="block w-full truncate border-b border-line px-3 text-left text-sm text-ink hover:bg-surface-2"
-              >
-                {projectId === 'all' && task.projectName ? (
-                  <>
-                    {/* На телефоне колонка названий узкая: префикс проекта съедал всё место, оставляя обрезанное имя проекта вместо названия задачи. */}
-                    <span className="max-sm:hidden">{task.projectName} · </span>
-                    {task.title}
-                  </>
-                ) : (
-                  task.title
-                )}
-              </button>
-            ))}
+            {rows.map(({ task }) => {
+              const overdue = Boolean(task.dueDate) && new Date(task.dueDate!).getTime() < now;
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => void open(task.id)}
+                  style={{ height: ROW }}
+                  className="flex w-full items-center border-b border-line px-3 text-left text-sm hover:bg-surface-2"
+                >
+                  <span
+                    className={`min-w-0 flex-1 truncate ${
+                      overdue ? 'text-danger-text' : 'text-ink'
+                    }`}
+                  >
+                    {projectId === 'all' && task.projectName ? (
+                      <>
+                        {/* На телефоне колонка названий узкая: префикс проекта съедал всё место, оставляя обрезанное имя проекта вместо названия задачи. */}
+                        <span className="max-sm:hidden">{task.projectName} · </span>
+                        {task.title}
+                      </>
+                    ) : (
+                      task.title
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <div ref={scroller} className="min-w-0 flex-1 overflow-x-auto">
-            <div className="relative" style={{ width }}>
-              <div className="flex h-12 flex-col border-b border-line">
+            {/* Полоса тянется на всю ширину панели: в Asana сетка и строки не обрываются
+                у последней даты, пустой хвост справа не выглядит отдельным окном. */}
+            <div className="relative" style={{ width: `max(${width}px, 100%)` }}>
+              {/* Выходные едва отличаются от подложки: по ним видно недели. Полосы
+                  поверх сплошные, поэтому выходные больше не режут их на куски. */}
+              {days.map((day) =>
+                [0, 6].includes(new Date(day).getDay()) ? (
+                  <div
+                    key={day}
+                    style={{ left: x(day), width: dayWidth }}
+                    className="absolute inset-y-0 bg-surface-2"
+                  />
+                ) : null,
+              )}
+              {days
+                .filter((day) => new Date(day).getDay() === 1)
+                .map((day) => (
+                  <div
+                    key={day}
+                    style={{ left: x(day) }}
+                    className="absolute inset-y-0 w-px bg-line"
+                  />
+                ))}
+              {todayX >= 0 && todayX <= width && (
+                <div
+                  aria-hidden="true"
+                  style={{ left: todayX }}
+                  className="absolute inset-y-0 w-px bg-accent"
+                />
+              )}
+              <div className="relative flex h-12 flex-col border-b border-line">
                 <div className="relative h-6">
                   {days
                     // Подпись первого неполного месяца не наезжает на следующую.
@@ -217,7 +293,7 @@ export default function ProjectGantt({
                       <span
                         key={day}
                         style={{ left: x(day) + 4 }}
-                        className="absolute top-1 text-xs whitespace-nowrap text-ink-soft first-letter:uppercase"
+                        className="absolute top-1 text-xs font-bold whitespace-nowrap text-ink-soft first-letter:uppercase"
                       >
                         {MONTH.format(day)}
                       </span>
@@ -227,40 +303,43 @@ export default function ProjectGantt({
                   {days.map((day) => (
                     <span
                       key={day}
-                      style={{ width: DAY_WIDTH }}
-                      className="shrink-0 text-center text-whisper leading-6 text-ink-faint"
+                      style={{ width: dayWidth }}
+                      className="shrink-0 text-center text-xs leading-6 text-ink-faint"
                     >
-                      {new Date(day).getDate()}
+                      {scale === 'day' || new Date(day).getDay() === 1
+                        ? new Date(day).getDate()
+                        : ''}
                     </span>
                   ))}
                 </div>
               </div>
               <div className="relative" style={{ height: rows.length * ROW }}>
-                {/* Выходные чуть темнее: по ним видно недели. */}
-                {days.map((day) =>
-                  [0, 6].includes(new Date(day).getDay()) ? (
-                    <div
-                      key={day}
-                      style={{ left: x(day), width: DAY_WIDTH }}
-                      className="absolute inset-y-0 bg-surface"
-                    />
-                  ) : null,
-                )}
-                <div
-                  aria-hidden="true"
-                  style={{ left: x(now) }}
-                  className="absolute inset-y-0 w-px bg-accent"
-                />
+                {rows.map((row, index) => (
+                  <div
+                    key={row.task.id}
+                    style={{ top: (index + 1) * ROW - 1 }}
+                    className="absolute inset-x-0 h-px bg-line"
+                  />
+                ))}
                 {rows.map(({ task, span }, index) => {
                   const left = Math.max(0, x(span.start));
                   const right = Math.max(left + 8, x(span.end));
                   const overdue = Boolean(task.dueDate) && new Date(task.dueDate!).getTime() < now;
+                  const rangeText = `${DAY_MONTH.format(span.start)} → ${DAY_MONTH.format(span.end)}`;
+                  const meta =
+                    taskMetaText(task.tags, projectId === 'all' ? task.projectName : '') || '';
                   return (
                     <div
                       key={task.id}
-                      style={{ top: index * ROW + 8, left, width: right - left }}
-                      className="group absolute h-6"
+                      style={{
+                        top: index * ROW + (ROW - BAR_H) / 2,
+                        left,
+                        width: right - left,
+                      }}
+                      className="group absolute"
                     >
+                      {/* Как в Asana Timeline: название живёт только в левой колонке,
+                          полоса сплошная и без текста, детали видны в подсказке. */}
                       <button
                         type="button"
                         onClick={() => pick(task.id)}
@@ -269,28 +348,24 @@ export default function ProjectGantt({
                             ? t('Начать после выбранной: {0}', task.title)
                             : t('Открыть задачу {0}', task.title)
                         }
-                        // Полоска узкая: приоритет и тип живут в подсказке, а не в бейджах.
-                        title={
-                          taskMetaText(task.tags, projectId === 'all' ? task.projectName : '') ||
-                          task.title
-                        }
-                        className={`size-full truncate rounded-ui px-2 text-left text-xs ${
+                        title={[task.title, rangeText, meta, overdue ? t('Просрочена') : '']
+                          .filter(Boolean)
+                          .join('\n')}
+                        className={`block h-5 w-full rounded-ui transition-opacity hover:opacity-80 focus-visible:opacity-80 ${
                           overdue
-                            ? 'bg-danger/20 text-danger-text'
+                            ? 'bg-danger-text'
                             : span.planned
-                              ? 'bg-accent/30 text-ink'
-                              : 'border border-dashed border-line-strong bg-surface-2 text-ink'
-                        } ${linkFrom && linkFrom !== task.id ? 'ring-1 ring-accent' : ''}`}
-                      >
-                        {right - left > 80 ? task.title : ''}
-                      </button>
+                              ? 'bg-accent'
+                              : 'border border-dashed border-line-strong bg-surface-2'
+                        } ${linkFrom && linkFrom !== task.id ? 'ring-2 ring-ink' : ''}`}
+                      />
                       {!roadmap && !linkFrom && (
                         <button
                           type="button"
                           aria-label={t('Связать: после «{0}»', task.title)}
                           title={t('Связать с задачей, которая начнётся после этой')}
                           onClick={() => setLinkFrom(task.id)}
-                          className="absolute top-1/2 -right-2 size-3 -translate-y-1/2 rounded-full border border-line-strong bg-canvas opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+                          className="absolute -right-1.5 -bottom-1.5 z-10 size-3 rounded-full border border-line-strong bg-canvas opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
                         />
                       )}
                     </div>

@@ -1,17 +1,21 @@
-import { cacheGetEntry, cacheSet } from './mongo';
+import { createHash } from 'node:crypto';
 import { SprintError } from './sprints';
 import type { Call } from './sprints';
 
+// Проверка доступа по кандидатам доски, а не по всему порталу. Прежний вариант
+// перебирал tasks.task.list без фильтра: на боевом портале это 3233 задачи,
+// 65 страниц волнами по 4, измерено 34 секунды одним только ACL. Доске при
+// этом нужны её 280 строк из зеркала: те же проверки чанками по 50 id заняли
+// 0,4 секунды. Фильтр именно объектом {ID: [...]} в JSON: строка через запятую
+// портал напрямую игнорирует и отдаёт первую страницу без фильтра (проверено
+// на боевом портале), а массив ограничивает выборку кандидатами.
 const PAGE_SIZE = 50;
-// Перебор всех доступных задач портала страницами по 50 — секунды работы:
-// кэш на 5 секунд из прежней версии означал, что почти каждый первый заход
-// на экран спринтов застревал на «Загрузка…». Живём десять минут и дополнительно
-// не даём параллельным запросам одного человека считать один и тот же список дважды.
-const CACHE_TTL_SECONDS = 600;
-// Страницы пагинации независимы и только читаются, поэтому ходим волнами по
-// несколько страниц сразу: портал при этом не нагружаем больше прежнего, а холодный
-// расчёт ускоряется в разы. Мутаций здесь нет, параллелить чтение можно.
 const PAGE_WAVE = 4;
+// Набор кандидатов меняется вместе с доской, поэтому ключ кэша включает их
+// хэш: новая задача в бэклогe сразу считается заново, а повторные загрузки
+// доски в пределах TTL портал не дёргают. Прежний полный ACL жил 10 минут,
+// здесь вдвое меньше при той же свежести для отзывов доступа.
+const CACHE_TTL_MS = 5 * 60_000;
 
 function resultField(result: unknown, key: 'tasks' | 'next'): unknown {
   if (!result || typeof result !== 'object' || Array.isArray(result)) return undefined;
@@ -25,97 +29,78 @@ function taskPage(result: unknown): Record<string, unknown>[] {
   return page as Record<string, unknown>[];
 }
 
-function nextPageStart(result: unknown, start: number, pageSize: number): number | null {
-  const rawNext = resultField(result, 'next');
-  if (rawNext !== undefined && rawNext !== null) {
-    const next = Number(rawNext);
-    return Number.isInteger(next) && next > start ? next : null;
-  }
-  return pageSize < PAGE_SIZE ? null : start + PAGE_SIZE;
-}
-
-type PageResult = { page: Record<string, unknown>[]; next: number | null };
-
-async function fetchPage(call: Call, start: number): Promise<PageResult> {
-  const result = await call('tasks.task.list', { select: ['ID'], start }, false, true);
-  const page = taskPage(result);
-  return { page, next: nextPageStart(result, start, page.length) };
-}
-
-function collect(ids: Set<string>, page: Record<string, unknown>[]) {
-  for (const task of page) {
+async function fetchChunk(call: Call, chunk: string[]): Promise<string[]> {
+  const result = await call(
+    'tasks.task.list',
+    { select: ['ID'], filter: { ID: chunk } },
+    false,
+    true,
+  );
+  const wanted = new Set(chunk);
+  const ids: string[] = [];
+  for (const task of taskPage(result)) {
     const id = task?.id ?? task?.ID;
-    if (id !== undefined && id !== null && id !== '') ids.add(String(id));
+    // Лишний id в ответе не повод показать задачу вне кандидатов: портал
+    // именно так и отвечает, если фильтр ему не понятен, и тогда это
+    // fail-closed подмножество, а не чужие задачи на доске.
+    if (id !== undefined && id !== null && wanted.has(String(id))) ids.push(String(id));
   }
-}
-
-async function fetchAllIds(call: Call): Promise<Set<string>> {
-  const ids = new Set<string>();
-  const first = await fetchPage(call, 0);
-  collect(ids, first.page);
-  if (first.page.length < PAGE_SIZE || first.next === null) return ids;
-
-  // Обычный численный next по шагу страницы: следующие страницы независимы,
-  // ходим волнами. Нечисловой курсор (если портал начнёт его отдавать) ведём
-  // последовательно по цепочке next, как раньше.
-  if (first.next !== PAGE_SIZE) {
-    const visited = new Set([0, first.next]);
-    let next = first.next;
-    for (;;) {
-      const res = await fetchPage(call, next);
-      collect(ids, res.page);
-      if (res.next === null || visited.has(res.next)) return ids;
-      visited.add(res.next);
-      next = res.next;
-    }
-  }
-
-  for (let base = PAGE_SIZE; ; base += PAGE_SIZE * PAGE_WAVE) {
-    const starts = Array.from({ length: PAGE_WAVE }, (_, i) => base + i * PAGE_SIZE);
-    const wave = await Promise.all(starts.map((start) => fetchPage(call, start)));
-    let short = false;
-    for (const res of wave) {
-      collect(ids, res.page);
-      if (res.page.length < PAGE_SIZE) short = true;
-    }
-    if (short) return ids;
-  }
-}
-
-const inflight = new Map<string, Promise<Set<string>>>();
-
-async function computeAndCache(key: string, call: Call): Promise<Set<string>> {
-  const ids = await fetchAllIds(call);
-  await cacheSet(key, [...ids], CACHE_TTL_SECONDS);
   return ids;
 }
 
-function refresh(key: string, call: Call): Promise<Set<string>> {
-  const pending = inflight.get(key);
-  if (pending) return pending;
-  const job = computeAndCache(key, call)
-    .catch(() => {
-      throw new SprintError('SPRINT_ACL_FAILED', 'Не удалось проверить доступ к задачам', 502);
-    })
-    .finally(() => inflight.delete(key));
-  inflight.set(key, job);
-  return job;
+async function fetchCandidates(call: Call, candidates: string[]): Promise<Set<string>> {
+  const ids = new Set<string>();
+  const chunks: string[][] = [];
+  for (let i = 0; i < candidates.length; i += PAGE_SIZE)
+    chunks.push(candidates.slice(i, i + PAGE_SIZE));
+  for (let i = 0; i < chunks.length; i += PAGE_WAVE) {
+    const wave = await Promise.all(
+      chunks.slice(i, i + PAGE_WAVE).map((chunk) => fetchChunk(call, chunk)),
+    );
+    for (const found of wave) for (const id of found) ids.add(id);
+  }
+  return ids;
 }
 
+const cache = new Map<string, { ids: Set<string>; expires: number }>();
+const inflight = new Map<string, Promise<Set<string>>>();
+
+function pruneCache(now: number) {
+  for (const [key, entry] of cache) if (entry.expires <= now) cache.delete(key);
+}
+
+/**
+ * Какие из задач-кандидатов реально видны текущему человеку в портале.
+ * tasks.task.list под токеном человека и так не отдаёт чужие задачи, поэтому
+ * фильтр по id кандидатов даёт ответ ровно о нужных строках зеркала.
+ */
 export async function accessibleSprintTaskIds(
   call: Call,
   memberId: string,
   userId: string,
+  candidateIds: Iterable<string> = [],
 ): Promise<Set<string>> {
-  const key = `sprint-acl:${memberId}:${userId}`;
-  const entry = await cacheGetEntry<string[]>(key);
-  if (entry && entry.expiresAt > new Date()) return new Set(entry.data);
-  if (entry) {
-    // Просроченный список лучше, чем ждать полный пересчёт: доступы меняются редко,
-    // а экран спринтов из-за них выглядел зависшим. Свежий список досчитаем в фоне;
-    // его сбой не роняет показ по устаревшему списку.
-    void refresh(key, call).catch(() => {});
-    return new Set(entry.data);
-  }
-  return refresh(key, call);
+  const candidates = [...new Set([...candidateIds].map(String).filter(Boolean))].sort();
+  if (!candidates.length) return new Set();
+  const hash = createHash('sha256').update(candidates.join(',')).digest('hex');
+  const key = `${memberId}:${userId}:${hash}`;
+  const now = Date.now();
+  const cached = cache.get(key);
+  if (cached && cached.expires > now) return new Set(cached.ids);
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const job = (async () => {
+    try {
+      const ids = await fetchCandidates(call, candidates);
+      pruneCache(Date.now());
+      cache.set(key, { ids, expires: Date.now() + CACHE_TTL_MS });
+      return ids;
+    } catch {
+      throw new SprintError('SPRINT_ACL_FAILED', 'Не удалось проверить доступ к задачам', 502);
+    } finally {
+      inflight.delete(key);
+    }
+  })();
+  inflight.set(key, job);
+  return job;
 }

@@ -28,7 +28,6 @@ const {
   updateOne,
   bulkWrite,
   cacheGet,
-  cacheGetEntry,
   cacheSet,
   lockInsertOne,
   lockFindOneAndUpdate,
@@ -43,11 +42,12 @@ const {
   saveSprintResult,
   freezeSprintHours,
   frozenSprintHistory,
+  backfillSprintTasks,
+  markSprintTasksCarried,
 } = vi.hoisted(() => ({
   updateOne: vi.fn(),
   bulkWrite: vi.fn(),
   cacheGet: vi.fn(),
-  cacheGetEntry: vi.fn(),
   cacheSet: vi.fn(),
   lockInsertOne: vi.fn(),
   lockFindOneAndUpdate: vi.fn(),
@@ -62,10 +62,11 @@ const {
   saveSprintResult: vi.fn(),
   freezeSprintHours: vi.fn(),
   frozenSprintHistory: vi.fn(),
+  backfillSprintTasks: vi.fn(),
+  markSprintTasksCarried: vi.fn(),
 }));
 vi.mock('./mongo', () => ({
   cacheGet,
-  cacheGetEntry,
   cacheSet,
   getDb: async () => ({
     collection: (name: string) => {
@@ -98,6 +99,8 @@ vi.mock('./sprint-history', async (importOriginal) => {
     ...actual,
     frozenSprintHistory,
     freezeSprintHours,
+    backfillSprintTasks,
+    markSprintTasksCarried,
   };
 });
 vi.mock('./size-settings', () => ({
@@ -135,7 +138,6 @@ beforeEach(() => {
   updateOne.mockResolvedValue({ acknowledged: true });
   bulkWrite.mockResolvedValue({ acknowledged: true });
   cacheGet.mockResolvedValue(null);
-  cacheGetEntry.mockResolvedValue(null);
   cacheSet.mockResolvedValue(undefined);
   lockInsertOne.mockResolvedValue({ acknowledged: true });
   lockFindOneAndUpdate.mockResolvedValue(null);
@@ -145,6 +147,8 @@ beforeEach(() => {
   requestUpdateOne.mockResolvedValue({ acknowledged: true });
   requestDeleteOne.mockResolvedValue({ acknowledged: true });
   freezeSprintHours.mockResolvedValue(undefined);
+  backfillSprintTasks.mockResolvedValue(undefined);
+  markSprintTasksCarried.mockResolvedValue(undefined);
   frozenSprintHistory.mockResolvedValue(new Map());
 });
 
@@ -724,6 +728,65 @@ describe('global sprint scope', () => {
       true,
     );
     expect(call.mock.calls.some(([method]) => method === 'sonet_group.user.add')).toBe(false);
+  });
+
+  it('переносит хвосты старой недели сразу при создании', async () => {
+    taskMirrorStages.mockResolvedValue({
+      db: { collection: () => ({ aggregate: () => ({ toArray: async () => [] }) }) },
+      stages: [],
+    });
+    const call = vi.fn(async (method: string, params: any) => {
+      if (method === 'sonet_group.get') return [{ ID: '99', KEYWORDS: 'bitrixflow:sprints' }];
+      if (method === 'sonet_group.user.get') return [{ USER_ID: '706' }];
+      if (method === 'tasks.task.list') return { tasks: [] };
+      if (method === 'tasks.task.add') return { task: { id: '100' } };
+      if (method === 'tasks.task.get') {
+        const taskId = String(params.taskId);
+        if (params['select[0]'])
+          return {
+            task: {
+              id: taskId,
+              tags: taskId === '100' ? ['bitrixflow:sprint'] : ['project'],
+            },
+          };
+        return {
+          task: {
+            id: taskId,
+            groupId: taskId === '100' ? '99' : '11',
+            status: '2',
+          },
+        };
+      }
+      if (method === 'tasks.task.update') return true;
+      if (method === 'tasks.task.chat.message.send') return true;
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    const result = await createSprint(
+      call as unknown as Call,
+      'installation',
+      '',
+      {
+        responsibleId: '706',
+        name: 'Новая неделя',
+        carryTaskIds: ['5'],
+        carryFromSprintId: '10',
+      },
+      '706',
+      true,
+    );
+
+    expect(result).toMatchObject({ sprintId: '100', carried: ['5'], carryFailed: [] });
+    expect(call).toHaveBeenCalledWith(
+      'tasks.task.update',
+      {
+        taskId: 5,
+        fields: { TAGS: expect.arrayContaining(['sprint:100']) },
+      },
+      true,
+      true,
+    );
+    expect(markSprintTasksCarried).toHaveBeenCalledWith('installation', '10', ['5'], '100');
   });
 
   it('does not let a non-admin create a week', async () => {
@@ -1324,6 +1387,35 @@ describe('sprint task mutations', () => {
     warn.mockRestore();
   });
 
+  it('помечает старую историю при переносе из завершённой недели', async () => {
+    const call = vi.fn(async (method: string, params: any) => {
+      if (method === 'tasks.task.get') {
+        const id = String(params.taskId);
+        if (params['select[0]'])
+          return {
+            task: { id, tags: id === '1' ? ['project', 'M', 'sprint:50'] : ['bitrixflow:sprint'] },
+          };
+        return {
+          task: {
+            id,
+            title: id === '1' ? 'Задача' : id === '50' ? 'Старая неделя' : 'Новая неделя',
+            groupId: '10',
+            status: id === '50' ? '5' : '2',
+          },
+        };
+      }
+      if (method === 'tasks.task.update') return { task: { id: '1' } };
+      if (method === 'tasks.task.chat.message.send') return true;
+      throw new Error(`Unexpected method ${method}`);
+    }) as Call;
+
+    await expect(moveTask(call, 'member', '10', '1', '100')).resolves.toMatchObject({
+      moved: true,
+      sprintId: '100',
+    });
+    expect(markSprintTasksCarried).toHaveBeenCalledWith('member', '50', ['1'], '100');
+  });
+
   it('rejects a completed sprint as a move destination', async () => {
     const portal = vi.fn(async (method: string, params: any) => {
       if (method === 'tasks.task.get') {
@@ -1759,6 +1851,42 @@ describe('sprint task mutations', () => {
 
     expect(board.sprints[0].tasks.map((task) => task.id)).toEqual(['1']);
     expect(board.backlog.map((task) => task.id)).toEqual(['1']);
+  });
+
+  it('дописывает состав завершённой вручную недели до переноса хвостов', async () => {
+    taskMirrorStages.mockResolvedValue({
+      db: {
+        collection: () => ({
+          aggregate: () => ({
+            toArray: async () => [
+              row({
+                taskId: '100',
+                isSprintTask: true,
+                rawStatus: '5',
+                bitrixTags: ['bitrixflow:sprint'],
+              }),
+              row({ taskId: '1', rawStatus: '2', bitrixTags: ['sprint:100'] }),
+            ],
+          }),
+        }),
+      },
+      stages: [],
+    });
+    const hours = { XXS: 1, XS: 3, S: 6, M: 18, L: 30 };
+    frozenSprintHistory.mockResolvedValueOnce(new Map([['100', { sizeHours: hours }]]));
+    const call = vi.fn(async (method: string) => {
+      if (method === 'socialnetwork.api.workgroup.get') return { ID: '10' };
+      throw new Error(`Unexpected method ${method}`);
+    });
+
+    await loadSprintBoard(call as unknown as Call, 'member', '10', '1');
+
+    expect(backfillSprintTasks).toHaveBeenCalledWith(
+      'member',
+      '100',
+      hours,
+      expect.arrayContaining([expect.objectContaining({ id: '1' })]),
+    );
   });
 
   it('restores archived tasks when reopening a completed sprint', async () => {

@@ -61,6 +61,10 @@ export type SprintTask = {
   prio: TaskPrio | null;
   kind: TaskKind | null;
   sprintId: string | null;
+  /** Если хвост ушёл в другую неделю, здесь её id: старая история это показывает. */
+  carriedTo?: string;
+  /** Задачу закрыли уже после завершения недели: в снимке она ещё открыта. */
+  currentDone?: boolean;
   stageId: string;
   priority: string;
   projectId: string;

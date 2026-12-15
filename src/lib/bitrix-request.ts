@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns';
 import { Agent, request } from 'node:https';
+import { cacheGetEntry, cacheSet } from './mongo';
 
 // Pin every REST call to IPv4. The Bitrix portal publishes several AAAA
 // records that are silently unreachable from this server; Node's default
@@ -48,6 +49,39 @@ const deadAddresses = new Map<string, number>();
 // 5 минут было мало: адреса отваливаются надолго, и каждые 5 минут первый же
 // запрос снова натыкался на мёртвый.
 const DEAD_TTL_MS = 30 * 60 * 1000;
+// Список мёртвых адресов живёт в Mongo: после перезапуска контейнера он иначе
+// пуст, и первый же заход на доску перебирает все 13 A-записей портала по
+// две секунды на группу. На стенде это давало 5 секунд до ответа.
+const DEAD_CACHE_KEY = 'bitrix:dead-addresses';
+const DEAD_CACHE_TTL = Math.ceil(DEAD_TTL_MS / 1000) + 60;
+let deadStateLoaded: Promise<void> | null = null;
+let deadStateDirty = false;
+let deadFlush: NodeJS.Timeout | null = null;
+
+async function loadDeadState() {
+  if (!deadStateLoaded) {
+    deadStateLoaded = (async () => {
+      const entry = await cacheGetEntry<{ addresses: string[] }>(DEAD_CACHE_KEY);
+      if (!entry || entry.expiresAt <= new Date()) return;
+      for (const address of entry.data?.addresses || [])
+        deadAddresses.set(address, Date.now() + DEAD_TTL_MS);
+    })().catch(() => {});
+  }
+  return deadStateLoaded;
+}
+
+function flushDeadState() {
+  if (!deadStateDirty) return;
+  deadStateDirty = false;
+  if (deadFlush) clearTimeout(deadFlush);
+  deadFlush = setTimeout(() => {
+    deadFlush = null;
+    void cacheSet(DEAD_CACHE_KEY, { addresses: [...deadAddresses.keys()] }, DEAD_CACHE_TTL).catch(
+      () => {},
+    );
+  }, 500);
+  deadFlush.unref?.();
+}
 
 function isAlive(address: string) {
   const until = deadAddresses.get(address);
@@ -60,6 +94,8 @@ function isAlive(address: string) {
 function markDead(address: string) {
   deadAddresses.set(address, Date.now() + DEAD_TTL_MS);
   if (lastGoodAddress === address) lastGoodAddress = null;
+  deadStateDirty = true;
+  flushDeadState();
 }
 
 /**
@@ -194,7 +230,7 @@ export async function getBitrixFileStream(
   stream: import('node:stream').Readable;
 }> {
   const hostname = new URL(url).hostname;
-  const pool = await resolveAddresses(hostname);
+  const [, pool] = await Promise.all([loadDeadState(), resolveAddresses(hostname)]);
   const probes = pickProbes(pool, MAX_PARALLEL);
   let lastError: unknown = new Error('BITRIX24_REQUEST_FAILED');
   for (const entry of probes) {
@@ -238,7 +274,7 @@ export async function postBitrixJson(
   parallel = false,
 ): Promise<any> {
   const hostname = new URL(url).hostname;
-  const pool = await resolveAddresses(hostname);
+  const [, pool] = await Promise.all([loadDeadState(), resolveAddresses(hostname)]);
   // POST mutations are not idempotent: racing them across several Bitrix IPs
   // can create duplicate tasks, comments and time entries. Parallel probes are
   // therefore opt-in for known read-only callers only.

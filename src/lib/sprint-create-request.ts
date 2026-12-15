@@ -7,6 +7,9 @@ export type SprintCreateResult = {
   status: 'planned';
   dateStart: string;
   dateEnd: string;
+  /** Хвосты старой недели, перенесённые сразу при создании. */
+  carried?: string[];
+  carryFailed?: string[];
 };
 
 type SprintCreateRequest = {

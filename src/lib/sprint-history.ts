@@ -6,7 +6,10 @@ import { hoursOfSize, sizeFromTags, type SizeHours, type SprintTask } from './sp
 
 const COLLECTION = 'sprint_size_history';
 
-export type SprintHistoryTask = Pick<SprintTask, 'id' | 'done' | 'size' | 'sizeHours'>;
+export type SprintHistoryTask = Pick<SprintTask, 'id' | 'done' | 'size' | 'sizeHours'> & {
+  /** Куда ушла незакрытая задача после завершения недели. */
+  carriedTo?: string;
+};
 export type SprintHistory = { sizeHours: SizeHours; tasks?: SprintHistoryTask[] };
 
 export async function freezeSprintHours(
@@ -56,6 +59,54 @@ export async function frozenSprintHistory(
         tasks: row.tasks as SprintHistoryTask[] | undefined,
       },
     ]),
+  );
+}
+
+/**
+ * Неделя, закрытая прямо в Битриксе, не оставляет снимка состава: при первом
+ * показе замораживаются только часы. Дописываем состав, не трогая время заморозки,
+ * иначе потом перенос хвостов потеряет задачу из истории недели.
+ */
+export async function backfillSprintTasks(
+  memberId: string,
+  sprintId: string,
+  hours: SizeHours,
+  tasks: SprintHistoryTask[],
+) {
+  await (await getDb()).collection(COLLECTION).updateOne(
+    { member_id: memberId, sprint_id: sprintId },
+    {
+      $setOnInsert: { frozen_at: new Date(), sizeHours: hours },
+      $set: { tasks },
+    },
+    { upsert: true },
+  );
+}
+
+/** Отмечает в снимке старой недели, куда ушёл хвост. null снимает пометку. */
+export async function markSprintTasksCarried(
+  memberId: string,
+  sprintId: string,
+  taskIds: string[],
+  carriedTo: string | null,
+) {
+  if (!taskIds.length) return;
+  const collection = (await getDb()).collection(COLLECTION);
+  const row = await collection.findOne({ member_id: memberId, sprint_id: sprintId });
+  const tasks = (row?.tasks as SprintHistoryTask[] | undefined) || [];
+  if (!tasks.length) return;
+  const moving = new Set(taskIds);
+  await collection.updateOne(
+    { member_id: memberId, sprint_id: sprintId },
+    {
+      $set: {
+        tasks: tasks.map((task) => {
+          if (!moving.has(task.id)) return task;
+          if (carriedTo) return { ...task, carriedTo };
+          return { size: task.size, id: task.id, done: task.done, sizeHours: task.sizeHours };
+        }),
+      },
+    },
   );
 }
 

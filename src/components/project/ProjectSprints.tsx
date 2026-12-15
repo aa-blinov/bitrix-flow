@@ -664,15 +664,27 @@ function SprintCompare({ sprints }: { sprints: Sprint[] }) {
 // История должна читаться как лента итогов, а не как сырой перечень строк.
 function SprintHistoryCard({
   sprint,
+  allSprints,
   busy,
   onReopen,
+  onCarry,
   onOpen,
 }: {
   sprint: Sprint;
+  allSprints: Sprint[];
   busy: boolean;
   onReopen: (sprint: Sprint) => void;
+  onCarry: (sprint: Sprint, taskIds: string[], targetId: string) => void;
   onOpen: (taskId: string) => void;
 }) {
+  const carryTargets = allSprints.filter(
+    (item) => item.status !== 'completed' && item.id !== sprint.id,
+  );
+  const carryTasks = sprint.tasks.filter(
+    (task) => !task.done && !task.carriedTo && !task.currentDone,
+  );
+  const [carryTarget, setCarryTarget] = useState('');
+  const resolvedTarget = carryTarget || carryTargets[0]?.id || '';
   const canManage = sprint.canManage === true;
   const taskLabel = t('Задачи: {0} из {1}', sprint.stats.done, sprint.stats.tasks);
   const hoursLabel = t(
@@ -750,30 +762,78 @@ function SprintHistoryCard({
                       aria-hidden="true"
                     />
                   )}
-                  <span
-                    className={cn(
-                      'min-w-0 flex-1 truncate',
-                      task.done ? 'text-ink-soft line-through' : 'text-ink',
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        'block truncate',
+                        task.done ? 'text-ink-soft line-through' : 'text-ink',
+                      )}
+                    >
+                      {taskTitle(task)}
+                    </span>
+                    {task.carriedTo && (
+                      <span className="block truncate text-whisper text-ink-soft">
+                        {t(
+                          'Перенесена в «{0}»',
+                          task.carriedTo === 'backlog'
+                            ? t('Бэклог')
+                            : allSprints.find((item) => item.id === task.carriedTo)?.name ||
+                                `#${task.carriedTo}`,
+                        )}
+                      </span>
                     )}
-                  >
-                    {taskTitle(task)}
                   </span>
-                  {task.size && (
-                    <Chip size="sm" className="shrink-0">
+                  {task.size ? (
+                    <Chip size="sm" className="w-20 shrink-0 justify-center">
                       {task.size === 'XL' ? 'XL' : `${task.size} · ${hours(task.sizeHours)}`}
                     </Chip>
+                  ) : (
+                    // Фиксированные колонки размера и исполнителя: с автошириной
+                    // левый край чипа зависел от длины имени в той же строке.
+                    <span className="w-20 shrink-0" aria-hidden="true" />
                   )}
-                  {task.responsibleName && (
-                    <span className="hidden shrink-0 text-xs text-ink-faint sm:inline">
+                  {task.responsibleName ? (
+                    <span className="hidden w-44 shrink-0 truncate text-xs text-ink-faint sm:inline-block">
                       {task.responsibleName}
                     </span>
+                  ) : (
+                    <span className="hidden w-44 shrink-0 sm:inline-block" aria-hidden="true" />
                   )}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <div className="flex justify-end border-t border-line pt-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2">
+          {carryTasks.length > 0 && carryTargets.length > 0 && (
+            <>
+              <SelectField
+                size="sm"
+                className="w-44"
+                aria-label={t('Куда перенести незакрытые недели «{0}»', sprint.name)}
+                value={resolvedTarget}
+                options={carryTargets.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                }))}
+                onChange={(event) => setCarryTarget(event.target.value)}
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy || !resolvedTarget}
+                onClick={() =>
+                  onCarry(
+                    sprint,
+                    carryTasks.map((task) => task.id),
+                    resolvedTarget,
+                  )
+                }
+              >
+                {t('Перенести незакрытые ({0})', carryTasks.length)}
+              </Button>
+            </>
+          )}
           <Button
             size="sm"
             variant="quiet"
@@ -1392,6 +1452,7 @@ export default function ProjectSprints({
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Sprint | null>(null);
   const [createError, setCreateError] = useState('');
+  const [carrySelected, setCarrySelected] = useState<Set<string>>(() => new Set());
   const [weekFilters, setWeekFilters] = useState<FilterValues>(EMPTY_FILTERS);
   const [backlogFilters, setBacklogFilters] = useState<FilterValues>(EMPTY_FILTERS);
   const [backlogLimit, setBacklogLimit] = useState(BACKLOG_PAGE);
@@ -1686,6 +1747,13 @@ export default function ProjectSprints({
   const previousSprint = [...(board?.sprints || [])].sort((a, b) =>
     (b.dateEnd || '').localeCompare(a.dateEnd || ''),
   )[0];
+  // Хвосты берём из последней начатой недели: запланированная следующая ещё пустая,
+  // а переносить из неё в себя бессмысленно.
+  const carrySource = [...(board?.sprints || [])]
+    .filter((sprint) => sprint.status !== 'planned')
+    .sort((a, b) => (b.dateEnd || '').localeCompare(a.dateEnd || ''))[0];
+  // Уже перенесённые в другую неделю хвосты не предлагаем второй раз.
+  const carryTasks = carrySource?.tasks.filter((task) => !task.done && !task.carriedTo) || [];
   const selectTab = useCallback((next: string) => {
     const value = sprintTabFromUrl(next);
     if (value !== 'backlog') setReturnToWeek(false);
@@ -2318,6 +2386,48 @@ export default function ProjectSprints({
     else toasts.saved(t('Спринт возвращён'));
   }
 
+  async function carryCompleted(sprint: Sprint, taskIds: string[], targetId: string) {
+    const target = boardRef.current?.sprints.find((item) => item.id === targetId);
+    if (!target || !taskIds.length) return;
+    const agreed = await confirm({
+      title: t('Перенести незакрытые из «{0}»?', sprint.name),
+      description: t(
+        'Задач: {0}. Они переедут в «{1}», а в истории старой недели появится пометка о переносе.',
+        taskIds.length,
+        target.name,
+      ),
+      confirmLabel: t('Перенести'),
+    });
+    if (!agreed) return;
+    setBusy(true);
+    const failed: string[] = [];
+    let moved = 0;
+    try {
+      for (const taskId of taskIds) {
+        try {
+          const response = await fetch('/api/sprints', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'moveTask', taskId, to: targetId }),
+          });
+          if (!response.ok) throw new Error(`HTTP_${response.status}`);
+          moved += 1;
+        } catch {
+          failed.push(taskId);
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+    await load(true);
+    if (moved) toasts.saved(t('Перенесено задач: {0}', moved));
+    if (failed.length)
+      toasts.failed(
+        t('Не удалось перенести задач: {0}', failed.length),
+        new Error(failed.join(', ')),
+      );
+  }
+
   const moveStatus = useCallback(
     async (task: SprintTask, status: string) => {
       const currentStatus = taskStatus(task.status);
@@ -2424,6 +2534,7 @@ export default function ProjectSprints({
     setDateStart(dates.dateStart.slice(0, 16));
     setDateEnd(dates.dateEnd.slice(0, 16));
     createRequestId.current = crypto.randomUUID();
+    setCarrySelected(new Set(carryTasks.map((task) => task.id)));
     setCreateError('');
     setCreateOpen(true);
   }
@@ -2435,6 +2546,7 @@ export default function ProjectSprints({
     setResponsibleId(sprint.ownerId || currentUser.id || '');
     setDateStart(sprint.dateStart?.slice(0, 16) || '');
     setDateEnd(sprint.dateEnd?.slice(0, 16) || '');
+    setCarrySelected(new Set());
     setCreateError('');
     setCreateOpen(true);
   }
@@ -2457,7 +2569,13 @@ export default function ProjectSprints({
         responsibleId,
         dateStart,
         dateEnd,
-        ...(editing ? {} : { requestId: createRequestId.current }),
+        ...(editing
+          ? {}
+          : {
+              requestId: createRequestId.current,
+              carryTaskIds: [...carrySelected],
+              carryFromSprintId: carrySource?.id || '',
+            }),
       },
       editing
         ? {
@@ -2489,6 +2607,12 @@ export default function ProjectSprints({
       // человек оставался на прошлой неделе и не понимал, куда делось созданное.
       if (!editing && saved.sprintId) selectWeek(String(saved.sprintId));
       toasts.saved(editing ? t('Спринт обновлён') : t('Спринт создан'));
+      if (!editing) {
+        const carried = Array.isArray(saved.carried) ? saved.carried.length : 0;
+        const failed = Array.isArray(saved.carryFailed) ? saved.carryFailed.length : 0;
+        if (carried) toasts.saved(t('Перенесено незавершённых задач: {0}', carried));
+        if (failed) toasts.failed(t('Не удалось перенести задач: {0}', failed));
+      }
     } else if (!editing) {
       setCreateError(
         t(
@@ -2819,15 +2943,19 @@ export default function ProjectSprints({
                               <span className="min-w-0 flex-1 truncate text-ink">
                                 {taskTitle(task)}
                               </span>
-                              {task.size && (
-                                <span className="shrink-0 text-xs text-ink-faint">
+                              {task.size ? (
+                                <span className="w-20 shrink-0 text-center text-xs text-ink-faint">
                                   {task.size} · {hours(task.sizeHours)}
                                 </span>
+                              ) : (
+                                <span className="w-20 shrink-0" aria-hidden="true" />
                               )}
-                              {task.responsibleName && (
-                                <span className="shrink-0 text-xs text-ink-faint">
+                              {task.responsibleName ? (
+                                <span className="w-44 shrink-0 truncate text-xs text-ink-faint">
                                   {task.responsibleName}
                                 </span>
+                              ) : (
+                                <span className="w-44 shrink-0" aria-hidden="true" />
                               )}
                             </button>
                           </li>
@@ -3556,8 +3684,12 @@ export default function ProjectSprints({
                       <SprintHistoryCard
                         key={sprint.id}
                         sprint={sprint}
+                        allSprints={board?.sprints || []}
                         busy={busy}
                         onReopen={(item) => void reopenCompleted(item)}
+                        onCarry={(item, taskIds, targetId) =>
+                          void carryCompleted(item, taskIds, targetId)
+                        }
                         onOpen={(taskId) => void open(taskId)}
                       />
                     ))}
@@ -3718,6 +3850,49 @@ export default function ProjectSprints({
           <p className="text-xs text-ink-soft">
             {t('Обычно это понедельник и воскресенье одной недели.')}
           </p>
+          {!editing && carryTasks.length > 0 && (
+            <div className="space-y-2 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-ink">
+                  {t('Перенести из «{0}»', carrySource?.name || '')}
+                </p>
+                <div className="flex gap-1">
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    onClick={() => setCarrySelected(new Set(carryTasks.map((task) => task.id)))}
+                  >
+                    {t('Все')}
+                  </Button>
+                  <Button size="sm" variant="quiet" onClick={() => setCarrySelected(new Set())}>
+                    {t('Ничего')}
+                  </Button>
+                </div>
+              </div>
+              <div className="max-h-40 space-y-1 overflow-y-auto">
+                {carryTasks.map((task) => (
+                  <Checkbox
+                    key={task.id}
+                    className="w-full justify-start"
+                    checked={carrySelected.has(task.id)}
+                    onChange={() =>
+                      setCarrySelected((current) => {
+                        const next = new Set(current);
+                        if (next.has(task.id)) next.delete(task.id);
+                        else next.add(task.id);
+                        return next;
+                      })
+                    }
+                  >
+                    {task.title}
+                  </Checkbox>
+                ))}
+              </div>
+              <p className="text-xs text-ink-soft">
+                {t('В истории старой недели задачи останутся с пометкой о переносе.')}
+              </p>
+            </div>
+          )}
           {createError && (
             <p role="alert" className="text-sm text-danger-text">
               {createError}

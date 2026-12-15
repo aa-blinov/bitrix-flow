@@ -189,6 +189,22 @@ test('workflow: флаги, возврат в Discovery, клиент и Roadmap
   await expect(dialog).toBeVisible();
   const workflow = dialog.getByRole('region', { name: 'Workflow' });
   await expect(workflow).toBeVisible();
+  // Чекбоксы стоят по левому краю колонки: иначе justify-center лейбла
+  // центрирует каждый ряд от длины его подписи, и квадратики плывут.
+  const workflowBoxes = await Promise.all(
+    [
+      'Черновик',
+      'Блокировка',
+      'Организационное закрытие',
+      'Проверки и тестирование выполнены',
+      'Документация обновлена',
+      'Результат принят',
+    ].map((label) => workflow.getByLabel(label, { exact: true }).boundingBox()),
+  );
+  expect(workflowBoxes.every(Boolean)).toBe(true);
+  expect(new Set(workflowBoxes.map((box) => Math.round(box!.x)))).toEqual(
+    new Set([Math.round(workflowBoxes[0]!.x)]),
+  );
   await workflow.getByLabel('Черновик', { exact: true }).click();
   await expect(workflow.getByLabel('Черновик', { exact: true })).toBeChecked();
   await workflow.getByLabel('Блокировка', { exact: true }).click();

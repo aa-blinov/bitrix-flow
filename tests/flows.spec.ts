@@ -83,6 +83,15 @@ test('карточка задачи открывается по названию
   await expect(dialog.getByRole('combobox', { name: 'Приоритет' })).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Тип' })).toBeVisible();
   await expect(page).toHaveScreenshot('task-modal.png', { mask: [page.locator('time')] });
+  // Строчные поля показывают фокус линией снизу, без прямоугольного outline.
+  const parentField = dialog.getByRole('textbox', { name: 'Найти задачу по названию или ID' });
+  await parentField.click();
+  const fieldStyle = await parentField.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { outline: style.outlineStyle, bottom: style.borderBottomWidth };
+  });
+  expect(fieldStyle.outline).toBe('none');
+  expect(fieldStyle.bottom).toBe('1px');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -3475,6 +3484,20 @@ test('проект: Гант связывает задачи и снимает �
   await link.dispatchEvent('click');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' }).click();
   await expect(link).toHaveCount(0);
+
+  // Масштаб как в Asana: недели и месяцы сжимают шкалу, полосы остаются на месте.
+  await page.getByRole('button', { name: 'Недели', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Недели', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(bar).toBeVisible();
+  await page.getByRole('button', { name: 'Месяцы', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Месяцы', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(bar).toBeVisible();
 });
 
 test('мой план: личные колонки, задача переносится между ними', async ({ page }) => {
@@ -3952,6 +3975,69 @@ test('спринты: общий экран, создание недели бе�
     goal: 'Обновлённая цель',
   });
   await expect(page.getByRole('heading', { name: 'Неделя API 2' })).toBeVisible();
+});
+
+test('спринты: при создании недели можно перенести хвосты прошлой', async ({ page }) => {
+  const open = sprintTask('777', 'Незакрытая задача прошлой недели', { size: 'S' });
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', [
+    open,
+    sprintTask('779', 'Уже перенесённая задача', { size: 'S', carriedTo: '198' }),
+    sprintTask('778', 'Закрытая задача', { size: 'S', done: true, status: '5' }),
+  ]);
+  const api = await mockSprintBoard(page, boardFixture([done], []));
+  await page.goto('/sprints');
+
+  await page.getByRole('button', { name: 'Новая неделя' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая неделя' });
+  await expect(dialog.getByText('Перенести из «Прошлая неделя»')).toBeVisible();
+  const carry = dialog.getByRole('checkbox', { name: open.title });
+  await expect(carry).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Уже перенесённая задача' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({
+    action: 'createSprint',
+    carryTaskIds: ['777'],
+    carryFromSprintId: '199',
+  });
+  await expect(page.getByText('Спринт создан')).toBeVisible();
+});
+
+test('спринты: незакрытые из завершённой недели переносятся в другую постфактум', async ({
+  page,
+}) => {
+  const planned = sprintFixture('200', 'Новая неделя', 'planned');
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', [
+    sprintTask('777', 'Незакрытый хвост', { size: 'S' }),
+    sprintTask('778', 'Закрытая задача', { size: 'S', done: true, status: '5' }),
+  ]);
+  const api = await mockSprintBoard(page, boardFixture([planned, done], []));
+  await page.goto('/sprints');
+  await openSprintTab(page, 'История');
+  await page.locator('summary').filter({ hasText: 'Прошлая неделя' }).click();
+
+  const carry = page.getByRole('button', { name: /Перенести незакрытые \(1\)/ });
+  await expect(carry).toBeVisible();
+  await carry.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Перенести' }).click();
+  await expect.poll(() => api.posts.length).toBe(1);
+  expect(api.posts[0]).toMatchObject({ action: 'moveTask', taskId: '777', to: '200' });
+  await expect(page.getByText('Перенесено задач: 1')).toBeVisible();
+});
+
+test('спринты: история помечает хвост, перенесённый в другую неделю', async ({ page }) => {
+  const next = sprintFixture('200', 'Новая неделя', 'planned');
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', [
+    sprintTask('777', 'Перенесённый хвост', { size: 'S', carriedTo: '200' }),
+  ]);
+  await mockSprintBoard(page, boardFixture([done, next], []));
+  await page.goto('/sprints');
+  await openSprintTab(page, 'История');
+  await page.locator('summary').filter({ hasText: 'Прошлая неделя' }).click();
+
+  await expect(page.getByText('Перенесена в «Новая неделя»')).toBeVisible();
 });
 
 test('спринты: общая доска по статусам и бэклог всех проектов', async ({ page }) => {
@@ -5165,6 +5251,69 @@ test('спринты: активный спринт можно останови�
   await page.getByRole('alertdialog').getByRole('button', { name: 'Вернуть', exact: true }).click();
   await expect.poll(() => api.posts.length).toBe(2);
   expect(api.posts[1]).toMatchObject({ action: 'reopenSprint', sprintId: '199' });
+});
+
+test('спринты: в истории размер и исполнитель стоят колонками друг под другом', async ({
+  page,
+}) => {
+  const tasks = [
+    sprintTask('901', 'Первая задача истории', {
+      size: 'XXS',
+      responsibleName: 'Анатолий Бобровский',
+    }),
+    sprintTask('902', 'Вторая задача истории', {
+      size: 'M',
+      responsibleName: 'Максим Мясищев',
+    }),
+    sprintTask('903', 'Третья задача истории', {
+      size: 'S',
+      responsibleName: 'Анатолий Бобровский',
+    }),
+  ];
+  const done = sprintFixture('199', 'Прошлая неделя', 'completed', tasks);
+  await mockSprintBoard(page, boardFixture([done], []));
+  await page.goto('/sprints');
+  await openSprintTab(page, 'История');
+  await page
+    .getByRole('region', { name: 'История недель' })
+    .locator('summary')
+    .filter({ hasText: 'Прошлая неделя' })
+    .click();
+
+  const columns = await page
+    .getByRole('region', { name: 'История недель' })
+    .locator('li button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const spans = [...button.querySelectorAll('span')];
+        const chip = spans.find((span) => /^(XXS|XS|S|M|L|XL) · /.test(span.textContent || ''));
+        const name = spans.find((span) =>
+          /(Анатолий Бобровский|Максим Мясищев)/.test(span.textContent || ''),
+        );
+        const chipRect = chip?.getBoundingClientRect();
+        const nameRect = name?.getBoundingClientRect();
+        return {
+          chipX: chipRect?.x,
+          chipWidth: chipRect?.width,
+          nameX: nameRect?.x,
+        };
+      }),
+    );
+
+  expect(columns).toHaveLength(3);
+  for (const column of columns) {
+    expect(column.chipX).toBeDefined();
+    expect(column.nameX).toBeDefined();
+  }
+  expect(new Set(columns.map((column) => Math.round(column.chipX!)))).toEqual(
+    new Set([Math.round(columns[0].chipX!)]),
+  );
+  expect(new Set(columns.map((column) => Math.round(column.chipWidth!)))).toEqual(
+    new Set([Math.round(columns[0].chipWidth!)]),
+  );
+  expect(new Set(columns.map((column) => Math.round(column.nameX!)))).toEqual(
+    new Set([Math.round(columns[0].nameX!)]),
+  );
 });
 
 test('спринты: чужой неделей не управляют, но задачи в неё добавлять можно', async ({ page }) => {

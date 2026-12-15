@@ -35,7 +35,13 @@ import {
   type SizeHours,
 } from './sprint-shared';
 import { sizeHoursSettings } from './size-settings';
-import { freezeSprintHours, frozenSprintHistory, sprintHistoryTask } from './sprint-history';
+import {
+  backfillSprintTasks,
+  freezeSprintHours,
+  frozenSprintHistory,
+  markSprintTasksCarried,
+  sprintHistoryTask,
+} from './sprint-history';
 import { saveSprintResult, sprintResults } from './sprint-results';
 import {
   claimSprintCreate,
@@ -69,6 +75,10 @@ export type CreateSprintInput = {
   dateStart?: string;
   dateEnd?: string;
   requestId?: string;
+  /** Хвосты предыдущей недели, которые сразу едут в создаваемую. */
+  carryTaskIds?: string[];
+  /** Неделя, в снимке которой надо отметить перенос. */
+  carryFromSprintId?: string;
 };
 
 export type UpdateSprintInput = CreateSprintInput;
@@ -460,31 +470,36 @@ async function projectRows(
   memberId: string,
   projectId: string,
   globalGroupId?: string,
+  // Общая доска читает зеркало без группового фильтра параллельно с
+  // поиском служебной группы в портале: buildSprintBoard сам отсекает
+  // обычные задачи служебной группы по её id, который к сборке уже известен.
+  allProjects = false,
 ): Promise<SprintMirrorRow[]> {
   const { db, stages } = await taskMirrorStages(memberId, { includeService: true });
+  const match = allProjects
+    ? {
+        $or: [{ rawStatus: { $ne: '5' } }, { hasSprintTag: true }, { isSprintTask: true }],
+      }
+    : globalGroupId
+      ? {
+          $and: [
+            {
+              $or: [{ rawStatus: { $ne: '5' } }, { hasSprintTag: true }, { isSprintTask: true }],
+            },
+            // В служебной групте только задачи спринтов, обычные задачи туда не входят.
+            { $or: [{ groupId: { $ne: globalGroupId } }, { isSprintTask: true }] },
+          ],
+        }
+      : {
+          groupId: projectId,
+          $or: [{ rawStatus: { $ne: '5' } }, { hasSprintTag: true }, { isSprintTask: true }],
+        };
   return db
     .collection('task_mirror')
     .aggregate([
       ...stages,
       {
-        $match: globalGroupId
-          ? {
-              $and: [
-                {
-                  $or: [
-                    { rawStatus: { $ne: '5' } },
-                    { hasSprintTag: true },
-                    { isSprintTask: true },
-                  ],
-                },
-                // В служебной групте только задачи спринтов, обычные задачи туда не входят.
-                { $or: [{ groupId: { $ne: globalGroupId } }, { isSprintTask: true }] },
-              ],
-            }
-          : {
-              groupId: projectId,
-              $or: [{ rawStatus: { $ne: '5' } }, { hasSprintTag: true }, { isSprintTask: true }],
-            },
+        $match: match,
       },
       { $match: { $or: [{ isServiceTask: { $ne: true } }, { isSprintTask: true }] } },
       {
@@ -645,18 +660,36 @@ export async function loadSprintBoard(
   admin = false,
 ): Promise<SprintBoard> {
   const global = !projectId;
-  const globalGroupId = global ? await ensureGlobalSprintGroup(call, userId, memberId) : '';
-  if (!global) await assertProject(call, projectId);
-  const boardProjectId = globalGroupId || projectId;
-  let rows = await projectRows(memberId, boardProjectId, globalGroupId || undefined);
+  let boardProjectId = projectId;
+  let rows: SprintMirrorRow[];
+  if (global) {
+    // Группа спринтов и строки зеркала независимы: раньше запросы шли один
+    // после другого, хотя строки для общей доски групповой фильтр не нужен.
+    const [globalGroupId, firstRows] = await Promise.all([
+      ensureGlobalSprintGroup(call, userId, memberId),
+      projectRows(memberId, '', undefined, true),
+    ]);
+    boardProjectId = globalGroupId;
+    rows = firstRows;
+  } else {
+    await assertProject(call, projectId);
+    rows = await projectRows(memberId, boardProjectId);
+  }
   // Прямой заход в раздел спринтов не открывает /api/tasks/all, поэтому пустое
   // зеркало подгружаем сами тем же пользовательским токеном до ответа.
   if (!rows.length) {
     await fetchProjectMirror(call, memberId, global ? undefined : projectId);
-    rows = await projectRows(memberId, boardProjectId, globalGroupId || undefined);
+    rows = global
+      ? await projectRows(memberId, boardProjectId, boardProjectId)
+      : await projectRows(memberId, boardProjectId);
   }
   if (global) {
-    const accessible = await accessibleSprintTaskIds(call, memberId, userId);
+    const accessible = await accessibleSprintTaskIds(
+      call,
+      memberId,
+      userId,
+      rows.map((row) => String(row.taskId)),
+    );
     rows = rows.filter((row) => accessible.has(String(row.taskId)));
   }
   const hours = await sizeHoursSettings();
@@ -677,8 +710,19 @@ export async function loadSprintBoard(
     frozen,
   );
   const rowsById = new Map(rows.map((row) => [String(row.taskId), row]));
+  const snapshots = new Map(built.sprints.map((sprint) => [sprint.id, sprint.tasks]));
   for (const sprint of built.sprints) {
-    const snapshot = history.get(sprint.id)?.tasks;
+    const entry = history.get(sprint.id);
+    // Неделю могли закрыть в самом Битриксе: тогда при первом показе замерзли
+    // только часы, а состав остался пустым. Дописать его надо до переноса хвостов.
+    if (entry && !entry.tasks)
+      await backfillSprintTasks(
+        memberId,
+        sprint.id,
+        entry.sizeHours,
+        snapshots.get(sprint.id) || [],
+      );
+    const snapshot = entry?.tasks;
     if (!snapshot) continue;
     const frozenHours = history.get(sprint.id)!.sizeHours;
     sprint.tasks = snapshot.flatMap((item) => {
@@ -694,6 +738,8 @@ export async function loadSprintBoard(
           size: item.size,
           sizeHours: item.sizeHours,
           sprintId: sprint.id,
+          carriedTo: item.carriedTo,
+          currentDone: String(row.rawStatus || '') === '5',
         },
       ];
     });
@@ -717,7 +763,9 @@ export async function loadSprintBoard(
   // поедут от правки настроек. Сегодняшние настройки и есть то, что видели.
   const missing = completedIds.filter((id) => !history.has(id));
   if (missing.length)
-    await Promise.all(missing.map((id) => freezeSprintHours(memberId, id, hours)));
+    await Promise.all(
+      missing.map((id) => freezeSprintHours(memberId, id, hours, snapshots.get(id) || [])),
+    );
   return board;
 }
 
@@ -735,15 +783,28 @@ export async function loadMySprint(
     await fetchProjectMirror(call, memberId);
     rows = await projectRows(memberId, groupId, groupId);
   }
-  const accessible = await accessibleSprintTaskIds(call, memberId, userId);
-  rows = rows.filter((row) => accessible.has(String(row.taskId)));
+  // ACL проверяем только по кандидатам виджета: сами недели и задачи
+  // текущего человека в них. Полный список строк зеркала порталу не нужен.
+  const isActiveService = (row: SprintMirrorRow) =>
+    (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+    sprintStatus(String(row.rawStatus || '1')) === 'active';
+  const activeIds = new Set(rows.filter(isActiveService).map((row) => String(row.taskId)));
+  if (!activeIds.size) return { sprint: null };
+  const isMineInActive = (row: SprintMirrorRow) =>
+    !(row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
+    !(hasDiscoveryStatusTag(row.bitrixTags || []) || hasRndTag(row.bitrixTags || [])) &&
+    activeIds.has(sprintIdFromTags(row.bitrixTags || []) || '') &&
+    personId(row.responsibleId) === userId;
+  const accessible = await accessibleSprintTaskIds(call, memberId, userId, [
+    ...activeIds,
+    ...rows.filter(isMineInActive).map((row) => String(row.taskId)),
+  ]);
+  rows = rows.filter(
+    (row) => accessible.has(String(row.taskId)) && (isActiveService(row) || isMineInActive(row)),
+  );
   // Если активных недель две, берём ту же, что экран спринтов: раньше начатую.
   const active = rows
-    .filter(
-      (row) =>
-        (row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
-        sprintStatus(String(row.rawStatus || '1')) === 'active',
-    )
+    .filter(isActiveService)
     .sort(
       (a, b) =>
         String(a.planStart || '').localeCompare(String(b.planStart || '')) ||
@@ -753,13 +814,7 @@ export async function loadMySprint(
   const id = String(active.taskId);
   const hours = await sizeHoursSettings();
   const tasks = rows
-    .filter(
-      (row) =>
-        !(row.isSprintTask || isSprintService(row.bitrixTags || [])) &&
-        !(hasDiscoveryStatusTag(row.bitrixTags || []) || hasRndTag(row.bitrixTags || [])) &&
-        sprintIdFromTags(row.bitrixTags || []) === id &&
-        personId(row.responsibleId) === userId,
-    )
+    .filter((row) => isMineInActive(row) && sprintIdFromTags(row.bitrixTags || []) === id)
     .map((row) => toSprintTask(row, hours))
     .sort(compareSprintTasks);
   if (!tasks.length) return { sprint: null };
@@ -1052,6 +1107,29 @@ export async function createSprint(
     const sprintId = taskIdOf(created || {});
     if (!sprintId)
       throw new SprintError('SPRINT_NOT_CREATED', 'Bitrix24 не вернул id спринта', 502);
+    // Хвосты прошлой недели едут сразу в созданную. Каждый перенос это отдельная
+    // мутация портала, поэтому сбой одного не отменяет создание и не мешает rest.
+    const carryIds = [...new Set((input.carryTaskIds || []).map(String))]
+      .filter(validId)
+      .slice(0, 200);
+    const carried: string[] = [];
+    const carryFailed: string[] = [];
+    for (const taskId of carryIds) {
+      try {
+        const moved = await moveTask(call, memberId, projectId, taskId, sprintId, userId);
+        if (moved?.moved) carried.push(taskId);
+      } catch (error) {
+        carryFailed.push(taskId);
+        console.warn('[sprints] carry task failed', taskId, error);
+      }
+    }
+    if (carried.length && validId(input.carryFromSprintId)) {
+      try {
+        await markSprintTasksCarried(memberId, input.carryFromSprintId!, carried, sprintId);
+      } catch (error) {
+        console.warn('[sprints] carry marker failed', input.carryFromSprintId, error);
+      }
+    }
     const response: SprintCreateResult = {
       sprintId,
       name: title,
@@ -1059,6 +1137,8 @@ export async function createSprint(
       status: 'planned',
       dateStart: dates.dateStart,
       dateEnd: dates.dateEnd,
+      carried,
+      carryFailed,
     };
     await completeSprintCreate(memberId, input.requestId, response);
     await saveMirror(
@@ -1381,10 +1461,12 @@ async function moveTaskUnlockedInner(
     return { taskId, sprintId: currentSprintId, historySaved: true, moved: false };
 
   let sourceName = 'Бэклог';
+  let sourceCompleted = false;
   if (currentSprintId) {
     try {
-      sourceName =
-        taskTitle((await readTask(call, currentSprintId)).task) || `Спринт ${currentSprintId}`;
+      const source = await readTask(call, currentSprintId);
+      sourceName = taskTitle(source.task) || `Спринт ${currentSprintId}`;
+      sourceCompleted = taskStatus(source.task) === '5';
     } catch {
       // Имя для истории не должно блокировать сам перенос.
     }
@@ -1413,6 +1495,20 @@ async function moveTaskUnlockedInner(
   } catch (error) {
     historySaved = false;
     console.warn('[sprints] history comment failed', taskId, error);
+  }
+  // Задачу унесли из уже закрытой недели после факта: старая история должна
+  // показать, что хвост больше не там, даже если это не диалог создания.
+  if (sourceCompleted && currentSprintId) {
+    try {
+      await markSprintTasksCarried(
+        memberId,
+        currentSprintId,
+        [taskId],
+        target === 'backlog' ? 'backlog' : target,
+      );
+    } catch (error) {
+      console.warn('[sprints] carry marker failed', currentSprintId, taskId, error);
+    }
   }
   return { taskId, sprintId: target === 'backlog' ? null : target, historySaved, moved: true };
 }

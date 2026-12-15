@@ -74,6 +74,7 @@ export default function TaskWorkflowFields({ task }: { task: BxTask }) {
 
       <div className="flex flex-col gap-2">
         <Checkbox
+          className="w-full justify-start"
           checked={draft}
           disabled={saving}
           onChange={(event) =>
@@ -86,6 +87,7 @@ export default function TaskWorkflowFields({ task }: { task: BxTask }) {
           {t('Черновик')}
         </Checkbox>
         <Checkbox
+          className="w-full justify-start"
           checked={blocked}
           disabled={saving}
           onChange={(event) =>
@@ -98,6 +100,7 @@ export default function TaskWorkflowFields({ task }: { task: BxTask }) {
           {t('Блокировка')}
         </Checkbox>
         <Checkbox
+          className="w-full justify-start"
           checked={organizational}
           disabled={saving}
           onChange={(event) =>
@@ -117,6 +120,7 @@ export default function TaskWorkflowFields({ task }: { task: BxTask }) {
           {DOD_CHECKS.map((check) => (
             <Checkbox
               key={check}
+              className="w-full justify-start"
               checked={checks[check]}
               disabled={saving}
               onChange={(event) =>

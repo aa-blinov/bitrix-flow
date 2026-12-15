@@ -31,6 +31,8 @@ const scopeProject = (value: unknown) => {
 };
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 const optionalText = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+const carryIds = (value: unknown) =>
+  Array.isArray(value) ? value.map(id).filter(Boolean).slice(0, 200) : [];
 const optionalDate = (value: unknown) => {
   if (value === undefined || value === null || value === '') return '';
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
@@ -102,6 +104,8 @@ export async function POST(req: NextRequest) {
                 dateStart: dateStart || undefined,
                 dateEnd: dateEnd || undefined,
                 requestId: requestId || undefined,
+                carryTaskIds: carryIds(body.carryTaskIds),
+                carryFromSprintId: id(body.carryFromSprintId),
               },
               userId,
               admin,
