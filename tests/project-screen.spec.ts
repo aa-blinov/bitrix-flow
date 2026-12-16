@@ -148,7 +148,10 @@ test('ошибки загрузки видов дают повтор и кале
   await page.getByRole('button', { name: 'Повторить' }).click();
   await expect(page.getByText('Не удалось загрузить встречи проекта.')).toBeVisible();
   calendarFail = false;
-  await page.getByRole('button', { name: 'Повторить' }).click();
+  // Ретрай сразу скрывает баннер с ошибкой, поэтому не ждём стабильности кнопки.
+  await page
+    .getByRole('button', { name: 'Повторить' })
+    .evaluate((button: HTMLButtonElement) => button.click());
   await expect(page.getByText('Не удалось загрузить встречи проекта.')).toHaveCount(0);
   await expect(page.getByText('Задача календаря').first()).toBeVisible();
 
