@@ -41,6 +41,10 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
 
 - A person can have several tasks in progress at once. Starting or assigning a task no longer pauses
   another task, and bulk status changes no longer reject tasks from the same assignee.
+- An R&D task card shows the R&D fields in the wide column in place of the description, and the
+  fields grow with their text. In the narrow details column they were two lines high and hard to
+  read. Text left from before the task moved to R&D folds under the fields as the original
+  description, so it no longer duplicates them.
 
 ### Fixed
 

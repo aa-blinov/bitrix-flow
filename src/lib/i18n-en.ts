@@ -615,6 +615,7 @@ export const EN: Record<string, string> = {
     'They will lose access to the project tasks in Bitrix24.',
   Описание: 'Description',
   'Описание задачи': 'Task description',
+  'Исходное описание': 'Original description',
   'Ответ для {0}: {1}': 'Reply to {0}: {1}',
   Ответить: 'Reply',
   'Отключить звук': 'Mute',

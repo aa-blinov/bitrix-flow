@@ -9,7 +9,7 @@ test.afterEach(async ({ testDb }) => {
   const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
   try {
     const pattern =
-      /^(R&D поток|DoD поток|Delivery из пустого|Delivery задача|Возврат в Discovery) /;
+      /^(R&D поток|R&D карточка|DoD поток|Delivery из пустого|Delivery задача|Возврат в Discovery) /;
     const db = client.db(testDb);
     await db.collection('task_mirror').deleteMany({ 'data.title': pattern });
     await db.collection('tasks').deleteMany({ title: pattern });
@@ -297,6 +297,51 @@ test(
     }
   },
 );
+
+test('карточка R&D: поля вместо описания, старый текст свёрнут', async ({ page, request }) => {
+  // Задача, переведённая в R&D тегом, приносит старое описание рядом с секциями R&D.
+  const name = title('R&D карточка');
+  const why = 'Повторяющуюся работу пользователь каждый раз делает в чате заново. '.repeat(6);
+  const response = await request.post('/api/bitrix/tasks.task.add', {
+    form: {
+      skipDiscovery: '1',
+      fields: JSON.stringify({
+        TITLE: name,
+        DESCRIPTION: [
+          'Старое описание до перевода в R&D',
+          `[B]Зачем[/B]\n[RND_WHY]${why.trim()}[/RND_WHY]`,
+          '[B]Что решим по ответу[/B]\n[RND_DECIDE]Работает — делаем, нет — откладываем[/RND_DECIDE]',
+          '[B]Ограничения[/B]\n[RND_CONSTRAINTS]Закрытый контур банка[/RND_CONSTRAINTS]',
+        ].join('\n\n'),
+        GROUP_ID: '10',
+        RESPONSIBLE_ID: '1',
+        TAGS: ['discovery:rnd', 'rnd:state:queue', 'rnd:source:product'],
+      }),
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+  const created = await response.json();
+  const taskId = String(created?.task?.id || created?.result?.task?.id || created?.id || '');
+  expect(taskId).toMatch(/^\d+$/);
+
+  await page.goto(`/rnd?task=${taskId}`);
+  const dialog = page.getByRole('dialog');
+  const rnd = dialog.getByRole('region', { name: 'R&D' });
+  await expect(rnd).toBeVisible();
+  // Поля R&D занимают место описания в широкой колонке, а не треть окна в «Деталях».
+  await expect(dialog.getByRole('heading', { name: 'Описание', exact: true })).toHaveCount(0);
+  const [rndBox, dialogBox] = await Promise.all([rnd.boundingBox(), dialog.boundingBox()]);
+  expect(rndBox!.width).toBeGreaterThan(dialogBox!.width / 2);
+  // Длинный текст виден целиком: поле растёт по содержимому, без своей прокрутки.
+  const whyField = rnd.getByLabel('Зачем');
+  await expect(whyField).toHaveValue(why.trim());
+  expect(await whyField.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  // Старый текст не теряется, но и не дублирует поля: он свёрнут под ними.
+  const original = dialog.getByText('Старое описание до перевода в R&D');
+  await expect(original).toBeHidden();
+  await dialog.getByText('Исходное описание', { exact: true }).click();
+  await expect(original).toBeVisible();
+});
 
 test('workflow: флаги, возврат в Discovery, клиент и Roadmap', async ({ page, request }) => {
   const name = title('Возврат в Discovery');
