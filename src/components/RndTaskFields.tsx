@@ -178,7 +178,9 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
     setSaving(true);
     try {
       const result = await updateRndTask(task.id, { ...payload(), ...patch });
-      if (result.transitioned) toasts.saved(t('R&D завершён, задача передана в Delivery'));
+      if (!result.commentSaved)
+        toasts.failed(t('Подтверждение сохранено, но комментарий в задачу не записан'));
+      else if (result.transitioned) toasts.saved(t('R&D завершён, задача передана в Delivery'));
       else if (result.completed) toasts.saved(t('R&D завершён, задача закрыта'));
       else if (patch.decision === 'delivery' && !dor.ready)
         toasts.saved(t('Задача переведена в Ready: для Delivery не хватает DoR'));

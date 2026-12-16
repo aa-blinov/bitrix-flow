@@ -167,6 +167,59 @@ describe('R&D workflow', () => {
     expect([...tags]).not.toContain('rnd:confirmed');
   });
 
+  it('does not let a request appoint its own author to confirm or decide', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    await updateRndTask(call, 'member-1', '1', { ...brief, ...design, state: 'confirm' });
+    await expect(
+      updateRndTask(call, 'member-1', '1', { initiatorId: '50', confirm: true }, '50'),
+    ).rejects.toMatchObject({ portalCode: 'RND_ROLE_FORBIDDEN' });
+    await expect(
+      updateRndTask(call, 'member-1', '1', { initiatorId: '50' }, '50'),
+    ).rejects.toMatchObject({ portalCode: 'RND_ROLE_FORBIDDEN' });
+    expect([...tags]).toContain('rnd:initiator:9');
+    expect([...tags]).not.toContain('rnd:confirmed');
+    // Неизменённые роли из формы не требуют прав: их шлёт каждое сохранение карточки.
+    await expect(
+      updateRndTask(call, 'member-1', '1', { initiatorId: '9', acceptorId: '35' }, '50'),
+    ).resolves.toBeTruthy();
+    // Лид R&D может переназначить инициатора.
+    await updateRndTask(call, 'member-1', '1', { initiatorId: '50' }, '35');
+    expect([...tags]).toContain('rnd:initiator:50');
+  });
+
+  it('keeps the confirmation when the question is corrected during research', async () => {
+    const { call, tags } = await researching();
+    await expect(
+      updateRndTask(call, 'member-1', '1', { question: 'Исправленный вопрос?' }, '35'),
+    ).resolves.toMatchObject({ rndState: 'active' });
+    expect([...tags]).toContain('rnd:confirmed');
+  });
+
+  it('gives the initiator role back to the creator when a task leaves Technology', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    await updateRndTask(call, 'member-1', '1', { ...brief, source: 'tech' });
+    expect([...tags]).toContain('rnd:initiator:35');
+    await updateRndTask(call, 'member-1', '1', { source: 'market', initiatorId: '35' }, '9');
+    expect([...tags]).toContain('rnd:initiator:9');
+    expect([...tags]).toContain('rnd:acceptor:35');
+  });
+
+  it('saves the confirmation before writing the comment', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    await updateRndTask(call, 'member-1', '1', { ...brief, ...design, state: 'confirm' });
+    const order: string[] = [];
+    const base = call.getMockImplementation()!;
+    call.mockImplementation(async (method: string, params?: Record<string, any>) => {
+      order.push(method);
+      if (method === 'task.commentitem.add') throw new Error('portal down');
+      return base(method, params);
+    });
+    const confirmed = await updateRndTask(call, 'member-1', '1', { confirm: true }, '9');
+    expect(order.indexOf('tasks.task.update')).toBeLessThan(order.indexOf('task.commentitem.add'));
+    expect([...tags]).toContain('rnd:confirmed');
+    expect(confirmed.commentSaved).toBe(false);
+  });
+
   it('lets a technology task skip the confirmation', async () => {
     const { call } = portal({ createdBy: '9' });
     await expect(

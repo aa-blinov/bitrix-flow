@@ -2543,4 +2543,6 @@ export const EN: Record<string, string> = {
   Подтверждение: 'Confirmation',
   Исследование: 'Research',
   'Подтверждение инициатора': 'Initiator confirmation',
+  'Подтверждение сохранено, но комментарий в задачу не записан':
+    'Confirmation saved, but the task comment was not written',
 };

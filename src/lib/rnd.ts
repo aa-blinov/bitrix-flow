@@ -110,6 +110,8 @@ export type RndUpdateResult = {
   rndDecision: RndDecision | null;
   transitioned: boolean;
   completed: boolean;
+  /** false, если подтверждение сохранено, а комментарий в задачу записать не удалось. */
+  commentSaved: boolean;
 };
 
 type Task = Record<string, any>;
@@ -284,6 +286,22 @@ export async function updateRndTask(
     }
     const nextDescription = serializeRndDescription(description.base, description);
 
+    // Права считаем по ролям до правки: иначе запрос сам назначил бы своего автора
+    // инициатором и тут же подтвердил дизайн или применил решение от его имени.
+    const creator = creatorId(task);
+    const current = withRndRoles(tags, creator);
+    const currentInitiator = rndPersonFromTags(current, 'initiator');
+    for (const role of ['initiator', 'acceptor'] as const) {
+      const value = input[role === 'initiator' ? 'initiatorId' : 'acceptorId'];
+      if (value === undefined || (value || null) === rndPersonFromTags(current, role)) continue;
+      if (!userId || (userId !== currentInitiator && userId !== rndLeadId()))
+        throw new RndError(
+          'RND_ROLE_FORBIDDEN',
+          'Инициатора и принимающего меняет инициатор или лид R&D',
+          403,
+        );
+    }
+
     let nextTags = [...tags];
     if (input.state !== undefined) nextTags = withRndState(nextTags, input.state);
     if (input.source !== undefined) nextTags = withRndSource(nextTags, input.source);
@@ -301,18 +319,23 @@ export async function updateRndTask(
     if (input.acceptorId !== undefined)
       nextTags = withRndPerson(nextTags, 'acceptor', input.acceptorId);
     if (input.decision !== undefined) nextTags = withRndDecision(nextTags, input.decision);
-    nextTags = withRndRoles(nextTags, creatorId(task));
+    // Ушла из «Технологий»: инициатором снова становится постановщик, а не лид R&D.
+    if (rndSourceFromTags(tags) === 'tech' && rndSourceFromTags(nextTags) !== 'tech')
+      nextTags = withRndPerson(nextTags, 'initiator', null);
+    nextTags = withRndRoles(nextTags, creator);
 
     const state = rndStateFromTags(nextTags) || 'queue';
     const initiator = rndPersonFromTags(nextTags, 'initiator');
     const acceptor = rndPersonFromTags(nextTags, 'acceptor');
-    // Подтверждение относится к конкретному вопросу и порогу: если дизайн
-    // вернули или переписали, инициатор подтверждает заново.
+    // Подтверждение относится к конкретному вопросу и порогу: если дизайн вернули
+    // или переписали до старта, инициатор подтверждает заново. После старта правка
+    // не снимает отметку: исследование уже идёт, а порог меняют явно, с записью в задаче.
     if (
       state === 'queue' ||
       state === 'design' ||
-      description.question !== previous.question ||
-      description.successThreshold !== previous.successThreshold
+      (state === 'confirm' &&
+        (description.question !== previous.question ||
+          description.successThreshold !== previous.successThreshold))
     )
       nextTags = withFlowTag(nextTags, RND_CONFIRMED_TAG, false);
     let comment = '';
@@ -380,15 +403,6 @@ export async function updateRndTask(
       completed = taskStatus(task) !== '5';
     }
 
-    if (comment) {
-      const posted = await call(
-        'task.commentitem.add',
-        { TASKID: Number(taskId), FIELDS: { POST_MESSAGE: comment } },
-        true,
-      );
-      if (posted === false)
-        throw new RndError('RND_CONFIRM_FAILED', 'Не удалось записать подтверждение', 502);
-    }
     if (
       nextTags.join('\n') !== tags.join('\n') ||
       nextDescription !== String(task.description || task.DESCRIPTION || '')
@@ -401,6 +415,22 @@ export async function updateRndTask(
       );
       if (updated === false || updated?.result === false)
         throw new RndError('RND_UPDATE_FAILED', 'Не удалось сохранить R&D', 502);
+    }
+    // Комментарий пишем после тегов: упади запись тегов, повторное нажатие оставило бы
+    // в задаче второе подтверждение. Сбой комментария отметку не откатывает.
+    let commentSaved = true;
+    if (comment) {
+      commentSaved = await call(
+        'task.commentitem.add',
+        { TASKID: Number(taskId), FIELDS: { POST_MESSAGE: comment } },
+        true,
+      ).then(
+        (posted) => posted !== false,
+        (error) => {
+          console.error('[rnd] confirmation comment failed', error);
+          return false;
+        },
+      );
     }
     if (completed) {
       const result = await call('tasks.task.complete', { taskId: Number(taskId) }, true, true);
@@ -423,6 +453,7 @@ export async function updateRndTask(
       rndDecision: rndDecisionFromTags(nextTags),
       transitioned,
       completed,
+      commentSaved,
     };
   });
 }
