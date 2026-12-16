@@ -37,27 +37,9 @@ test('поиск: клик по результату открывает карт
   expect(taskId).toBeTruthy();
   expect(errors).toEqual([]);
 
-  await page.route('**/api/bitrix/tasks.task.get**', (route) =>
-    route.fulfill({
-      json: {
-        result: {
-          task: {
-            id: taskId,
-            title: 'Перевести справочники на GraphQL',
-            description: 'Описание',
-            status: '2',
-            priority: '1',
-            groupId: '10',
-            responsibleId: '1',
-            responsible: { id: '1', name: 'Анна Кузнецова' },
-            tags: { 0: { id: '0', title: 'P1' } },
-          },
-        },
-      },
-    }),
-  );
   await page.goto(`/search?task=${taskId}`);
   await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Что-то пошло не так' })).toHaveCount(0);
 });
 
 test('нагрузка: на телефоне карточки без срока и просрочки ведут в списки', async ({ page }) => {
@@ -82,11 +64,15 @@ test('нагрузка: на телефоне карточки без срока
   await expect(page.getByRole('button', { name: '—', exact: true })).toHaveCount(0);
   await noDeadline.click();
   await expect(page).toHaveURL(/workload=no_deadline/);
+  await expect.poll(() => new URL(page.url()).searchParams.get('filters')).toBe('deadline:none');
 
   await page.goBack();
   await expect(page.getByRole('button', { name: /просроченные задачи/ })).toBeVisible();
   await page.getByRole('button', { name: /просроченные задачи/ }).click();
   await expect(page).toHaveURL(/workload=overdue/);
+  await expect.poll(() => new URL(page.url()).searchParams.get('filters')).toBe('deadline:overdue');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByText('Разобрать входящие обращения')).toHaveCount(0);
 });
 
 test('календарь: мобильная строка задачи не ниже 44px', async ({ page }) => {

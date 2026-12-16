@@ -1625,15 +1625,30 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     persist.saveToStorage({ filtersPanelOpen: open });
   },
   enterFilterScope: (scope, values) => {
-    if (get().taskFiltersScope === scope) return;
     // Набор экрана переживает уход на другой экран и перезагрузку страницы;
-    // значения из ссылки (?status=overdue) важнее сохранённых.
-    const saved = get().taskFiltersByScope[scope];
+    // значения из ссылки (?workload=overdue, ?status=active) важнее сохранённых.
     const fromLink = Object.fromEntries(
       Object.entries(values).filter(
         ([key, value]) => value !== EMPTY_FILTERS[key as FilterFieldKey],
       ),
     );
+    if (get().taskFiltersScope === scope) {
+      // Возврат в тот же scope по другой ссылке (например, из нагрузки в другой
+      // список): новые параметры ссылки должны заменить прежний набор, иначе
+      // старый фильтр перезапишет адрес и покажет чужие задачи.
+      if (!Object.keys(fromLink).length) return;
+      const next = { ...EMPTY_FILTERS, ...fromLink };
+      set({
+        taskFilters: next,
+        taskFiltersByScope: { ...get().taskFiltersByScope, [scope]: next },
+        taskSearch: '',
+      });
+      persist.saveToStorage({
+        taskFilters: { ...get().taskFiltersByScope, [scope]: next },
+      });
+      return;
+    }
+    const saved = get().taskFiltersByScope[scope];
     set({
       taskFiltersScope: scope,
       taskFilters: { ...EMPTY_FILTERS, ...(saved || {}), ...fromLink },

@@ -374,6 +374,23 @@ async function handleRequest(req: NextRequest, method: string) {
 
     const result = mockHandle(method, params);
     if (result === null) {
+      // В mock-стенде задачи из тестовой базы (сидовые 101–108) живут в зеркале,
+      // а базовый набор мока их не знает: отдаём из зеркала, чтобы прямой
+      // ?task=<id> и карточка найденной сидовой задачи открывались как в портале.
+      if (method === 'tasks.task.get') {
+        const taskId = String(params.taskId || params['filter[ID]'] || '');
+        const memberId =
+          (await getAuthorizedMemberId(req.cookies.get(sessionCookie.name)?.value)) ||
+          req.headers.get('x-member-id') ||
+          'test-member';
+        try {
+          const db = await getDb();
+          const doc = await db
+            .collection('task_mirror')
+            .findOne({ member_id: memberId, id: taskId });
+          if (doc?.data) return NextResponse.json({ result: doc.data });
+        } catch {}
+      }
       return NextResponse.json({ error: 'NOT_MOCKED', method }, { status: 501 });
     }
 

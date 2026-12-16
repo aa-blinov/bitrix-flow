@@ -21,6 +21,21 @@ describe('filter scopes', () => {
     expect(useKanbanStore.getState().taskFilters.creator).toBe('9');
   });
 
+  it('переход в тот же scope по новой ссылке заменяет прежний набор', () => {
+    useKanbanStore.setState({
+      taskFilters: EMPTY_FILTERS,
+      taskFiltersByScope: {},
+      taskFiltersScope: '',
+    } as any);
+    useKanbanStore.getState().enterFilterScope('all', EMPTY_FILTERS);
+    useKanbanStore.getState().setTaskFilter('deadline', 'none');
+    useKanbanStore.getState().enterFilterScope('all', {
+      ...EMPTY_FILTERS,
+      deadline: 'overdue',
+    });
+    expect(useKanbanStore.getState().taskFilters.deadline).toBe('overdue');
+  });
+
   it('старый сохранённый набор получает новые поля по умолчанию', () => {
     useKanbanStore.setState({
       taskFilters: EMPTY_FILTERS,
