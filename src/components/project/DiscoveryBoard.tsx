@@ -13,6 +13,7 @@ import BoardHeader, { BoardSwitch } from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
 import { Button } from '@/components/monos/Button';
 import { Notice } from '@/components/monos/Notice';
+import { EmptyState } from '@/components/monos/EmptyState';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextField } from '@/components/monos/TextField';
 import {
@@ -409,13 +410,11 @@ export default function DiscoveryBoard() {
       {loading && total === 0 ? (
         <LoadingState label={t('Загружаем Discovery…')} />
       ) : total === 0 && !Object.values(columns).some((column) => column.error) ? (
-        <div className="px-4 pt-8 sm:px-6">
-          <Notice>
-            {t(
-              'В Discovery пока нет задач. Создайте первую или выберите статус в карточке задачи.',
-            )}
-          </Notice>
-        </div>
+        <EmptyState
+          className="flex-1"
+          title={t('Пока нет задач')}
+          description={t('Создайте первую или выберите статус в карточке задачи.')}
+        />
       ) : isMobile === null ? (
         <LoadingState />
       ) : isMobile ? (

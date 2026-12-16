@@ -136,7 +136,7 @@ export const NAV_ITEMS = [
     icon: TableProperties,
     section: 'control',
     get label() {
-      return t('Сводка проектов');
+      return t('Сводка по проектам');
     },
   },
   {
@@ -257,7 +257,7 @@ export const NAV_ITEMS = [
     icon: BookOpen,
     section: 'knowledge',
     get label() {
-      return t('Вики');
+      return t('Документация');
     },
   },
   {

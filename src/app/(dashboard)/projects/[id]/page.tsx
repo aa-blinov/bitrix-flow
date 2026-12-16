@@ -20,6 +20,7 @@ import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
 import LoadingState from '@/components/LoadingState';
+import QuickCreateTask from '@/components/QuickCreateTask';
 import { Skeleton } from '@/components/monos/Skeleton';
 import {
   addProjectMember,
@@ -548,6 +549,9 @@ export default function ProjectPage() {
     );
   }
 
+  const createTaskAction = (
+    <QuickCreateTask defaultProjectId={projectId === NO_PROJECT_ID ? undefined : projectId} />
+  );
   const viewTabs = (
     <div
       className="min-w-0 max-w-full"
@@ -901,13 +905,25 @@ export default function ProjectPage() {
           className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {effectiveView === 'deadlines' ? (
-            <DeadlineBoard projectId={projectId} toolbar={viewTabs} />
+            <DeadlineBoard
+              projectId={projectId}
+              toolbar={viewTabs}
+              createAction={createTaskAction}
+            />
           ) : effectiveView === 'calendar' ? (
-            <ProjectCalendar projectId={projectId} toolbar={viewTabs} />
+            <ProjectCalendar
+              projectId={projectId}
+              toolbar={viewTabs}
+              createAction={createTaskAction}
+            />
           ) : effectiveView === 'gantt' ? (
-            <ProjectGantt projectId={projectId} toolbar={viewTabs} />
+            <ProjectGantt
+              projectId={projectId}
+              toolbar={viewTabs}
+              createAction={createTaskAction}
+            />
           ) : effectiveView === 'feed' ? (
-            <ProjectFeed projectId={projectId} toolbar={viewTabs} />
+            <ProjectFeed projectId={projectId} toolbar={viewTabs} createAction={createTaskAction} />
           ) : effectiveView === 'kanban' ? (
             // Пока стор не переключился на проект из адреса, доска успевала запросить
             // теги и колонки прошлого проекта.
@@ -926,6 +942,7 @@ export default function ProjectPage() {
               tagsProjectId={projectId}
               filterScope={`project:${projectId}`}
               toolbarLeading={isNoProject ? null : viewTabs}
+              toolbarAction={createTaskAction}
             />
           )}
         </div>

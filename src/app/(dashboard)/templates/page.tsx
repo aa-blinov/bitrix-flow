@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Repeat } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
+import { EmptyState } from '@/components/monos/EmptyState';
+import { Notice } from '@/components/monos/Notice';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/monos/Button';
 import { Checkbox } from '@/components/monos/Checkbox';
@@ -138,27 +140,26 @@ export default function TemplatesPage() {
           </Button>
         }
       />
-      <div className="mx-auto max-w-4xl px-4 pt-4 lg:px-6">
+      <div className="max-w-4xl px-4 pt-4 lg:px-6">
         {error && (
-          <p role="alert" className="mb-3 text-sm text-danger-text">
+          <Notice tone="danger" className="mb-3">
             {error}
-          </p>
+          </Notice>
         )}
         {failed ? (
-          <div role="alert" className="space-y-3 py-8 text-center text-danger-text">
-            <p>{t('Не удалось загрузить шаблоны.')}</p>
-            <Button variant="secondary" disabled={loading} onClick={() => void load()}>
+          <Notice tone="danger" className="mb-3">
+            {t('Не удалось загрузить шаблоны.')}{' '}
+            <Button size="sm" variant="text" disabled={loading} onClick={() => void load()}>
               {t('Повторить')}
             </Button>
-          </div>
+          </Notice>
         ) : !templates ? (
           <LoadingState />
         ) : templates.length === 0 ? (
-          <p className="py-8 text-center text-sm text-ink-soft">
-            {t(
-              'Шаблонов пока нет. Шаблон экономит время на задачах, которые ставятся снова и снова.',
-            )}
-          </p>
+          <EmptyState
+            title={t('Шаблонов пока нет')}
+            description={t('Шаблон экономит время на задачах, которые ставятся снова и снова.')}
+          />
         ) : (
           <ul aria-label={t('Шаблоны задач')} className="space-y-2">
             {templates.map((template) => (

@@ -12,6 +12,7 @@ import LoadingState from '@/components/LoadingState';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Notice } from '@/components/monos/Notice';
+import { EmptyState } from '@/components/monos/EmptyState';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextField } from '@/components/monos/TextField';
 import { useTaskToasts } from '@/components/monos/toast';
@@ -441,11 +442,11 @@ export default function RndBoard() {
       ) : loading && tasks.length === 0 ? (
         <LoadingState label={t('Загружаем R&D…')} />
       ) : tasks.length === 0 ? (
-        <div className="px-4 pt-8 sm:px-6">
-          <Notice>
-            {t('В очереди R&D пока нет задач. Создайте первую или переведите инициативу в R&D.')}
-          </Notice>
-        </div>
+        <EmptyState
+          className="flex-1"
+          title={t('Пока нет задач')}
+          description={t('Создайте первую или переведите инициативу в R&D.')}
+        />
       ) : (
         <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-4">
           {STATES.map((state) => {

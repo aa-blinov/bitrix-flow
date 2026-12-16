@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { CheckCircle2, MessageSquareText, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/monos/Card';
+import { EmptyState } from '@/components/monos/EmptyState';
 import { Button } from '@/components/monos/Button';
 import LoadingState from '@/components/LoadingState';
 import BitrixText from '@/components/BitrixText';
@@ -224,7 +225,7 @@ export default function NotificationsPage() {
           </Button>
         }
       />
-      <div className="mx-auto max-w-4xl p-4 lg:p-6">
+      <div className="max-w-4xl p-4 lg:p-6">
         {/* Колокольчик Битрикса (встречи, напоминания, почта) живёт отдельно от событий
             задач: у него свои кнопки и своя прочитанность в портале. */}
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -464,10 +465,10 @@ export default function NotificationsPage() {
               </div>
             ) : error ? null : (
               <Card padding="md">
-                <p className="text-sm font-bold text-ink">{t('Пока нет уведомлений')}</p>
-                <p className="mt-1 text-sm text-ink-soft">
-                  {t('Изменения задач и комментарии из Битрикс24 появятся здесь.')}
-                </p>
+                <EmptyState
+                  title={t('Пока нет уведомлений')}
+                  description={t('Изменения задач и комментарии из Битрикс24 появятся здесь.')}
+                />
               </Card>
             )}
           </>

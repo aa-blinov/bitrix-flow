@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Download, History, X } from 'lucide-react';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Button } from '@/components/monos/Button';
-import { DateField } from '@/components/monos/DateField';
 import RefreshButton from '@/components/RefreshButton';
 import { Card } from '@/components/monos/Card';
 import { Notice } from '@/components/monos/Notice';
@@ -17,6 +16,8 @@ import { DetailTree, PivotCards, type MobilePivotRow } from '@/components/HoursM
 import { useIsMobile } from '@/hooks/useIsMobile';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
+import PeriodFilter from '@/components/PeriodFilter';
+import DataTimestamp from '@/components/DataTimestamp';
 import { downloadCsv } from '@/lib/csv';
 // Дата одной строкой на уровне модуля: язык известен только после монтирования.
 const SINCE_FORMAT = dateFormat({ dateStyle: 'medium', timeStyle: 'short' });
@@ -102,28 +103,6 @@ function defaultPeriod() {
   const now = new Date();
   return { from: isoDay(new Date(now.getFullYear(), now.getMonth() - 2, 1)), to: isoDay(now) };
 }
-
-// ПМ смотрит часы месяцами и кварталами: даты руками набирают редко.
-const PERIOD_PRESETS = {
-  month: () => {
-    const now = new Date();
-    return { from: isoDay(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDay(now) };
-  },
-  previous: () => {
-    const now = new Date();
-    return {
-      from: isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
-      to: isoDay(new Date(now.getFullYear(), now.getMonth(), 0)),
-    };
-  },
-  quarter: () => {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
-    return { from: isoDay(start), to: isoDay(now) };
-  },
-  three: defaultPeriod,
-};
-type PeriodPreset = keyof typeof PERIOD_PRESETS;
 
 // План, который покрывает меньше четверти факта, это не перерасход, а оценки, заведённые
 // у малой части работы: «+756» при плане 7 ч пугал на самом видном месте сводной.
@@ -305,11 +284,6 @@ function HoursAnalyticsView() {
       if (id === operation.current) setStarting(false);
     }
   }, [from, to, load, requestKey]);
-  const periodPreset =
-    (Object.keys(PERIOD_PRESETS) as PeriodPreset[]).find((key) => {
-      const preset = PERIOD_PRESETS[key]();
-      return preset.from === from && preset.to === to;
-    }) || '';
 
   // Класс ставится тегом в самом Битриксе: аналитика своей разметки не хранит. Прокси
   // обновляет зеркало до ответа, поэтому сразу после записи отчёт уже видит тег, а с ним
@@ -860,33 +834,11 @@ function HoursAnalyticsView() {
       <div className="space-y-3 px-4 py-4 lg:px-6">
         <Card padding="none">
           <div className="flex flex-wrap items-center gap-2 p-3 text-sm">
-            <SegmentedControl
-              size="sm"
-              value={periodPreset}
-              onChange={(value) => setParams(PERIOD_PRESETS[value as PeriodPreset]())}
-              options={[
-                { value: 'month', label: t('Этот месяц') },
-                { value: 'previous', label: t('Прошлый месяц') },
-                { value: 'quarter', label: t('Квартал') },
-                { value: 'three', label: t('3 месяца') },
-              ]}
-            />
-            <span className="text-ink-soft">{t('Период:')}</span>
-            <DateField
-              variant="boxed"
-              size="sm"
-              value={from}
-              onChange={(value) => value && setParams({ from: value })}
-              className="w-full min-w-0 sm:w-40"
-              aria-label={t('Начальная дата периода')}
-            />
-            <DateField
-              variant="boxed"
-              size="sm"
-              value={to}
-              onChange={(value) => value && setParams({ to: value })}
-              className="w-full min-w-0 sm:w-40"
-              aria-label={t('Конечная дата периода')}
+            <PeriodFilter
+              from={from}
+              to={to}
+              onChange={(next) => setParams(next)}
+              className="max-sm:w-full"
             />
             {projectFilter ? (
               <Button
@@ -908,18 +860,15 @@ function HoursAnalyticsView() {
                 {CLASS_INFO[classFilter].label()}
               </Button>
             ) : null}
-            {report?.collectedAt ? (
-              <span className="text-xs text-ink-faint sm:ml-auto">
-                {/* Дата последнего сбора, а старые недели отдельно: ночной сбор перечитывает только
-                    десять последних недель, и одна дата самого старого сбора читалась как «всё
-                    устарело на неделю». Молча показать только свежую дату тоже нельзя: правки в
-                    старых неделях после их сбора в отчёт не попали. */}
-                {t('Данные на {0}', COLLECTED.format(new Date(report.collectedAt)))}
-                {staleSince
-                  ? `, ${t('ранние недели на {0}', COLLECTED.format(new Date(staleSince)))}`
-                  : ''}
-              </span>
-            ) : null}
+            <DataTimestamp at={report?.collectedAt} className="sm:ml-auto">
+              {/* Дата последнего сбора, а старые недели отдельно: ночной сбор перечитывает только
+                  десять последних недель, и одна дата самого старого сбора читалась как «всё
+                  устарело на неделю». Молча показать только свежую дату тоже нельзя: правки в
+                  старых неделях после их сбора в отчёт не попали. */}
+              {staleSince
+                ? `, ${t('ранние недели на {0}', COLLECTED.format(new Date(staleSince)))}`
+                : ''}
+            </DataTimestamp>
           </div>
         </Card>
 

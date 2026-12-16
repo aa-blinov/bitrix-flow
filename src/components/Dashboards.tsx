@@ -19,7 +19,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/monos/Button';
-import { DateField } from '@/components/monos/DateField';
 import { Card } from '@/components/monos/Card';
 import { Checkbox } from '@/components/monos/Checkbox';
 import { Drawer } from '@/components/monos/Drawer';
@@ -36,6 +35,7 @@ import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
+import PeriodFilter from '@/components/PeriodFilter';
 import {
   PRESETS,
   formatHours,
@@ -43,7 +43,6 @@ import {
   personName,
   projectOptions,
   weekList,
-  type Preset,
 } from '@/components/PmReport';
 import {
   dimensionsFor,
@@ -1278,11 +1277,6 @@ function DashboardsView() {
     setWidgets(widgets);
   };
 
-  const preset = (Object.keys(PRESETS) as Preset[]).find((key) => {
-    const value = PRESETS[key]();
-    return value.from === from && value.to === to;
-  });
-
   return (
     <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
@@ -1431,32 +1425,11 @@ function DashboardsView() {
 
             <Card padding="none">
               <div className="flex flex-wrap items-center gap-2 p-3 text-sm">
-                <SegmentedControl
-                  size="sm"
-                  value={preset || ''}
-                  onChange={(value) => setParams(PRESETS[value as Preset]())}
-                  options={[
-                    { value: 'month', label: t('Этот месяц') },
-                    { value: 'previous', label: t('Прошлый месяц') },
-                    { value: 'quarter', label: t('Квартал') },
-                    { value: 'three', label: t('3 месяца') },
-                  ]}
-                />
-                <DateField
-                  variant="boxed"
-                  size="sm"
-                  value={from}
-                  onChange={(value) => value && setParams({ from: value })}
-                  className="w-full min-w-0 sm:w-40"
-                  aria-label={t('Начальная дата периода')}
-                />
-                <DateField
-                  variant="boxed"
-                  size="sm"
-                  value={to}
-                  onChange={(value) => value && setParams({ to: value })}
-                  className="w-full min-w-0 sm:w-40"
-                  aria-label={t('Конечная дата периода')}
+                <PeriodFilter
+                  from={from}
+                  to={to}
+                  onChange={(next) => setParams(next)}
+                  className="max-sm:w-full"
                 />
                 <SelectField
                   size="sm"

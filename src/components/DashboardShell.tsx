@@ -222,7 +222,7 @@ export default function DashboardShell({
         className="min-h-dvh pb-[var(--bottom-nav)] transition-[padding] duration-fast focus:outline-none lg:pb-0 lg:pl-[var(--sidebar-w,16rem)]"
       >
         {connectionState === 'error' && !isConnectionPage && (
-          <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-8">
+          <div className="max-w-6xl px-4 pt-4 lg:px-6">
             <Notice tone="danger">
               {t('Не удалось проверить подключение к Битриксу.')}{' '}
               <Button size="sm" variant="text" onClick={retryConnection}>

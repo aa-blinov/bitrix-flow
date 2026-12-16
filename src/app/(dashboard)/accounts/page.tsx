@@ -5,6 +5,7 @@ import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
 import { Notice } from '@/components/monos/Notice';
+import { EmptyState } from '@/components/monos/EmptyState';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { useTaskToasts } from '@/components/monos/toast';
 import LoadingState from '@/components/LoadingState';
@@ -102,7 +103,7 @@ export default function AccountsPage() {
           'Люди, которые входили через Битрикс. Учётка создаётся сама при первом входе, здесь доступ можно закрыть или дать права администратора',
         )}
       />
-      <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
+      <div className="max-w-4xl space-y-4 p-4 lg:p-6">
         {error && <Notice tone="danger">{error}</Notice>}
         {forbidden ? (
           <Notice tone="danger">{t('Раздел доступен только администраторам.')}</Notice>
@@ -118,12 +119,10 @@ export default function AccountsPage() {
         ) : (
           <Card padding="none">
             {accounts.length === 0 && (
-              <div className="p-6 text-center">
-                <p className="text-sm font-bold text-ink">{t('Учётных записей пока нет')}</p>
-                <p className="mt-1 text-sm text-ink-soft">
-                  {t('Учётная запись появится после первого входа через Битрикс.')}
-                </p>
-              </div>
+              <EmptyState
+                title={t('Учётных записей пока нет')}
+                description={t('Учётная запись появится после первого входа через Битрикс.')}
+              />
             )}
             <ul className={accounts.length === 0 ? 'hidden' : 'divide-y divide-line'}>
               {accounts.map((account) => (

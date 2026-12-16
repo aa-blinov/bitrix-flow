@@ -256,8 +256,8 @@ test('workflow: пустой Delivery создаёт задачу без Discove
   await page.goto('/delivery');
   await page.getByPlaceholder('Поиск задач…').fill('нет такой задачи');
   const create = page.getByRole('button', { name: 'Новая задача', exact: true });
-  await expect(create).toHaveCount(2);
-  await create.last().click();
+  await expect(create).toHaveCount(1);
+  await create.click();
   const dialog = page.getByRole('dialog', { name: 'Новая задача' });
   await dialog.getByLabel('Название').fill(name);
   await dialog.getByLabel('Проект').click();

@@ -9,7 +9,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Download } from 'lucide-react';
 import { createColumnHelper } from '@tanstack/react-table';
 import { Button } from '@/components/monos/Button';
-import { DateField } from '@/components/monos/DateField';
 import { Card } from '@/components/monos/Card';
 import { Notice } from '@/components/monos/Notice';
 import { SegmentedControl } from '@/components/monos/SegmentedControl';
@@ -18,6 +17,8 @@ import { TextField } from '@/components/monos/TextField';
 import { DataTable, type DataTableFeatures } from '@/components/DataTable';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
+import PeriodFilter from '@/components/PeriodFilter';
+import DataTimestamp from '@/components/DataTimestamp';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { downloadCsv } from '@/lib/csv';
 import { dateFormat, numberFormat, t } from '@/lib/i18n';
@@ -36,7 +37,6 @@ import {
   STATE,
   STATUS,
   type Kind,
-  type Preset,
   type TableMeta,
 } from '@/lib/pm-report-meta';
 
@@ -482,10 +482,6 @@ function PmReportView({ kind }: { kind: ReportKind }) {
     [report, projectName, userName, filter],
   );
 
-  const preset = (Object.keys(PRESETS) as Preset[]).find((key) => {
-    const value = PRESETS[key]();
-    return value.from === from && value.to === to;
-  });
   const groupings = [...new Set(meta.tables.flatMap((table) => table.groupings || []))];
   const grouping = by && (groupings as string[]).includes(by) ? by : null;
   const coverage = report?.coverage;
@@ -500,35 +496,12 @@ function PmReportView({ kind }: { kind: ReportKind }) {
         <Card padding="none">
           <div className="flex flex-wrap items-center gap-2 p-3 text-sm">
             {meta.period && (
-              <>
-                <SegmentedControl
-                  size="sm"
-                  value={preset || ''}
-                  onChange={(value) => setParams(PRESETS[value as Preset]())}
-                  options={[
-                    { value: 'month', label: t('Этот месяц') },
-                    { value: 'previous', label: t('Прошлый месяц') },
-                    { value: 'quarter', label: t('Квартал') },
-                    { value: 'three', label: t('3 месяца') },
-                  ]}
-                />
-                <DateField
-                  variant="boxed"
-                  size="sm"
-                  value={from}
-                  onChange={(value) => value && setParams({ from: value })}
-                  className="w-full min-w-0 sm:w-40"
-                  aria-label={t('Начальная дата периода')}
-                />
-                <DateField
-                  variant="boxed"
-                  size="sm"
-                  value={to}
-                  onChange={(value) => value && setParams({ to: value })}
-                  className="w-full min-w-0 sm:w-40"
-                  aria-label={t('Конечная дата периода')}
-                />
-              </>
+              <PeriodFilter
+                from={from}
+                to={to}
+                onChange={(next) => setParams(next)}
+                className="max-sm:w-full"
+              />
             )}
             {!meta.noProject && (
               <SelectField
@@ -590,14 +563,9 @@ function PmReportView({ kind }: { kind: ReportKind }) {
             {t('Задачи из Битрикса ещё не загружены: нули в отчёте значат «нет данных».')}
           </Notice>
         )}
-        {coverage?.collectedAt && (
-          <p className="text-xs text-ink-soft">
-            {t(
-              'Часы собраны не позже {0}: списаний, сделанных после, в отчёте может не быть.',
-              DATE_TIME.format(new Date(coverage.collectedAt)),
-            )}
-          </p>
-        )}
+        <DataTimestamp at={coverage?.collectedAt} prefix={t('Часы собраны не позже')}>
+          {t(': списаний, сделанных после, в отчёте может не быть.')}
+        </DataTimestamp>
         {Boolean(report?.closedNoDate) && (
           <Notice tone="warning">
             {t(

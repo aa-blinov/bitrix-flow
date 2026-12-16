@@ -5,7 +5,6 @@ import { useKanbanStore } from '@/store/kanban';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Users } from 'lucide-react';
 import { Badge } from '@/components/monos/Badge';
-import { DateField } from '@/components/monos/DateField';
 import { Button } from '@/components/monos/Button';
 import RefreshButton from '@/components/RefreshButton';
 import { Card } from '@/components/monos/Card';
@@ -18,6 +17,8 @@ import { useSSE } from '@/hooks/useSSE';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
+import PeriodFilter from '@/components/PeriodFilter';
+import DataTimestamp from '@/components/DataTimestamp';
 import { downloadCsv } from '@/lib/csv';
 import { pluralRu } from '@/lib/utils';
 import { dateFormat, numberFormat, t } from '@/lib/i18n';
@@ -66,6 +67,7 @@ export default function ProjectsSummaryPage() {
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtersRef = useRef({ fromDate, toDate, dateField });
   filtersRef.current = { fromDate, toDate, dateField };
+  const previousFiltersRef = useRef({ fromDate, toDate, dateField });
   const request = useRef<{ id: number; controller: AbortController } | null>(null);
 
   // member_id берём из стора: в localStorage он появляется только после
@@ -134,6 +136,20 @@ export default function ProjectsSummaryPage() {
       request.current?.controller.abort();
     };
   }, [load]);
+  // Период применяется сразу, как в аналитике и отчётах: отдельная кнопка «Применить» тут лишняя.
+  useEffect(() => {
+    const previous = previousFiltersRef.current;
+    previousFiltersRef.current = { fromDate, toDate, dateField };
+    if (
+      previous.fromDate === fromDate &&
+      previous.toDate === toDate &&
+      previous.dateField === dateField
+    )
+      return;
+    const timer = window.setTimeout(() => void load(false), 200);
+    return () => window.clearTimeout(timer);
+  }, [fromDate, toDate, dateField, load]);
+
   const refreshFromEvent = useCallback(() => {
     if (refreshTimer.current) clearTimeout(refreshTimer.current);
     refreshTimer.current = setTimeout(() => {
@@ -410,45 +426,15 @@ export default function ProjectsSummaryPage() {
                 aria-label={t('Считать по дате')}
               />
             </div>
-            <div className="flex w-full flex-col gap-1 text-xs sm:w-auto sm:flex-row sm:items-center sm:gap-1.5">
-              <span className="shrink-0 text-ink-soft">{t('Период:')}</span>
-              <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-1 sm:w-auto sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
-                <label htmlFor="summary-date-from" className="text-ink-soft">
-                  {t('с')}
-                </label>
-                <DateField
-                  id="summary-date-from"
-                  variant="boxed"
-                  size="sm"
-                  value={fromDate}
-                  onChange={setFromDate}
-                  className="w-full min-w-0 sm:w-40"
-                  aria-label={t('Начальная дата периода')}
-                />
-                <label htmlFor="summary-date-to" className="text-ink-soft">
-                  {t('по')}
-                </label>
-                <DateField
-                  id="summary-date-to"
-                  variant="boxed"
-                  size="sm"
-                  value={toDate}
-                  onChange={setToDate}
-                  className="w-full min-w-0 sm:w-40"
-                  aria-label={t('Конечная дата периода')}
-                />
-              </div>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              className={toolbarControl}
-              onClick={() => void load(false)}
-              disabled={isLoading}
-            >
-              {t('Применить')}
-            </Button>
-            {/* Сброс периода ничего не удаляет — красный тут пугал зря. */}
+            <PeriodFilter
+              from={fromDate}
+              to={toDate}
+              onChange={({ from, to }) => {
+                setFromDate(from);
+                setToDate(to);
+              }}
+              className="max-sm:w-full"
+            />
             <Button
               variant="quiet"
               size="sm"
@@ -457,8 +443,6 @@ export default function ProjectsSummaryPage() {
               onClick={() => {
                 setFromDate('');
                 setToDate('');
-                filtersRef.current = { fromDate: '', toDate: '', dateField };
-                void load(false);
               }}
             >
               {t('Сбросить')}
@@ -560,15 +544,7 @@ export default function ProjectsSummaryPage() {
             </>
           )}
         </Card>
-        {calculatedAt ? (
-          <p className="text-xs text-ink-soft">
-            {t('Рассчитано:')}{' '}
-            {/* <time>, чтобы скриншот-тесты могли маскировать текущее время как остальные даты. */}
-            <time dateTime={new Date(calculatedAt).toISOString()}>
-              {dateFormat({ timeStyle: 'medium' }).format(new Date(calculatedAt))}
-            </time>
-          </p>
-        ) : null}
+        <DataTimestamp at={calculatedAt} />
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useSearchParams } from 'next/navigation';
 import { ChevronDown, CircleCheck, Copy, GripVertical, RotateCcw } from 'lucide-react';
 import BoardHeader from '@/components/BoardHeader';
+import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
@@ -13,6 +14,7 @@ import { Chip } from '@/components/monos/Chip';
 import { DateField } from '@/components/monos/DateField';
 import { Modal } from '@/components/monos/Modal';
 import { Notice } from '@/components/monos/Notice';
+import { EmptyState } from '@/components/monos/EmptyState';
 import { Progress } from '@/components/monos/Progress';
 import TaskFilterBar from '@/components/TaskFilterBar';
 import { SearchField } from '@/components/monos/SearchField';
@@ -2868,17 +2870,9 @@ export default function ProjectSprints({
 
   return (
     <div>
-      <BoardHeader
-        className="max-lg:static"
-        leading={
-          <Tabs
-            items={sprintTabs(completed.length)}
-            value={tab}
-            onChange={selectTab}
-            label={t('Раздел спринтов')}
-            className="min-w-0 max-sm:w-full [&_[role=tablist]]:max-sm:gap-4"
-          />
-        }
+      <PageHeader
+        title={t('Спринты')}
+        description={t('Общий план команды на неделю')}
         actions={
           <Button
             size="sm"
@@ -2893,6 +2887,18 @@ export default function ProjectSprints({
           >
             {t('Новая неделя')}
           </Button>
+        }
+      />
+      <BoardHeader
+        leading={
+          <Tabs
+            variant="pill"
+            items={sprintTabs(completed.length)}
+            value={tab}
+            onChange={selectTab}
+            label={t('Раздел спринтов')}
+            className="min-w-0 max-sm:w-full"
+          />
         }
         loading={busy || (!board && !failed)}
       />
@@ -3296,11 +3302,10 @@ export default function ProjectSprints({
                     )}
                   </section>
                 ) : (
-                  <Notice>
-                    {t(
-                      'Активного спринта нет. Создайте и запустите спринт, чтобы собрать план недели.',
-                    )}
-                  </Notice>
+                  <EmptyState
+                    title={t('Активного спринта нет')}
+                    description={t('Создайте и запустите спринт, чтобы собрать план недели.')}
+                  />
                 )}
               </>
             )}
@@ -3734,7 +3739,7 @@ export default function ProjectSprints({
                     ))}
                   </>
                 ) : (
-                  <Notice>{t('Завершённых недель пока нет')}</Notice>
+                  <EmptyState title={t('Завершённых недель пока нет')} />
                 )}
               </section>
             )}

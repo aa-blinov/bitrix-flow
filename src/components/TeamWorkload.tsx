@@ -18,6 +18,7 @@ import { Bx24User } from '@/types/bitrix';
 import { useKanbanStore } from '@/store/kanban';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import PageHeader from '@/components/PageHeader';
+import DataTimestamp from '@/components/DataTimestamp';
 import LoadingState from '@/components/LoadingState';
 import { Button } from '@/components/monos/Button';
 import RefreshButton from '@/components/RefreshButton';
@@ -476,7 +477,15 @@ export default function TeamWorkload() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
             <div>
               <h2 className="font-bold">{t('Календарь нагрузки')}</h2>
-              <p className="text-sm text-ink-soft">{t('План по срокам и списания времени')}</p>
+              <p className="text-sm text-ink-soft">
+                {t('План по срокам и списания времени')}
+                {timeUpdatedAt ? (
+                  <>
+                    {' · '}
+                    <DataTimestamp at={timeUpdatedAt} />
+                  </>
+                ) : null}
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <SelectField
@@ -490,11 +499,7 @@ export default function TeamWorkload() {
               />
               <RefreshButton
                 label={t('Обновить факт')}
-                title={
-                  timeUpdatedAt
-                    ? `${t('Забрать свежие списания из Битрикса')} · ${t('Данные на {0}', DAY_FORMATTER.format(new Date(timeUpdatedAt)))}`
-                    : t('Забрать свежие списания из Битрикса')
-                }
+                title={t('Забрать свежие списания из Битрикса')}
                 doneText={t('Обновление запущено')}
                 busy={timeRefreshing}
                 onRefresh={refreshActualTime}

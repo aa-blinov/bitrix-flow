@@ -257,7 +257,7 @@ export default function AdminPage() {
     return (
       <div className="min-h-dvh bg-canvas">
         {header}
-        <div className="mx-auto max-w-6xl p-4 lg:p-6">
+        <div className="max-w-6xl p-4 lg:p-6">
           {forbidden ? (
             <Notice tone="danger">{t('Раздел доступен только администраторам.')}</Notice>
           ) : failed ? (
@@ -283,7 +283,7 @@ export default function AdminPage() {
   return (
     <div className="min-h-dvh bg-canvas">
       {header}
-      <div className="mx-auto max-w-6xl space-y-6 p-4 lg:p-6">
+      <div className="max-w-6xl space-y-6 p-4 lg:p-6">
         {failed && (
           <Notice tone="warning">
             {t('Последнее обновление не удалось, данные могут быть старыми.')}
@@ -542,7 +542,7 @@ export default function AdminPage() {
                 <dd className="tabular-nums text-ink">
                   {COUNT.format(s.data.counts.task_sync_jobs ?? 0)}
                 </dd>
-                <dt className="text-ink-soft">{t('Сводка проектов')}</dt>
+                <dt className="text-ink-soft">{t('Сводка по проектам')}</dt>
                 <dd className="text-ink">
                   {t('посчитана {0}', ago(s.data.summary?.calculatedAt, now))}
                   {s.data.summary?.stale && `, ${t('ждёт пересчёта')}`}

@@ -35,9 +35,11 @@ const BUCKET_LABELS: Record<DeadlineBucket, () => string> = {
 export default function DeadlineBoard({
   projectId,
   toolbar,
+  createAction,
 }: {
   projectId: string;
   toolbar: ReactNode;
+  createAction?: ReactNode;
 }) {
   const { tasks, setTasks, failed, truncated, reload } = useProjectTasks(projectId);
   const bumpTasksVersion = useKanbanStore((state) => state.bumpTasksVersion);
@@ -73,7 +75,7 @@ export default function DeadlineBoard({
 
   return (
     <div>
-      <BoardHeader leading={toolbar} loading={!tasks && !failed} />
+      <BoardHeader leading={toolbar} actions={createAction} loading={!tasks && !failed} />
       {truncated && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}

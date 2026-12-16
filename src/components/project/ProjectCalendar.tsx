@@ -50,9 +50,11 @@ type Item =
 export default function ProjectCalendar({
   projectId,
   toolbar,
+  createAction,
 }: {
   projectId: string;
   toolbar: ReactNode;
+  createAction?: ReactNode;
 }) {
   const { tasks, failed, truncated, reload } = useProjectTasks(projectId);
   const { open, modal } = useTaskModal(tasks);
@@ -219,6 +221,7 @@ export default function ProjectCalendar({
             >
               {t('Встреча')}
             </Button>
+            {createAction}
           </>
         }
       />

@@ -47,7 +47,7 @@ const NAVIGATION = [
   { path: '/rnd', label: 'R&D', icon: FlaskConical },
   { path: '/roadmap', label: 'Roadmap', icon: CalendarDays },
   { path: '/releases', label: 'Релизы', icon: Rocket },
-  { path: '/projects-summary', label: 'Сводка проектов', icon: FolderKanban },
+  { path: '/projects-summary', label: 'Сводка по проектам', icon: FolderKanban },
   { path: '/sprints', label: 'Спринты', icon: Users },
   { path: '/team-workload', label: 'Нагрузка команды', icon: Users },
   { path: '/reports/stale', label: 'Отчёты', icon: BarChart3 },

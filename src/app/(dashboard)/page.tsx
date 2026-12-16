@@ -167,7 +167,7 @@ export default function DashboardPage() {
     <div className="min-h-full bg-canvas">
       <PageHeader title={t('Главная')} description={t('Обзор проектов, задач и сроков')} />
 
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8">
+      <div className="max-w-6xl px-4 py-6 lg:px-6">
         {dashboardsIntro && (
           <Notice
             tone="info"

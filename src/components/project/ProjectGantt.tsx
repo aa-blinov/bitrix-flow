@@ -32,11 +32,13 @@ const startOfDay = (time: number) => {
 export default function ProjectGantt({
   projectId,
   toolbar,
+  createAction,
   roadmap = false,
   client = 'all',
 }: {
   projectId: string;
   toolbar: ReactNode;
+  createAction?: ReactNode;
   roadmap?: boolean;
   client?: string;
 }) {
@@ -159,35 +161,38 @@ export default function ProjectGantt({
         leading={toolbar}
         loading={!tasks && !failed}
         actions={
-          range ? (
-            <div
-              role="group"
-              aria-label={t('Масштаб шкалы')}
-              className="flex items-center gap-0.5 rounded-ui border border-line bg-surface p-0.5"
-            >
-              {(
-                [
-                  ['day', t('Дни')],
-                  ['week', t('Недели')],
-                  ['month', t('Месяцы')],
-                ] as Array<[GanttScale, string]>
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={scale === value}
-                  onClick={() => setScale(value)}
-                  className={`rounded-ui px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
-                    scale === value
-                      ? 'bg-ink text-canvas'
-                      : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : undefined
+          <>
+            {range ? (
+              <div
+                role="group"
+                aria-label={t('Масштаб шкалы')}
+                className="flex items-center gap-0.5 rounded-ui border border-line bg-surface p-0.5"
+              >
+                {(
+                  [
+                    ['day', t('Дни')],
+                    ['week', t('Недели')],
+                    ['month', t('Месяцы')],
+                  ] as Array<[GanttScale, string]>
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={scale === value}
+                    onClick={() => setScale(value)}
+                    className={`rounded-ui px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
+                      scale === value
+                        ? 'bg-ink text-canvas'
+                        : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {createAction}
+          </>
         }
       />
       {truncated && (

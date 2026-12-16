@@ -2,7 +2,6 @@ import { Suspense } from 'react';
 import { cookies, headers } from 'next/headers';
 import LoadingState from '@/components/LoadingState';
 import ProjectSprints from '@/components/project/ProjectSprints';
-import SprintsPageClient from '@/components/project/SprintsPageClient';
 import { createPersonCall } from '@/lib/messenger-api';
 import { isMockEnabled } from '@/lib/mock-b24';
 import { getSessionPerson } from '@/lib/people';
@@ -53,10 +52,10 @@ async function SprintBoardData() {
 
 export default function SprintsPage() {
   return (
-    <SprintsPageClient>
+    <div className="min-h-dvh bg-canvas pb-12">
       <Suspense fallback={<LoadingState />}>
         <SprintBoardData />
       </Suspense>
-    </SprintsPageClient>
+    </div>
   );
 }

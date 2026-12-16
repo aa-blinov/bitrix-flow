@@ -18,7 +18,7 @@ export function EmptyState({ title, description, icon, actions, className }: Emp
           {icon}
         </div>
       ) : null}
-      {title ? <p className="text-sm font-bold text-ink">{title}</p> : null}
+      {title ? <h2 className="text-sm font-bold text-ink">{title}</h2> : null}
       {description ? (
         <p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-soft">{description}</p>
       ) : null}

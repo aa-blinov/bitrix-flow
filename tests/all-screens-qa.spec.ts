@@ -131,7 +131,6 @@ test('сводка проектов: пустой поиск понятен на
 
   await page.getByLabel('Начальная дата периода').fill('31.12.2026');
   await page.getByLabel('Конечная дата периода').fill('01.01.2026');
-  await page.getByRole('button', { name: 'Применить' }).click();
   await expect(page.getByText('Дата начала позже даты окончания.')).toBeVisible();
 });
 

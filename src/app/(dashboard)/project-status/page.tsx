@@ -367,7 +367,7 @@ export default function ProjectStatusPage() {
               setEditing({ ...EMPTY_FORM });
             }}
           >
-            {t('Добавить статус')}
+            {t('Новый статус')}
           </Button>
         }
       />

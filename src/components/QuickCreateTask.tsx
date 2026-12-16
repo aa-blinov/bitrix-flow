@@ -46,6 +46,8 @@ type Props = {
   discoveryStatus?: DiscoveryStatus;
   /** Создание уже готовой Delivery-задачи мимо Discovery. */
   skipDiscovery?: boolean;
+  /** Подпись кнопки в шапке: по умолчанию «Новая задача». */
+  label?: string;
 };
 
 export default function QuickCreateTask({
@@ -57,6 +59,7 @@ export default function QuickCreateTask({
   onClose,
   discoveryStatus,
   skipDiscovery = false,
+  label,
 }: Props) {
   const projects = useKanbanStore((state) => state.projects);
   const users = useKanbanStore((state) => state.users);
@@ -158,7 +161,7 @@ export default function QuickCreateTask({
           icon={<Plus size={14} strokeWidth={1.7} />}
           onClick={() => setOpen(true)}
         >
-          {t('Новая задача')}
+          {label ?? t('Новая задача')}
         </Button>
       )}
 

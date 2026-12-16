@@ -8,8 +8,10 @@ import { Suspense, useState, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import { Card } from '@/components/monos/Card';
+import { Notice } from '@/components/monos/Notice';
 import { SearchField } from '@/components/monos/SearchField';
-import { Skeleton } from '@/components/monos/Skeleton';
+import { EmptyState } from '@/components/monos/EmptyState';
+import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
 import { dateFormat, t } from '@/lib/i18n';
 import { searchTokens } from '@/lib/task-search';
@@ -122,7 +124,7 @@ function SearchPageContent() {
     <div className="min-h-dvh bg-canvas">
       <PageHeader title={t('Поиск')} description={t('Задачи во всех доступных проектах')} />
 
-      <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
+      <div className="max-w-4xl space-y-4 p-4 lg:p-6">
         <SearchField
           value={query}
           onChange={setQuery}
@@ -134,10 +136,7 @@ function SearchPageContent() {
         />
 
         {isSearching ? (
-          <div className="space-y-3 py-2">
-            <Skeleton height="6rem" />
-            <Skeleton height="6rem" />
-          </div>
+          <LoadingState />
         ) : searchResults.length > 0 ? (
           <div className="space-y-3">
             <p className="text-sm text-ink-soft">
@@ -194,17 +193,14 @@ function SearchPageContent() {
             ))}
           </div>
         ) : searchError ? (
-          <p role="alert" className="py-8 text-center text-danger-text">
-            {searchError}
-          </p>
+          <Notice tone="danger">{searchError}</Notice>
         ) : query ? (
-          <p className="py-8 text-center text-ink-soft">
-            {t('Задачи по запросу «')}
-            {query}
-            {t('» не найдены')}
-          </p>
+          <EmptyState
+            title={t('Задачи не найдены')}
+            description={t('Попробуйте изменить запрос.')}
+          />
         ) : (
-          <p className="py-8 text-center text-ink-soft">{t('Начните вводить текст для поиска')}</p>
+          <EmptyState title={t('Начните вводить текст для поиска')} />
         )}
       </div>
 

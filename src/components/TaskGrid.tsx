@@ -108,7 +108,6 @@ import { Separator } from '@/components/monos/Separator';
 import { TextField } from '@/components/monos/TextField';
 import { toolbarControl, toolbarPanel, toolbarSelect } from '@/components/monos/toolbar';
 import { useIsMobile } from '@/hooks/useIsMobile';
-import QuickCreateTask from '@/components/QuickCreateTask';
 import RefreshButton from '@/components/RefreshButton';
 import { useScrollFade } from '@/hooks/useScrollFade';
 import { useTaskToasts } from '@/components/monos/toast';
@@ -129,6 +128,7 @@ import {
 } from '@/lib/task-filters';
 import LoadingState from '@/components/LoadingState';
 import BoardHeader from '@/components/BoardHeader';
+import { EmptyState } from '@/components/monos/EmptyState';
 import { t } from '@/lib/i18n';
 import { pageNumbers as paginationNumbers } from '@/lib/pagination';
 import { GRID_LAYOUT_VERSION, upgradeGridColumns, upgradeGridSorts } from '@/lib/task-grid-layout';
@@ -1055,6 +1055,7 @@ export default function TaskGrid({
   tagsProjectId,
   filterScope,
   toolbarLeading,
+  toolbarAction,
   viewScope,
   layoutScope = 'all',
   onLoadMore,
@@ -1087,6 +1088,8 @@ export default function TaskGrid({
   // Переключатель вида приходит снаружи и живёт в той же строке панели, что и
   // на доске: иначе при смене режима навбар прыгает на другую высоту.
   toolbarLeading?: ReactNode;
+  /** Главное действие экрана справа в шапке (например, создание задачи в проекте). */
+  toolbarAction?: ReactNode;
 }) {
   const selectedTaskId = useKanbanStore((state) => state.selectedTaskId);
   const setPagedTasks = useKanbanStore((state) => state.setPagedTasks);
@@ -2526,6 +2529,7 @@ export default function TaskGrid({
               >
                 {t('Ещё')}
               </Button>
+              {toolbarAction}
             </>
           }
           panel={
@@ -2584,12 +2588,6 @@ export default function TaskGrid({
           )}
         </BoardHeader>
         <div className="min-h-72 p-0" aria-busy={isServerPagePending}>
-          {/* Полоса сразу, без задержки: листание не должно выглядеть зависанием. */}
-          {isServerPagePending && serverPageReady && tasks.length > 0 && (
-            <div role="status" aria-label={t('Загрузка…')} className="h-0.5 w-full bg-line">
-              <div className="h-full w-1/3 animate-pulse bg-accent" />
-            </div>
-          )}
           {/* Смена фильтров и подгрузка меняют список без перезагрузки:
               живая область объявляет итог, иначе скринридер молчит. */}
           <p role="status" aria-live="polite" className="sr-only">
@@ -2599,36 +2597,28 @@ export default function TaskGrid({
           </p>
           {showServerPageLoader && <LoadingState />}
           {showServerPageEmpty && (
-            <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center">
-              <div className="rounded-full bg-surface-2 p-3 text-ink-faint">
-                <Circle size={24} strokeWidth={1.7} />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-ink">{t('Нет задач')}</h2>
-                <p className="mt-1 text-sm text-ink-soft">
-                  {activeFilterCount > 0 || query
-                    ? t('По выбранным фильтрам ничего не найдено.')
-                    : t('Здесь пока пусто — создайте первую задачу.')}
-                </p>
-                {/* Пустой экран без действия — тупик: даём выход прямо отсюда. */}
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {(activeFilterCount > 0 || query) && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={resetFilters}
-                      icon={<Filter size={14} strokeWidth={1.7} />}
-                    >
-                      {t('Сбросить фильтры')}
-                    </Button>
-                  )}
-                  <QuickCreateTask
-                    defaultProjectId={tagsProjectId}
-                    skipDiscovery={skipDiscoveryOnCreate}
-                  />
-                </div>
-              </div>
-            </div>
+            <EmptyState
+              className="min-h-72"
+              icon={<Circle size={24} strokeWidth={1.7} />}
+              title={t('Нет задач')}
+              description={
+                activeFilterCount > 0 || query
+                  ? t('По выбранным фильтрам ничего не найдено.')
+                  : t('Здесь пока пусто — создайте первую задачу.')
+              }
+              actions={
+                activeFilterCount > 0 || query ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={resetFilters}
+                    icon={<Filter size={14} strokeWidth={1.7} />}
+                  >
+                    {t('Сбросить фильтры')}
+                  </Button>
+                ) : undefined
+              }
+            />
           )}
           {serverPageError && serverPageMatches && (
             <div

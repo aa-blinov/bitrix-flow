@@ -5,6 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import { CircleCheck, Pencil, Play, Plus, RotateCcw, Square } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import TaskGrid from '@/components/TaskGrid';
+import BoardHeader from '@/components/BoardHeader';
+import LoadingState from '@/components/LoadingState';
+import { Tabs } from '@/components/monos/Tabs';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
@@ -215,64 +218,55 @@ export default function ReleasesBoard() {
         }
       />
 
-      <div className="space-y-4 p-4 lg:p-6">
-        {error && <Notice tone="danger">{error}</Notice>}
-        {loading && !board ? (
-          <div className="text-sm text-ink-soft">{t('Загружаем релизы…')}</div>
-        ) : !board?.releases.length ? (
-          <EmptyState
-            title={t('Релизов пока нет')}
-            description={t('Создайте первый релиз и добавляйте в него задачи из карточек.')}
-            actions={
-              board?.canManage === true ? (
-                <Button size="sm" onClick={openCreate}>
-                  {t('Новый релиз')}
-                </Button>
-              ) : undefined
+      {error ? (
+        <div className="px-4 pt-4 lg:px-6">
+          <Notice tone="danger">
+            {error}{' '}
+            <Button size="sm" variant="text" onClick={() => void load()}>
+              {t('Повторить')}
+            </Button>
+          </Notice>
+        </div>
+      ) : loading && !board ? (
+        <LoadingState />
+      ) : board && !board.releases.length ? (
+        <EmptyState
+          title={t('Релизов пока нет')}
+          description={t('Создайте первый релиз и добавляйте в него задачи из карточек.')}
+        />
+      ) : board ? (
+        <>
+          <BoardHeader
+            leading={
+              <Tabs
+                variant="pill"
+                items={board.releases.map((release) => ({ id: release.id, label: release.name }))}
+                value={selectedId}
+                onChange={setSelectedId}
+                label={t('Релиз')}
+                className="min-w-0 max-w-full [&_[role=tablist]]:max-sm:flex-nowrap [&_[role=tablist]]:max-sm:overflow-x-auto"
+              />
             }
           />
-        ) : (
-          <>
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {board.releases.map((release) => (
-                <button
-                  key={release.id}
-                  type="button"
-                  aria-pressed={release.id === selectedId}
-                  onClick={() => setSelectedId(release.id)}
-                  className={`min-w-48 rounded-ui border px-3 py-2 text-left transition-colors ${
-                    release.id === selectedId
-                      ? 'border-accent bg-accent/10'
-                      : 'border-line bg-surface hover:border-line-strong'
-                  }`}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-ink">{release.name}</span>
-                    <Badge
-                      tone={
-                        release.status === 'completed'
-                          ? 'success'
-                          : release.status === 'active'
-                            ? 'accent'
-                            : 'neutral'
-                      }
-                    >
-                      {releaseStatusLabel(release.status)}
-                    </Badge>
-                  </span>
-                  <span className="mt-1 block text-xs text-ink-faint">
-                    {t('Готовность {0}%', release.stats.readiness)} ·{' '}
-                    {t('Задач: {0}', release.stats.tasks)}
-                  </span>
-                </button>
-              ))}
-            </div>
-
+          <div className="space-y-4 p-4 lg:p-6">
             {selected && (
               <Card padding="none" className="p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate text-lg font-bold text-ink">{selected.name}</h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-lg font-bold text-ink">{selected.name}</h2>
+                      <Badge
+                        tone={
+                          selected.status === 'completed'
+                            ? 'success'
+                            : selected.status === 'active'
+                              ? 'accent'
+                              : 'neutral'
+                        }
+                      >
+                        {releaseStatusLabel(selected.status)}
+                      </Badge>
+                    </div>
                     <p className="mt-1 line-clamp-2 text-sm text-ink-soft">
                       {selected.goal || t('Без описания')}
                     </p>
@@ -390,9 +384,9 @@ export default function ReleasesBoard() {
                 loadPage={loadPage}
               />
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      ) : null}
 
       <Modal
         open={formOpen}

@@ -75,6 +75,13 @@ test(
   },
 );
 
+test('во всех видах проекта есть Новая задача в шапке', async ({ page }) => {
+  for (const view of ['deadlines', 'calendar', 'gantt', 'feed', 'grid']) {
+    await page.goto(`/projects/10?view=${view}`);
+    await expect(page.getByRole('button', { name: 'Новая задача', exact: true })).toBeVisible();
+  }
+});
+
 test('счётчики шапки обновляются после создания задачи', async ({ page }) => {
   const name = title('QA экран проекта задача');
   await page.goto('/projects/10');
@@ -84,7 +91,7 @@ test('счётчики шапки обновляются после создан
     .first();
   await expect(total).toBeVisible({ timeout: 8000 });
   const before = Number((await total.innerText()).replace(/\D/g, ''));
-  await page.getByRole('button', { name: 'Добавить задачу', exact: true }).click();
+  await page.getByRole('button', { name: 'Новая задача', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Новая задача' });
   await dialog.getByLabel('Название').fill(name);
   await dialog.getByRole('button', { name: 'Создать' }).click();

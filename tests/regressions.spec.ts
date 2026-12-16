@@ -219,7 +219,7 @@ test('старые строки идут с полосой загрузки и �
   await search.fill('zzz');
   await search.press('Enter');
   await expect(page.locator('div[aria-busy="true"]')).toBeVisible();
-  await expect(page.locator('div[role="status"][aria-label="Загрузка…"]')).toBeVisible();
+  await expect(page.locator('header [role="progressbar"][aria-label="Загрузка…"]')).toBeVisible();
   await expect(page.getByText('Не удалось загрузить страницу. Повторите попытку.')).toBeVisible();
   await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
 });

@@ -19,9 +19,11 @@ const WHEN = dateFormat({ day: 'numeric', month: 'long', hour: '2-digit', minute
 export default function ProjectFeed({
   projectId,
   toolbar,
+  createAction,
 }: {
   projectId: string;
   toolbar: ReactNode;
+  createAction?: ReactNode;
 }) {
   const users = useKanbanStore((state) => state.users);
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
@@ -92,8 +94,8 @@ export default function ProjectFeed({
 
   return (
     <div>
-      <BoardHeader leading={toolbar} loading={posts === null && !failed} />
-      <div className="mx-auto max-w-3xl space-y-4 px-4 pb-8 lg:px-6">
+      <BoardHeader leading={toolbar} actions={createAction} loading={posts === null && !failed} />
+      <div className="max-w-3xl space-y-4 px-4 pb-8 lg:px-6">
         <form
           aria-label={t('Новый пост')}
           className="space-y-2 rounded-ui border border-line bg-surface p-3"

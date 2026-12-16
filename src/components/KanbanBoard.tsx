@@ -1114,7 +1114,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               onClick={openAddDialog}
               icon={<Plus size={14} strokeWidth={1.7} />}
             >
-              {t('Добавить задачу')}
+              {t('Новая задача')}
             </Button>
           </>
         }

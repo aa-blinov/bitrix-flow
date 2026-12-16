@@ -2545,4 +2545,24 @@ export const EN: Record<string, string> = {
   'Подтверждение инициатора': 'Initiator confirmation',
   'Подтверждение сохранено, но комментарий в задачу не записан':
     'Confirmation saved, but the task comment was not written',
+
+  'Данные на': 'Data as of',
+  'Пока нет задач': 'No tasks yet',
+  'Создайте первую или выберите статус в карточке задачи.':
+    'Create the first one or choose a status in the task card.',
+  'Создайте первую или переведите инициативу в R&D.':
+    'Create the first one or move an initiative to R&D.',
+  'Шаблонов пока нет': 'No templates yet',
+  'Шаблон экономит время на задачах, которые ставятся снова и снова.':
+    'A template saves time on tasks that come up again and again.',
+  'Задачи не найдены': 'No tasks found',
+  'Попробуйте изменить запрос.': 'Try changing the query.',
+  'Новый статус': 'New status',
+  'Часы собраны не позже': 'Hours collected no later than',
+  ': списаний, сделанных после, в отчёте может не быть.':
+    ': write-offs made later may be missing from the report.',
+
+  'Активного спринта нет': 'No active sprint',
+  'Создайте и запустите спринт, чтобы собрать план недели.':
+    'Create and start a sprint to put the weekly plan together.',
 };
