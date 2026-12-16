@@ -1192,6 +1192,8 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       ]);
       const merge = (previous: BxTask | undefined) => {
         if (!previous) return task;
+        // Тот же объект уже в кэше: не пересоздаём строку и не дёргаем эффекты.
+        if (previous === task) return previous;
         const fresh = task as any;
         const cached = previous as any;
         const activeFields = activeTaskFieldKeys(task.id);
@@ -1201,7 +1203,9 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
           ),
         );
         const coreChanged = Object.entries(core).some(([key, value]) => cached[key] !== value);
-        const freshDetails = detailKeys.values().some((key) => fresh[key]?.length);
+        const freshDetails = detailKeys
+          .values()
+          .some((key) => fresh[key]?.length && fresh[key] !== cached[key]);
         if (!coreChanged && !freshDetails) return previous;
         return {
           ...previous,
@@ -1216,14 +1220,28 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
       };
       const inTasks = state.tasks.some((item) => item.id === task.id);
       const inAllTasks = state.allTasks.some((item) => item.id === task.id);
-      return {
-        tasks: inTasks
-          ? state.tasks.map((item) => (item.id === task.id ? merge(item) : item))
-          : [...state.tasks, task],
-        allTasks: inAllTasks
-          ? state.allTasks.map((item) => (item.id === task.id ? merge(item) : item))
-          : trimTaskCache([task, ...state.allTasks], task.id, state.tasks),
-      };
+      const existingTask = inTasks ? state.tasks.find((item) => item.id === task.id) : undefined;
+      const existingAll = inAllTasks
+        ? state.allTasks.find((item) => item.id === task.id)
+        : undefined;
+      const mergedTask = existingTask ? merge(existingTask) : task;
+      const mergedAll = existingAll ? merge(existingAll) : task;
+      const nextTasks =
+        inTasks && mergedTask === existingTask
+          ? state.tasks
+          : inTasks
+            ? state.tasks.map((item) => (item.id === task.id ? mergedTask : item))
+            : [...state.tasks, task];
+      const nextAllTasks =
+        inAllTasks && mergedAll === existingAll
+          ? state.allTasks
+          : inAllTasks
+            ? state.allTasks.map((item) => (item.id === task.id ? mergedAll : item))
+            : trimTaskCache([task, ...state.allTasks], task.id, state.tasks);
+      // Та же задача уже лежит в кэше без изменений: возвращаем то же состояние,
+      // иначе эффект, который зовёт rememberTask из зависимостей, зацикливается.
+      if (nextTasks === state.tasks && nextAllTasks === state.allTasks) return state;
+      return { tasks: nextTasks, allTasks: nextAllTasks };
     }),
 
   setProjectStages: (entityId, stages) => {

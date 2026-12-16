@@ -1057,6 +1057,7 @@ export const EN: Record<string, string> = {
   'Задача завершена: её спринт менять не нужно.':
     'The task is completed: its week does not need changing.',
   'без размера': 'no size',
+  'Дата начала позже даты окончания.': 'Start date is later than end date.',
   'Загрузка статистики': 'Loading statistics',
   'Перенести срок': 'Move deadline',
   'Статус R&D изменён': 'R&D status changed',

@@ -854,7 +854,12 @@ async function query(widgets: Widget[], from: string, to: string, projectId = ''
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ widgets, from, to, projectId }),
   });
-  if (!response.ok) throw new Error(String(response.status));
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    throw Object.assign(new Error(data.error || String(response.status)), {
+      code: data.error || String(response.status),
+    });
+  }
   return (await response.json()) as {
     results: Record<string, WidgetResult>;
     coverage: Coverage | null;
@@ -862,6 +867,13 @@ async function query(widgets: Widget[], from: string, to: string, projectId = ''
     emptyMirror: boolean;
     closedNoDate: number;
   };
+}
+
+function queryErrorMessage(reason: unknown) {
+  const code = (reason as { code?: string })?.code;
+  if (code === 'INVALID_PERIOD') return t('Дата начала позже даты окончания.');
+  if (code === 'PERIOD_TOO_LONG') return t('Период слишком длинный: выберите не больше двух лет.');
+  return t('Не удалось посчитать виджеты.');
 }
 
 function Editor({
@@ -886,6 +898,8 @@ function Editor({
   const [item, setItem] = useState(initial);
   const [excludedUsers, setExcludedUsers] = useState(0);
   const [preview, setPreview] = useState<WidgetResult>();
+  const [previewError, setPreviewError] = useState('');
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const projects = useKanbanStore((state) => state.projects);
   const users = useKanbanStore((state) => state.users);
   const dims = dimensionsFor(item.metric);
@@ -906,17 +920,20 @@ function Editor({
   useEffect(() => {
     let cancelled = false;
     setPreview(undefined);
+    setPreviewError('');
     query([{ ...widget({ metric, by, projectId, userId }), id }], from, to, projectFilter)
       .then((data) => {
         if (cancelled) return;
         setPreview(data.results[id]);
         setExcludedUsers(data.excludedUsers);
       })
-      .catch(() => {});
+      .catch((reason) => {
+        if (!cancelled) setPreviewError(queryErrorMessage(reason));
+      });
     return () => {
       cancelled = true;
     };
-  }, [id, metric, by, projectId, userId, from, to, projectFilter]);
+  }, [id, metric, by, projectId, userId, from, to, projectFilter, previewAttempt]);
 
   return (
     <Modal
@@ -1016,7 +1033,20 @@ function Editor({
             {item.title || METRIC_LABEL[item.metric]()}
           </p>
           <p className="mb-3 text-xs text-ink-faint">{describe(item, names)}</p>
-          <Chart item={item} result={preview} names={names} from={from} to={to} />
+          {previewError ? (
+            <div role="alert" className="space-y-2 text-sm text-danger-text">
+              <p>{previewError}</p>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setPreviewAttempt((attempt) => attempt + 1)}
+              >
+                {t('Повторить')}
+              </Button>
+            </div>
+          ) : (
+            <Chart item={item} result={preview} names={names} from={from} to={to} />
+          )}
           {item.metric === 'hours' && excludedUsers > 0 && (
             <p className="mt-2 text-xs text-ink-faint">
               {t('Служебные учётки из настроек ({0}) в часах не учитываются.', excludedUsers)}
@@ -1135,12 +1165,24 @@ function DashboardsView() {
   const requestKey = `${signature}|${from}|${to}|${projectFilter}`;
   const results = computed?.key === requestKey ? computed.results : {};
   useEffect(() => {
-    if (!active?.widgets.length) return;
+    if (!active?.widgets.length) {
+      setComputed(undefined);
+      setCoverage(null);
+      setExcludedUsers(0);
+      setEmptyMirror(false);
+      setClosedNoDate(0);
+      setError('');
+      return;
+    }
     let cancelled = false;
+    setError('');
+    setCoverage(null);
+    setExcludedUsers(0);
+    setEmptyMirror(false);
+    setClosedNoDate(0);
     query(active.widgets, from, to, projectFilter)
       .then((data) => {
         if (cancelled) return;
-        setError('');
         setComputed({ key: requestKey, results: data.results });
         setCoverage(data.coverage);
         setExcludedUsers(data.excludedUsers);
@@ -1149,11 +1191,7 @@ function DashboardsView() {
       })
       .catch((reason) => {
         if (cancelled) return;
-        setError(
-          String(reason?.message) === '400'
-            ? t('Период слишком длинный: выберите не больше двух лет.')
-            : t('Не удалось посчитать виджеты.'),
-        );
+        setError(queryErrorMessage(reason));
       });
     return () => {
       cancelled = true;

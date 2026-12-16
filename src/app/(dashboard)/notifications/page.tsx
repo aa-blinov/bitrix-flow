@@ -151,8 +151,13 @@ export default function NotificationsPage() {
         window.scrollTo({ top: 0 });
       })
       .catch(() => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          // Старые карточки могут не подходить новому фильтру: при сбое не
+          // показываем их под ошибкой.
+          setItems([]);
+          setTotal(0);
           setError(t('Не удалось загрузить уведомления. Обновите страницу.'));
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -164,7 +169,7 @@ export default function NotificationsPage() {
   }, [page, projectFilter, typeFilter, importantOnly, wholePortal]);
 
   async function clearHistory() {
-    if (!total || clearing) return;
+    if (clearing) return;
     setClearing(true);
     setError('');
     try {
@@ -201,6 +206,8 @@ export default function NotificationsPage() {
     }
   }
 
+  const filtersActive =
+    projectFilter !== 'all' || typeFilter !== 'all' || importantOnly || wholePortal;
   return (
     <div className="min-h-dvh bg-canvas">
       <PageHeader
@@ -211,7 +218,7 @@ export default function NotificationsPage() {
             variant="secondary"
             size="sm"
             onClick={() => void clearHistory()}
-            disabled={!total || clearing}
+            disabled={clearing || (!total && !filtersActive)}
           >
             {t('Очистить')}
           </Button>

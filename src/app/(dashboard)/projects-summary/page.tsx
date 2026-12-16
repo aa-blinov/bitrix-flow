@@ -78,6 +78,13 @@ export default function ProjectsSummaryPage() {
         setIsLoading(false);
         return false;
       }
+      const filters = filtersRef.current;
+      if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+        request.current?.controller.abort();
+        setError(t('Дата начала позже даты окончания.'));
+        setIsLoading(false);
+        return false;
+      }
       const id = (request.current?.id || 0) + 1;
       request.current?.controller.abort();
       const controller = new AbortController();
@@ -86,7 +93,6 @@ export default function ProjectsSummaryPage() {
       if (!silent) setIsLoading(true);
       setError('');
       try {
-        const filters = filtersRef.current;
         const params = new URLSearchParams();
         if (force) params.set('refresh', '1');
         if (filters.fromDate) params.set('from', filters.fromDate);
@@ -339,6 +345,11 @@ export default function ProjectsSummaryPage() {
     ]);
 
   const datesEmpty = !fromDate && !toDate;
+  const emptyLabel = query.trim()
+    ? t('Проекты не найдены')
+    : datesEmpty
+      ? t('Проектов пока нет')
+      : t('Нет данных за период');
   return (
     <div className="min-h-dvh bg-canvas pb-12">
       <PageHeader
@@ -492,7 +503,9 @@ export default function ProjectsSummaryPage() {
             <LoadingState />
           ) : (
             <>
-              {isMobile ? (
+              {shown.length === 0 ? (
+                <p className="px-6 py-10 text-center text-sm text-ink-soft">{emptyLabel}</p>
+              ) : isMobile ? (
                 <div className="divide-y divide-line">
                   {shown.map((project) => (
                     <article
@@ -541,6 +554,7 @@ export default function ProjectsSummaryPage() {
                   columns={columns}
                   rows={shown as unknown as Record<string, unknown>[]}
                   rowKey={(row) => (row as unknown as ProjectSummary).id}
+                  emptyLabel={emptyLabel}
                 />
               )}
             </>

@@ -3,17 +3,15 @@ import { setTaskInUrl } from '@/lib/task-url';
 import { useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { STATUS_LABELS } from '@/types/bitrix';
-import { Search, X, MessageSquare, Calendar, User } from 'lucide-react';
+import { MessageSquare, Calendar, User } from 'lucide-react';
 import { Suspense, useState, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import LazyTaskModal from '@/components/LazyTaskModal';
-import { Badge } from '@/components/monos/Badge';
 import { Card } from '@/components/monos/Card';
-import { IconButton } from '@/components/monos/IconButton';
 import { SearchField } from '@/components/monos/SearchField';
 import { Skeleton } from '@/components/monos/Skeleton';
 import PageHeader from '@/components/PageHeader';
-import { dateFormat, numberFormat, t } from '@/lib/i18n';
+import { dateFormat, t } from '@/lib/i18n';
 import { searchTokens } from '@/lib/task-search';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 
@@ -59,6 +57,7 @@ function SearchPageContent() {
     searchQuery,
     setSelectedTask,
     rememberTask,
+    loadTaskById,
     tasks,
   } = useKanbanStore(
     useShallow((s) => ({
@@ -70,6 +69,7 @@ function SearchPageContent() {
       searchQuery: s.searchQuery,
       setSelectedTask: s.setSelectedTask,
       rememberTask: s.rememberTask,
+      loadTaskById: s.loadTaskById,
       tasks: s.tasks,
     })),
   );
@@ -106,9 +106,10 @@ function SearchPageContent() {
       tasks.find((task) => task.id === selectedTaskId) ||
       searchResults.find((task) => task.id === selectedTaskId);
     if (selected) rememberTask(selected);
+    else if (selectedTaskId) void loadTaskById(selectedTaskId);
     if (useKanbanStore.getState().selectedTaskId !== selectedTaskId)
       setSelectedTask(selectedTaskId);
-  }, [selectedTaskId, setSelectedTask, rememberTask, searchResults, tasks]);
+  }, [selectedTaskId, setSelectedTask, rememberTask, loadTaskById, searchResults, tasks]);
 
   const selectedTask =
     tasks.find((task) => task.id === selectedTaskId) ||

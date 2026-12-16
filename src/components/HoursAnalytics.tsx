@@ -215,6 +215,12 @@ function HoursAnalyticsView() {
         setIsLoading(false);
         return;
       }
+      if (from > to) {
+        setReport(null);
+        setIsLoading(false);
+        setError(t('Дата начала позже даты окончания.'));
+        return;
+      }
       if (!silent) setIsLoading(true);
       setError('');
       try {
@@ -222,11 +228,19 @@ function HoursAnalyticsView() {
         const response = await fetch(`/api/analytics/hours?${params}`, {
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error(t('Не удалось получить часы'));
+        if (!response.ok) {
+          const body = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(
+            body.error === 'INVALID_PERIOD'
+              ? t('Дата начала позже даты окончания.')
+              : t('Не удалось получить часы'),
+          );
+        }
         const data = (await response.json()) as HoursReport;
         if (request.current?.id === id) setReport(data);
       } catch (reason) {
         if (controller.signal.aborted || request.current?.id !== id) return;
+        setReport(null);
         setError(reason instanceof Error ? reason.message : t('Не удалось получить часы'));
       } finally {
         if (!controller.signal.aborted && request.current?.id === id) setIsLoading(false);

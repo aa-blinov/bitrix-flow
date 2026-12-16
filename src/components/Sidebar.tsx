@@ -376,7 +376,9 @@ export default function Sidebar({
                   </Button>
                 </div>
               ) : (
-                <div className="px-2.5 py-1.5 text-xs text-ink-faint">{t('Нет проектов')}</div>
+                <div className="px-2.5 py-1.5 text-xs text-ink-faint">
+                  {projectQuery ? t('Проекты не найдены') : t('Нет проектов')}
+                </div>
               )}
             </div>
             {/* Архивные проекты в меню не показываем: они остаются на главной

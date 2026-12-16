@@ -75,7 +75,6 @@ const taskLabel = (count: number) => pluralRu(count, [t('задача'), t('за
 
 // Пустая ячейка — фон, а не карточка: десятки рамок с «—» забивали сетку, и
 // дни с задачами не выделялись.
-const EMPTY_CELL = 'border-transparent text-ink-faint hover:bg-surface-2';
 const FILLED_CELL = 'border-line bg-surface-2/50 hover:border-line-strong';
 const OVERDUE_CELL = 'border-danger/30 bg-danger/10 text-danger-text hover:border-danger/60';
 
@@ -345,7 +344,7 @@ export default function TeamWorkload() {
 
   const openTaskList = (assigneeId: string, workload: string) => {
     const params = new URLSearchParams({ from: 'workload', workload });
-    params.set('assignee', assigneeId);
+    if (assigneeId) params.set('assignee', assigneeId);
     // Календарь отфильтрован по проекту — список должен открыться так же,
     // иначе число задач по клику не совпадёт с числом в ячейке.
     if (selectedProjectId !== 'all') params.set('project', selectedProjectId);
@@ -433,7 +432,11 @@ export default function TeamWorkload() {
               <p className="text-sm text-ink-soft">{t('план на этой неделе')}</p>
             </div>
           </Card>
-          <Card className="flex items-center gap-3">
+          <Card
+            interactive={noDeadlineCount > 0}
+            onClick={() => noDeadlineCount > 0 && openTaskList('', 'no_deadline')}
+            className="flex items-center gap-3"
+          >
             <CalendarOff className="size-5 shrink-0 text-ink-faint" strokeWidth={1.7} />
             <div>
               <p className={FONT.metric}>{noDeadlineCount}</p>
@@ -442,7 +445,11 @@ export default function TeamWorkload() {
               </p>
             </div>
           </Card>
-          <Card className="flex items-center gap-3">
+          <Card
+            interactive={overdueCount > 0}
+            onClick={() => overdueCount > 0 && openTaskList('', 'overdue')}
+            className="flex items-center gap-3"
+          >
             <TriangleAlert
               className={cn(
                 'size-5 shrink-0',
@@ -604,48 +611,73 @@ export default function TeamWorkload() {
                       {days.map((day) => {
                         const key = calendarDayKey(day);
                         const bucket = bucketFor(assignee.id, key);
+                        const actual = actualHoursFor(assignee.id, key);
+                        const filled = bucket.count > 0 || actual !== undefined;
+                        if (!filled)
+                          return (
+                            <div
+                              key={key}
+                              aria-hidden="true"
+                              className="m-1 min-h-16 rounded-ui border border-transparent px-1 py-2 text-center text-ink-faint"
+                            >
+                              <WorkloadValue count={0} hours={0} />
+                            </div>
+                          );
                         return (
                           <button
                             key={key}
                             type="button"
                             onClick={() => {
-                              const actual = actualHoursFor(assignee.id, key);
                               if (actual !== undefined)
                                 setSelectedActual({ userId: assignee.id, day: key });
                               else if (bucket.count) openTaskList(assignee.id, key);
                             }}
-                            className={`m-1 min-h-16 rounded-ui border px-1 py-2 text-center transition-colors duration-fast ${bucket.count || actualHoursFor(assignee.id, key) !== undefined ? FILLED_CELL : EMPTY_CELL}`}
+                            className={`m-1 min-h-16 rounded-ui border px-1 py-2 text-center transition-colors duration-fast ${FILLED_CELL}`}
                           >
                             <WorkloadValue
                               count={bucket.count}
                               hours={bucket.hours}
-                              actualHours={actualHoursFor(assignee.id, key)}
+                              actualHours={actual}
                             />
                           </button>
                         );
                       })}
                       {(() => {
                         const bucket = bucketFor(assignee.id, null);
-                        return (
+                        return bucket.count ? (
                           <button
                             type="button"
-                            className={`m-1 min-h-16 max-sm:hidden rounded-ui border px-1 py-2 text-center transition-colors duration-fast ${bucket.count ? FILLED_CELL : EMPTY_CELL}`}
-                            onClick={() => bucket.count && openTaskList(assignee.id, 'no_deadline')}
+                            className={`m-1 min-h-16 max-sm:hidden rounded-ui border px-1 py-2 text-center transition-colors duration-fast ${FILLED_CELL}`}
+                            onClick={() => openTaskList(assignee.id, 'no_deadline')}
                           >
                             <WorkloadValue count={bucket.count} hours={bucket.hours} />
                           </button>
+                        ) : (
+                          <div
+                            aria-hidden="true"
+                            className="m-1 min-h-16 max-sm:hidden rounded-ui border border-transparent px-1 py-2 text-center text-ink-faint"
+                          >
+                            <WorkloadValue count={0} hours={0} />
+                          </div>
                         );
                       })()}
                       {(() => {
                         const bucket = overdueBuckets.get(assignee.id) || EMPTY_BUCKET;
-                        return (
+                        return bucket.count ? (
                           <button
                             type="button"
-                            onClick={() => bucket.count && openTaskList(assignee.id, 'overdue')}
-                            className={`m-1 min-h-16 max-sm:hidden rounded-ui border px-1 py-2 text-center transition-colors duration-fast ${bucket.count ? OVERDUE_CELL : EMPTY_CELL}`}
+                            onClick={() => openTaskList(assignee.id, 'overdue')}
+                            className={`m-1 min-h-16 max-sm:hidden rounded-ui border px-1 py-2 text-center transition-colors duration-fast ${OVERDUE_CELL}`}
                           >
                             <WorkloadValue count={bucket.count} hours={bucket.hours} />
                           </button>
+                        ) : (
+                          <div
+                            aria-hidden="true"
+                            className="m-1 min-h-16 max-sm:hidden rounded-ui border border-transparent px-1 py-2 text-center text-ink-faint"
+                          >
+                            <WorkloadValue count={0} hours={0} />
+                          </div>
                         );
                       })()}
                     </div>

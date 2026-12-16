@@ -236,6 +236,7 @@ export default function ProjectGantt({
                   key={task.id}
                   type="button"
                   onClick={() => void open(task.id)}
+                  title={task.title}
                   style={{ height: ROW }}
                   className="flex w-full items-center border-b border-line px-3 text-left text-sm hover:bg-surface-2"
                 >

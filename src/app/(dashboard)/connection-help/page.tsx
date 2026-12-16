@@ -37,7 +37,7 @@ export default function ConnectionHelpPage() {
           <div className="mb-2 flex size-11 items-center justify-center rounded-ui bg-surface-2 text-warning-text">
             <CircleAlert className="size-5" strokeWidth={1.7} />
           </div>
-          <p className="text-base font-bold text-ink">{t('Нужно подключить Битрикс24')}</p>
+          <h1 className="text-base font-bold text-ink">{t('Нужно подключить Битрикс24')}</h1>
           <p className="mt-1 text-xs leading-relaxed text-ink-soft">
             {t(
               'Вход в приложение выполнен, но для этого браузера не найдено активное подключение к порталу.',

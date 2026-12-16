@@ -2739,7 +2739,7 @@ export default function TaskGrid({
                             ) : (
                               <Circle className="mt-0.5 size-4 shrink-0" strokeWidth={1.7} />
                             )}
-                            <p className="line-clamp-2 text-sm font-medium">
+                            <p className="line-clamp-2 text-sm font-medium" title={task.title}>
                               {groupBy === 'hierarchy' &&
                                 (hierarchy.depthById.get(task.id) || 0) > 0 &&
                                 '↳ '}
