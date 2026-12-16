@@ -1,52 +1,60 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { FlaskConical } from 'lucide-react';
 import type { BxTask } from '@/types/bitrix';
 import { useKanbanStore, useUserDirectory } from '@/store/kanban';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
+import { Checkbox } from '@/components/monos/Checkbox';
+import { Fieldset } from '@/components/monos/Fieldset';
 import { Notice } from '@/components/monos/Notice';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
 import { useTaskToasts } from '@/components/monos/toast';
 import {
+  RND_CONFIDENCE,
   RND_DECISIONS,
+  RND_DELIVERABLES,
+  RND_KINDS,
+  RND_MISSING_LABELS,
+  RND_QUESTION_TYPES,
   RND_SOURCES,
+  RND_STATE_ORDER,
+  RND_TEXT_FIELD_KEYS,
+  isRndConfirmed,
   parseRndDescription,
+  rndConfidenceFromTags,
   rndDecisionFromTags,
+  rndDeliverablesFromTags,
+  rndKindFromTags,
   rndLimitFromTags,
+  rndMissingFor,
+  rndNextState,
   rndPersonFromTags,
+  rndQuestionTypeFromTags,
+  rndRecommendationFromTags,
+  rndRecommendsBuild,
   rndSourceFromTags,
   rndStateFromTags,
   type RndDecision,
-  type RndSource,
+  type RndDeliverable,
+  type RndDescription,
   type RndState,
+  type RndTextField,
+  RND_CONFIDENCE_LABELS,
+  RND_DECISION_LABELS,
+  RND_DELIVERABLE_LABELS,
+  RND_FIELD_HINTS,
+  RND_FIELD_LABELS,
+  RND_KIND_LABELS,
+  RND_QUESTION_TYPE_LABELS,
+  RND_SOURCE_LABELS,
+  RND_STATE_LABELS,
 } from '@/lib/workflow-shared';
 import { discoveryDoR, type DiscoveryDoRMissing } from '@/lib/discovery-shared';
 import { t } from '@/lib/i18n';
-
-const STATE_LABELS: Record<RndState, string> = {
-  queue: 'В очереди',
-  active: 'В работе',
-  review: 'На приёмке',
-  done: 'Завершено',
-  parked: 'Отложено',
-};
-
-const SOURCE_LABELS: Record<RndSource, string> = {
-  product: 'Продукт',
-  market: 'Рынок и клиенты',
-  tech: 'Технологии',
-};
-
-const DECISION_LABELS: Record<RndDecision, string> = {
-  requirements: 'В Requirements',
-  initiative: 'Вернуть в Инициативу',
-  delivery: 'Передать в Delivery',
-  closed: 'Закрыть исследование',
-};
 
 const DOR_MISSING_LABELS: Record<DiscoveryDoRMissing, string> = {
   project: 'Проект',
@@ -60,77 +68,121 @@ const DOR_MISSING_LABELS: Record<DiscoveryDoRMissing, string> = {
   draft: 'Снять черновик',
 };
 
+type Form = Record<RndTextField, string> & {
+  source: string;
+  kind: string;
+  questionType: string;
+  deliverables: RndDeliverable[];
+  confidence: string;
+  recommendation: string;
+  limit: string;
+  initiator: string;
+  acceptor: string;
+  decision: string;
+};
+
+function formFromTask(tags: string[], description: RndDescription): Form {
+  const limit = rndLimitFromTags(tags);
+  const text = Object.fromEntries(RND_TEXT_FIELD_KEYS.map((key) => [key, description[key]]));
+  return {
+    ...(text as Record<RndTextField, string>),
+    source: rndSourceFromTags(tags) || '',
+    kind: rndKindFromTags(tags) || '',
+    questionType: rndQuestionTypeFromTags(tags) || '',
+    deliverables: rndDeliverablesFromTags(tags),
+    confidence: rndConfidenceFromTags(tags) || '',
+    recommendation: rndRecommendationFromTags(tags) || '',
+    limit: limit ? String(limit) : '',
+    initiator: rndPersonFromTags(tags, 'initiator') || '',
+    acceptor: rndPersonFromTags(tags, 'acceptor') || '',
+    decision: rndDecisionFromTags(tags) || '',
+  };
+}
+
+const STATE_TONE: Partial<Record<RndState, 'accent' | 'warning'>> = {
+  design: 'accent',
+  active: 'accent',
+  confirm: 'warning',
+  review: 'warning',
+};
+
 export default function RndTaskFields({ task }: { task: BxTask }) {
   const updateRndTask = useKanbanStore((state) => state.updateRndTask);
+  const updateTaskField = useKanbanStore((state) => state.updateTaskField);
   const currentUser = useKanbanStore((state) => state.currentUser);
   const users = useUserDirectory();
   const toasts = useTaskToasts();
-  const tags = useMemo(() => task.tags || [], [task.tags]);
-  const state = rndStateFromTags(tags) || 'queue';
-  const source = rndSourceFromTags(tags);
-  const limit = rndLimitFromTags(tags);
-  const initiator = rndPersonFromTags(tags, 'initiator');
-  const acceptor = rndPersonFromTags(tags, 'acceptor');
-  const decision = rndDecisionFromTags(tags);
+  // Ключ по содержимому, а не по ссылке: перезагрузка доски отдаёт новый массив
+  // тех же тегов, и форма сбросила бы то, что человек ещё не сохранил.
+  const tagsKey = (task.tags || []).join('\n');
+  const tags = useMemo(() => (tagsKey ? tagsKey.split('\n') : []), [tagsKey]);
   const description = useMemo(() => parseRndDescription(task.description), [task.description]);
-  const [form, setForm] = useState({
-    source: source || '',
-    limit: limit ? String(limit) : '',
-    initiator: initiator || '',
-    acceptor: acceptor || '',
-    goal: description.goal,
-    questions: description.questions,
-    report: description.report,
-    decisionNote: description.decisionNote,
-    decision: decision || '',
-  });
+  const saved = useMemo(() => formFromTask(tags, description), [tags, description]);
+  const state = rndStateFromTags(tags) || 'queue';
+  const order = RND_STATE_ORDER[state];
+  const [form, setForm] = useState<Form>(saved);
+  const [formSource, setFormSource] = useState(saved);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    setForm({
-      source: source || '',
-      limit: limit ? String(limit) : '',
-      initiator: initiator || '',
-      acceptor: acceptor || '',
-      goal: description.goal,
-      questions: description.questions,
-      report: description.report,
-      decisionNote: description.decisionNote,
-      decision: decision || '',
-    });
-  }, [acceptor, decision, description, initiator, limit, source]);
+  // Ответ сервера и чужие правки меняют сохранённое состояние: форма идёт за ним.
+  if (formSource !== saved) {
+    setFormSource(saved);
+    setForm(saved);
+  }
 
+  const set = (key: keyof Form) => (value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
   const userOptions = useMemo(
     () => users.map((user) => ({ value: user.id, label: user.name })),
     [users],
   );
-  const acceptorName = users.find((user) => user.id === acceptor)?.name || acceptor;
-  const acceptorMismatch = Boolean(acceptor && currentUser.id && acceptor !== currentUser.id);
+  const userName = (id: string) => users.find((user) => user.id === id)?.name || id;
+  const tech = form.source === 'tech';
+  const check = form.kind === 'check';
+  const isInitiator = Boolean(form.initiator && currentUser.id === form.initiator);
+  const confirmed = isRndConfirmed(tags);
+  const next = rndNextState(state, tags);
+  // Подтверждение и решение подсказываются отдельно, рядом со своими кнопками.
+  const missing = next
+    ? rndMissingFor(next, tags, description).filter(
+        (item) => item !== 'confirmed' && item !== 'decision',
+      )
+    : [];
   const dor = useMemo(
     () => discoveryDoR({ projectId: task.projectId, description: description.base, tags }),
     [description.base, tags, task.projectId],
   );
+  // Секции этапов, которые задача уже прошла или проходит. Отложенная задача
+  // показывает всё, что успели заполнить до остановки.
+  const reached = (stage: RndState, filled: boolean) =>
+    order >= RND_STATE_ORDER[stage] || (state === 'parked' && filled);
 
-  const save = async (patch: Record<string, unknown>) => {
+  const payload = () => {
+    const text = Object.fromEntries(RND_TEXT_FIELD_KEYS.map((key) => [key, form[key]]));
+    return {
+      ...text,
+      source: (form.source || null) as never,
+      kind: (form.kind || null) as never,
+      questionType: (form.questionType || null) as never,
+      deliverables: form.deliverables,
+      confidence: (form.confidence || null) as never,
+      recommendation: (form.recommendation || null) as never,
+      limitHours: form.limit ? Number(form.limit) : null,
+      initiatorId: form.initiator || null,
+      acceptorId: form.acceptor || null,
+    };
+  };
+
+  const save = async (patch: Record<string, unknown>, done = t('R&D обновлён')) => {
     if (saving) return;
     setSaving(true);
     try {
-      const result = await updateRndTask(task.id, {
-        source: (form.source || null) as RndSource | null,
-        limitHours: form.limit ? Number(form.limit) : null,
-        initiatorId: form.initiator || null,
-        acceptorId: form.acceptor || null,
-        goal: form.goal,
-        questions: form.questions,
-        report: form.report,
-        decisionNote: form.decisionNote,
-        ...patch,
-      });
+      const result = await updateRndTask(task.id, { ...payload(), ...patch });
       if (result.transitioned) toasts.saved(t('R&D завершён, задача передана в Delivery'));
       else if (result.completed) toasts.saved(t('R&D завершён, задача закрыта'));
       else if (patch.decision === 'delivery' && !dor.ready)
         toasts.saved(t('Задача переведена в Ready: для Delivery не хватает DoR'));
-      else toasts.saved(t('R&D обновлён'));
+      else toasts.saved(done);
     } catch (error) {
       toasts.failed(t('Не удалось сохранить R&D'), error);
     } finally {
@@ -138,128 +190,274 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
     }
   };
 
-  const move = (next: RndState) =>
-    void save({ state: next, ...(next !== 'done' ? { decision: null } : {}) });
+  const move = (target: RndState) => void save({ state: target, decision: null });
+
+  const renameToQuestion = async () => {
+    const question = form.question.trim();
+    if (!question || question === task.title) return;
+    try {
+      await updateTaskField(task.id, 'title', question);
+      toasts.saved(t('Название заменено вопросом исследования'));
+    } catch (error) {
+      toasts.failed(t('Не удалось сохранить название'), error);
+    }
+  };
+
+  const area = (key: RndTextField, required = false, extra?: ReactNode) => (
+    <div>
+      <TextArea
+        label={t(RND_FIELD_LABELS[key])}
+        placeholder={t(RND_FIELD_HINTS[key])}
+        variant="boxed"
+        size="sm"
+        rows={2}
+        required={required}
+        value={form[key]}
+        onChange={(event) => set(key)(event.target.value)}
+      />
+      {extra}
+    </div>
+  );
+
+  const toggleDeliverable = (value: RndDeliverable, on: boolean) =>
+    setForm((current) => ({
+      ...current,
+      deliverables: on
+        ? [...current.deliverables, value]
+        : current.deliverables.filter((item) => item !== value),
+    }));
 
   return (
     <section
       aria-label={t('R&D')}
-      className="space-y-3 rounded-ui border border-line bg-surface-2/30 p-3"
+      className="space-y-4 rounded-ui border border-line bg-surface-2/30 p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
           <FlaskConical size={12} strokeWidth={1.7} /> {t('R&D')}
         </div>
-        <Badge tone={state === 'active' ? 'accent' : state === 'review' ? 'warning' : 'neutral'}>
-          {t(STATE_LABELS[state])}
-        </Badge>
+        <Badge tone={STATE_TONE[state] || 'neutral'}>{t(RND_STATE_LABELS[state])}</Badge>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <SelectField
-          label={t('Источник исследования')}
-          variant="boxed"
-          size="sm"
-          value={form.source}
-          onChange={(event) => setForm((current) => ({ ...current, source: event.target.value }))}
-          options={[
-            { value: '', label: '—' },
-            ...RND_SOURCES.map((value) => ({ value, label: t(SOURCE_LABELS[value]) })),
-          ]}
-        />
-        <TextField
-          label={t('Лимит, часов')}
-          variant="boxed"
-          size="sm"
-          type="number"
-          min={1}
-          max={999}
-          value={form.limit}
-          onChange={(event) => setForm((current) => ({ ...current, limit: event.target.value }))}
-        />
-        <SelectField
-          label={t('Инициатор')}
-          variant="boxed"
-          size="sm"
-          value={form.initiator}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, initiator: event.target.value }))
-          }
-          options={[{ value: '', label: '—' }, ...userOptions]}
-        />
-        <SelectField
-          label={t('Принимающий результат')}
-          variant="boxed"
-          size="sm"
-          value={form.acceptor}
-          onChange={(event) => setForm((current) => ({ ...current, acceptor: event.target.value }))}
-          options={[{ value: '', label: '—' }, ...userOptions]}
-        />
-      </div>
-
-      <TextArea
-        label={t('Цель исследования')}
-        variant="boxed"
-        size="sm"
-        value={form.goal}
-        onChange={(event) => setForm((current) => ({ ...current, goal: event.target.value }))}
-      />
-      <TextArea
-        label={t('Вопросы исследования')}
-        variant="boxed"
-        size="sm"
-        value={form.questions}
-        onChange={(event) => setForm((current) => ({ ...current, questions: event.target.value }))}
-      />
-
-      {(state === 'active' || state === 'review' || state === 'done') && (
-        <TextArea
-          label={t('Отчёт об исследовании')}
-          variant="boxed"
-          size="sm"
-          value={form.report}
-          onChange={(event) => setForm((current) => ({ ...current, report: event.target.value }))}
-        />
-      )}
-
-      {state === 'done' && (
-        <>
-          <TextArea
-            label={t('Комментарий к решению')}
+      <Fieldset legend={t('Постановка')}>
+        <div className="space-y-4">
+          <SelectField
+            label={t('Источник исследования')}
             variant="boxed"
             size="sm"
-            value={form.decisionNote}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, decisionNote: event.target.value }))
-            }
+            required
+            placeholder={t('Продукт, рынок и клиенты или технологии')}
+            value={form.source}
+            onChange={(event) => set('source')(event.target.value)}
+            options={RND_SOURCES.map((value) => ({ value, label: t(RND_SOURCE_LABELS[value]) }))}
           />
           <SelectField
-            label={t('Решение по R&D')}
+            label={t('Инициатор')}
             variant="boxed"
             size="sm"
-            value={form.decision}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, decision: event.target.value }))
-            }
-            options={[
-              { value: '', label: t('Выберите решение') },
-              ...RND_DECISIONS.map((value) => ({ value, label: t(DECISION_LABELS[value]) })),
-            ]}
+            disabled={tech}
+            hint={tech ? t('У задач «Технологии» инициатор и принимающий — лид R&D') : undefined}
+            value={form.initiator}
+            onChange={(event) => set('initiator')(event.target.value)}
+            options={[{ value: '', label: t('Постановщик задачи') }, ...userOptions]}
           />
-          {form.decision === 'delivery' &&
-            (dor.ready ? (
-              <Notice tone="success">
-                {t('DoR готов: после решения задача перейдёт в Delivery')}
-              </Notice>
-            ) : (
-              <Notice tone="warning">
-                {t(
-                  'Для передачи в Delivery не хватает: {0}. Задача получит статус Ready.',
-                  dor.missing.map((item) => t(DOR_MISSING_LABELS[item])).join(', '),
-                )}
-              </Notice>
-            ))}
-        </>
+          <SelectField
+            label={t('Принимающий результат')}
+            variant="boxed"
+            size="sm"
+            disabled={tech}
+            value={form.acceptor}
+            onChange={(event) => set('acceptor')(event.target.value)}
+            options={[{ value: '', label: t('Лид R&D') }, ...userOptions]}
+          />
+        </div>
+        {area('why', true)}
+        {area('decide', true)}
+        {area('constraints', true)}
+        {area('context')}
+      </Fieldset>
+
+      {reached('design', Boolean(form.kind || form.question)) && (
+        <div className="border-t border-line pt-4">
+          <Fieldset legend={t('Дизайн')}>
+            <div className="space-y-4">
+              <SelectField
+                label={t('Вид задачи')}
+                variant="boxed"
+                size="sm"
+                required
+                placeholder={t('Проверка или разведка')}
+                hint={t('Проверка отвечает на вопрос, разведка даёт список гипотез')}
+                value={form.kind}
+                onChange={(event) => set('kind')(event.target.value)}
+                options={RND_KINDS.map((value) => ({ value, label: t(RND_KIND_LABELS[value]) }))}
+              />
+              {check && (
+                <SelectField
+                  label={t('Тип вопроса')}
+                  variant="boxed"
+                  size="sm"
+                  required
+                  placeholder={t('Можно ли, насколько хорошо или что лучше')}
+                  value={form.questionType}
+                  onChange={(event) => set('questionType')(event.target.value)}
+                  options={RND_QUESTION_TYPES.map((value) => ({
+                    value,
+                    label: t(RND_QUESTION_TYPE_LABELS[value]),
+                  }))}
+                />
+              )}
+            </div>
+            {area(
+              'question',
+              true,
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  disabled={!form.question.trim() || form.question.trim() === task.title}
+                  onClick={() => void renameToQuestion()}
+                >
+                  {t('Сделать названием')}
+                </Button>
+                <span className="text-xs text-ink-faint">
+                  {t('На «Дизайне» название задачи переписывают этим вопросом')}
+                </span>
+              </div>,
+            )}
+            {area('known', true)}
+            {check && area('hypotheses', true)}
+            {check &&
+              (form.questionType === 'quality' || form.questionType === 'comparison') &&
+              area('measure', true)}
+            {check && (
+              <div className="space-y-4">
+                {area('successThreshold', true)}
+                {area('stopThreshold', true)}
+              </div>
+            )}
+            <div className="space-y-4">
+              <TextField
+                label={t('Лимит, часов')}
+                variant="boxed"
+                size="sm"
+                type="number"
+                min={1}
+                max={999}
+                required
+                placeholder={t('Сколько часов готовы потратить на исследование')}
+                hint={t('Если стоит крайний срок, лимит должен в него укладываться')}
+                value={form.limit}
+                onChange={(event) => set('limit')(event.target.value)}
+              />
+              <Fieldset legend={t('Что сдаём')}>
+                {RND_DELIVERABLES.map((value) => (
+                  <Checkbox
+                    key={value}
+                    checked={form.deliverables.includes(value)}
+                    onChange={(event) => toggleDeliverable(value, event.target.checked)}
+                  >
+                    {t(RND_DELIVERABLE_LABELS[value])}
+                  </Checkbox>
+                ))}
+              </Fieldset>
+            </div>
+            {check && area('checkpoint', true)}
+            {area('outOfScope')}
+          </Fieldset>
+        </div>
+      )}
+
+      {reached('active', Boolean(form.answer)) && (
+        <div className="border-t border-line pt-4">
+          <Fieldset legend={t('Итог')}>
+            {area('answer', true)}
+            <div className="space-y-4">
+              <SelectField
+                label={t('Уверенность')}
+                variant="boxed"
+                size="sm"
+                required
+                placeholder={t('Высокая, средняя или низкая')}
+                value={form.confidence}
+                onChange={(event) => set('confidence')(event.target.value)}
+                options={RND_CONFIDENCE.map((value) => ({
+                  value,
+                  label: t(RND_CONFIDENCE_LABELS[value]),
+                }))}
+              />
+              <SelectField
+                label={t('Рекомендация')}
+                variant="boxed"
+                size="sm"
+                required
+                placeholder={t('Куда результат идёт дальше')}
+                value={form.recommendation}
+                onChange={(event) => set('recommendation')(event.target.value)}
+                options={RND_DECISIONS.map((value) => ({
+                  value,
+                  label: t(RND_DECISION_LABELS[value]),
+                }))}
+              />
+            </div>
+            {area('confidenceNote')}
+            {check && area('hypothesesResult', true)}
+            {rndRecommendsBuild((form.recommendation || null) as RndDecision | null) &&
+              area('estimate', true)}
+            {area('materials', true)}
+            {area('risks', true)}
+            {area(
+              'reproduce',
+              form.deliverables.includes('prototype') || form.deliverables.includes('solution'),
+            )}
+          </Fieldset>
+        </div>
+      )}
+
+      {(state === 'review' || state === 'done') && (
+        <div className="border-t border-line pt-4">
+          <Fieldset legend={t('Приёмка')}>
+            <div>
+              <SelectField
+                label={t('Решение по R&D')}
+                variant="boxed"
+                size="sm"
+                required
+                disabled={state === 'done'}
+                placeholder={t('Выберите решение')}
+                hint={
+                  state === 'review'
+                    ? t(
+                        'Рекомендацию даёт R&D, решение выбирает инициатор: {0}',
+                        userName(form.initiator),
+                      )
+                    : undefined
+                }
+                value={form.decision}
+                onChange={(event) => set('decision')(event.target.value)}
+                options={RND_DECISIONS.map((value) => ({
+                  value,
+                  label: t(RND_DECISION_LABELS[value]),
+                }))}
+              />
+            </div>
+            {area('decisionNote')}
+            {state === 'review' &&
+              form.decision === 'delivery' &&
+              (dor.ready ? (
+                <Notice tone="success">
+                  {t('DoR готов: после решения задача перейдёт в Delivery')}
+                </Notice>
+              ) : (
+                <Notice tone="warning">
+                  {t(
+                    'Для передачи в Delivery не хватает: {0}. Задача получит статус Ready.',
+                    dor.missing.map((item) => t(DOR_MISSING_LABELS[item])).join(', '),
+                  )}
+                </Notice>
+              ))}
+          </Fieldset>
+        </div>
       )}
 
       <div className="flex flex-wrap gap-2">
@@ -267,37 +465,69 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
           {t('Сохранить R&D')}
         </Button>
         {state === 'queue' && (
-          <Button size="sm" disabled={saving} onClick={() => move('active')}>
-            {t('Начать исследование')}
+          <Button size="sm" disabled={saving} onClick={() => move('design')}>
+            {t('Взять в дизайн')}
           </Button>
         )}
-        {state === 'active' && (
-          <>
-            <Button size="sm" disabled={saving} onClick={() => move('review')}>
-              {t('На приёмку')}
+        {state === 'design' &&
+          (tech ? (
+            <Button size="sm" disabled={saving} onClick={() => move('active')}>
+              {t('Начать исследование')}
             </Button>
-            <Button size="sm" variant="secondary" disabled={saving} onClick={() => move('parked')}>
-              {t('Отложить')}
+          ) : (
+            <Button size="sm" disabled={saving} onClick={() => move('confirm')}>
+              {t('На подтверждение')}
+            </Button>
+          ))}
+        {state === 'confirm' && (
+          <>
+            {isInitiator && !confirmed && (
+              <Button
+                size="sm"
+                disabled={saving}
+                onClick={() =>
+                  void save({ confirm: true }, t('Подтверждение записано в комментарий задачи'))
+                }
+              >
+                {t('Подтверждаю вопрос и порог')}
+              </Button>
+            )}
+            <Button size="sm" disabled={saving || !confirmed} onClick={() => move('active')}>
+              {t('Начать исследование')}
             </Button>
           </>
         )}
+        {(state === 'design' || state === 'confirm') && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={saving}
+            onClick={() => move(state === 'design' ? 'queue' : 'design')}
+          >
+            {state === 'design' ? t('Вернуть в очередь') : t('Вернуть в дизайн')}
+          </Button>
+        )}
+        {state === 'active' && (
+          <Button size="sm" disabled={saving} onClick={() => move('review')}>
+            {t('На приёмку')}
+          </Button>
+        )}
         {state === 'review' && (
           <>
-            <Button size="sm" variant="secondary" disabled={saving} onClick={() => move('active')}>
-              {t('Вернуть в работу')}
-            </Button>
             <Button
               size="sm"
-              disabled={saving || acceptorMismatch}
-              aria-describedby={acceptorMismatch ? 'rnd-acceptor-hint' : undefined}
+              disabled={saving || !form.decision || !isInitiator}
               title={
-                acceptorMismatch
-                  ? t('Завершить может только принимающий результат: {0}', acceptorName)
+                !isInitiator
+                  ? t('Решение применяет инициатор: {0}', userName(form.initiator))
                   : undefined
               }
-              onClick={() => move('done')}
+              onClick={() => void save({ state: 'done', decision: form.decision as RndDecision })}
             >
-              {t('Завершить исследование')}
+              {t('Применить решение')}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={saving} onClick={() => move('active')}>
+              {t('Вернуть в исследование')}
             </Button>
           </>
         )}
@@ -306,26 +536,36 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
             {t('Вернуть в очередь')}
           </Button>
         )}
-        {state === 'done' && (
-          <Button
-            size="sm"
-            disabled={saving || !form.decision}
-            onClick={() => void save({ state: 'done', decision: form.decision as RndDecision })}
-          >
-            {t('Применить решение')}
+        {state !== 'parked' && state !== 'done' && (
+          <Button size="sm" variant="secondary" disabled={saving} onClick={() => move('parked')}>
+            {t('Отложить')}
           </Button>
         )}
       </div>
 
-      {state === 'review' && acceptorMismatch && (
-        <Notice id="rnd-acceptor-hint" tone="warning">
-          {t('Завершить может только принимающий результат: {0}', acceptorName)}
+      {state === 'confirm' && (
+        <Notice tone={confirmed ? 'success' : 'info'}>
+          {confirmed
+            ? t('Инициатор подтвердил вопрос и порог успеха')
+            : isInitiator
+              ? t(
+                  'Проверьте, что ответ на вопрос поможет решить то, что написано в «Что решим по ответу», и что порог успеха вас устраивает',
+                )
+              : t('Ждём подтверждения инициатора: {0}', userName(form.initiator))}
         </Notice>
       )}
-
-      {state === 'queue' && (
+      {state === 'review' && !isInitiator && (
+        <Notice tone="warning">
+          {t('Решение применяет инициатор: {0}', userName(form.initiator))}
+        </Notice>
+      )}
+      {missing.length > 0 && (
         <Notice>
-          {t('Заполните цель, вопросы, лимит, инициатора и принимающего перед стартом')}
+          {t(
+            'Чтобы перейти в «{0}», заполните: {1}',
+            t(RND_STATE_LABELS[next as RndState]),
+            missing.map((item) => t(RND_MISSING_LABELS[item])).join(', '),
+          )}
         </Notice>
       )}
     </section>

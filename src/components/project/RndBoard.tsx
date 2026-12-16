@@ -18,34 +18,27 @@ import { useTaskToasts } from '@/components/monos/toast';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 import {
   RND_DECISIONS,
+  RND_MISSING_LABELS,
   RND_SOURCES,
+  RND_STATES,
+  isRndConfirmed,
   parseRndDescription,
+  rndKindFromTags,
+  rndMissingFor,
+  rndNextState,
   type RndDecision,
   type RndSource,
   type RndState,
+  RND_DECISION_LABELS as DECISION_LABELS,
+  RND_KIND_LABELS,
+  RND_SOURCE_LABELS as SOURCE_LABELS,
+  RND_STATE_LABELS as STATE_LABELS,
 } from '@/lib/workflow-shared';
 import { SPRINT_CAPACITY_HOURS, prioFromTags } from '@/lib/sprint-shared';
 import { t } from '@/lib/i18n';
 
-const STATES: RndState[] = ['queue', 'active', 'review', 'done', 'parked'];
-const STATE_LABELS: Record<RndState, string> = {
-  queue: 'В очереди',
-  active: 'В работе',
-  review: 'На приёмке',
-  done: 'Завершено',
-  parked: 'Отложено',
-};
-const SOURCE_LABELS: Record<RndSource, string> = {
-  product: 'Продукт',
-  market: 'Рынок и клиенты',
-  tech: 'Технологии',
-};
-const DECISION_LABELS: Record<RndDecision, string> = {
-  requirements: 'В Requirements',
-  initiative: 'Вернуть в Инициативу',
-  delivery: 'Передать в Delivery',
-  closed: 'Закрыть исследование',
-};
+// «Отложено» стоит сбоку от этапов: туда задача уходит из любой колонки.
+const STATES: RndState[] = [...RND_STATES];
 const PRIO_ORDER: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
 const ARCHIVE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -67,19 +60,24 @@ function RndCard({
   onDragEnd: () => void;
 }) {
   const state = (task.rndState || 'queue') as RndState;
-  const description = parseRndDescription(task.description || '');
-  const acceptorName = task.rndAcceptorId
-    ? users.find((user) => user.id === task.rndAcceptorId)?.name || `#${task.rndAcceptorId}`
-    : '';
-  const missing: string[] = [];
-  if (!description.goal.trim()) missing.push(t('цель'));
-  if (!description.questions.trim()) missing.push(t('вопросы'));
-  if (!task.rndLimit) missing.push(t('лимит'));
-  if (!task.assigneeId) missing.push(t('исполнитель'));
-  if (!task.rndInitiatorId) missing.push(t('инициатор'));
-  if (!task.rndAcceptorId) missing.push(t('принимающий'));
-  if ((state === 'review' || state === 'done') && !description.report.trim())
-    missing.push(t('отчёт'));
+  const tags = task.tags || [];
+  const kind = rndKindFromTags(tags);
+  const name = (id?: string) => (id ? users.find((user) => user.id === id)?.name || `#${id}` : '');
+  const acceptorName = name(task.rndAcceptorId);
+  const next = rndNextState(state, tags);
+  const missing = next
+    ? rndMissingFor(next, tags, parseRndDescription(task.description || ''))
+        .filter((item) => item !== 'confirmed' && item !== 'decision')
+        .map((item) => t(RND_MISSING_LABELS[item]))
+    : [];
+  // Чей ход: на подтверждении и приёмке ждут инициатора, на остальных этапах работает R&D.
+  const initiatorTurn = (state === 'confirm' && !isRndConfirmed(tags)) || state === 'review';
+  const turn =
+    state === 'done' || state === 'parked'
+      ? ''
+      : initiatorTurn
+        ? name(task.rndInitiatorId)
+        : task.assigneeName || '';
   return (
     <button
       type="button"
@@ -99,9 +97,10 @@ function RndCard({
         {task.rndDecision && (
           <Badge tone="neutral">{t(DECISION_LABELS[task.rndDecision as RndDecision])}</Badge>
         )}
+        {kind && <Badge tone="neutral">{t(RND_KIND_LABELS[kind])}</Badge>}
         {task.rndSource && <span>{t(SOURCE_LABELS[task.rndSource as RndSource])}</span>}
         {task.rndLimit ? <span>{t('Лимит: {0} ч', task.rndLimit)}</span> : null}
-        {task.assigneeName && <span>{task.assigneeName}</span>}
+        {turn && <span>{t('Ход: {0}', turn)}</span>}
         {acceptorName && <span>{t('Принимает: {0}', acceptorName)}</span>}
         {task.client && <span>{task.client}</span>}
       </div>

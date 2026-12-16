@@ -71,6 +71,8 @@ export default defineConfig({
       PORT: String(serverPort(index)),
       HOSTNAME: '127.0.0.1',
       MOCK_B24: '1',
+      // Лид R&D в моке: принимающий результат по умолчанию у задач из формы постановки.
+      RND_LEAD_USER_ID: '2',
       MONGO_URL: process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018',
       MONGO_DB: dbName(index),
       AUTH_USERNAME: 'tester',

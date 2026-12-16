@@ -73,7 +73,10 @@ import {
   isDiscoveryReservedTag,
 } from '@/lib/discovery-shared';
 import { isServiceSystemTag, isServiceTask } from '@/lib/service-tasks';
-import { parseRndDescription } from '@/lib/workflow-shared';
+import {
+  hasRndSections as descriptionHasRndSections,
+  parseRndDescription,
+} from '@/lib/workflow-shared';
 import type { TaskFieldUndo } from '@/lib/task-undo';
 import {
   KIND_LABELS,
@@ -552,7 +555,7 @@ export default function TaskModal({
   const isService = reservedTags.some((tag) => isServiceTask([tag]));
   const isRnd = discoveryStatusFromTags(task.tags || []) === 'rnd';
   const visibleDescription = parseRndDescription(task.description).base;
-  const hasRndSections = /\[RND_(GOAL|QUESTIONS|REPORT|DECISION_NOTE)\]/i.test(task.description);
+  const hasRndSections = descriptionHasRndSections(task.description || '');
   const inSprint = reservedTags.some((tag) => tagKey(tag).startsWith('sprint:'));
   const ownTags = useMemo(
     () => (task.tags || []).filter((tag) => !tag.startsWith('#') && !isReservedTag(tag)),

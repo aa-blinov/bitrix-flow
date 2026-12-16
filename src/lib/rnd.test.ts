@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RndError, assertRndFieldsUnchanged, updateRndTask } from './rnd';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assertRndFieldsUnchanged, createRndTask, updateRndTask } from './rnd';
 
 const mocks = vi.hoisted(() => ({
   syncTaskMirror: vi.fn(),
@@ -43,6 +43,7 @@ function portal(initial: Record<string, unknown> = {}) {
       };
       return { task: { id: task.id } };
     }
+    if (method === 'task.commentitem.add') return 1;
     if (method === 'tasks.task.complete') {
       task = { ...task, status: '5' };
       return { task: { id: task.id } };
@@ -53,76 +54,179 @@ function portal(initial: Record<string, unknown> = {}) {
 }
 
 const brief = {
-  source: 'tech' as const,
-  limitHours: 16,
-  initiatorId: '9',
-  acceptorId: '10',
-  goal: 'Проверить гипотезу',
-  questions: 'Работает ли решение на русском?',
+  source: 'product' as const,
+  why: 'Клиенты просят работу в браузере',
+  decide: 'Работает в контуре — делаем для обоих продуктов',
+  constraints: 'Закрытый контур, модели банка',
 };
+
+const design = {
+  kind: 'check' as const,
+  question: 'Проходит ли агент сценарий в закрытом контуре?',
+  questionType: 'feasibility' as const,
+  known: 'Есть два фреймворка',
+  hypotheses: 'Агент проходит 8 из 10 прогонов',
+  successThreshold: '80% прогонов',
+  stopThreshold: 'меньше 50%',
+  checkpoint: 'Браузер поднимается без интернета',
+  limitHours: 16,
+  deliverables: ['report' as const],
+};
+
+const result = {
+  answer: 'Да',
+  confidence: 'high' as const,
+  hypothesesResult: 'Подтверждена: 9 из 10',
+  recommendation: 'closed' as const,
+  materials: 'https://example.com/report',
+  risks: 'Не проверяли на Windows',
+};
+
+// Задача, прошедшая постановку, дизайн и подтверждение инициатором (id 9).
+async function researching(initial: Record<string, unknown> = {}) {
+  const env = portal({ createdBy: '9', ...initial });
+  await updateRndTask(env.call, 'member-1', '1', { ...brief, ...design, state: 'confirm' });
+  await updateRndTask(env.call, 'member-1', '1', { confirm: true }, '9');
+  await updateRndTask(env.call, 'member-1', '1', { state: 'active' }, '35');
+  return env;
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('RND_LEAD_USER_ID', '35');
   mocks.syncTaskMirror.mockResolvedValue(undefined);
   mocks.saveTaskMirror.mockResolvedValue(undefined);
   mocks.withTaskTagLock.mockImplementation(async (_memberId, _taskId, run) => run());
 });
 
-describe('R&D workflow', () => {
-  it('starts only with a complete brief and stores scalar tags plus description sections', async () => {
-    const { call, tags, task } = portal();
-    const result = await updateRndTask(call, 'member-1', '1', { ...brief, state: 'active' });
+afterEach(() => vi.unstubAllEnvs());
 
-    expect(result.rndState).toBe('active');
-    expect(result.rndLimit).toBe(16);
+describe('R&D workflow', () => {
+  it('leaves the queue only with a complete brief and stores readable sections', async () => {
+    const { call, tags, task } = portal({ createdBy: '9' });
+    await expect(updateRndTask(call, 'member-1', '1', { state: 'design' })).rejects.toMatchObject({
+      portalCode: 'RND_FIELDS_REQUIRED',
+    });
+
+    const updated = await updateRndTask(call, 'member-1', '1', { ...brief, state: 'design' });
+    expect(updated.rndState).toBe('design');
     expect([...tags]).toEqual(
       expect.arrayContaining([
         'discovery:rnd',
-        'rnd:state:active',
-        'rnd:source:tech',
-        'rnd:limit:16',
+        'rnd:state:design',
+        'rnd:source:product',
         'rnd:initiator:9',
-        'rnd:acceptor:10',
+        'rnd:acceptor:35',
       ]),
     );
-    expect(task().description).toContain('[RND_GOAL]Проверить гипотезу[/RND_GOAL]');
+    expect(task().description).toContain('[B]Зачем[/B]');
+    expect(task().description).toContain('[RND_WHY]Клиенты просят работу в браузере[/RND_WHY]');
   });
 
-  it('rejects an incomplete brief', async () => {
-    const { call } = portal();
-    await expect(updateRndTask(call, 'member-1', '1', { state: 'active' })).rejects.toBeInstanceOf(
-      RndError,
-    );
+  it('makes the R&D lead initiator and acceptor of a technology task', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    await updateRndTask(call, 'member-1', '1', { ...brief, source: 'tech', initiatorId: '9' });
+    expect([...tags]).toEqual(expect.arrayContaining(['rnd:initiator:35', 'rnd:acceptor:35']));
+    expect([...tags]).not.toContain('rnd:initiator:9');
   });
 
-  it('requires a report for review and completion', async () => {
-    const { call } = portal();
+  it('starts research only after the initiator confirmed the design', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    await updateRndTask(call, 'member-1', '1', { ...brief, ...design, state: 'confirm' });
     await expect(
-      updateRndTask(call, 'member-1', '1', { ...brief, state: 'active' }),
-    ).resolves.toBeTruthy();
+      updateRndTask(call, 'member-1', '1', { state: 'active' }, '35'),
+    ).rejects.toMatchObject({ portalCode: 'RND_FIELDS_REQUIRED' });
+    await expect(
+      updateRndTask(call, 'member-1', '1', { confirm: true }, '35'),
+    ).rejects.toMatchObject({ portalCode: 'RND_CONFIRM_FORBIDDEN' });
+
+    await updateRndTask(call, 'member-1', '1', { confirm: true }, '9');
+    expect([...tags]).toContain('rnd:confirmed');
+    expect(call).toHaveBeenCalledWith(
+      'task.commentitem.add',
+      expect.objectContaining({
+        TASKID: 1,
+        FIELDS: { POST_MESSAGE: expect.stringContaining('80% прогонов') },
+      }),
+      true,
+    );
+    await expect(
+      updateRndTask(call, 'member-1', '1', { state: 'active' }, '35'),
+    ).resolves.toMatchObject({ rndState: 'active' });
+  });
+
+  it('drops the confirmation when the design returns or the question changes', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    await updateRndTask(call, 'member-1', '1', { ...brief, ...design, state: 'confirm' });
+    await updateRndTask(call, 'member-1', '1', { confirm: true }, '9');
+    await updateRndTask(call, 'member-1', '1', { question: 'Другой вопрос?' });
+    expect([...tags]).not.toContain('rnd:confirmed');
+
+    await updateRndTask(call, 'member-1', '1', { confirm: true }, '9');
+    await updateRndTask(call, 'member-1', '1', { state: 'design' });
+    expect([...tags]).not.toContain('rnd:confirmed');
+  });
+
+  it('lets a technology task skip the confirmation', async () => {
+    const { call } = portal({ createdBy: '9' });
+    await expect(
+      updateRndTask(call, 'member-1', '1', {
+        ...brief,
+        ...design,
+        source: 'tech',
+        state: 'active',
+      }),
+    ).resolves.toMatchObject({ rndState: 'active' });
+  });
+
+  it('requires the result for acceptance', async () => {
+    const { call } = await researching();
     await expect(updateRndTask(call, 'member-1', '1', { state: 'review' })).rejects.toMatchObject({
-      portalCode: 'RND_REPORT_REQUIRED',
+      portalCode: 'RND_FIELDS_REQUIRED',
+      message: expect.stringContaining('Ответ'),
     });
     await expect(
-      updateRndTask(call, 'member-1', '1', { state: 'review', report: 'Короткий отчёт' }),
+      updateRndTask(call, 'member-1', '1', { ...result, state: 'review' }),
     ).resolves.toMatchObject({ rndState: 'review' });
   });
 
+  it('lets only the initiator apply the decision', async () => {
+    const { call, task } = await researching();
+    await updateRndTask(call, 'member-1', '1', { ...result, state: 'review' });
+    await expect(
+      updateRndTask(call, 'member-1', '1', { state: 'done', decision: 'closed' }, '35'),
+    ).rejects.toMatchObject({ portalCode: 'RND_INITIATOR_MISMATCH' });
+    await expect(
+      updateRndTask(call, 'member-1', '1', { state: 'done' }, '9'),
+    ).rejects.toMatchObject({ portalCode: 'RND_FIELDS_REQUIRED' });
+
+    const closed = await updateRndTask(
+      call,
+      'member-1',
+      '1',
+      { state: 'done', decision: 'closed' },
+      '9',
+    );
+    expect(closed.completed).toBe(true);
+    expect(task().status).toBe('5');
+  });
+
   it('moves a positive result to Requirements', async () => {
-    const { call, tags } = portal();
+    const { call, tags } = await researching();
     await updateRndTask(call, 'member-1', '1', {
-      ...brief,
-      state: 'done',
-      report: 'Гипотеза подтверждена',
-      decision: 'requirements',
+      ...result,
+      recommendation: 'requirements',
+      estimate: 'Две недели',
+      state: 'review',
     });
+    await updateRndTask(call, 'member-1', '1', { state: 'done', decision: 'requirements' }, '9');
     expect([...tags]).toEqual(
       expect.arrayContaining(['discovery:requirements', 'rnd:decision:requirements']),
     );
   });
 
   it('moves a DoR-ready result straight to Delivery', async () => {
-    const { call, tags } = portal({
+    const { call, tags } = await researching({
       tags: [
         'discovery:rnd',
         'P1',
@@ -134,13 +238,20 @@ describe('R&D workflow', () => {
         'flow:blocked',
       ],
     });
-    const result = await updateRndTask(call, 'member-1', '1', {
-      ...brief,
-      state: 'done',
-      report: 'Готово к реализации',
-      decision: 'delivery',
+    await updateRndTask(call, 'member-1', '1', {
+      ...result,
+      recommendation: 'delivery',
+      estimate: 'Неделя',
+      state: 'review',
     });
-    expect(result.transitioned).toBe(true);
+    const done = await updateRndTask(
+      call,
+      'member-1',
+      '1',
+      { state: 'done', decision: 'delivery' },
+      '9',
+    );
+    expect(done.transitioned).toBe(true);
     expect([...tags]).toContain('flow:delivery');
     expect([...tags]).toContain('flow:blocked');
     expect([...tags]).toEqual(
@@ -157,16 +268,12 @@ describe('R&D workflow', () => {
   });
 
   it('clears the decision tag when research leaves done', async () => {
-    const { call, tags } = portal();
-    await updateRndTask(call, 'member-1', '1', {
-      ...brief,
-      state: 'done',
-      report: 'Гипотеза не подтверждена',
-      decision: 'closed',
-    });
-    const result = await updateRndTask(call, 'member-1', '1', { state: 'active' });
-    expect(result.rndDecision).toBeNull();
-    expect([...tags]).not.toContain('rnd:decision:closed');
+    const { call, tags } = await researching();
+    await updateRndTask(call, 'member-1', '1', { ...result, state: 'review' });
+    await updateRndTask(call, 'member-1', '1', { state: 'done', decision: 'initiative' }, '9');
+    const back = await updateRndTask(call, 'member-1', '1', { state: 'active' });
+    expect(back.rndDecision).toBeNull();
+    expect([...tags]).not.toContain('rnd:decision:initiative');
   });
 
   it('blocks generic status, estimate and description edits', async () => {
@@ -181,16 +288,60 @@ describe('R&D workflow', () => {
       portalCode: 'RND_DESCRIPTION_READONLY',
     });
   });
+});
 
-  it('closes the task for a negative result', async () => {
-    const { call, task } = portal();
-    const result = await updateRndTask(call, 'member-1', '1', {
-      ...brief,
-      state: 'done',
-      report: 'Гипотеза не подтверждена',
-      decision: 'closed',
+describe('R&D task creation', () => {
+  function creator() {
+    const added: Record<string, any>[] = [];
+    const call = vi.fn(async (method: string, params: Record<string, any> = {}): Promise<any> => {
+      if (method === 'tasks.task.add') {
+        added.push(params.fields);
+        return { task: { id: '77' } };
+      }
+      throw new Error(`Unexpected method ${method}`);
     });
-    expect(result.completed).toBe(true);
-    expect(task().status).toBe('5');
+    return { call, added };
+  }
+
+  it('creates a queued task with the brief, roles and the R&D lead as assignee', async () => {
+    const { call, added } = creator();
+    const created = await createRndTask(call, 'member-1', '9', {
+      title: 'Дать агенту работать в браузере',
+      projectId: '10',
+      deadline: '2027-01-20',
+      ...brief,
+      context: 'https://example.com/prev',
+    });
+    expect(created.taskId).toBe('77');
+    expect(added[0]).toMatchObject({
+      TITLE: 'Дать агенту работать в браузере',
+      GROUP_ID: 10,
+      RESPONSIBLE_ID: 35,
+      DEADLINE: '2027-01-20',
+    });
+    expect(added[0].TAGS).toEqual(
+      expect.arrayContaining([
+        'discovery:rnd',
+        'rnd:state:queue',
+        'rnd:source:product',
+        'rnd:initiator:9',
+        'rnd:acceptor:35',
+      ]),
+    );
+    expect(added[0].DESCRIPTION).toContain('[RND_CONTEXT]https://example.com/prev[/RND_CONTEXT]');
+    expect(mocks.syncTaskMirror).toHaveBeenCalledWith('member-1', '77', 'ONTASKADD');
+  });
+
+  it('refuses a brief without the decision the answer drives', async () => {
+    const { call } = creator();
+    await expect(
+      createRndTask(call, 'member-1', '9', {
+        title: 'Хотелка',
+        projectId: '10',
+        ...brief,
+        decide: ' ',
+      }),
+    ).rejects.toMatchObject({ portalCode: 'RND_FIELDS_REQUIRED' });
+    expect(call).not.toHaveBeenCalled();
   });
 });
