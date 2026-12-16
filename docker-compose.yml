@@ -24,6 +24,9 @@ services:
       HOSTNAME: 0.0.0.0
       PORT: 3000
       MOCK_B24: ${MOCK_B24:-0}
+      # Лид R&D (Анатолий Бобровский) по умолчанию: без него у задач R&D нет принимающего,
+      # и переход в «Исследование» упирается в RND_ACCEPTOR_REQUIRED. .env.local важнее.
+      RND_LEAD_USER_ID: ${RND_LEAD_USER_ID:-35}
       # Ошибки сервера уезжают в Sentry; без переменной отчёты отключены.
       SENTRY_DSN: ${SENTRY_DSN:-}
       APP_RELEASE: ${APP_RELEASE:-dev}
