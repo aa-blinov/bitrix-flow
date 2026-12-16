@@ -187,6 +187,27 @@ describe('R&D workflow', () => {
     expect([...tags]).toContain('rnd:initiator:50');
   });
 
+  it('lets a researcher save a task that has no role tags yet', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    // Карточка шлёт пустые роли, пока тегов нет: это не смена роли.
+    await expect(
+      updateRndTask(call, 'member-1', '1', { ...brief, initiatorId: null, acceptorId: null }, '50'),
+    ).resolves.toBeTruthy();
+    expect([...tags]).toContain('rnd:initiator:9');
+    expect([...tags]).toContain('rnd:acceptor:35');
+  });
+
+  it('drops the confirmation when the question changes on the way to research', async () => {
+    const { call, tags } = portal({ createdBy: '9' });
+    await updateRndTask(call, 'member-1', '1', { ...brief, ...design, state: 'confirm' });
+    await updateRndTask(call, 'member-1', '1', { confirm: true }, '9');
+    expect([...tags]).toContain('rnd:confirmed');
+    await expect(
+      updateRndTask(call, 'member-1', '1', { state: 'active', question: 'Другой вопрос?' }, '35'),
+    ).rejects.toMatchObject({ portalCode: 'RND_FIELDS_REQUIRED' });
+    expect([...tags]).toContain('rnd:confirmed');
+  });
+
   it('keeps the confirmation when the question is corrected during research', async () => {
     const { call, tags } = await researching();
     await expect(
@@ -202,6 +223,10 @@ describe('R&D workflow', () => {
     await updateRndTask(call, 'member-1', '1', { source: 'market', initiatorId: '35' }, '9');
     expect([...tags]).toContain('rnd:initiator:9');
     expect([...tags]).toContain('rnd:acceptor:35');
+    // Явно выбранный инициатор при смене источника не затирается.
+    await updateRndTask(call, 'member-1', '1', { source: 'tech' }, '35');
+    await updateRndTask(call, 'member-1', '1', { source: 'product', initiatorId: '50' }, '35');
+    expect([...tags]).toContain('rnd:initiator:50');
   });
 
   it('saves the confirmation before writing the comment', async () => {

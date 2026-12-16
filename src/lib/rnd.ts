@@ -291,9 +291,13 @@ export async function updateRndTask(
     const creator = creatorId(task);
     const current = withRndRoles(tags, creator);
     const currentInitiator = rndPersonFromTags(current, 'initiator');
+    // Пустая роль при пустом теге это не правка: карточка шлёт роли при каждом сохранении.
+    const keepsRole = (role: 'initiator' | 'acceptor', value: string | null | undefined) =>
+      value === undefined ||
+      (value || null) === rndPersonFromTags(current, role) ||
+      (!value && !rndPersonFromTags(tags, role));
     for (const role of ['initiator', 'acceptor'] as const) {
-      const value = input[role === 'initiator' ? 'initiatorId' : 'acceptorId'];
-      if (value === undefined || (value || null) === rndPersonFromTags(current, role)) continue;
+      if (keepsRole(role, input[role === 'initiator' ? 'initiatorId' : 'acceptorId'])) continue;
       if (!userId || (userId !== currentInitiator && userId !== rndLeadId()))
         throw new RndError(
           'RND_ROLE_FORBIDDEN',
@@ -319,8 +323,13 @@ export async function updateRndTask(
     if (input.acceptorId !== undefined)
       nextTags = withRndPerson(nextTags, 'acceptor', input.acceptorId);
     if (input.decision !== undefined) nextTags = withRndDecision(nextTags, input.decision);
-    // Ушла из «Технологий»: инициатором снова становится постановщик, а не лид R&D.
-    if (rndSourceFromTags(tags) === 'tech' && rndSourceFromTags(nextTags) !== 'tech')
+    // Ушла из «Технологий»: инициатором снова становится постановщик, а не лид R&D,
+    // если запрос не выбрал инициатора явно.
+    if (
+      rndSourceFromTags(tags) === 'tech' &&
+      rndSourceFromTags(nextTags) !== 'tech' &&
+      keepsRole('initiator', input.initiatorId)
+    )
       nextTags = withRndPerson(nextTags, 'initiator', null);
     nextTags = withRndRoles(nextTags, creator);
 
@@ -328,12 +337,13 @@ export async function updateRndTask(
     const initiator = rndPersonFromTags(nextTags, 'initiator');
     const acceptor = rndPersonFromTags(nextTags, 'acceptor');
     // Подтверждение относится к конкретному вопросу и порогу: если дизайн вернули
-    // или переписали до старта, инициатор подтверждает заново. После старта правка
-    // не снимает отметку: исследование уже идёт, а порог меняют явно, с записью в задаче.
+    // или переписали до старта (в том числе тем же запросом, что стартует исследование),
+    // инициатор подтверждает заново. После старта правка не снимает отметку: исследование
+    // уже идёт, а порог меняют явно, с записью в задаче.
     if (
       state === 'queue' ||
       state === 'design' ||
-      (state === 'confirm' &&
+      ((state === 'confirm' || previousState === 'confirm') &&
         (description.question !== previous.question ||
           description.successThreshold !== previous.successThreshold))
     )
