@@ -33,24 +33,23 @@ import {
 import { Menu } from '@/components/monos/Menu';
 import { dateFormat, t } from '@/lib/i18n';
 
-const KanbanBoard = dynamic(() => import('@/components/KanbanBoard'), {
-  loading: () => <LoadingState />,
-});
-const TaskGrid = dynamic(() => import('@/components/TaskGrid'), {
-  loading: () => <LoadingState />,
-});
-const DeadlineBoard = dynamic(() => import('@/components/project/DeadlineBoard'), {
-  loading: () => <LoadingState />,
-});
-const ProjectCalendar = dynamic(() => import('@/components/project/ProjectCalendar'), {
-  loading: () => <LoadingState />,
-});
-const ProjectFeed = dynamic(() => import('@/components/project/ProjectFeed'), {
-  loading: () => <LoadingState />,
-});
-const ProjectGantt = dynamic(() => import('@/components/project/ProjectGantt'), {
-  loading: () => <LoadingState />,
-});
+// Лоадеры видов держим рядом: по ним же греем код после загрузки страницы и
+// при наведении на вкладку, чтобы переключение не ждало скачивания чанка.
+const VIEW_LOADERS = {
+  kanban: () => import('@/components/KanbanBoard'),
+  grid: () => import('@/components/TaskGrid'),
+  deadlines: () => import('@/components/project/DeadlineBoard'),
+  calendar: () => import('@/components/project/ProjectCalendar'),
+  gantt: () => import('@/components/project/ProjectGantt'),
+  feed: () => import('@/components/project/ProjectFeed'),
+};
+const loadingView = () => <LoadingState label={t('Загружаем вид…')} />;
+const KanbanBoard = dynamic(VIEW_LOADERS.kanban, { loading: loadingView });
+const TaskGrid = dynamic(VIEW_LOADERS.grid, { loading: loadingView });
+const DeadlineBoard = dynamic(VIEW_LOADERS.deadlines, { loading: loadingView });
+const ProjectCalendar = dynamic(VIEW_LOADERS.calendar, { loading: loadingView });
+const ProjectFeed = dynamic(VIEW_LOADERS.feed, { loading: loadingView });
+const ProjectGantt = dynamic(VIEW_LOADERS.gantt, { loading: loadingView });
 
 const PROJECT_DAY = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -119,21 +118,50 @@ export default function ProjectPage() {
   const notificationTaskId = searchParams.get('task');
   const initialStatus = searchParams.get('status') || 'all';
   const requestedView = searchParams.get('view') || '';
-  const view = VIEW_IDS.includes(requestedView) ? requestedView : 'kanban';
+  const routeView = VIEW_IDS.includes(requestedView) ? requestedView : 'kanban';
+  // Вид переключаем локальным состоянием и правим адрес через history: router.replace
+  // гонял серверный рендер на каждый клик, и вкладка открывалась заметно медленнее.
+  const [view, setViewState] = useState(routeView);
   const tabsFocusRef = useRef(false);
+  const prefetchView = useCallback((next: string) => {
+    const load = VIEW_LOADERS[next as keyof typeof VIEW_LOADERS];
+    if (load) void load().catch(() => {});
+  }, []);
+  useEffect(() => {
+    setViewState(routeView);
+  }, [routeView]);
+  useEffect(() => {
+    const onPop = () => {
+      const next = new URLSearchParams(window.location.search).get('view') || 'kanban';
+      setViewState(VIEW_IDS.includes(next) ? next : 'kanban');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const load of Object.values(VIEW_LOADERS)) void load().catch(() => {});
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const setView = (nextView: string) => {
+    if (nextView === view) return;
     // После смены вида вкладки монтируются заново: возвращаем фокус на выбранную,
     // чтобы и стрелки, и клик не роняли его в body.
     tabsFocusRef.current = true;
+    prefetchView(nextView);
+    setViewState(nextView);
     // Ссылка вида чистая: фильтры списка не переезжают в адреса других видов.
     const params = new URLSearchParams();
     if (nextView !== 'kanban') params.set('view', nextView);
     const task = new URLSearchParams(window.location.search).get('task');
     if (task) params.set('task', task);
     const next = params.toString();
-    router.replace(next ? `${window.location.pathname}?${next}` : window.location.pathname, {
-      scroll: false,
-    });
+    window.history.replaceState(
+      null,
+      '',
+      next ? `${window.location.pathname}?${next}` : window.location.pathname,
+    );
   };
   useEffect(() => {
     if (!requestedView || VIEW_IDS.includes(requestedView)) return;
@@ -521,16 +549,30 @@ export default function ProjectPage() {
   }
 
   const viewTabs = (
-    <Tabs
-      items={VIEW_TABS}
-      value={effectiveView}
-      onChange={setView}
-      label={t('Вид проекта')}
-      variant="pill"
-      autoFocus={tabsFocusRef.current}
-      idPrefix="project-view"
-      panelId="project-view-panel"
-    />
+    <div
+      className="min-w-0 max-w-full"
+      onPointerOver={(event) => {
+        const tab = (event.target as HTMLElement).closest('[role="tab"]');
+        const id = tab?.id.replace('project-view-tab-', '');
+        if (id) prefetchView(id);
+      }}
+      onFocusCapture={(event) => {
+        const tab = (event.target as HTMLElement).closest('[role="tab"]');
+        const id = tab?.id.replace('project-view-tab-', '');
+        if (id) prefetchView(id);
+      }}
+    >
+      <Tabs
+        items={VIEW_TABS}
+        value={effectiveView}
+        onChange={setView}
+        label={t('Вид проекта')}
+        variant="pill"
+        autoFocus={tabsFocusRef.current}
+        idPrefix="project-view"
+        panelId="project-view-panel"
+      />
+    </div>
   );
 
   return (

@@ -3,6 +3,7 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChevronDown, CircleCheck, Copy, GripVertical, RotateCcw } from 'lucide-react';
+import BoardHeader from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
@@ -2867,30 +2868,34 @@ export default function ProjectSprints({
 
   return (
     <div>
-      <div className="sticky top-[var(--page-header-h,0px)] z-30 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 max-lg:static lg:px-6">
-        {/* На телефоне вкладки занимают всю строку: рядом с кнопкой «Новая неделя»
-            четвёртая вкладка «История» уезжала за край без всякого намёка. */}
-        <Tabs
-          items={sprintTabs(completed.length)}
-          value={tab}
-          onChange={selectTab}
-          label={t('Раздел спринтов')}
-          className="min-w-0 flex-1 max-sm:order-first max-sm:w-full max-sm:flex-none [&_[role=tablist]]:max-sm:gap-4"
-        />
-        <Button
-          size="sm"
-          className="shrink-0 sm:ml-auto"
-          disabled={busy || !board || !board.canCreateForOthers}
-          title={
-            board && !board.canCreateForOthers
-              ? t('Создавать недели может только администратор')
-              : undefined
-          }
-          onClick={openCreate}
-        >
-          {t('Новая неделя')}
-        </Button>
-      </div>
+      <BoardHeader
+        className="max-lg:static"
+        leading={
+          <Tabs
+            items={sprintTabs(completed.length)}
+            value={tab}
+            onChange={selectTab}
+            label={t('Раздел спринтов')}
+            className="min-w-0 max-sm:w-full [&_[role=tablist]]:max-sm:gap-4"
+          />
+        }
+        actions={
+          <Button
+            size="sm"
+            className="shrink-0"
+            disabled={busy || !board || !board.canCreateForOthers}
+            title={
+              board && !board.canCreateForOthers
+                ? t('Создавать недели может только администратор')
+                : undefined
+            }
+            onClick={openCreate}
+          >
+            {t('Новая неделя')}
+          </Button>
+        }
+        loading={busy || (!board && !failed)}
+      />
       <div
         className={`px-4 pb-8 pt-4 lg:px-6 ${
           tab === 'plan'

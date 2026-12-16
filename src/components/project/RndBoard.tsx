@@ -7,11 +7,12 @@ import { convertBxTask, useKanbanStore } from '@/store/kanban';
 import { useTaskUrl } from '@/hooks/useTaskUrl';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import RefreshButton from '@/components/RefreshButton';
+import BoardHeader, { BoardSwitch } from '@/components/BoardHeader';
+import LoadingState from '@/components/LoadingState';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Notice } from '@/components/monos/Notice';
 import { SelectField } from '@/components/monos/SelectField';
-import { Spinner } from '@/components/monos/Spinner';
 import { TextField } from '@/components/monos/TextField';
 import { useTaskToasts } from '@/components/monos/toast';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
@@ -328,8 +329,33 @@ export default function RndBoard() {
 
   return (
     <div className="flex min-h-[calc(100dvh-var(--page-header-h,0px)-2rem)] flex-col bg-canvas">
-      <div className="sticky top-[var(--page-header-h,0px)] z-10 space-y-2 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur lg:px-6">
-        <div className="flex flex-wrap items-center gap-2">
+      <BoardHeader
+        leading={
+          <BoardSwitch
+            items={[
+              { href: '/discovery', label: t('Discovery') },
+              { href: '/rnd', label: t('R&D'), active: true },
+            ]}
+          />
+        }
+        loading={loading}
+        meta={
+          <>
+            {capacityText}
+            {overloaded.length
+              ? ` · ${t(
+                  'Перегруз: {0}',
+                  overloaded
+                    .map(
+                      ([id, hours]) =>
+                        `${userName(id)} ${hours} ${t('ч')} ${t('из')} ${SPRINT_CAPACITY_HOURS} ${t('ч')}`,
+                    )
+                    .join(', '),
+                )}`
+              : ''}
+          </>
+        }
+        search={
           <TextField
             variant="boxed"
             size="sm"
@@ -337,82 +363,72 @@ export default function RndBoard() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('Поиск в R&D')}
             aria-label={t('Поиск в R&D')}
-            className="min-w-48 flex-1"
+            className="w-full [&_input]:h-11 sm:[&_input]:h-9"
           />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Проект')}
-            value={projectId}
-            onChange={(event) => setProjectId(event.target.value)}
-            options={[
-              { value: 'all', label: t('Все проекты') },
-              ...projects.map((project) => ({ value: project.id, label: project.name })),
-            ]}
-          />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Клиент')}
-            value={client}
-            onChange={(event) => setClient(event.target.value)}
-            options={[
-              { value: 'all', label: t('Все клиенты') },
-              { value: 'none', label: t('Без клиента') },
-              ...clients.map((value) => ({ value, label: value })),
-            ]}
-          />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Исполнитель')}
-            value={assigneeId}
-            onChange={(event) => setAssigneeId(event.target.value)}
-            options={[
-              { value: 'all', label: t('Все исполнители') },
-              { value: 'none', label: t('Не назначен') },
-              ...users.map((user) => ({ value: user.id, label: user.name })),
-            ]}
-          />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Источник исследования')}
-            value={source}
-            onChange={(event) => setSource(event.target.value)}
-            options={[
-              { value: 'all', label: t('Все источники') },
-              ...RND_SOURCES.map((value) => ({ value, label: t(SOURCE_LABELS[value]) })),
-            ]}
-          />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Решение в завершённых')}
-            value={decisionFilter}
-            onChange={(event) => setDecisionFilter(event.target.value as 'all' | RndDecision)}
-            options={[
-              { value: 'all', label: t('Все решения') },
-              ...RND_DECISIONS.map((value) => ({ value, label: t(DECISION_LABELS[value]) })),
-            ]}
-          />
-          <RefreshButton onRefresh={load} busy={loading} />
-        </div>
-        <p className="text-xs text-ink-soft">
-          {capacityText}
-          {overloaded.length
-            ? ` · ${t(
-                'Перегруз: {0}',
-                overloaded
-                  .map(
-                    ([id, hours]) =>
-                      `${userName(id)} ${hours} ${t('ч')} ${t('из')} ${SPRINT_CAPACITY_HOURS} ${t('ч')}`,
-                  )
-                  .join(', '),
-              )}`
-            : ''}
-        </p>
-      </div>
+        }
+        filters={
+          <>
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Проект')}
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              options={[
+                { value: 'all', label: t('Все проекты') },
+                ...projects.map((project) => ({ value: project.id, label: project.name })),
+              ]}
+            />
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Клиент')}
+              value={client}
+              onChange={(event) => setClient(event.target.value)}
+              options={[
+                { value: 'all', label: t('Все клиенты') },
+                { value: 'none', label: t('Без клиента') },
+                ...clients.map((value) => ({ value, label: value })),
+              ]}
+            />
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Исполнитель')}
+              value={assigneeId}
+              onChange={(event) => setAssigneeId(event.target.value)}
+              options={[
+                { value: 'all', label: t('Все исполнители') },
+                { value: 'none', label: t('Не назначен') },
+                ...users.map((user) => ({ value: user.id, label: user.name })),
+              ]}
+            />
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Источник исследования')}
+              value={source}
+              onChange={(event) => setSource(event.target.value)}
+              options={[
+                { value: 'all', label: t('Все источники') },
+                ...RND_SOURCES.map((value) => ({ value, label: t(SOURCE_LABELS[value]) })),
+              ]}
+            />
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Решение в завершённых')}
+              value={decisionFilter}
+              onChange={(event) => setDecisionFilter(event.target.value as 'all' | RndDecision)}
+              options={[
+                { value: 'all', label: t('Все решения') },
+                ...RND_DECISIONS.map((value) => ({ value, label: t(DECISION_LABELS[value]) })),
+              ]}
+            />
+          </>
+        }
+        actions={<RefreshButton onRefresh={load} busy={loading} />}
+      />
 
       {error ? (
         <div className="p-4">
@@ -424,9 +440,7 @@ export default function RndBoard() {
           </Notice>
         </div>
       ) : loading && tasks.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center gap-2 text-sm text-ink-soft">
-          <Spinner size="sm" /> {t('Загружаем R&D…')}
-        </div>
+        <LoadingState label={t('Загружаем R&D…')} />
       ) : tasks.length === 0 ? (
         <div className="px-4 pt-8 sm:px-6">
           <Notice>

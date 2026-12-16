@@ -5016,10 +5016,40 @@ test('карточка: служебные теги скрыты и сохран
       await route.abort().catch(() => {});
     }
   });
+  let portalTags = ['регрессия', 'sprint:55', 'size:M'];
+  await page.route('**/api/bitrix/tasks.task.get**', (route) =>
+    route.fulfill({
+      json: {
+        result: {
+          task: {
+            id: '101',
+            title: 'Перевести справочники на GraphQL',
+            description: 'Описание задачи 101',
+            status: '2',
+            priority: '2',
+            groupId: '10',
+            responsibleId: '1',
+            responsible: { id: '1', name: 'Анна Кузнецова' },
+            createdBy: '1',
+            creator: { id: '1', name: 'Анна Кузнецова' },
+            chatId: '1',
+            commentsCount: '0',
+            parentId: '0',
+            stageId: '100',
+            tags: portalTags,
+          },
+        },
+      },
+    }),
+  );
   const updates: Record<string, unknown>[] = [];
   await page.route('**/api/bitrix/tasks.task.update**', async (route) => {
     const fields = new URLSearchParams(route.request().postData() || '').get('fields');
-    if (fields) updates.push(JSON.parse(fields));
+    if (fields) {
+      const parsed = JSON.parse(fields);
+      updates.push(parsed);
+      if (Array.isArray(parsed.TAGS)) portalTags = parsed.TAGS;
+    }
     await route.fulfill({ json: { result: { task: { id: '101' } } } });
   });
   await page.goto('/all-tasks');

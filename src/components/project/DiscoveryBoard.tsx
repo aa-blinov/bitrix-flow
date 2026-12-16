@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import Link from 'next/link';
 import type { BxTask } from '@/types/bitrix';
 import { convertBxTask, useKanbanStore } from '@/store/kanban';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -10,10 +9,11 @@ import { useTaskUrl } from '@/hooks/useTaskUrl';
 import { TaskCard } from '@/components/kanban/TaskCard';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import RefreshButton from '@/components/RefreshButton';
+import BoardHeader, { BoardSwitch } from '@/components/BoardHeader';
+import LoadingState from '@/components/LoadingState';
 import { Button } from '@/components/monos/Button';
 import { Notice } from '@/components/monos/Notice';
 import { SelectField } from '@/components/monos/SelectField';
-import { Spinner } from '@/components/monos/Spinner';
 import { TextField } from '@/components/monos/TextField';
 import {
   DISCOVERY_STAGES,
@@ -343,8 +343,17 @@ export default function DiscoveryBoard() {
 
   return (
     <div className="flex min-h-[calc(100dvh-var(--page-header-h,0px)-2rem)] flex-col bg-canvas">
-      <div className="sticky top-[var(--page-header-h,0px)] z-10 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur lg:px-6">
-        <div className="flex flex-wrap items-center gap-2">
+      <BoardHeader
+        leading={
+          <BoardSwitch
+            items={[
+              { href: '/discovery', label: t('Discovery'), active: true },
+              { href: '/rnd', label: t('R&D') },
+            ]}
+          />
+        }
+        loading={loading}
+        search={
           <TextField
             variant="boxed"
             size="sm"
@@ -352,58 +361,53 @@ export default function DiscoveryBoard() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('Поиск в Discovery')}
             aria-label={t('Поиск в Discovery')}
-            className="min-w-48 flex-1"
+            className="w-full [&_input]:h-11 sm:[&_input]:h-9"
           />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Проект')}
-            value={projectId}
-            onChange={(event) => setProjectId(event.target.value)}
-            options={[
-              { value: 'all', label: t('Все проекты') },
-              ...projects.map((project) => ({ value: project.id, label: project.name })),
-            ]}
-          />
-          {/* Обновление сразу за поиском: в конце строки на телефоне оно оставалось сиротой на отдельной строке. */}
-          <RefreshButton onRefresh={load} busy={loading} />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Клиент')}
-            value={client}
-            onChange={(event) => setClient(event.target.value)}
-            options={[
-              { value: 'all', label: t('Все клиенты') },
-              { value: 'none', label: t('Без клиента') },
-              ...clients.map((value) => ({ value, label: value })),
-            ]}
-          />
-          <SelectField
-            variant="boxed"
-            size="sm"
-            aria-label={t('Исполнитель')}
-            value={assigneeId}
-            onChange={(event) => setAssigneeId(event.target.value)}
-            options={[
-              { value: 'all', label: t('Все исполнители') },
-              { value: 'none', label: t('Не назначен') },
-              ...users.map((user) => ({ value: user.id, label: user.name })),
-            ]}
-          />
-          <Link
-            href="/rnd"
-            className="inline-flex h-9 items-center rounded-ui border border-line px-3 text-xs font-medium text-ink-soft hover:text-ink"
-          >
-            {t('R&D')}
-          </Link>
-        </div>
-      </div>
+        }
+        filters={
+          <>
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Проект')}
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              options={[
+                { value: 'all', label: t('Все проекты') },
+                ...projects.map((project) => ({ value: project.id, label: project.name })),
+              ]}
+            />
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Клиент')}
+              value={client}
+              onChange={(event) => setClient(event.target.value)}
+              options={[
+                { value: 'all', label: t('Все клиенты') },
+                { value: 'none', label: t('Без клиента') },
+                ...clients.map((value) => ({ value, label: value })),
+              ]}
+            />
+            <SelectField
+              variant="boxed"
+              size="sm"
+              aria-label={t('Исполнитель')}
+              value={assigneeId}
+              onChange={(event) => setAssigneeId(event.target.value)}
+              options={[
+                { value: 'all', label: t('Все исполнители') },
+                { value: 'none', label: t('Не назначен') },
+                ...users.map((user) => ({ value: user.id, label: user.name })),
+              ]}
+            />
+          </>
+        }
+        actions={<RefreshButton onRefresh={load} busy={loading} />}
+      />
 
       {loading && total === 0 ? (
-        <div className="flex flex-1 items-center justify-center gap-2 text-sm text-ink-soft">
-          <Spinner size="sm" /> {t('Загружаем Discovery…')}
-        </div>
+        <LoadingState label={t('Загружаем Discovery…')} />
       ) : total === 0 && !Object.values(columns).some((column) => column.error) ? (
         <div className="px-4 pt-8 sm:px-6">
           <Notice>
@@ -413,9 +417,7 @@ export default function DiscoveryBoard() {
           </Notice>
         </div>
       ) : isMobile === null ? (
-        <div className="flex flex-1 items-center justify-center gap-2 text-sm text-ink-soft">
-          <Spinner size="sm" /> {t('Загрузка…')}
-        </div>
+        <LoadingState />
       ) : isMobile ? (
         <div className="space-y-3 p-3">
           {DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) =>

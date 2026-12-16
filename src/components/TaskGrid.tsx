@@ -128,6 +128,7 @@ import {
   type FilterValues,
 } from '@/lib/task-filters';
 import LoadingState from '@/components/LoadingState';
+import BoardHeader from '@/components/BoardHeader';
 import { t } from '@/lib/i18n';
 import { pageNumbers as paginationNumbers } from '@/lib/pagination';
 import { GRID_LAYOUT_VERSION, upgradeGridColumns, upgradeGridSorts } from '@/lib/task-grid-layout';
@@ -2298,28 +2299,29 @@ export default function TaskGrid({
               навбар перескакивает на другую высоту. */}
         {/* z-30: выше sticky-шапки таблицы (z-10/z-20), иначе выпадашки из
             тулбара — фильтры, «Поля» — рисовались под её строками. */}
-        <div className="sticky top-[var(--page-header-h,0px)] z-30 gap-2 rounded-none border-0 border-b border-line bg-canvas px-4 py-4 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            {toolbarLeading}
-            {title !== null && (
-              <h2 className="shrink-0 text-base font-bold tracking-tight text-ink">
-                {title ?? t('Задачи проекта')}
-              </h2>
-            )}
-            {viewScope &&
-              views.slice(0, 3).map((view) => (
-                <Button
-                  key={view.id}
-                  variant={activeViewId === view.id ? 'secondary' : 'quiet'}
-                  size="sm"
-                  className={`${toolbarControl} max-w-40 truncate`}
-                  aria-pressed={activeViewId === view.id}
-                  onClick={() => applyView(view.id)}
-                >
-                  {view.name}
-                </Button>
-              ))}
-            <div className={moreWrap}>
+        <BoardHeader
+          loading={isServerPagePending}
+          leading={
+            <>
+              {toolbarLeading}
+              {title !== null && (
+                <h2 className="shrink-0 text-base font-bold tracking-tight text-ink">
+                  {title ?? t('Задачи проекта')}
+                </h2>
+              )}
+              {viewScope &&
+                views.slice(0, 3).map((view) => (
+                  <Button
+                    key={view.id}
+                    variant={activeViewId === view.id ? 'secondary' : 'quiet'}
+                    size="sm"
+                    className={`${toolbarControl} max-w-40 truncate`}
+                    aria-pressed={activeViewId === view.id}
+                    onClick={() => applyView(view.id)}
+                  >
+                    {view.name}
+                  </Button>
+                ))}
               {viewScope && (
                 <Menu
                   label={t('Вид')}
@@ -2358,7 +2360,9 @@ export default function TaskGrid({
                   }
                 />
               )}
-            </div>
+            </>
+          }
+          search={
             <TextField
               type="search"
               variant="boxed"
@@ -2370,154 +2374,166 @@ export default function TaskGrid({
               }}
               placeholder={t('Поиск задач…')}
               aria-label={t('Поиск задач')}
-              // На телефоне поиск — первая строка панели, а не третья после вида.
-              className={`${toolbarControl} w-full max-sm:order-first sm:w-56 lg:w-auto lg:min-w-72 lg:flex-1 xl:max-w-[32rem] [&_input]:h-full`}
+              className="w-full sm:max-w-80 [&_input]:h-11 sm:[&_input]:h-9"
             />
-            <div className={moreWrap}>
-              {loadPage && (
-                <RefreshButton
-                  onRefresh={refreshPage}
-                  busy={isServerPagePending}
-                  className={toolbarControl}
+          }
+          filters={
+            <>
+              <div className={moreWrap}>
+                <SelectField
+                  size="sm"
+                  variant="boxed"
+                  aria-label={t('Группировка')}
+                  value={groupBy}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    if (isGroupBy(value)) setGroupBy(value);
+                  }}
+                  /* По проекту — только там, где в списке несколько проектов. */
+                  options={GROUP_BY_OPTIONS.filter(
+                    (option) => showProject || option.value !== 'project',
+                  )}
+                  className={`${toolbarSelect} w-40 [&_button]:h-full`}
                 />
-              )}
+                {/* Сортировка живёт в заголовках таблицы, а на телефоне её нет */}
+                <SelectField
+                  size="sm"
+                  variant="boxed"
+                  aria-label={t('Сортировка')}
+                  value={`${sorts[0]?.key || 'updated'}:${sorts[0]?.direction || 'desc'}`}
+                  onChange={(event) => {
+                    const [key, direction] = event.currentTarget.value.split(':');
+                    setSorts([{ key: key as SortKey, direction: direction as Sort['direction'] }]);
+                  }}
+                  options={(Object.keys(COLUMN_LABELS) as ColumnKey[]).flatMap((column) => [
+                    { value: `${column}:desc`, label: `${COLUMN_LABELS[column]} ↓` },
+                    { value: `${column}:asc`, label: `${COLUMN_LABELS[column]} ↑` },
+                  ])}
+                  className={`${toolbarSelect} w-48 md:hidden [&_button]:h-full`}
+                />
+              </div>
+              {/* Закрытые задачи в ежедневном списке мешают: переключатель всегда на
+                  виду, а не последним пунктом в меню «+ Фильтр». */}
+              <Button
+                variant={hideDone ? 'primary' : 'secondary'}
+                size="sm"
+                className={toolbarControl}
+                aria-pressed={hideDone}
+                onClick={() => setFilterValue('hideDone', hideDone ? 'off' : 'on')}
+                icon={<CheckCheck size={14} strokeWidth={1.7} />}
+              >
+                {/* Одним текстом: два соседних flex-элемента получали gap, и между
+                    словами был двойной пробел. */}
+                <span className="sm:hidden">{t('Активные')}</span>
+                <span className="hidden sm:inline">{t('Только активные')}</span>
+              </Button>
+              <Button
+                variant={showFilters || activeFilterCount > 0 ? 'primary' : 'secondary'}
+                size="sm"
+                className={toolbarControl}
+                onClick={() => setShowFilters(!showFilters)}
+                icon={<Filter size={14} strokeWidth={1.7} />}
+              >
+                {t('Фильтры')}
+                {activeFilterCount > 0 && (
+                  <Badge tone="neutral" className="ml-2">
+                    {activeFilterCount}
+                  </Badge>
+                )}
+              </Button>
+            </>
+          }
+          actions={
+            <>
+              <div className={moreWrap}>
+                {loadPage && (
+                  <RefreshButton
+                    onRefresh={refreshPage}
+                    busy={isServerPagePending}
+                    className={toolbarControl}
+                  />
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className={toolbarControl}
+                  disabled={blockPageActions}
+                  onClick={() => void exportCsv()}
+                  title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
+                  icon={<Download size={14} strokeWidth={1.7} />}
+                >
+                  <span className="hidden sm:inline">CSV</span>
+                </Button>
+                <Popover
+                  placement="bottom"
+                  trigger={
+                    <Button variant="secondary" size="sm" className={toolbarControl}>
+                      {t('Поля')}
+                    </Button>
+                  }
+                >
+                  <div className="w-full">
+                    <p className="px-1 py-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                      {t('Перетащите, чтобы изменить порядок')}
+                    </p>
+                    <DndContext
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      onDragEnd={({ active, over }) => {
+                        if (over && active.id !== over.id)
+                          reorderColumns(String(active.id), String(over.id));
+                      }}
+                    >
+                      <SortableContext
+                        items={orderedVisibleColumns}
+                        strategy={verticalListSortingStrategy}
+                      >
+                        {orderedVisibleColumns.map((column) => (
+                          <SortableVisibleColumn
+                            key={column}
+                            column={column}
+                            onToggle={toggleColumn}
+                          />
+                        ))}
+                      </SortableContext>
+                    </DndContext>
+                    {hiddenColumns.length > 0 && <Separator className="my-1" />}
+                    {hiddenColumns.map((column) => (
+                      <label
+                        key={column}
+                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-ui px-1 text-sm text-ink-soft hover:text-ink"
+                      >
+                        <Checkbox
+                          checked={false}
+                          onChange={(event) => toggleColumn(column, event.currentTarget.checked)}
+                          ariaLabel={COLUMN_LABELS[column]}
+                        />
+                        <span className="min-w-0 flex-1 truncate">{COLUMN_LABELS[column]}</span>
+                      </label>
+                    ))}
+                  </div>
+                </Popover>
+              </div>
+              {/* На телефоне вид, обновление, CSV, поля, группировка и сортировка уходят за
+                  одну кнопку: пять рядов контролов съедали треть первого экрана. */}
               <Button
                 variant="secondary"
                 size="sm"
-                className={toolbarControl}
-                disabled={blockPageActions}
-                onClick={() => void exportCsv()}
-                title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
-                icon={<Download size={14} strokeWidth={1.7} />}
+                className={`${toolbarControl} sm:hidden`}
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((open) => !open)}
+                icon={<SlidersHorizontal size={14} strokeWidth={1.7} />}
               >
-                <span className="hidden sm:inline">CSV</span>
+                {t('Ещё')}
               </Button>
-              <Popover
-                placement="bottom"
-                trigger={
-                  <Button variant="secondary" size="sm" className={toolbarControl}>
-                    {t('Поля')}
-                  </Button>
-                }
-              >
-                <div className="w-full">
-                  <p className="px-1 py-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                    {t('Перетащите, чтобы изменить порядок')}
-                  </p>
-                  <DndContext
-                    sensors={sensors}
-                    collisionDetection={closestCenter}
-                    onDragEnd={({ active, over }) => {
-                      if (over && active.id !== over.id)
-                        reorderColumns(String(active.id), String(over.id));
-                    }}
-                  >
-                    <SortableContext
-                      items={orderedVisibleColumns}
-                      strategy={verticalListSortingStrategy}
-                    >
-                      {orderedVisibleColumns.map((column) => (
-                        <SortableVisibleColumn
-                          key={column}
-                          column={column}
-                          onToggle={toggleColumn}
-                        />
-                      ))}
-                    </SortableContext>
-                  </DndContext>
-                  {hiddenColumns.length > 0 && <Separator className="my-1" />}
-                  {hiddenColumns.map((column) => (
-                    <label
-                      key={column}
-                      className="flex min-h-8 cursor-pointer items-center gap-2 rounded-ui px-1 text-sm text-ink-soft hover:text-ink"
-                    >
-                      <Checkbox
-                        checked={false}
-                        onChange={(event) => toggleColumn(column, event.currentTarget.checked)}
-                        ariaLabel={COLUMN_LABELS[column]}
-                      />
-                      <span className="min-w-0 flex-1 truncate">{COLUMN_LABELS[column]}</span>
-                    </label>
-                  ))}
-                </div>
-              </Popover>
-              <SelectField
-                size="sm"
-                variant="boxed"
-                aria-label={t('Группировка')}
-                value={groupBy}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (isGroupBy(value)) setGroupBy(value);
-                }}
-                /* По проекту — только там, где в списке несколько проектов. */
-                options={GROUP_BY_OPTIONS.filter(
-                  (option) => showProject || option.value !== 'project',
-                )}
-                className={`${toolbarSelect} w-40 [&_button]:h-full`}
-              />
-              {/* Сортировка живёт в заголовках таблицы, а на телефоне её нет */}
-              <SelectField
-                size="sm"
-                variant="boxed"
-                aria-label={t('Сортировка')}
-                value={`${sorts[0]?.key || 'updated'}:${sorts[0]?.direction || 'desc'}`}
-                onChange={(event) => {
-                  const [key, direction] = event.currentTarget.value.split(':');
-                  setSorts([{ key: key as SortKey, direction: direction as Sort['direction'] }]);
-                }}
-                options={(Object.keys(COLUMN_LABELS) as ColumnKey[]).flatMap((column) => [
-                  { value: `${column}:desc`, label: `${COLUMN_LABELS[column]} ↓` },
-                  { value: `${column}:asc`, label: `${COLUMN_LABELS[column]} ↑` },
-                ])}
-                className={`${toolbarSelect} w-48 md:hidden [&_button]:h-full`}
-              />
-            </div>
-            {/* Закрытые задачи в ежедневном списке мешают: переключатель всегда на
-                виду, а не последним пунктом в меню «+ Фильтр». */}
-            {/* На телефоне вид, обновление, CSV, поля, группировка и сортировка уходят за
-                одну кнопку: пять рядов контролов съедали треть первого экрана. */}
-            <Button
-              variant="secondary"
-              size="sm"
-              className={`${toolbarControl} sm:hidden max-sm:-order-1`}
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-              icon={<SlidersHorizontal size={14} strokeWidth={1.7} />}
-            >
-              {t('Ещё')}
-            </Button>
-            <Button
-              variant={hideDone ? 'primary' : 'secondary'}
-              size="sm"
-              className={`${toolbarControl} max-sm:-order-1`}
-              aria-pressed={hideDone}
-              onClick={() => setFilterValue('hideDone', hideDone ? 'off' : 'on')}
-              icon={<CheckCheck size={14} strokeWidth={1.7} />}
-            >
-              {/* Одним текстом: два соседних flex-элемента получали gap, и между
-                  словами был двойной пробел. */}
-              <span className="sm:hidden">{t('Активные')}</span>
-              <span className="hidden sm:inline">{t('Только активные')}</span>
-            </Button>
-            <Button
-              variant={showFilters || activeFilterCount > 0 ? 'primary' : 'secondary'}
-              size="sm"
-              className={`${toolbarControl} max-sm:-order-1`}
-              onClick={() => setShowFilters(!showFilters)}
-              icon={<Filter size={14} strokeWidth={1.7} />}
-            >
-              {t('Фильтры')}
-              {activeFilterCount > 0 && (
-                <Badge tone="neutral" className="ml-2">
-                  {activeFilterCount}
-                </Badge>
-              )}
-            </Button>
-            {showFilters && (
+            </>
+          }
+          panel={
+            showFilters ? (
               <div className={`hidden md:flex ${toolbarPanel}`}>{filterControls}</div>
-            )}
-          </div>
+            ) : undefined
+          }
+        >
           {selectedIds.size > 0 && !blockPageActions && (
             <div className="flex flex-wrap items-center gap-2 rounded-ui border border-line bg-surface p-2 text-sm">
               <span className="font-medium text-ink">
@@ -2566,7 +2582,7 @@ export default function TaskGrid({
               </Button>
             </div>
           )}
-        </div>
+        </BoardHeader>
         <div className="min-h-72 p-0" aria-busy={isServerPagePending}>
           {/* Полоса сразу, без задержки: листание не должно выглядеть зависанием. */}
           {isServerPagePending && serverPageReady && tasks.length > 0 && (

@@ -44,6 +44,7 @@ import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import LoadingState from '@/components/LoadingState';
+import BoardHeader from '@/components/BoardHeader';
 import { kanbanSortParams, type KanbanSort } from '@/lib/kanban-sort';
 import { t } from '@/lib/i18n';
 import { pluralRu } from '@/lib/utils';
@@ -1001,45 +1002,57 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
 
   return (
     <div className="flex min-w-0 flex-col bg-canvas">
-      {/* Header */}
-      {/* overflow-x-clip, а не overflow-hidden: при overflow-hidden шапка
-          становится скролл-контейнером, и браузер прокручивает её, когда
-          фокус уходит в выпадающий список фильтров. Строка фильтров с чипами
-          уезжала при этом за верхний край, и снять фильтр было нечем. */}
-      <header className="sticky top-[var(--page-header-h,0px)] z-10 overflow-x-clip border-b border-line bg-canvas px-4 py-2 sm:px-6 sm:py-4">
-        {/* На узком экране скрытый горизонтальный скролл прятал «Фильтр» и
-            «Добавить задачу» без всякого намёка — переносим строки. */}
-        {/* Второй ряд контролов на 1366px дешевле спрятанного скролла: правые
-            кнопки иначе уезжали за край без единого намёка. */}
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:gap-3">
-          {toolbar}
-          <div className={moreWrap}>
-            <SelectField
-              value={kanbanSort}
-              onChange={(event) => setKanbanSort(event.target.value as KanbanSort)}
-              options={[
-                { value: 'urgency', label: t('По срочности') },
-                { value: 'prio', label: t('По приоритету') },
-                { value: 'updated', label: t('По обновлению') },
-                { value: 'created', label: t('По дате создания') },
-                { value: 'deadline', label: t('По дедлайну') },
-                { value: 'title', label: t('По названию') },
-              ]}
-              variant="boxed"
-              size="sm"
-              className={`${toolbarSelect} w-40 shrink-0 [&_button]:h-full`}
-              aria-label={t('Сортировка задач')}
-            />
-          </div>
+      <BoardHeader
+        leading={toolbar}
+        loading={!boardReady || isMobile === null || (isLoading && !filteredTasks.length)}
+        search={
           <SearchField
             value={taskSearch}
             onChange={(value) => setTaskSearch(value)}
             placeholder={t('Поиск задач…')}
             label={t('Поиск задач на доске')}
             size="sm"
-            className="w-48 shrink-0 sm:[&_input]:h-9"
+            className="w-full sm:max-w-80"
           />
-          <div className="flex shrink-0 flex-wrap items-center gap-2 max-lg:max-w-full lg:ml-auto lg:flex-nowrap">
+        }
+        filters={
+          <>
+            <div className={moreWrap}>
+              <SelectField
+                value={kanbanSort}
+                onChange={(event) => setKanbanSort(event.target.value as KanbanSort)}
+                options={[
+                  { value: 'urgency', label: t('По срочности') },
+                  { value: 'prio', label: t('По приоритету') },
+                  { value: 'updated', label: t('По обновлению') },
+                  { value: 'created', label: t('По дате создания') },
+                  { value: 'deadline', label: t('По дедлайну') },
+                  { value: 'title', label: t('По названию') },
+                ]}
+                variant="boxed"
+                size="sm"
+                className={`${toolbarSelect} w-40 shrink-0 [&_button]:h-full`}
+                aria-label={t('Сортировка задач')}
+              />
+            </div>
+            <Button
+              variant={showFilters || activeFiltersCount > 0 ? 'primary' : 'quiet'}
+              size="sm"
+              className={toolbarControl}
+              onClick={() => setShowFilters(!showFilters)}
+              icon={<Filter size={14} strokeWidth={1.7} />}
+            >
+              {t('Фильтры')}
+              {activeFiltersCount > 0 && (
+                <Badge tone="accent" className="ml-2">
+                  {activeFiltersCount}
+                </Badge>
+              )}
+            </Button>
+          </>
+        }
+        actions={
+          <>
             <div className={moreWrap}>
               <RefreshButton
                 className={toolbarControl}
@@ -1087,21 +1100,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               {t('Ещё')}
             </Button>
             <Button
-              variant={showFilters || activeFiltersCount > 0 ? 'primary' : 'quiet'}
-              size="sm"
-              className={toolbarControl}
-              onClick={() => setShowFilters(!showFilters)}
-              icon={<Filter size={14} strokeWidth={1.7} />}
-            >
-              {t('Фильтры')}
-              {activeFiltersCount > 0 && (
-                <Badge tone="accent" className="ml-2">
-                  {activeFiltersCount}
-                </Badge>
-              )}
-            </Button>
-
-            <Button
               variant="secondary"
               size="sm"
               className={`${toolbarControl} ${moreOpen ? '' : 'max-sm:hidden'}`}
@@ -1110,7 +1108,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             >
               {t('Фаза')}
             </Button>
-
             <Button
               size="sm"
               className={toolbarControl}
@@ -1119,14 +1116,14 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             >
               {t('Добавить задачу')}
             </Button>
-          </div>
-        </div>
-
-        {/* Filters panel — на телефоне уезжает в боковой ящик */}
-        {showFilters && isMobile === false && (
-          <div className={`mt-3 animate-slide-up ${toolbarPanel}`}>{filterControls}</div>
-        )}
-      </header>
+          </>
+        }
+        panel={
+          showFilters && isMobile === false ? (
+            <div className={toolbarPanel}>{filterControls}</div>
+          ) : undefined
+        }
+      />
 
       {isMobile && (
         <Drawer

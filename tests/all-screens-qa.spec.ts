@@ -37,25 +37,6 @@ test('поиск: клик по результату открывает карт
   expect(taskId).toBeTruthy();
   expect(errors).toEqual([]);
 
-  await page.route('**/api/bitrix/tasks.task.get**', (route) =>
-    route.fulfill({
-      json: {
-        result: {
-          task: {
-            id: taskId,
-            title: 'Перевести справочники на GraphQL',
-            description: 'Описание',
-            status: '2',
-            priority: '1',
-            groupId: '10',
-            responsibleId: '1',
-            responsible: { id: '1', name: 'Анна Кузнецова' },
-            tags: { 0: { id: '0', title: 'P1' } },
-          },
-        },
-      },
-    }),
-  );
   await page.goto(`/search?task=${taskId}`);
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Что-то пошло не так' })).toHaveCount(0);

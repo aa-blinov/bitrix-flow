@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import BitrixText from '@/components/BitrixText';
 import LoadingState from '@/components/LoadingState';
+import BoardHeader from '@/components/BoardHeader';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
@@ -91,9 +92,7 @@ export default function ProjectFeed({
 
   return (
     <div>
-      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
-        {toolbar}
-      </div>
+      <BoardHeader leading={toolbar} loading={posts === null && !failed} />
       <div className="mx-auto max-w-3xl space-y-4 px-4 pb-8 lg:px-6">
         <form
           aria-label={t('Новый пост')}

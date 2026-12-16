@@ -283,6 +283,7 @@ export const EN: Record<string, string> = {
   Загрузка: 'Loading',
   'Загрузка файла': 'File upload',
   'Загрузка…': 'Loading…',
+  'Загружаем вид…': 'Loading view…',
   Задач: 'Tasks',
   'Задач:': 'Tasks:',
   Задача: 'Task',
@@ -2433,4 +2434,5 @@ export const EN: Record<string, string> = {
   'Проверки и тестирование выполнены': 'Checks and testing are complete',
   'Документация обновлена': 'Documentation is updated',
   'Результат принят': 'Result accepted',
+  Разделы: 'Sections',
 };

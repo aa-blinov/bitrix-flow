@@ -372,7 +372,25 @@ async function handleRequest(req: NextRequest, method: string) {
       }
     } catch {}
 
-    const result = mockHandle(method, params);
+    let result = mockHandle(method, params);
+    if (result === null && method === 'tasks.task.get') {
+      // Сидовые задачи UI-тестов (101–108) лежат только в зеркале, базовый
+      // набор мока их не знает: без фолбэка прямой ?task=101 получал 501.
+      const taskId = String(params.taskId || params['filter[ID]'] || '');
+      if (taskId) {
+        const memberId =
+          (await getAuthorizedMemberId(req.cookies.get(sessionCookie.name)?.value)) ||
+          req.headers.get('x-member-id') ||
+          'test-member';
+        try {
+          const db = await getDb();
+          const doc = await db
+            .collection('task_mirror')
+            .findOne({ member_id: memberId, id: taskId });
+          if (doc?.data) result = { task: doc.data };
+        } catch {}
+      }
+    }
     if (result === null) {
       return NextResponse.json({ error: 'NOT_MOCKED', method }, { status: 501 });
     }

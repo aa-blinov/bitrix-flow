@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Ellipsis } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
+import BoardHeader from '@/components/BoardHeader';
 import { Button } from '@/components/monos/Button';
 import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
@@ -72,9 +73,7 @@ export default function DeadlineBoard({
 
   return (
     <div>
-      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
-        {toolbar}
-      </div>
+      <BoardHeader leading={toolbar} loading={!tasks && !failed} />
       {truncated && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}

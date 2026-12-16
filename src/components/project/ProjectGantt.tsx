@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import LoadingState from '@/components/LoadingState';
+import BoardHeader from '@/components/BoardHeader';
 import { Button } from '@/components/monos/Button';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { ganttSpan, type GanttLink } from '@/lib/gantt';
@@ -154,38 +155,41 @@ export default function ProjectGantt({
 
   return (
     <div>
-      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
-        {toolbar}
-        {range && (
-          <div
-            role="group"
-            aria-label={t('Масштаб шкалы')}
-            className="ml-auto flex items-center gap-0.5 rounded-ui border border-line bg-surface p-0.5"
-          >
-            {(
-              [
-                ['day', t('Дни')],
-                ['week', t('Недели')],
-                ['month', t('Месяцы')],
-              ] as Array<[GanttScale, string]>
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={scale === value}
-                onClick={() => setScale(value)}
-                className={`rounded-ui px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
-                  scale === value
-                    ? 'bg-ink text-canvas'
-                    : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <BoardHeader
+        leading={toolbar}
+        loading={!tasks && !failed}
+        actions={
+          range ? (
+            <div
+              role="group"
+              aria-label={t('Масштаб шкалы')}
+              className="flex items-center gap-0.5 rounded-ui border border-line bg-surface p-0.5"
+            >
+              {(
+                [
+                  ['day', t('Дни')],
+                  ['week', t('Недели')],
+                  ['month', t('Месяцы')],
+                ] as Array<[GanttScale, string]>
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={scale === value}
+                  onClick={() => setScale(value)}
+                  className={`rounded-ui px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
+                    scale === value
+                      ? 'bg-ink text-canvas'
+                      : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : undefined
+        }
+      />
       {truncated && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}

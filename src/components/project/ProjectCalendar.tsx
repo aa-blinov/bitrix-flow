@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
+import BoardHeader from '@/components/BoardHeader';
 import { Button } from '@/components/monos/Button';
 import { Checkbox } from '@/components/monos/Checkbox';
 import { IconButton } from '@/components/monos/IconButton';
@@ -186,38 +187,41 @@ export default function ProjectCalendar({
 
   return (
     <div>
-      <div className="sticky top-[var(--page-header-h,0px)] z-20 flex flex-wrap items-center gap-3 border-b border-line bg-canvas px-4 py-3 lg:px-6">
-        {toolbar}
-        <div className="ml-auto flex items-center gap-1">
-          <IconButton
-            label={t('Предыдущий месяц')}
-            variant="ghost"
-            size="sm"
-            onClick={() => shift(-1)}
-          >
-            <ChevronLeft className="size-4" strokeWidth={1.7} />
-          </IconButton>
-          <h2 className="min-w-36 text-center text-sm font-medium text-ink capitalize">
-            {MONTH.format(month)}
-          </h2>
-          <IconButton
-            label={t('Следующий месяц')}
-            variant="ghost"
-            size="sm"
-            onClick={() => shift(1)}
-          >
-            <ChevronRight className="size-4" strokeWidth={1.7} />
-          </IconButton>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Plus className="size-4" strokeWidth={1.7} />}
-            onClick={() => setCreating(meetingDay())}
-          >
-            {t('Встреча')}
-          </Button>
-        </div>
-      </div>
+      <BoardHeader
+        leading={toolbar}
+        loading={!tasks && !failed}
+        actions={
+          <>
+            <IconButton
+              label={t('Предыдущий месяц')}
+              variant="ghost"
+              size="sm"
+              onClick={() => shift(-1)}
+            >
+              <ChevronLeft className="size-4" strokeWidth={1.7} />
+            </IconButton>
+            <h2 className="min-w-36 text-center text-sm font-medium text-ink capitalize">
+              {MONTH.format(month)}
+            </h2>
+            <IconButton
+              label={t('Следующий месяц')}
+              variant="ghost"
+              size="sm"
+              onClick={() => shift(1)}
+            >
+              <ChevronRight className="size-4" strokeWidth={1.7} />
+            </IconButton>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plus className="size-4" strokeWidth={1.7} />}
+              onClick={() => setCreating(meetingDay())}
+            >
+              {t('Встреча')}
+            </Button>
+          </>
+        }
+      />
       {truncated && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}

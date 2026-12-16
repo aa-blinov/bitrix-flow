@@ -113,11 +113,35 @@ test('повторный заход в вид не перечитывает за
   expect(new URL(page.url()).search).toBe('?view=deadlines');
 });
 
+test('переключение вида сразу показывает лоадер и затем содержимое', async ({ page }) => {
+  let hold = false;
+  const wait = { release: null as (() => void) | null };
+  await page.route('**/api/tasks/all?**', async (route) => {
+    if (!hold) return route.continue();
+    await new Promise<void>((resolve) => {
+      wait.release = resolve;
+    });
+    return route.fulfill({ json: { tasks: [], total: 0 } });
+  });
+  await page.goto('/projects/10');
+  await expect(page.getByRole('tab', { name: 'Канбан', exact: true })).toBeVisible();
+  hold = true;
+  await page.getByRole('tab', { name: 'Список', exact: true }).click();
+  await expect(page).toHaveURL(/view=grid/);
+  const progress = page.locator('header > [role="progressbar"][aria-label="Загрузка…"]');
+  await expect(progress).toBeVisible();
+  hold = false;
+  wait.release?.();
+  await expect(progress).toHaveCount(0);
+  await expect(page.getByText('Нет задач')).toBeVisible();
+});
+
 test('ошибки загрузки видов дают повтор и календарь не рисует ложную пустоту', async ({ page }) => {
   let allow = false;
   let taskRequests = 0;
   let feedRequests = 0;
   let calendarFail = true;
+  let calendarRequests = 0;
   const nowIso = new Date().toISOString();
   const calendarTask = mockTask('601', 'Задача календаря', { deadline: nowIso });
   await page.route('**/api/tasks/all?**', (route) => {
@@ -127,6 +151,7 @@ test('ошибки загрузки видов дают повтор и кале
   });
   await page.route('**/api/projects/calendar**', (route) => {
     if (route.request().method() === 'POST') return route.fulfill({ json: {} });
+    calendarRequests += 1;
     if (calendarFail) return route.fulfill({ status: 500, json: { error: 'boom' } });
     return route.fulfill({ json: { events: [] } });
   });
@@ -145,7 +170,9 @@ test('ошибки загрузки видов дают повтор и кале
   await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
   await expect(page.getByText('В этом месяце сроков и встреч нет')).toHaveCount(0);
   allow = true;
+  const calendarBefore = calendarRequests;
   await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect.poll(() => calendarRequests).toBeGreaterThan(calendarBefore);
   await expect(page.getByText('Не удалось загрузить встречи проекта.')).toBeVisible();
   calendarFail = false;
   // Ретрай сразу скрывает баннер с ошибкой, поэтому не ждём стабильности кнопки.
