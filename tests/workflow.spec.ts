@@ -8,7 +8,8 @@ const title = (prefix: string) => `${prefix} ${Date.now()}`;
 test.afterEach(async ({ testDb }) => {
   const client = new MongoClient(process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018');
   try {
-    const pattern = /^(R&D поток|Delivery из пустого|Delivery задача|Возврат в Discovery) /;
+    const pattern =
+      /^(R&D поток|DoD поток|Delivery из пустого|Delivery задача|Возврат в Discovery) /;
     const db = client.db(testDb);
     await db.collection('task_mirror').deleteMany({ 'data.title': pattern });
     await db.collection('tasks').deleteMany({ title: pattern });
@@ -37,54 +38,91 @@ async function createFromUi(page: Page, name: string, deadline = '') {
   await expect(dialog).toBeHidden();
 }
 
-test('workflow: R&D от очереди до Delivery и DoD', async ({ page, request }) => {
+test('workflow: R&D от постановки через все колонки до Delivery и DoD', async ({
+  page,
+  request,
+}) => {
+  // Задача проходит все шесть колонок с полями каждого этапа: обычных 60 секунд мало.
+  test.slow();
   const name = title('R&D поток');
   await page.goto('/rnd');
-  await createFromUi(page, name);
+  await page.getByRole('button', { name: 'Новая задача', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Новая задача R&D' });
+  // Инициатор заполняет постановку без статьи: в каждом поле подсказка из неё.
+  await expect(form.getByLabel('Зачем')).toHaveAttribute('placeholder', /Откуда взялось/);
+  await expect(form.getByLabel('Что решим по ответу')).toHaveAttribute(
+    'placeholder',
+    /Что будем делать при разных исходах/,
+  );
+  await expect(form.getByLabel('Ограничения')).toHaveAttribute('placeholder', /Где и на чём/);
+  await expect(form.getByLabel('Контекст')).toHaveAttribute('placeholder', /Ссылки на прошлые/);
+  await form.getByLabel('Название').fill(name);
+  await form.getByLabel('Источник исследования').click();
+  await page.getByRole('option', { name: 'Продукт' }).click();
+  await form.getByLabel('Зачем').fill('У систем клиента нет API, сотрудник всё делает руками');
+  await form.getByLabel('Что решим по ответу').fill('Работает — делаем, нет — откладываем');
+  await form.getByLabel('Ограничения').fill('Закрытый контур, только модели банка');
+  await form.getByLabel('Проект').click();
+  await page.getByRole('option', { name: 'Разработка API v2' }).click();
+  await form.getByRole('button', { name: 'Поставить в очередь' }).click();
+  await expect(form).toBeHidden();
+
   const card = page.getByRole('button', { name: new RegExp(name) });
-  await expect(card).toBeVisible();
-  await expect(card.getByText(/Не заполнено: цель/)).toBeVisible();
-  // Карточку можно перетащить в следующую колонку, но без обязательных полей
-  // переход не пройдёт: открывается карточка, чтобы было что заполнить.
-  await card.dragTo(page.getByRole('region', { name: 'В работе' }));
+  await expect(page.getByRole('region', { name: 'Очередь' }).getByText(name)).toBeVisible();
+  // Без дизайна в «Подтверждение» не пустит: открывается карточка, чтобы было что заполнить.
+  await card.dragTo(page.getByRole('region', { name: 'Подтверждение' }));
 
   const dialog = page.getByRole('dialog');
   const rnd = dialog.getByRole('region', { name: 'R&D' });
-  await expect(dialog).toBeVisible();
   await expect(rnd).toBeVisible();
   await expect(page).toHaveURL(/\/rnd\?task=/);
   await page.reload();
-  await expect(dialog).toBeVisible();
   await expect(rnd).toBeVisible();
-  await rnd.getByLabel('Источник исследования').click();
-  await page.getByRole('option', { name: 'Технологии' }).click();
-  await rnd.getByLabel('Лимит, часов').fill('8');
-  await rnd.getByLabel('Инициатор').click();
-  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
-  await rnd.getByLabel('Принимающий результат').click();
-  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
-  await rnd.getByLabel('Цель исследования').fill('Проверить принципиальную реализуемость');
-  await rnd.getByLabel('Вопросы исследования').fill('Работает ли решение на текущем стеке?');
-  await rnd.getByRole('button', { name: 'Начать исследование' }).click();
-  await expect(rnd.getByText('В работе', { exact: true })).toBeVisible();
-  await expect(dialog.getByText(/\[RND_GOAL\]/)).toHaveCount(0);
+  await expect(rnd.getByLabel('Инициатор')).toContainText('Анна Кузнецова');
+  await rnd.getByRole('button', { name: 'Взять в дизайн' }).click();
 
-  await rnd.getByLabel('Отчёт об исследовании').fill('Решение работает, нужен прототип');
-  await rnd.getByLabel('Принимающий результат').click();
-  await page.getByRole('option', { name: 'Дмитрий Соколов' }).click();
+  await expect(rnd.getByRole('button', { name: 'На подтверждение' })).toBeVisible();
+  await expect(rnd.getByLabel('Гипотезы')).toHaveCount(0);
+  await rnd.getByLabel('Вид задачи').click();
+  await page.getByRole('option', { name: 'Проверка', exact: true }).click();
+  await rnd.getByLabel('Тип вопроса').click();
+  await page.getByRole('option', { name: 'Можно ли (реализуемость)' }).click();
+  await expect(rnd.getByLabel('Гипотезы')).toHaveAttribute('placeholder', /если сделать A/);
+  const question = `${name}: проходит ли агент сценарий в контуре?`;
+  await rnd.getByLabel('Вопрос исследования').fill(question);
+  await rnd.getByLabel('Что уже известно').fill('Есть два открытых фреймворка');
+  await rnd.getByLabel('Гипотезы').fill('Агент проходит сценарий в 8 из 10 прогонов');
+  await rnd.getByLabel('Порог успеха').fill('80% прогонов');
+  await rnd.getByLabel('Порог остановки').fill('меньше 50%');
+  await rnd.getByLabel('Лимит, часов').fill('8');
+  await rnd.getByLabel('Отчёт', { exact: true }).check();
+  await rnd.getByLabel('Контрольная точка').fill('Браузер поднимается без интернета');
+  await rnd.getByRole('button', { name: 'На подтверждение' }).click();
+
+  // Инициатор (текущий пользователь) подтверждает, только после этого R&D начинает.
+  const confirm = rnd.getByRole('button', { name: 'Подтверждаю вопрос и порог' });
+  await expect(confirm).toBeVisible();
+  await expect(rnd.getByRole('button', { name: 'Начать исследование' })).toBeDisabled();
+  await confirm.click();
+  await expect(rnd.getByText('Инициатор подтвердил вопрос и порог успеха')).toBeVisible();
+  await rnd.getByRole('button', { name: 'Сделать названием' }).click();
+  await expect(dialog.getByText(question).first()).toBeVisible();
+  await rnd.getByRole('button', { name: 'Начать исследование' }).click();
+
+  await expect(rnd.getByRole('button', { name: 'На приёмку' })).toBeVisible();
+  await rnd.getByLabel(/^Ответ( \*)?$/).fill('Да, 9 из 10 прогонов');
+  await rnd.getByLabel(/^Уверенность( \*)?$/).click();
+  await page.getByRole('option', { name: 'Высокая', exact: true }).click();
+  await rnd.getByLabel('Рекомендация').click();
+  await page.getByRole('option', { name: 'В Requirements' }).click();
+  await rnd.getByLabel('Оценка реализации').fill('Две недели');
+  await rnd.getByLabel('Итог по гипотезам').fill('Подтверждена: 9 из 10');
+  await rnd.getByLabel('Материалы').fill('https://example.com/report');
+  await rnd.getByLabel('Ограничения и риски').fill('Не проверяли на Windows');
   await rnd.getByRole('button', { name: 'На приёмку' }).click();
-  await expect(rnd.getByText('На приёмке', { exact: true })).toBeVisible();
-  // Принимающий не текущий пользователь: кнопка серая и объясняет причину.
-  await expect(rnd.getByRole('button', { name: 'Завершить исследование' })).toBeDisabled();
-  await expect(
-    rnd.getByText('Завершить может только принимающий результат: Дмитрий Соколов'),
-  ).toBeVisible();
-  await rnd.getByLabel('Принимающий результат').click();
-  await page.getByRole('option', { name: 'Анна Кузнецова' }).click();
-  await rnd.getByRole('button', { name: 'Сохранить R&D' }).click();
-  await expect(rnd.getByRole('button', { name: 'Завершить исследование' })).toBeEnabled();
-  await rnd.getByRole('button', { name: 'Завершить исследование' }).click();
-  await expect(rnd.getByText('Завершено', { exact: true })).toBeVisible();
+
+  await expect(rnd.getByRole('button', { name: 'Применить решение' })).toBeVisible();
+  await expect(dialog.getByText(/\[RND_WHY\]/)).toHaveCount(0);
   await rnd.getByLabel('Решение по R&D').click();
   await page.getByRole('option', { name: 'Передать в Delivery' }).click();
   await expect(rnd.getByText(/Для передачи в Delivery не хватает:/)).toBeVisible();
@@ -94,7 +132,7 @@ test('workflow: R&D от очереди до Delivery и DoD', async ({ page, re
   await expect(dialog.getByRole('combobox', { name: 'Статус Discovery' })).toContainText(
     'Requirements',
   );
-  await expect(dialog.getByText(/\[RND_GOAL\]/)).toHaveCount(0);
+  await expect(dialog.getByText(/\[RND_WHY\]/)).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Изменить: Описание' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Закрыть задачу' }).click();
 
@@ -102,7 +140,19 @@ test('workflow: R&D от очереди до Delivery и DoD', async ({ page, re
   await page.getByLabel('Поиск в Discovery').fill(name);
   const requirements = page.getByRole('region', { name: 'Requirements' });
   await expect(requirements.getByText(name)).toBeVisible();
-  await requirements.getByRole('button', { name: `Открыть задачу ${name}` }).click();
+});
+
+// DoR и DoD проверяются на обычной задаче Discovery: у задачи из формы R&D нет типа,
+// приоритета, размера и текста требований, их добавляют уже после исследования.
+test('workflow: Discovery DoR и DoD до «Готово»', async ({ page, request }) => {
+  const name = title('DoD поток');
+  await page.goto('/discovery');
+  await createFromUi(page, name);
+  await page.getByLabel('Поиск в Discovery').fill(name);
+  const initiative = page.getByRole('region', { name: 'Инициатива' });
+  await expect(initiative.getByText(name)).toBeVisible();
+  await initiative.getByRole('button', { name: `Открыть задачу ${name}` }).click();
+  const dialog = page.getByRole('dialog');
   const discovery = dialog.getByRole('region', { name: 'Discovery' });
   await discovery.getByLabel('Критерии приёмки сформированы').click();
   await expect(discovery.getByLabel('Критерии приёмки сформированы')).toBeChecked();
@@ -185,7 +235,7 @@ test('workflow: R&D доска показывает ёмкость, архив, 
   await page.goto('/rnd');
   await expect(page.getByText(/R&D: 35 из 30 ч/)).toBeVisible();
   await expect(page.getByText(/Перегруз: .*35 ч/)).toBeVisible();
-  await expect(page.getByText('Не заполнено: цель, вопросы').first()).toBeVisible();
+  await expect(page.getByText(/Не заполнено: Источник исследования, Зачем/).first()).toBeVisible();
 
   const done = page.getByRole('region', { name: 'Завершено' });
   await expect(done.getByText('Свежее завершённое')).toBeVisible();

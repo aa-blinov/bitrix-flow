@@ -64,8 +64,9 @@ You need Node.js 24 and MongoDB 7: the same versions as in the Dockerfile and CI
   frozen size-hour history for completed weeks. Sprint membership can also be set from
   the task window.
 - **Discovery to Delivery workflow.** Discovery statuses and Definition of Ready are plain
-  task tags: initiative, R&D, requirements, UI/UX, ready. An R&D queue with hour limits
-  sits next to it, a Delivery board and a Roadmap show the downstream flow, and releases
+  task tags: initiative, R&D, requirements, UI/UX, ready. Next to it the R&D queue walks a
+  task through queue, design, confirmation, research and acceptance, with hints in every
+  field of the brief form, and a Delivery board and a Roadmap show the downstream flow, and releases
   are service tasks with membership tags.
 - **Summary and workload.** Planned vs actual hours per project, operational status,
   weekly workload calendar per assignee with overdue and deadline-less tasks, and nine

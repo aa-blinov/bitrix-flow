@@ -58,7 +58,7 @@ import { mapBitrixTaskStatus } from '@/lib/task-status';
 import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { NO_PROJECT_ID } from '@/lib/no-project';
 import type { DiscoveryUpdateResult, UpdateDiscoveryInput } from '@/lib/discovery';
-import type { RndUpdateResult, UpdateRndInput } from '@/lib/rnd';
+import type { CreateRndInput, RndUpdateResult, UpdateRndInput } from '@/lib/rnd';
 import type { UpdateTaskWorkflowInput } from '@/lib/task-workflow';
 import {
   discoveryStatusFromTags,
@@ -231,6 +231,7 @@ interface KanbanStore {
   ) => Promise<TaskFieldUndo | null>;
   updateDiscoveryTask: (id: string, input: UpdateDiscoveryInput) => Promise<DiscoveryUpdateResult>;
   updateRndTask: (id: string, input: UpdateRndInput) => Promise<RndUpdateResult>;
+  createRndTask: (input: CreateRndInput) => Promise<string>;
   updateTaskWorkflow: (id: string, input: UpdateTaskWorkflowInput) => Promise<unknown>;
   returnTaskToDiscovery: (id: string, reason: string) => Promise<DiscoveryUpdateResult>;
   addTaskTag: (id: string, tag: string) => Promise<TaskFieldUndo | null>;
@@ -742,6 +743,18 @@ async function updateRndTask(
     .catch(() => null);
   get().bumpTasksVersion();
   return data as RndUpdateResult;
+}
+
+async function createRndTask(get: () => KanbanStore, input: CreateRndInput) {
+  const response = await fetch('/api/rnd', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'create', ...input }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message || data?.error || t('Задачу не создали'));
+  get().bumpTasksVersion();
+  return String(data.taskId);
 }
 
 async function updateTaskWorkflow(
@@ -1702,6 +1715,7 @@ export const useKanbanStore = create<KanbanStore>((set, get) => ({
     enqueueTaskMutation(id, () => updateDiscoveryTask(set, get, id, input)),
 
   updateRndTask: (id, input) => enqueueTaskMutation(id, () => updateRndTask(set, get, id, input)),
+  createRndTask: (input) => createRndTask(get, input),
 
   updateTaskWorkflow: (id, input) =>
     enqueueTaskMutation(id, () => updateTaskWorkflow(set, get, id, input)),

@@ -344,7 +344,7 @@ const workflowValue = (prefix: string, pattern: string) => ({
 });
 
 export const normalizedWorkflowFields = {
-  rndState: workflowValue('rnd:state:', 'queue|active|review|done|parked'),
+  rndState: workflowValue('rnd:state:', 'queue|design|confirm|active|review|done|parked'),
   rndSource: workflowValue('rnd:source:', 'product|market|tech'),
   rndLimit: {
     $convert: {

@@ -24,6 +24,11 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
   Tasks without a type stay visible instead of being counted as product work.
 - R&D has a separate backlog with states, sources, priorities, time limits, initiator, acceptor, report and
   result decisions. Active research limits are accounted separately from Delivery capacity.
+- The R&D board follows the team's R&D process: Queue, Design, Confirmation, Research, Acceptance, Done
+  and Parked on the side, with the brief, design, result and decision fields of each stage. A new R&D
+  task is set through a brief form with a hint in every field, so the initiator does not need to read
+  the process article. The initiator confirms the question and success threshold and applies the
+  decision; Technology tasks skip confirmation and belong to the R&D lead (`RND_LEAD_USER_ID`).
 - Delivery Board and Roadmap cover all projects. Task lists can filter and group by client.
 - Project registry records now keep active links to the online meeting, project folder, chat or
   channels, and project board. The links live in the existing Bitrix24 project status list.

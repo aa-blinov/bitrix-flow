@@ -16,6 +16,7 @@ import { postBitrixJson } from '@/lib/bitrix-request';
 import { fetchProjectStagesServer } from '@/lib/project-stages-server';
 import { boardStageQueries, coveredStageIds, REST_STAGES_COLUMN } from '@/lib/kanban-stage-queries';
 import { DISCOVERY_STAGES } from '@/lib/discovery-shared';
+import { RND_STATES } from '@/lib/workflow-shared';
 export const dynamic = 'force-dynamic';
 
 // Bootstrap и fallback могут одновременно обнаружить пустое зеркало. Полный
@@ -532,7 +533,7 @@ export async function GET(req: NextRequest) {
     ];
   }
   if (rndState !== 'all') {
-    if (!['queue', 'active', 'review', 'done', 'parked'].includes(rndState))
+    if (!(RND_STATES as readonly string[]).includes(rndState))
       return NextResponse.json({ error: 'BAD_RND_STATE' }, { status: 400 });
     filter.rndState = rndState;
   }

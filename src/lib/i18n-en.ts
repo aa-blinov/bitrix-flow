@@ -1063,12 +1063,6 @@ export const EN: Record<string, string> = {
   'Перенести срок': 'Move deadline',
   'Статус R&D изменён': 'R&D status changed',
   'Не удалось изменить статус R&D': 'Could not change R&D status',
-  цель: 'goal',
-  вопросы: 'questions',
-  лимит: 'limit',
-  исполнитель: 'assignee',
-  инициатор: 'initiator',
-  принимающий: 'acceptor',
   отчёт: 'report',
   'Принимает: {0}': 'Accepts: {0}',
   'Не заполнено: {0}': 'Missing: {0}',
@@ -1088,7 +1082,6 @@ export const EN: Record<string, string> = {
     'DoR is ready: after the decision the task moves to Delivery',
   'Для передачи в Delivery не хватает: {0}. Задача получит статус Ready.':
     'Missing for Delivery: {0}. The task will get Ready status.',
-  'Завершить может только принимающий результат: {0}': 'Only the result acceptor can complete: {0}',
   'Требования в описании': 'Requirements in description',
   'Блокеры проверены': 'Blockers checked',
   'Снять черновик': 'Remove draft',
@@ -2360,8 +2353,6 @@ export const EN: Record<string, string> = {
     'The sprint will become planned and its archived tasks will be restored. Deleted or unavailable tasks will remain in history.',
   'Единая очередь готовых задач всех проектов и клиентов':
     'One queue of ready tasks across all projects and clients',
-  'Отдельная очередь исследований с целями, лимитами и решениями':
-    'A separate research queue with goals, limits and decisions',
   'Без клиента': 'No client',
   'Корневые задачи всех проектов по плановым срокам и дедлайнам':
     'Root tasks across all projects by planned dates and deadlines',
@@ -2376,20 +2367,14 @@ export const EN: Record<string, string> = {
   'Лимит, часов': 'Limit, hours',
   Инициатор: 'Initiator',
   'Принимающий результат': 'Acceptor',
-  'Цель исследования': 'Research goal',
-  'Вопросы исследования': 'Research questions',
-  'Отчёт об исследовании': 'Research report',
   'Комментарий к решению': 'Decision comment',
   'Решение по R&D': 'R&D decision',
   'Выберите решение': 'Choose a decision',
   'Сохранить R&D': 'Save R&D',
   'Начать исследование': 'Start research',
   'На приёмку': 'Send for review',
-  'Завершить исследование': 'Complete research',
   'Вернуть в очередь': 'Return to queue',
   'Применить решение': 'Apply decision',
-  'Заполните цель, вопросы, лимит, инициатора и принимающего перед стартом':
-    'Fill in the goal, questions, limit, initiator and acceptor before starting',
   'По клиенту': 'By client',
   'Не удалось сохранить workflow': 'Could not save workflow',
   Черновик: 'Draft',
@@ -2420,8 +2405,6 @@ export const EN: Record<string, string> = {
   'Не удалось вернуть задачу в Discovery': 'Could not return the task to Discovery',
   'Служебные теги Discovery, R&D и DoD меняются в панели workflow.':
     'Discovery, R&D and DoD system tags are changed in the workflow panel.',
-  'В очереди': 'Queued',
-  'На приёмке': 'In review',
   Завершено: 'Completed',
   Отложено: 'Parked',
   Продукт: 'Product',
@@ -2435,4 +2418,131 @@ export const EN: Record<string, string> = {
   'Документация обновлена': 'Documentation is updated',
   'Результат принят': 'Result accepted',
   Разделы: 'Sections',
+  'Очередь исследований: постановка, дизайн, подтверждение, итог и решение':
+    'Research queue: brief, design, confirmation, result and decision',
+  'Задача поставлена в очередь R&D': 'Task added to the R&D queue',
+  'Новая задача R&D': 'New R&D task',
+  'Поставить в очередь': 'Add to queue',
+  'Опишите, что хотите, зачем и что решите, когда получите ответ. Вопрос исследования, гипотезы и лимит сформулирует R&D.':
+    'Describe what you want, why, and what you will decide once you get the answer. R&D will turn it into a research question, hypotheses and a limit.',
+  'Что хотите узнать или получить. Можно хотелкой: R&D перепишет его вопросом':
+    'What you want to learn or get. A wish is fine: R&D will rewrite it as a question',
+  'Откуда пришёл запрос': 'Where the request came from',
+  'У задач «Технологии» инициатор и принимающий — лид R&D':
+    'For Technology tasks the R&D lead is both initiator and acceptor',
+  'Крайний срок': 'Deadline',
+  'Если ответ нужен к дате. К какому событию, напишите в «Зачем»':
+    'If the answer is needed by a date. Name the event in Why',
+  'Название заменено вопросом исследования': 'Title replaced with the research question',
+  'Не удалось сохранить название': 'Could not save the title',
+  Постановка: 'Brief',
+  'Продукт, рынок и клиенты или технологии': 'Product, market and clients, or technology',
+  'Постановщик задачи': 'Task creator',
+  'Лид R&D': 'R&D lead',
+  Дизайн: 'Design',
+  'Вид задачи': 'Task kind',
+  'Проверка или разведка': 'Check or exploration',
+  'Проверка отвечает на вопрос, разведка даёт список гипотез':
+    'A check answers a question, an exploration produces a list of hypotheses',
+  'Тип вопроса': 'Question type',
+  'Можно ли, насколько хорошо или что лучше': 'Whether, how well, or which is better',
+  'Сделать названием': 'Use as title',
+  'На «Дизайне» название задачи переписывают этим вопросом':
+    'During Design the task title is rewritten as this question',
+  'Сколько часов готовы потратить на исследование':
+    'How many hours we are ready to spend on the research',
+  'Если стоит крайний срок, лимит должен в него укладываться':
+    'If the task has a deadline, the limit must fit into it',
+  'Что сдаём': 'Deliverables',
+  Уверенность: 'Confidence',
+  'Высокая, средняя или низкая': 'High, medium or low',
+  Рекомендация: 'Recommendation',
+  'Куда результат идёт дальше': 'Where the result goes next',
+  Приёмка: 'Acceptance',
+  'Рекомендацию даёт R&D, решение выбирает инициатор: {0}':
+    'R&D gives the recommendation, the initiator chooses the decision: {0}',
+  'Взять в дизайн': 'Take into design',
+  'На подтверждение': 'Send for confirmation',
+  'Подтверждение записано в комментарий задачи': 'Confirmation recorded as a task comment',
+  'Подтверждаю вопрос и порог': 'I confirm the question and threshold',
+  'Вернуть в дизайн': 'Back to design',
+  'Решение применяет инициатор: {0}': 'The decision is applied by the initiator: {0}',
+  'Вернуть в исследование': 'Back to research',
+  'Инициатор подтвердил вопрос и порог успеха':
+    'The initiator confirmed the question and success threshold',
+  'Проверьте, что ответ на вопрос поможет решить то, что написано в «Что решим по ответу», и что порог успеха вас устраивает':
+    'Check that the answer helps decide what is written in What the answer decides, and that the success threshold works for you',
+  'Ждём подтверждения инициатора: {0}': 'Waiting for the initiator to confirm: {0}',
+  'Чтобы перейти в «{0}», заполните: {1}': 'To move to {0}, fill in: {1}',
+  'Ход: {0}': 'Turn: {0}',
+  Высокая: 'High',
+  Средняя: 'Medium',
+  Низкая: 'Low',
+  Отчёт: 'Report',
+  'Таблица замеров': 'Measurement table',
+  Прототип: 'Prototype',
+  'Готовое решение': 'Ready solution',
+  'Откуда взялось: какая проблема, чей запрос, что есть у конкурентов':
+    'Where it came from: what problem, whose request, what competitors have',
+  'Что будем делать при разных исходах: получится — ставим в план на квартал, нет — не обещаем клиенту':
+    'What we will do for each outcome: works, plan it for the quarter; does not, do not promise it to the client',
+  'Где и на чём должно работать: закрытый контур, только модели банка, можно ли брать реальные данные. Если особых нет, так и напишите':
+    'Where and on what it must run: closed perimeter, only bank models, whether real data may be used. If there are none, say so',
+  'Ссылки на прошлые задачи, статьи, материалы': 'Links to previous tasks, articles, materials',
+  'Один вопрос, на который бывает ответ: да или нет, число, A лучше B. У разведки: что изучаем и для чего':
+    'One question with an answer: yes or no, a number, A is better than B. For an exploration: what we study and why',
+  'Коротко, что нашли на этом этапе, со ссылками':
+    'Briefly, what was found at this stage, with links',
+  'Каждая в виде «если сделать A, метрика M на наборе D будет не ниже T»':
+    'Each as: if we do A, metric M on dataset D will be at least T',
+  'Набор данных, метрика, с чем сравниваем (контроль), сколько прогонов':
+    'Dataset, metric, control to compare against, number of runs',
+  'При каком значении ответ «да»': 'The value at which the answer is yes',
+  'При каком значении ответ «нет» и задача закрывается':
+    'The value at which the answer is no and the task closes',
+  'Самое рискованное допущение: то, что скорее всего убьёт идею. Проверяют первым, не позже половины лимита':
+    'The riskiest assumption, the one most likely to kill the idea. Checked first, no later than half the limit',
+  'Что сознательно не исследуем': 'What we deliberately do not research',
+  'Одна фраза: да, нет, число или «A лучше B». У разведки вместо ответа список гипотез для следующих задач':
+    'One sentence: yes, no, a number or A is better than B. For an exploration, a list of hypotheses for the next tasks',
+  'Число прогонов, разброс, ограничения набора': 'Number of runs, spread, dataset limitations',
+  'По каждой: подтверждена, опровергнута, не ясно, с цифрами':
+    'For each: confirmed, refuted, unclear, with numbers',
+  'Предварительная оценка реализации, если рекомендация «делать»':
+    'A preliminary implementation estimate if the recommendation is to build',
+  'Ссылки на отчёт, код, данные, прототип': 'Links to the report, code, data, prototype',
+  'Где решение не сработает, что не проверяли, что может сломаться при переносе в продукт':
+    'Where the solution will not work, what was not checked, what may break when moving to the product',
+  'Окружение, команды, данные и модели, чтобы разработчик повторил результат без R&D. Нужно, если есть код или прототип':
+    'Environment, commands, data and models so a developer can reproduce the result without R&D. Required if there is code or a prototype',
+  'Почему выбрано это решение': 'Why this decision was chosen',
+  Зачем: 'Why',
+  'Что решим по ответу': 'What the answer decides',
+  Ограничения: 'Constraints',
+  Контекст: 'Context',
+  'Вопрос исследования': 'Research question',
+  'Что уже известно': 'What is already known',
+  Гипотезы: 'Hypotheses',
+  'Как меряем': 'How we measure',
+  'Порог успеха': 'Success threshold',
+  'Порог остановки': 'Stop threshold',
+  'Контрольная точка': 'Checkpoint',
+  'Не входит': 'Out of scope',
+  'Почему такая уверенность': 'Why this confidence',
+  'Итог по гипотезам': 'Hypotheses result',
+  'Оценка реализации': 'Implementation estimate',
+  Материалы: 'Materials',
+  'Ограничения и риски': 'Limitations and risks',
+  'Как воспроизвести/поднять': 'How to reproduce/run',
+  Проверка: 'Check',
+  Разведка: 'Exploration',
+  'Можно ли (реализуемость)': 'Whether it is possible (feasibility)',
+  'Насколько хорошо (качество)': 'How well (quality)',
+  'Что лучше (сравнение)': 'Which is better (comparison)',
+  Очередь: 'Queue',
+  Подтверждение: 'Confirmation',
+  Исследование: 'Research',
+  'Подтверждение инициатора': 'Initiator confirmation',
+  'Подтверждение сохранено, но комментарий в задачу не записан':
+    'Confirmation saved, but the task comment was not written',
 };
