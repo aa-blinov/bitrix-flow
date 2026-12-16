@@ -1461,54 +1461,75 @@ export default function TaskModal({
           <div className="min-w-0 space-y-4 md:col-span-2">
             {/* Description */}
             <div>
-              <h3 className="mb-2 text-whisper font-bold uppercase tracking-widest text-ink-faint">
-                {t('Описание')}
-              </h3>
-              {editingField === 'description' && !hasRndSections ? (
-                <TextArea
-                  variant="boxed"
-                  rows={3}
-                  autoFocus
-                  value={editValue}
-                  onChange={(event) => setEditValue(event.target.value)}
-                  onBlur={() => {
-                    if (cancelledInlineEdit.current) return;
-                    void handleUpdateField('description', editValue);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Escape') return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    cancelledInlineEdit.current = true;
-                    setEditingField(null);
-                    setEditValue('');
-                    window.requestAnimationFrame(() => descriptionEditRef.current?.focus());
-                  }}
-                  aria-label={t('Описание задачи')}
-                />
-              ) : (
-                <div className="relative min-h-[50px] rounded-ui bg-surface-2 p-3 text-sm text-ink">
-                  <div className="relative [&_a]:relative [&_a]:z-10">
-                    {visibleDescription ? (
-                      <BitrixText text={visibleDescription} />
-                    ) : (
-                      <span className="text-ink-faint">{t('Добавить описание…')}</span>
-                    )}
-                  </div>
-                  {!hasRndSections && (
-                    <button
-                      type="button"
-                      ref={descriptionEditRef}
-                      aria-label={`${t('Изменить')}: ${t('Описание')}`}
-                      className="absolute inset-0 cursor-pointer rounded-ui focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                      onClick={() => {
-                        cancelledInlineEdit.current = false;
-                        setEditingField('description');
-                        setEditValue(task.description);
-                      }}
-                    />
+              {isRnd ? (
+                // У задачи R&D описание это её поля: в трети окна «Деталей» они не читались.
+                // Текст вне секций остаётся от задачи до перевода в R&D и дублирует поля,
+                // поэтому он свёрнут, но не теряется.
+                <>
+                  <RndTaskFields task={task} />
+                  {visibleDescription && (
+                    <details className="mt-3 rounded-ui bg-surface-2">
+                      <summary className="cursor-pointer px-3 py-2 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                        {t('Исходное описание')}
+                      </summary>
+                      <div className="px-3 pb-3 text-sm text-ink">
+                        <BitrixText text={visibleDescription} />
+                      </div>
+                    </details>
                   )}
-                </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="mb-2 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                    {t('Описание')}
+                  </h3>
+                  {editingField === 'description' && !hasRndSections ? (
+                    <TextArea
+                      variant="boxed"
+                      rows={3}
+                      autoFocus
+                      value={editValue}
+                      onChange={(event) => setEditValue(event.target.value)}
+                      onBlur={() => {
+                        if (cancelledInlineEdit.current) return;
+                        void handleUpdateField('description', editValue);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Escape') return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        cancelledInlineEdit.current = true;
+                        setEditingField(null);
+                        setEditValue('');
+                        window.requestAnimationFrame(() => descriptionEditRef.current?.focus());
+                      }}
+                      aria-label={t('Описание задачи')}
+                    />
+                  ) : (
+                    <div className="relative min-h-[50px] rounded-ui bg-surface-2 p-3 text-sm text-ink">
+                      <div className="relative [&_a]:relative [&_a]:z-10">
+                        {visibleDescription ? (
+                          <BitrixText text={visibleDescription} />
+                        ) : (
+                          <span className="text-ink-faint">{t('Добавить описание…')}</span>
+                        )}
+                      </div>
+                      {!hasRndSections && (
+                        <button
+                          type="button"
+                          ref={descriptionEditRef}
+                          aria-label={`${t('Изменить')}: ${t('Описание')}`}
+                          className="absolute inset-0 cursor-pointer rounded-ui focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                          onClick={() => {
+                            cancelledInlineEdit.current = false;
+                            setEditingField('description');
+                            setEditValue(task.description);
+                          }}
+                        />
+                      )}
+                    </div>
+                  )}
+                </>
               )}
               {/* Вложения описания кликабельны и вне режима редактирования */}
               <FileAttachments files={task.attachments} attached />
@@ -2185,7 +2206,7 @@ export default function TaskModal({
                   <SprintTaskFields task={task} />
                   <ReleaseTaskFields task={task} />
                   <DiscoveryTaskFields task={task} />
-                  {isRnd ? <RndTaskFields task={task} /> : <TaskWorkflowFields task={task} />}
+                  {!isRnd && <TaskWorkflowFields task={task} />}
                   <div>
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Layers size={12} strokeWidth={1.7} /> {t('Проект')}

@@ -212,7 +212,10 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
         placeholder={t(RND_FIELD_HINTS[key])}
         variant="boxed"
         size="sm"
-        rows={2}
+        rows={3}
+        // Поле растёт по тексту: в две строки постановку и итог приходилось листать
+        // внутри поля. Без field-sizing (Firefox) остаётся высота в три строки.
+        style={{ fieldSizing: 'content', minHeight: 'calc(3lh + 1rem + 2px)' }}
         required={required}
         value={form[key]}
         onChange={(event) => set(key)(event.target.value)}
@@ -242,7 +245,7 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
       </div>
 
       <Fieldset legend={t('Постановка')}>
-        <div className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-3">
           <SelectField
             label={t('Источник исследования')}
             variant="boxed"
@@ -282,7 +285,7 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
       {reached('design', Boolean(form.kind || form.question)) && (
         <div className="border-t border-line pt-4">
           <Fieldset legend={t('Дизайн')}>
-            <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
                 label={t('Вид задачи')}
                 variant="boxed"
@@ -374,7 +377,7 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
         <div className="border-t border-line pt-4">
           <Fieldset legend={t('Итог')}>
             {area('answer', true)}
-            <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
                 label={t('Уверенность')}
                 variant="boxed"
