@@ -356,7 +356,7 @@ export function ChatSettingsModal({
                         aria-label={t('Сделать владельцем: {0}', member.name)}
                         title={t('Сделать владельцем')}
                         onClick={() => setNewOwner(member)}
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:opacity-30"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:text-ink-muted"
                       >
                         <Crown className="size-4" strokeWidth={1.7} />
                       </button>
@@ -373,7 +373,7 @@ export function ChatSettingsModal({
                           await loadMembers();
                         }, t('Не удалось исключить: на это нужны права в чате.'))
                       }
-                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:opacity-30"
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:text-ink-muted"
                     >
                       <X className="size-4" strokeWidth={1.7} />
                     </button>

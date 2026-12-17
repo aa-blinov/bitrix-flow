@@ -20,7 +20,7 @@ function render(nodes: BitrixNode[], stableImages: boolean): ReactNode[] {
           <Link
             key={index}
             href={internal}
-            className="text-ink underline underline-offset-2 hover:opacity-70"
+            className="text-ink underline underline-offset-2 hover:decoration-2"
           >
             {node.children.length === 1 &&
             node.children[0].type === 'text' &&
@@ -37,7 +37,7 @@ function render(nodes: BitrixNode[], stableImages: boolean): ReactNode[] {
           href={safeHref(node.href)}
           target="_blank"
           rel="noreferrer"
-          className="text-ink underline underline-offset-2 hover:opacity-70"
+          className="text-ink underline underline-offset-2 hover:decoration-2"
         >
           {children}
         </a>

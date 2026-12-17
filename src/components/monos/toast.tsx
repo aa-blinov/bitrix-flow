@@ -38,10 +38,10 @@ export function useToast() {
 
 const TONE_DOT: Record<ToastTone, string> = {
   neutral: 'bg-ink-muted',
-  info: 'bg-info',
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
+  info: 'bg-info-text',
+  success: 'bg-success-text',
+  warning: 'bg-warning-text',
+  danger: 'bg-danger-text',
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -124,7 +124,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) 
       {item.action ? (
         <button
           type="button"
-          className="mt-1 inline-flex shrink-0 items-center text-xs font-bold uppercase tracking-widest text-ink transition-opacity duration-fast hover:opacity-60 max-sm:min-h-11 touch:min-h-11"
+          className="mt-1 inline-flex shrink-0 items-center text-xs font-bold uppercase tracking-widest text-ink transition-colors duration-fast hover:text-ink-soft max-sm:min-h-11 touch:min-h-11"
           onClick={() => {
             void item.action?.onClick();
             onDismiss();

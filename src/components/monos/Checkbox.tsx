@@ -42,7 +42,7 @@ export function Checkbox({
         // min-w-11: одиночная галка без подписи иначе остаётся полосой 16px шириной,
         // по которой пальцем не попасть, хотя высотой строка уже 44px.
         'group inline-flex min-h-6 min-w-11 select-none items-center justify-center gap-2.5 max-sm:min-h-11 touch:min-h-11',
-        disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+        disabled ? 'cursor-not-allowed' : 'cursor-pointer',
         className,
       )}
     >
@@ -54,7 +54,7 @@ export function Checkbox({
           aria-label={ariaLabel || undefined}
           checked={checked}
           disabled={disabled}
-          className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-ui border border-line-control bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink forced-colors:border-[CanvasText] forced-colors:checked:bg-[Highlight] group-hover:border-line-strong disabled:cursor-not-allowed"
+          className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-ui border border-line-control bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink forced-colors:border-[CanvasText] forced-colors:checked:bg-[Highlight] group-hover:border-line-strong disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:checked:border-ink-muted disabled:checked:bg-ink-muted"
           {...props}
           onChange={(event) => {
             setMixed(false);
@@ -87,7 +87,9 @@ export function Checkbox({
           </svg>
         )}
       </span>
-      <span className="text-xs text-ink-soft transition-colors duration-fast group-hover:text-ink">
+      <span
+        className={`text-xs transition-colors duration-fast group-hover:text-ink ${disabled ? 'text-ink-muted' : 'text-ink-soft'}`}
+      >
         {children}
       </span>
     </label>

@@ -268,7 +268,7 @@ export default function Notifications({
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 font-bold text-ink">
                       {unread && (
-                        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info" />
+                        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info-text" />
                       )}
                       <span className="min-w-0 truncate">{item.title}</span>
                     </p>
@@ -321,7 +321,7 @@ export default function Notifications({
           prefetch={false}
           href="/notifications"
           onClick={() => setOpen(false)}
-          className="block px-3 py-2.5 text-center text-xs font-bold uppercase tracking-widest text-ink transition-opacity duration-fast hover:opacity-60"
+          className="block px-3 py-2.5 text-center text-xs font-bold uppercase tracking-widest text-ink transition-colors duration-fast hover:text-ink-soft"
         >
           {t('Открыть все уведомления')}
         </Link>

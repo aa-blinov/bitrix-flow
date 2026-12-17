@@ -2237,7 +2237,7 @@ function PendingFile({
         onClick={onRemove}
         disabled={disabled}
         aria-label={t('Убрать {0}', file.name)}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:opacity-30"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-soft hover:text-ink disabled:text-ink-muted"
       >
         <X className="size-3.5" strokeWidth={1.7} />
       </button>

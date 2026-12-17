@@ -17,10 +17,10 @@ const TONES: Record<Tone, string> = {
 
 const DOTS: Record<Tone, string> = {
   neutral: 'bg-ink-muted',
-  accent: 'bg-accent',
-  danger: 'bg-danger',
-  warning: 'bg-warning',
-  success: 'bg-success',
+  accent: 'bg-accent-text',
+  danger: 'bg-danger-text',
+  warning: 'bg-warning-text',
+  success: 'bg-success-text',
 };
 
 export type BadgeProps = React.ComponentProps<'span'> & {

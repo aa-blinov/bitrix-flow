@@ -265,7 +265,7 @@ export default function ProjectStatusPage() {
                 href={field.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-accent-text underline underline-offset-2 hover:opacity-70"
+                className="text-accent-text underline underline-offset-2 hover:text-ink"
               >
                 {t(field.label)}
               </a>

@@ -69,7 +69,7 @@ export function WikiMarkdown({
           href={safe}
           target={external ? '_blank' : undefined}
           rel={external ? 'noopener noreferrer' : undefined}
-          className="text-accent-text underline underline-offset-2 hover:opacity-70"
+          className="text-accent-text underline underline-offset-2 hover:text-ink"
         >
           {children}
         </a>

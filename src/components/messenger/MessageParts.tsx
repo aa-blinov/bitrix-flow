@@ -172,7 +172,7 @@ function AudioPlayer({
           if (el.paused) void el.play().catch(media.onError);
           else el.pause();
         }}
-        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-canvas hover:opacity-80 md:size-8"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-canvas hover:bg-ink-soft md:size-8"
       >
         {media.status === 'loading' && playing ? (
           <Spinner label={t('Загрузка файла')} size="sm" />

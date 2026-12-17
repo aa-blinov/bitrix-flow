@@ -14,7 +14,7 @@ export default function NotFound() {
         </p>
         <Link
           href="/"
-          className="mt-5 inline-flex h-11 items-center justify-center rounded-ui px-4 text-sm font-bold uppercase tracking-widest text-ink transition-opacity duration-fast hover:opacity-70"
+          className="mt-5 inline-flex h-11 items-center justify-center rounded-ui px-4 text-sm font-bold uppercase tracking-widest text-ink transition-colors duration-fast hover:text-ink-soft"
         >
           {t('На главную')}
         </Link>

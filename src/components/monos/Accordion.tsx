@@ -78,7 +78,7 @@ export function Accordion({
                 aria-expanded={isOpen}
                 aria-controls={panelId}
                 disabled={item.disabled}
-                className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-bold text-ink transition-colors duration-fast hover:text-ink-soft disabled:cursor-not-allowed disabled:opacity-30"
+                className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-bold text-ink transition-colors duration-fast hover:text-ink-soft disabled:cursor-not-allowed disabled:text-ink-muted"
                 onClick={() => toggle(item)}
               >
                 <span className="min-w-0">{item.title}</span>

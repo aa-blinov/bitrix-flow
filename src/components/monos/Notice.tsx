@@ -5,10 +5,10 @@ import { t } from '@/lib/i18n';
 export type NoticeTone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 
 const TONES: Record<NoticeTone, string> = {
-  info: 'bg-info',
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
+  info: 'bg-info-text',
+  success: 'bg-success-text',
+  warning: 'bg-warning-text',
+  danger: 'bg-danger-text',
   neutral: 'bg-ink-muted',
 };
 

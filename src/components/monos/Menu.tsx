@@ -382,7 +382,7 @@ export function Menu({
               item.danger
                 ? 'text-danger-text hover:bg-[color-mix(in_srgb,var(--ui-danger)_10%,transparent)] hover:text-danger-text'
                 : 'text-ink-soft hover:bg-surface hover:text-ink',
-              'disabled:cursor-not-allowed disabled:opacity-30',
+              'disabled:cursor-not-allowed disabled:text-ink-muted',
             )}
             onClick={() => choose(item)}
           >

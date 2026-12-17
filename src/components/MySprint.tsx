@@ -84,7 +84,7 @@ export default function MySprint({
             ? ` · ${day(sprint.dateStart)} – ${day(sprint.dateEnd)}`
             : ''}
         </span>
-        <Link href="/sprints" className="ml-auto text-xs text-accent hover:underline">
+        <Link href="/sprints" className="ml-auto text-xs text-accent-text hover:underline">
           {t('Вся доска')}
         </Link>
       </div>

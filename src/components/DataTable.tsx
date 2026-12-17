@@ -166,7 +166,7 @@ export function DataTable<T extends RowData>({
                           strokeWidth={1.7}
                           className={cn(
                             'h-3 w-3 shrink-0',
-                            sorted ? 'opacity-100' : 'opacity-30',
+                            sorted ? 'text-ink opacity-100' : 'text-ink-muted opacity-100',
                             sorted === 'desc' ? '-rotate-180' : '',
                           )}
                         />

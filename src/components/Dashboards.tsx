@@ -586,7 +586,7 @@ function Chart({ item, result, names, from, to: picked, onPick }: ChartProps) {
                 {/* Бледнеет только столбик: подпись с ним падала ниже AA по контрасту. */}
                 <div
                   className={cn(
-                    'w-full rounded-t-sm bg-accent transition-opacity group-hover:opacity-80',
+                    'w-full rounded-t-sm bg-accent-text transition-shadow group-hover:ring-2 group-hover:ring-ink-soft',
                     isPartial(item.by, point.key, from, to) && 'opacity-40',
                   )}
                   style={{

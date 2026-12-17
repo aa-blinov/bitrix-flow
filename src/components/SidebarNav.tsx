@@ -355,7 +355,7 @@ function NavLink({
               aria-hidden
               className={cn(
                 'absolute right-1 top-1 size-2 rounded-full',
-                alert ? 'bg-danger' : 'bg-ink-faint',
+                alert ? 'bg-danger-text' : 'bg-ink-muted',
               )}
             />
           ) : null}

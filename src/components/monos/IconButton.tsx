@@ -20,7 +20,7 @@ const VARIANTS: Record<IconButtonVariant, string> = {
 };
 
 const BASE =
-  'inline-flex items-center justify-center rounded-ui transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30 max-sm:h-11 max-sm:w-11 touch:h-11 touch:w-11';
+  'inline-flex items-center justify-center rounded-ui transition-colors duration-fast disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted disabled:hover:border-line disabled:hover:bg-transparent disabled:hover:text-ink-muted max-sm:h-11 max-sm:w-11 touch:h-11 touch:w-11';
 
 /** Кнопка без подписи. Имя всегда живёт в `label`, подсказка его повторяет. */
 export type IconButtonProps = Omit<React.ComponentProps<'button'>, 'href' | 'ref'> & {
@@ -65,14 +65,14 @@ export function IconButton({
     'aria-label': label,
     className: cn(
       bare
-        ? 'inline-flex items-center justify-center rounded-ui transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30'
+        ? 'inline-flex items-center justify-center rounded-ui transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted'
         : BASE,
       bare ? '' : SIZES[size] || SIZES.md,
       bare ? '' : VARIANTS[variant] || VARIANTS.outline,
       !bare && pressed
         ? 'bg-surface text-ink forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
         : '',
-      isLink && disabled ? 'cursor-not-allowed opacity-30' : '',
+      isLink && disabled ? 'cursor-not-allowed border-line text-ink-muted' : '',
       className,
     ),
     ...props,

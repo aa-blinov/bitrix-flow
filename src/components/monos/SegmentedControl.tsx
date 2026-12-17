@@ -67,7 +67,7 @@ export function SegmentedControl({
           className={cn(
             // flex-auto, а не flex-1: база по содержимому, иначе в непротянутом ряду
             // подпись обрезалась по краю выделенного сегмента.
-            'relative inline-flex h-full min-w-0 flex-auto items-center justify-center overflow-hidden rounded-ui whitespace-nowrap uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30',
+            'relative inline-flex h-full min-w-0 flex-auto items-center justify-center overflow-hidden rounded-ui whitespace-nowrap uppercase tracking-widest transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted',
             SIZES[size] || SIZES.md,
             current === option.value
               ? 'text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'

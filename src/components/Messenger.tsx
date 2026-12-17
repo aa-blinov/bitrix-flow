@@ -881,7 +881,11 @@ export default function Messenger() {
 
 // Свой статус в чатах Битрикса: его видят коллеги. Ставится тем же методом, что и в
 // самом Битриксе, поэтому совпадает с тем, что показывает портал.
-const STATUS_DOT = { online: 'bg-success', dnd: 'bg-danger', away: 'bg-warning' } as const;
+const STATUS_DOT = {
+  online: 'bg-success-text',
+  dnd: 'bg-danger-text',
+  away: 'bg-warning-text',
+} as const;
 type MyStatusValue = keyof typeof STATUS_DOT;
 const statusLabel = (status: MyStatusValue) =>
   status === 'dnd' ? t('Не беспокоить') : status === 'away' ? t('Отошёл') : t('В сети');

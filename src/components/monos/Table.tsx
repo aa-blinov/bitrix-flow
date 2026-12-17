@@ -216,7 +216,7 @@ export function Table({
                         aria-hidden="true"
                         className={cn(
                           'h-3 w-3 shrink-0',
-                          isSorted ? 'opacity-100' : 'opacity-30',
+                          isSorted ? 'text-ink opacity-100' : 'text-ink-muted opacity-100',
                           isSorted && activeSort?.direction === 'desc' ? '-rotate-180' : '',
                         )}
                       />

@@ -19,15 +19,15 @@ const PADDING: Record<ButtonSize, string> = {
 };
 
 const FILLED =
-  'border font-bold text-canvas active:scale-[0.98] disabled:active:scale-100 forced-colors:[forced-color-adjust:none] forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]';
+  'border font-bold text-canvas active:scale-[0.98] disabled:active:scale-100 disabled:border-line disabled:bg-surface disabled:text-ink-muted disabled:shadow-none disabled:hover:shadow-none forced-colors:[forced-color-adjust:none] forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]';
 const PLATE = 'border border-transparent hover:bg-surface active:bg-surface-2';
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: `${FILLED} border-ink bg-ink hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ui-ink)_18%,transparent)]`,
   secondary:
-    'border border-line-control font-normal text-ink hover:border-ink-faint hover:bg-surface active:bg-surface-2 forced-colors:border-[CanvasText]',
-  text: `font-bold text-ink ${PLATE}`,
-  quiet: `font-medium normal-case tracking-normal text-ink-soft hover:text-ink active:text-ink ${PLATE}`,
+    'border border-line-control font-normal text-ink hover:border-ink-faint hover:bg-surface active:bg-surface-2 disabled:border-line disabled:bg-transparent disabled:text-ink-muted disabled:hover:border-line disabled:hover:bg-transparent forced-colors:border-[CanvasText]',
+  text: `font-bold text-ink ${PLATE} disabled:text-ink-muted disabled:hover:bg-transparent`,
+  quiet: `font-medium normal-case tracking-normal text-ink-soft hover:text-ink active:text-ink ${PLATE} disabled:text-ink-muted disabled:hover:bg-transparent`,
   danger: `${FILLED} border-danger-text bg-danger-text hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ui-danger)_22%,transparent)]`,
 };
 
@@ -85,8 +85,8 @@ export function Button({
   const state = loading
     ? 'cursor-wait'
     : isLink && disabled
-      ? 'cursor-not-allowed opacity-30'
-      : 'disabled:cursor-not-allowed disabled:opacity-30';
+      ? 'cursor-not-allowed border-line bg-surface text-ink-muted'
+      : 'disabled:cursor-not-allowed';
   const guardClick = (event: React.MouseEvent) => {
     if (!loading && !(isLink && disabled)) return;
     event.preventDefault();

@@ -22,10 +22,10 @@ export type ProgressProps = {
 
 const TONES: Record<ProgressTone, string> = {
   neutral: 'bg-ink-muted',
-  accent: 'bg-accent',
-  danger: 'bg-danger',
-  warning: 'bg-warning',
-  success: 'bg-success',
+  accent: 'bg-accent-text',
+  danger: 'bg-danger-text',
+  warning: 'bg-warning-text',
+  success: 'bg-success-text',
 };
 
 const SIZES: Record<'sm' | 'md' | 'lg', string> = {

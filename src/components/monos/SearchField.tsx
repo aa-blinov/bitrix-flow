@@ -78,7 +78,7 @@ export function SearchField({
           }
         }}
         className={cn(
-          'w-full rounded-ui border border-line-control bg-surface text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint focus:border-ink-soft forced-colors:border-[CanvasText] disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-search-cancel-button]:hidden',
+          'w-full rounded-ui border border-line-control bg-surface text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint focus:border-ink-soft forced-colors:border-[CanvasText] disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted disabled:placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden',
           SIZES[size] || SIZES.md,
           'max-sm:h-11 max-sm:pr-11 max-sm:text-[16px] touch:h-11',
         )}

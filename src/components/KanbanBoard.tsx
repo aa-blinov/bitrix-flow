@@ -62,11 +62,11 @@ const toolbarPanel =
 // Точка стадии: цвет берём из ролей набора, а не из палитры Tailwind.
 function getStageDotColor(hex: string): string {
   const colors: Record<string, string> = {
-    '47d1e2': 'bg-info',
-    '75d900': 'bg-success',
-    ffab00: 'bg-warning',
-    ff5752: 'bg-danger',
-    '1eae43': 'bg-success',
+    '47d1e2': 'bg-info-text',
+    '75d900': 'bg-success-text',
+    ffab00: 'bg-warning-text',
+    ff5752: 'bg-danger-text',
+    '1eae43': 'bg-success-text',
   };
   return colors[hex?.toLowerCase()] || 'bg-ink-muted';
 }

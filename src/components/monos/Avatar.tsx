@@ -32,9 +32,9 @@ const STATUS_SIZES: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string> = {
 };
 
 const STATUSES: Record<AvatarStatus, string> = {
-  online: 'bg-success',
-  away: 'bg-warning',
-  busy: 'bg-danger',
+  online: 'bg-success-text',
+  away: 'bg-warning-text',
+  busy: 'bg-danger-text',
   offline: 'bg-ink-muted',
 };
 

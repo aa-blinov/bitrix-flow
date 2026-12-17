@@ -209,7 +209,7 @@ function PageButton({
       aria-label={label}
       aria-current={current ? 'page' : undefined}
       className={cn(
-        'inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-sm tabular-nums outline-none transition-colors duration-fast [-webkit-tap-highlight-color:transparent] touch:size-12 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-30',
+        'inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-sm tabular-nums outline-none transition-colors duration-fast [-webkit-tap-highlight-color:transparent] touch:size-12 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:text-ink-muted',
         current
           ? 'bg-surface-2 font-bold text-ink'
           : 'text-ink-soft hover:bg-surface active:bg-surface-2',
@@ -2209,7 +2209,7 @@ export default function TaskGrid({
           <svg
             className={cn(
               'h-3 w-3 shrink-0',
-              direction ? 'opacity-100' : 'opacity-30',
+              direction ? 'text-ink opacity-100' : 'text-ink-muted opacity-100',
               direction === 'desc' && '-rotate-180',
             )}
             viewBox="0 0 24 24"
@@ -2678,7 +2678,7 @@ export default function TaskGrid({
                       }
                       className={`max-w-full min-w-0 overflow-hidden p-4 ${
                         selectedTaskId === task.id ? 'bg-surface-2' : ''
-                      } ${contextTaskIds.has(task.id) ? 'opacity-60' : ''} ${
+                      } ${contextTaskIds.has(task.id) ? 'bg-surface' : ''} ${
                         task.status === 'done' ? 'text-ink-faint' : ''
                       }`}
                     >
@@ -2926,7 +2926,7 @@ export default function TaskGrid({
                           // перекрашивало всю таблицу (~200мс на событие).
                           className={`group/row [content-visibility:auto] [contain-intrinsic-size:auto_44px] hover:bg-surface ${
                             selectedTaskId === task.id ? 'bg-surface-2' : ''
-                          } ${contextTaskIds.has(task.id) ? 'opacity-60' : ''} ${
+                          } ${contextTaskIds.has(task.id) ? 'bg-surface' : ''} ${
                             task.status === 'done' ? 'text-ink-faint' : ''
                           }`}
                         >

@@ -77,7 +77,8 @@ const taskLabel = (count: number) => pluralRu(count, [t('задача'), t('за
 // Пустая ячейка — фон, а не карточка: десятки рамок с «—» забивали сетку, и
 // дни с задачами не выделялись.
 const FILLED_CELL = 'border-line bg-surface-2/50 hover:border-line-strong';
-const OVERDUE_CELL = 'border-danger/30 bg-danger/10 text-danger-text hover:border-danger/60';
+const OVERDUE_CELL =
+  'border-danger-text/40 bg-danger/10 text-danger-text hover:border-danger-text/70';
 
 function UserAvatar({ user }: { user: Bx24User }) {
   const [imageFailed, setImageFailed] = useState(false);
@@ -418,7 +419,7 @@ export default function TeamWorkload() {
       <div className="space-y-4 p-4 lg:p-6">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Card className="flex items-center gap-3">
-            <ClipboardList className="size-5 shrink-0 text-accent" strokeWidth={1.7} />
+            <ClipboardList className="size-5 shrink-0 text-accent-text" strokeWidth={1.7} />
             <div>
               <p className={FONT.metric}>{weekTotals.count}</p>
               <p className="text-sm text-ink-soft">
@@ -427,7 +428,7 @@ export default function TeamWorkload() {
             </div>
           </Card>
           <Card className="flex items-center gap-3">
-            <Clock3 className="size-5 shrink-0 text-accent" strokeWidth={1.7} />
+            <Clock3 className="size-5 shrink-0 text-accent-text" strokeWidth={1.7} />
             <div>
               <p className={FONT.metric}>{formatHours(weekTotals.hours)}</p>
               <p className="text-sm text-ink-soft">{t('план на этой неделе')}</p>
@@ -717,7 +718,7 @@ export default function TeamWorkload() {
               <button
                 key={`${entry.taskId}-${index}`}
                 type="button"
-                className="w-full rounded-ui border border-line p-3 text-left transition-colors duration-fast hover:bg-surface-2"
+                className="w-full rounded-ui border border-line-control p-3 text-left transition-colors duration-fast hover:bg-surface-2"
                 onClick={() => {
                   setSelectedActual(null);
                   setOpenTaskId(entry.taskId);

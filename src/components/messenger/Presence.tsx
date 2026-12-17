@@ -2,7 +2,11 @@ import { cn } from '@/lib/utils';
 import type { Presence } from '@/lib/messenger';
 import { t } from '@/lib/i18n';
 
-const COLOR = { online: 'bg-success', busy: 'bg-danger', away: 'bg-warning' } as const;
+const COLOR = {
+  online: 'bg-success-text',
+  busy: 'bg-danger-text',
+  away: 'bg-warning-text',
+} as const;
 const LABEL = {
   get online() {
     return t('В сети');

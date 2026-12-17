@@ -758,10 +758,13 @@ function SprintHistoryCard({
                   className="flex w-full items-center gap-2 rounded-ui px-2 py-1.5 text-left text-sm hover:bg-surface-2"
                 >
                   {task.done ? (
-                    <CircleCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                    <CircleCheck
+                      className="h-4 w-4 shrink-0 text-success-text"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <span
-                      className="h-4 w-4 shrink-0 rounded-full border border-line"
+                      className="h-4 w-4 shrink-0 rounded-full border border-line-control"
                       aria-hidden="true"
                     />
                   )}
@@ -935,8 +938,8 @@ function Capacity({
                     onClick={() => onSelect(selectedId === person.id ? null : person.id)}
                     className={`rounded-ui border bg-surface px-2.5 py-1.5 text-left text-xs ${
                       person.overloaded
-                        ? 'border-danger/40 bg-danger/10 text-danger-text'
-                        : 'border-line text-ink'
+                        ? 'border-danger-text/40 bg-danger/10 text-danger-text'
+                        : 'border-line-control text-ink'
                     } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
                   >
                     <Avatar

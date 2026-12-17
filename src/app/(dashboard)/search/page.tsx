@@ -42,8 +42,8 @@ function Highlight({ text, query }: { text: string; query: string }) {
 // Точка статуса: цвет здесь — сигнал, поэтому у каждого состояния своя роль
 // набора, а не «какой-нибудь синий».
 const STATUS_DOT: Record<string, string> = {
-  done: 'bg-success',
-  in_progress: 'bg-accent',
+  done: 'bg-success-text',
+  in_progress: 'bg-accent-text',
   testing: 'bg-warning',
   new: 'bg-ink-muted',
   deferred: 'bg-ink-faint',

@@ -100,7 +100,7 @@
    пока контраст не проходит. Характер палитр при этом сохраняется — меняется
    только читаемость. */
 [data-theme='catppuccin'][data-mode='dark'] {
-  --ui-ink-muted: #787d95;
+  --ui-ink-muted: #81879f;
 }
 [data-theme='catppuccin'][data-mode='light'] {
   --ui-ink-soft: #535660;
@@ -110,11 +110,11 @@
   --ui-warning-text: #983c07;
   --ui-success-text: #29651b;
   --ui-info-text: #1851c2;
-  --ui-ink-muted: #707280;
+  --ui-ink-muted: #646678;
 }
 [data-theme='dracula'][data-mode='dark'] {
   --ui-danger-text: #ff9b9b;
-  --ui-ink-muted: #8095d6;
+  --ui-ink-muted: #8ea1d9;
 }
 [data-theme='dracula'][data-mode='light'] {
   --ui-accent-text: #035f87;
@@ -122,6 +122,10 @@
   --ui-warning-text: #7c4f13;
   --ui-success-text: #3a6230;
   --ui-info-text: #035f87;
+  --ui-ink-muted: #6c664b;
+}
+[data-theme='github'][data-mode='dark'] {
+  --ui-ink-muted: #7d858f;
 }
 [data-theme='github'][data-mode='light'] {
   --ui-accent-text: #0965d2;
@@ -129,7 +133,7 @@
   --ui-warning-text: #b14800;
   --ui-success-text: #197934;
   --ui-info-text: #0965d2;
-  --ui-ink-muted: #818992;
+  --ui-ink-muted: #6a7179;
 }
 [data-theme='gruvbox'][data-mode='dark'] {
   --ui-ink-soft: #c9baa5;
@@ -139,7 +143,7 @@
   --ui-warning-text: #ffaa21;
   --ui-success-text: #c2c528;
   --ui-info-text: #9fc5b6;
-  --ui-ink-muted: #a69584;
+  --ui-ink-muted: #b1a18c;
 }
 [data-theme='gruvbox'][data-mode='light'] {
   /* Родной #fbf1c7 из набора заливал канвас сплошным жёлтым: насыщенность
@@ -152,7 +156,7 @@
   --ui-warning-text: #883b09;
   --ui-success-text: #55550e;
   --ui-info-text: #2f595b;
-  --ui-ink-muted: #766a5e;
+  --ui-ink-muted: #685e55;
 }
 [data-theme='nord'][data-mode='dark'] {
   --ui-ink-soft: #babfcd;
@@ -162,7 +166,7 @@
   --ui-warning-text: #ebad99;
   --ui-success-text: #abc893;
   --ui-info-text: #a2bfdc;
-  --ui-ink-muted: #8c9bb7;
+  --ui-ink-muted: #a4b0c6;
 }
 [data-theme='nord'][data-mode='light'] {
   --ui-accent-text: #496485;
@@ -170,7 +174,7 @@
   --ui-warning-text: #855748;
   --ui-success-text: #58664c;
   --ui-info-text: #496485;
-  --ui-ink-muted: #727e95;
+  --ui-ink-muted: #5e687c;
 }
 [data-theme='solarized'][data-mode='dark'] {
   --ui-ink: #a1b5b7;
@@ -181,7 +185,7 @@
   --ui-warning-text: #ff976b;
   --ui-success-text: #a7bc17;
   --ui-info-text: #58bafe;
-  --ui-ink-muted: #76949d;
+  --ui-ink-muted: #849fa5;
 }
 [data-theme='solarized'][data-mode='light'] {
   --ui-ink: #4c6067;
@@ -192,7 +196,7 @@
   --ui-warning-text: #a23c12;
   --ui-success-text: #566300;
   --ui-info-text: #1b6193;
-  --ui-ink-muted: #6e7878;
+  --ui-ink-muted: #5a6a6e;
 }
 
 /* System-режим появился в monos-ui 3.0. Держим те же поправки контраста,
@@ -206,7 +210,7 @@
     --ui-warning-text: #983c07;
     --ui-success-text: #29651b;
     --ui-info-text: #1851c2;
-    --ui-ink-muted: #707280;
+    --ui-ink-muted: #646678;
   }
   [data-theme='dracula'][data-mode='system'] {
     --ui-accent-text: #035f87;
@@ -214,6 +218,7 @@
     --ui-warning-text: #7c4f13;
     --ui-success-text: #3a6230;
     --ui-info-text: #035f87;
+    --ui-ink-muted: #6c664b;
   }
   [data-theme='github'][data-mode='system'] {
     --ui-accent-text: #0965d2;
@@ -221,7 +226,7 @@
     --ui-warning-text: #b14800;
     --ui-success-text: #197934;
     --ui-info-text: #0965d2;
-    --ui-ink-muted: #818992;
+    --ui-ink-muted: #6a7179;
   }
   [data-theme='gruvbox'][data-mode='system'] {
     --ui-bg: #f6efdd;
@@ -232,7 +237,7 @@
     --ui-warning-text: #883b09;
     --ui-success-text: #55550e;
     --ui-info-text: #2f595b;
-    --ui-ink-muted: #766a5e;
+    --ui-ink-muted: #685e55;
   }
   [data-theme='nord'][data-mode='system'] {
     --ui-accent-text: #496485;
@@ -240,7 +245,7 @@
     --ui-warning-text: #855648;
     --ui-success-text: #58664c;
     --ui-info-text: #496485;
-    --ui-ink-muted: #727e95;
+    --ui-ink-muted: #5e687c;
   }
   [data-theme='solarized'][data-mode='system'] {
     --ui-ink: #4c6067;
@@ -251,17 +256,20 @@
     --ui-warning-text: #a23c12;
     --ui-success-text: #566300;
     --ui-info-text: #1b6193;
-    --ui-ink-muted: #6e7878;
+    --ui-ink-muted: #5a6a6e;
   }
 }
 
 @media (prefers-color-scheme: dark) {
   [data-theme='catppuccin'][data-mode='system'] {
-    --ui-ink-muted: #787d95;
+    --ui-ink-muted: #81879f;
   }
   [data-theme='dracula'][data-mode='system'] {
     --ui-danger-text: #ff9b9b;
-    --ui-ink-muted: #8095d6;
+    --ui-ink-muted: #8ea1d9;
+  }
+  [data-theme='github'][data-mode='system'] {
+    --ui-ink-muted: #7d858f;
   }
   [data-theme='gruvbox'][data-mode='system'] {
     --ui-ink-soft: #c9baa5;
@@ -271,7 +279,7 @@
     --ui-warning-text: #ffaa21;
     --ui-success-text: #c2c528;
     --ui-info-text: #9fc5b6;
-    --ui-ink-muted: #a69584;
+    --ui-ink-muted: #b1a18c;
   }
   [data-theme='nord'][data-mode='system'] {
     --ui-ink-soft: #babfcd;
@@ -281,7 +289,7 @@
     --ui-warning-text: #ebad99;
     --ui-success-text: #abc893;
     --ui-info-text: #a2bfdc;
-    --ui-ink-muted: #8c9bb7;
+    --ui-ink-muted: #a4b0c6;
   }
   [data-theme='solarized'][data-mode='system'] {
     --ui-ink: #a1b5b7;
@@ -292,7 +300,7 @@
     --ui-warning-text: #ff976b;
     --ui-success-text: #a7bc17;
     --ui-info-text: #58bafe;
-    --ui-ink-muted: #76949d;
+    --ui-ink-muted: #849fa5;
   }
 }
 

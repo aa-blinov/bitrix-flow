@@ -164,7 +164,7 @@ export default function TaskQuickEdit({
               type="button"
               disabled={readOnly}
               onClick={() => setEditingTitle(true)}
-              className="min-w-0 truncate rounded-ui px-1 py-1 text-left text-sm text-ink hover:bg-surface hover:underline disabled:opacity-50"
+              className="min-w-0 truncate rounded-ui px-1 py-1 text-left text-sm text-ink hover:bg-surface hover:underline disabled:text-ink-muted"
             >
               {task.title}
             </button>

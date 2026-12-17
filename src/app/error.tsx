@@ -47,7 +47,7 @@ export default function Error({
         <div className="mt-5 flex justify-center gap-2">
           <button
             onClick={reset}
-            className="inline-flex h-11 items-center justify-center rounded-ui px-4 text-sm font-bold uppercase tracking-widest text-ink transition-opacity duration-fast hover:opacity-70"
+            className="inline-flex h-11 items-center justify-center rounded-ui px-4 text-sm font-bold uppercase tracking-widest text-ink transition-colors duration-fast hover:text-ink-soft"
           >
             {t('Повторить')}
           </button>

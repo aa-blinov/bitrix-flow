@@ -103,6 +103,17 @@ for (const [key, kitTokens] of kit) {
     }
   }
 
+  // Приглушённый текст и иконки тоже не должны проваливать AA на странице и карточке.
+  for (const role of ['ink-muted']) {
+    for (const [index, surface] of [surfaces[0], surfaces[1]].entries()) {
+      const value = contrast(hexToRgb(tokens[role]), surface);
+      if (value < TARGET) {
+        console.error(`${key}: ${role} на ${TEXT_ON[index]} — ${value.toFixed(2)}:1`);
+        failures += 1;
+      }
+    }
+  }
+
   for (const role of SIGNAL_ROLES) {
     const text = hexToRgb(tokens[`${role}-text`]);
     const tints = [

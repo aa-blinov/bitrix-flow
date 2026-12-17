@@ -299,7 +299,7 @@ export function SelectField({
         onClick={() => (open ? close() : openList())}
         onKeyDown={onTriggerKeyDown}
         className={cn(
-          'flex w-full items-center justify-between gap-2 text-left text-ink outline-none transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50',
+          'flex w-full items-center justify-between gap-2 text-left text-ink outline-none transition-colors duration-fast disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted disabled:hover:border-line',
           SIZES[size],
           'max-sm:h-11 touch:h-11',
           shape,
@@ -375,7 +375,7 @@ export function SelectField({
                   disabled={option.disabled}
                   onClick={() => choose(option)}
                   className={cn(
-                    'flex min-h-8 w-full items-center gap-2 rounded-ui px-2.5 text-left text-sm outline-none transition-colors duration-fast hover:bg-surface hover:text-ink focus:bg-surface focus:text-ink disabled:cursor-not-allowed disabled:opacity-30 max-sm:min-h-11',
+                    'flex min-h-8 w-full items-center gap-2 rounded-ui px-2.5 text-left text-sm outline-none transition-colors duration-fast hover:bg-surface hover:text-ink focus:bg-surface focus:text-ink disabled:cursor-not-allowed disabled:text-ink-muted max-sm:min-h-11',
                     chosen ? 'text-ink' : 'text-ink-soft',
                   )}
                 >

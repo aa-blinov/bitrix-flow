@@ -606,7 +606,7 @@ export default function ProjectPage() {
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h1 className="flex min-w-0 items-center gap-2 text-xl font-bold text-ink max-sm:text-lg">
-                <span className="shrink-0 rounded-ui bg-accent/10 p-2 text-accent max-sm:p-1.5">
+                <span className="shrink-0 rounded-ui bg-accent/10 p-2 text-accent-text max-sm:p-1.5">
                   <FolderKanban size={20} strokeWidth={1.7} />
                 </span>
                 <span className="truncate">{currentProject.name}</span>

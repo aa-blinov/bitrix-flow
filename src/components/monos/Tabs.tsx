@@ -109,7 +109,7 @@ export function Tabs({
 
   const tabClass = (item: TabItem) => {
     const base =
-      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 max-sm:tracking-normal touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-30';
+      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 max-sm:tracking-normal touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted';
     if (variant === 'pill') {
       return cn(
         'min-h-7 rounded-ui px-3 max-sm:px-2',

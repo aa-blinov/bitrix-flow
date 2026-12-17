@@ -44,7 +44,7 @@ export function Switch({
         onClick={toggle}
         className={cn(
           'group inline-flex min-h-6 items-center gap-2.5 text-left max-sm:min-h-11 touch:min-h-11',
-          disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+          disabled ? 'cursor-not-allowed' : 'cursor-pointer',
           className,
         )}
         {...props}
@@ -52,14 +52,18 @@ export function Switch({
         <span
           className={cn(
             'relative inline-flex h-5 w-9 shrink-0 items-center rounded-ui border border-line-control px-0.5 transition-colors duration-fast forced-colors:border-[CanvasText]',
-            value
-              ? 'justify-end border-ink bg-ink forced-colors:bg-[Highlight]'
-              : 'justify-start bg-surface-2',
+            disabled
+              ? 'justify-start border-line bg-surface'
+              : value
+                ? 'justify-end border-ink bg-ink forced-colors:bg-[Highlight]'
+                : 'justify-start bg-surface-2',
           )}
         >
           <span className="inline-block h-4 w-4 rounded-ui bg-canvas shadow-rest" />
         </span>
-        <span className="text-xs text-ink-soft transition-colors duration-fast group-hover:text-ink">
+        <span
+          className={`text-xs transition-colors duration-fast group-hover:text-ink ${disabled ? 'text-ink-muted' : 'text-ink-soft'}`}
+        >
           {children}
         </span>
       </button>

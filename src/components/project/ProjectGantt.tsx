@@ -166,7 +166,7 @@ export default function ProjectGantt({
               <div
                 role="group"
                 aria-label={t('Масштаб шкалы')}
-                className="flex items-center gap-0.5 rounded-ui border border-line bg-surface p-0.5"
+                className="flex items-center gap-0.5 rounded-ui border border-line-control bg-surface p-0.5"
               >
                 {(
                   [
@@ -296,7 +296,7 @@ export default function ProjectGantt({
                 <div
                   aria-hidden="true"
                   style={{ left: todayX }}
-                  className="absolute inset-y-0 w-px bg-accent"
+                  className="absolute inset-y-0 w-px bg-accent-text"
                 />
               )}
               <div className="relative flex h-12 flex-col border-b border-line">
@@ -374,12 +374,12 @@ export default function ProjectGantt({
                       >
                         <span
                           style={{ height: BAR_H }}
-                          className={`block w-full rounded-ui transition-opacity hover:opacity-80 ${
+                          className={`block w-full rounded-ui transition-shadow hover:ring-2 hover:ring-ink-soft ${
                             overdue
                               ? 'bg-danger-text'
                               : span.planned
-                                ? 'bg-accent'
-                                : 'border border-dashed border-line-strong bg-surface-2'
+                                ? 'bg-accent-text'
+                                : 'border border-dashed border-ink-muted bg-surface'
                           } ${linkFrom && linkFrom !== task.id ? 'ring-2 ring-ink' : ''}`}
                         />
                       </button>
