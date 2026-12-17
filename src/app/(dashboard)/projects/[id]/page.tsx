@@ -550,7 +550,9 @@ export default function ProjectPage() {
   }
 
   const createTaskAction = (
-    <QuickCreateTask defaultProjectId={projectId === NO_PROJECT_ID ? undefined : projectId} />
+    <div className="max-sm:hidden">
+      <QuickCreateTask defaultProjectId={projectId === NO_PROJECT_ID ? undefined : projectId} />
+    </div>
   );
   const viewTabs = (
     <div
@@ -603,11 +605,11 @@ export default function ProjectPage() {
         <div className="px-4 pb-4 max-sm:pb-2 lg:px-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="flex items-center gap-2 text-xl font-bold text-ink max-sm:text-lg">
-                <span className="rounded-ui bg-accent/10 p-2 text-accent max-sm:p-1.5">
+              <h1 className="flex min-w-0 items-center gap-2 text-xl font-bold text-ink max-sm:text-lg">
+                <span className="shrink-0 rounded-ui bg-accent/10 p-2 text-accent max-sm:p-1.5">
                   <FolderKanban size={20} strokeWidth={1.7} />
                 </span>
-                {currentProject.name}
+                <span className="truncate">{currentProject.name}</span>
                 {currentProject.isArchived && <Badge tone="neutral">{t('Архив')}</Badge>}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft max-sm:mt-1 max-sm:text-xs">
@@ -689,7 +691,7 @@ export default function ProjectPage() {
               </div>
             </div>
 
-            <div className="ml-auto flex shrink-0 items-center gap-4">
+            <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-4">
               <div className="hidden gap-4 text-sm md:flex">
                 <div className="text-center">
                   <p className="text-xs text-ink-faint">{t('План')}</p>
@@ -719,6 +721,12 @@ export default function ProjectPage() {
                     )}
                   </p>
                 </div>
+              </div>
+              <div className="sm:hidden">
+                <QuickCreateTask
+                  defaultProjectId={projectId === NO_PROJECT_ID ? undefined : projectId}
+                  iconOnlyOnMobile
+                />
               </div>
               {/* У псевдо-проекта нечего настраивать: это не сущность Bitrix */}
               <IconButton

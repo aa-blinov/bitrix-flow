@@ -216,10 +216,12 @@ export default function ProjectCalendar({
             <Button
               variant="secondary"
               size="sm"
+              className="max-sm:w-11 max-sm:px-0"
+              aria-label={t('Встреча')}
               icon={<Plus className="size-4" strokeWidth={1.7} />}
               onClick={() => setCreating(meetingDay())}
             >
-              {t('Встреча')}
+              <span className="max-sm:hidden">{t('Встреча')}</span>
             </Button>
             {createAction}
           </>

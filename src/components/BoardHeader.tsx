@@ -34,20 +34,18 @@ export default function BoardHeader({
   return (
     <header
       className={cn(
-        'sticky top-[var(--page-header-h,0px)] z-20 border-b border-line bg-canvas/95 backdrop-blur',
+        'relative z-20 border-b border-line bg-canvas/95 backdrop-blur lg:sticky lg:top-[var(--page-header-h,0px)]',
         className,
       )}
     >
-      <div className="space-y-2 px-4 py-3 lg:px-6">
+      <div className="space-y-1.5 px-4 py-2.5 lg:space-y-2 lg:px-6 lg:py-3">
         {(leading || actions) && (
           <div className="flex flex-wrap items-center gap-2">
             {leading && (
-              <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
-                {leading}
-              </div>
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{leading}</div>
             )}
             {actions && (
-              <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:w-full">
+              <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5">
                 {actions}
               </div>
             )}
@@ -56,7 +54,11 @@ export default function BoardHeader({
         {(search || filters) && (
           <div className="flex flex-wrap items-center gap-2">
             {search && <div className="min-w-0 flex-1 basis-64 max-sm:basis-full">{search}</div>}
-            {filters && <div className="flex min-w-0 flex-wrap items-center gap-2">{filters}</div>}
+            {filters && (
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-0.5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:shrink-0">
+                {filters}
+              </div>
+            )}
           </div>
         )}
         {meta && <div className="min-w-0 text-xs text-ink-soft">{meta}</div>}

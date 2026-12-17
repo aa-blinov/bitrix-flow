@@ -1049,44 +1049,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                 </Badge>
               )}
             </Button>
-          </>
-        }
-        actions={
-          <>
-            <div className={moreWrap}>
-              <RefreshButton
-                className={toolbarControl}
-                onRefresh={async () => {
-                  const refreshKey = boardKeyRef.current;
-                  bootstrapInFlight.current = null;
-                  stageRequestVersion.current += 1;
-                  const {
-                    loadTasks,
-                    loadStages,
-                    selectedProjectId: project,
-                  } = useKanbanStore.getState();
-                  await Promise.all([
-                    loadTasks(project ?? undefined),
-                    project ? loadStages(project) : Promise.resolve(),
-                  ]);
-                  if (useKanbanStore.getState().error) throw new Error('refresh failed');
-                  if (!project || useKanbanStore.getState().selectedProjectId !== project)
-                    return false;
-                  // Пока шло ручное обновление, фильтр мог смениться. Новый экран
-                  // уже запустил свою загрузку, старый callback её не должен отменять.
-                  if (boardKeyRef.current !== refreshKey) return false;
-                  const freshStages = useKanbanStore.getState().stages;
-                  const requestVersion = ++stageRequestVersion.current;
-                  const loaded = await loadBoardPages(
-                    requestVersion,
-                    freshStages.length ? freshStages : allStages,
-                  );
-                  if (boardKeyRef.current !== refreshKey) return false;
-                  if (!loaded) throw new Error('refresh failed');
-                  if (requestVersion === stageRequestVersion.current) setBoardReady(true);
-                }}
-              />
-            </div>
             {/* Сортировка, обновление и фаза на телефоне за одной кнопкой: четыре ряда
                 контролов отнимали у доски половину экрана. */}
             <Button
@@ -1099,24 +1061,64 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             >
               {t('Ещё')}
             </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className={`${toolbarControl} ${moreOpen ? '' : 'max-sm:hidden'}`}
-              onClick={() => setShowStageDialog(true)}
-              icon={<Plus size={14} strokeWidth={1.7} />}
-            >
-              {t('Фаза')}
-            </Button>
-            <Button
-              size="sm"
-              className={toolbarControl}
-              onClick={openAddDialog}
-              icon={<Plus size={14} strokeWidth={1.7} />}
-            >
-              {t('Новая задача')}
-            </Button>
           </>
+        }
+        actions={
+          isMobile === true && !moreOpen ? undefined : (
+            <>
+              <div className={moreWrap}>
+                <RefreshButton
+                  className={toolbarControl}
+                  onRefresh={async () => {
+                    const refreshKey = boardKeyRef.current;
+                    bootstrapInFlight.current = null;
+                    stageRequestVersion.current += 1;
+                    const {
+                      loadTasks,
+                      loadStages,
+                      selectedProjectId: project,
+                    } = useKanbanStore.getState();
+                    await Promise.all([
+                      loadTasks(project ?? undefined),
+                      project ? loadStages(project) : Promise.resolve(),
+                    ]);
+                    if (useKanbanStore.getState().error) throw new Error('refresh failed');
+                    if (!project || useKanbanStore.getState().selectedProjectId !== project)
+                      return false;
+                    // Пока шло ручное обновление, фильтр мог смениться. Новый экран
+                    // уже запустил свою загрузку, старый callback её не должен отменять.
+                    if (boardKeyRef.current !== refreshKey) return false;
+                    const freshStages = useKanbanStore.getState().stages;
+                    const requestVersion = ++stageRequestVersion.current;
+                    const loaded = await loadBoardPages(
+                      requestVersion,
+                      freshStages.length ? freshStages : allStages,
+                    );
+                    if (boardKeyRef.current !== refreshKey) return false;
+                    if (!loaded) throw new Error('refresh failed');
+                    if (requestVersion === stageRequestVersion.current) setBoardReady(true);
+                  }}
+                />
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                className={`${toolbarControl} ${moreOpen ? '' : 'max-sm:hidden'}`}
+                onClick={() => setShowStageDialog(true)}
+                icon={<Plus size={14} strokeWidth={1.7} />}
+              >
+                {t('Фаза')}
+              </Button>
+              <Button
+                size="sm"
+                className={`${toolbarControl} max-sm:hidden`}
+                onClick={openAddDialog}
+                icon={<Plus size={14} strokeWidth={1.7} />}
+              >
+                {t('Новая задача')}
+              </Button>
+            </>
+          )
         }
         panel={
           showFilters && isMobile === false ? (

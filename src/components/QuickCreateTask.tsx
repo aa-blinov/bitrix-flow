@@ -48,6 +48,8 @@ type Props = {
   skipDiscovery?: boolean;
   /** Подпись кнопки в шапке: по умолчанию «Новая задача». */
   label?: string;
+  /** На телефоне оставить только плюс, чтобы главная кнопка не съедала строку. */
+  iconOnlyOnMobile?: boolean;
 };
 
 export default function QuickCreateTask({
@@ -60,6 +62,7 @@ export default function QuickCreateTask({
   discoveryStatus,
   skipDiscovery = false,
   label,
+  iconOnlyOnMobile = false,
 }: Props) {
   const projects = useKanbanStore((state) => state.projects);
   const users = useKanbanStore((state) => state.users);
@@ -157,11 +160,14 @@ export default function QuickCreateTask({
       {!external && !hideButton && (
         <Button
           size="sm"
-          className={toolbarControl}
+          className={`${toolbarControl}${iconOnlyOnMobile ? ' max-sm:w-11 max-sm:px-0' : ''}`}
           icon={<Plus size={14} strokeWidth={1.7} />}
+          aria-label={label ?? t('Новая задача')}
           onClick={() => setOpen(true)}
         >
-          {label ?? t('Новая задача')}
+          <span className={iconOnlyOnMobile ? 'max-sm:hidden' : undefined}>
+            {label ?? t('Новая задача')}
+          </span>
         </Button>
       )}
 

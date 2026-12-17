@@ -2444,79 +2444,6 @@ export default function TaskGrid({
                   </Badge>
                 )}
               </Button>
-            </>
-          }
-          actions={
-            <>
-              <div className={moreWrap}>
-                {loadPage && (
-                  <RefreshButton
-                    onRefresh={refreshPage}
-                    busy={isServerPagePending}
-                    className={toolbarControl}
-                  />
-                )}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className={toolbarControl}
-                  disabled={blockPageActions}
-                  onClick={() => void exportCsv()}
-                  title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
-                  icon={<Download size={14} strokeWidth={1.7} />}
-                >
-                  <span className="hidden sm:inline">CSV</span>
-                </Button>
-                <Popover
-                  placement="bottom"
-                  trigger={
-                    <Button variant="secondary" size="sm" className={toolbarControl}>
-                      {t('Поля')}
-                    </Button>
-                  }
-                >
-                  <div className="w-full">
-                    <p className="px-1 py-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                      {t('Перетащите, чтобы изменить порядок')}
-                    </p>
-                    <DndContext
-                      sensors={sensors}
-                      collisionDetection={closestCenter}
-                      onDragEnd={({ active, over }) => {
-                        if (over && active.id !== over.id)
-                          reorderColumns(String(active.id), String(over.id));
-                      }}
-                    >
-                      <SortableContext
-                        items={orderedVisibleColumns}
-                        strategy={verticalListSortingStrategy}
-                      >
-                        {orderedVisibleColumns.map((column) => (
-                          <SortableVisibleColumn
-                            key={column}
-                            column={column}
-                            onToggle={toggleColumn}
-                          />
-                        ))}
-                      </SortableContext>
-                    </DndContext>
-                    {hiddenColumns.length > 0 && <Separator className="my-1" />}
-                    {hiddenColumns.map((column) => (
-                      <label
-                        key={column}
-                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-ui px-1 text-sm text-ink-soft hover:text-ink"
-                      >
-                        <Checkbox
-                          checked={false}
-                          onChange={(event) => toggleColumn(column, event.currentTarget.checked)}
-                          ariaLabel={COLUMN_LABELS[column]}
-                        />
-                        <span className="min-w-0 flex-1 truncate">{COLUMN_LABELS[column]}</span>
-                      </label>
-                    ))}
-                  </div>
-                </Popover>
-              </div>
               {/* На телефоне вид, обновление, CSV, поля, группировка и сортировка уходят за
                   одну кнопку: пять рядов контролов съедали треть первого экрана. */}
               <Button
@@ -2529,8 +2456,83 @@ export default function TaskGrid({
               >
                 {t('Ещё')}
               </Button>
-              {toolbarAction}
             </>
+          }
+          actions={
+            isMobile === true && !moreOpen ? undefined : (
+              <>
+                <div className={moreWrap}>
+                  {loadPage && (
+                    <RefreshButton
+                      onRefresh={refreshPage}
+                      busy={isServerPagePending}
+                      className={toolbarControl}
+                    />
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className={toolbarControl}
+                    disabled={blockPageActions}
+                    onClick={() => void exportCsv()}
+                    title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
+                    icon={<Download size={14} strokeWidth={1.7} />}
+                  >
+                    <span className="hidden sm:inline">CSV</span>
+                  </Button>
+                  <Popover
+                    placement="bottom"
+                    trigger={
+                      <Button variant="secondary" size="sm" className={toolbarControl}>
+                        {t('Поля')}
+                      </Button>
+                    }
+                  >
+                    <div className="w-full">
+                      <p className="px-1 py-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                        {t('Перетащите, чтобы изменить порядок')}
+                      </p>
+                      <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        onDragEnd={({ active, over }) => {
+                          if (over && active.id !== over.id)
+                            reorderColumns(String(active.id), String(over.id));
+                        }}
+                      >
+                        <SortableContext
+                          items={orderedVisibleColumns}
+                          strategy={verticalListSortingStrategy}
+                        >
+                          {orderedVisibleColumns.map((column) => (
+                            <SortableVisibleColumn
+                              key={column}
+                              column={column}
+                              onToggle={toggleColumn}
+                            />
+                          ))}
+                        </SortableContext>
+                      </DndContext>
+                      {hiddenColumns.length > 0 && <Separator className="my-1" />}
+                      {hiddenColumns.map((column) => (
+                        <label
+                          key={column}
+                          className="flex min-h-8 cursor-pointer items-center gap-2 rounded-ui px-1 text-sm text-ink-soft hover:text-ink"
+                        >
+                          <Checkbox
+                            checked={false}
+                            onChange={(event) => toggleColumn(column, event.currentTarget.checked)}
+                            ariaLabel={COLUMN_LABELS[column]}
+                          />
+                          <span className="min-w-0 flex-1 truncate">{COLUMN_LABELS[column]}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </Popover>
+                </div>
+                {toolbarAction}
+              </>
+            )
           }
           panel={
             showFilters ? (
