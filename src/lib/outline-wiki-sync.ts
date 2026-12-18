@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { Agent, request as httpsRequest } from 'node:https';
+import { gunzipSync } from 'node:zlib';
 import { getDb } from './mongo';
 import { getProtectedMemberId } from './portal';
 import {
@@ -63,6 +65,56 @@ const DEFAULT_API_URL = 'https://outline.eora.ru/api';
 const FETCH_TIMEOUT_MS = 30_000;
 const PAGE_LIMIT = 100;
 const MAX_COLLECTION_DOCS = 1000;
+
+// Node fetch в контейнере иногда зависает на больших ответах Outline; явный
+// IPv4 + gzip делает обмен предсказуемым. Таймаут общий на запрос, как у fetch.
+const outlineHttpFetch: OutlineFetch = (input, init) =>
+  new Promise((resolve, reject) => {
+    const url = new URL(typeof input === 'string' ? input : input.toString());
+    const body = typeof init?.body === 'string' ? init.body : '';
+    const headers: Record<string, string> = {};
+    for (const [key, value] of new Headers(init?.headers).entries()) headers[key] = value;
+    headers['Content-Length'] = String(Buffer.byteLength(body));
+    const req = httpsRequest(
+      url,
+      {
+        method: init?.method || 'POST',
+        agent: new Agent({ family: 4, keepAlive: false }),
+        headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+        res.on('end', () => {
+          try {
+            const raw = Buffer.concat(chunks);
+            const decoded =
+              res.headers['content-encoding'] === 'gzip'
+                ? gunzipSync(raw).toString('utf8')
+                : raw.toString('utf8');
+            const response = new Response(decoded, {
+              status: res.statusCode || 0,
+              headers: { 'Content-Type': 'application/json' },
+            });
+            resolve(response);
+          } catch (error) {
+            reject(error);
+          }
+        });
+        res.on('error', reject);
+      },
+    );
+    const timer = setTimeout(() => {
+      req.destroy(Object.assign(new Error('OUTLINE_TIMEOUT'), { name: 'TimeoutError' }));
+    }, FETCH_TIMEOUT_MS);
+    req.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    req.on('close', () => clearTimeout(timer));
+    init?.signal?.addEventListener('abort', () => req.destroy(init.signal?.reason), { once: true });
+    req.end(body);
+  });
 
 const splitIds = (value: string | undefined) => [
   ...new Set(
@@ -186,7 +238,7 @@ function flattenTree(items: OutlineTreeItem[] | undefined): string[] {
  */
 export async function fetchOutlineDocuments(
   config: OutlineSyncConfig,
-  fetchImpl: OutlineFetch = fetch,
+  fetchImpl: OutlineFetch = outlineHttpFetch,
 ): Promise<OutlineSyncDoc[]> {
   const docs = new Map<string, OutlineSyncDoc>();
   let order = 0;
@@ -278,7 +330,7 @@ export async function syncOutlineWiki(
   if (!config || (!config.docIds.length && !config.collectionIds.length)) {
     throw new Error('OUTLINE_SYNC_NOT_CONFIGURED');
   }
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? outlineHttpFetch;
   const docs = await fetchOutlineDocuments(config, fetchImpl);
   if (!docs.length) throw new Error('OUTLINE_SYNC_EMPTY');
 
