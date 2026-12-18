@@ -47,8 +47,10 @@ You need Node.js 24 and MongoDB 7: the same versions as in the Dockerfile and CI
 ## Features
 
 - **Sign-in via Bitrix24.** The OAuth app is installed on the portal, the portal token is
-  stored in MongoDB, and task events arrive at `/api/b24/handler`. Local accounts with
-  roles (first administrator from `AUTH_USERNAME`/`AUTH_PASSWORD`) are managed in the UI.
+  stored in MongoDB, and task events arrive at `/api/b24/handler`. Production sign-in goes
+  through Bitrix: the portal owner becomes an administrator and everyone else a regular
+  user. Accounts and roles are managed in the UI; `AUTH_USERNAME`/`AUTH_PASSWORD` remain for
+  the mock mode.
 - **Task mirror.** Lists and cards read from MongoDB instead of calling Bitrix REST on every
   request; the portal stays the source of truth.
 - **Projects and boards.** Kanban, list, deadlines, calendar, Gantt and feed views; project
@@ -82,10 +84,11 @@ You need Node.js 24 and MongoDB 7: the same versions as in the Dockerfile and CI
 - **Wiki.** Two Bitrix Knowledge Base 2.0 documents rendered as markdown with headings,
   anchors, table of contents and tables, plus an in-app hierarchy editor (create, edit,
   move articles) on top of them.
-- **Personal notifications and push.** The bell and the notifications page default to your
-  own tasks (participants and mentions); a "whole portal" scope is one checkbox away.
-  Live updates arrive over SSE, closed-tab delivery uses Web Push (VAPID), and a weekly
-  digest can go to a Bitrix chat, Telegram, a webhook or email.
+- **Personal notifications.** The bell and the notifications page default to your own tasks
+  (participants and mentions); a "whole portal" scope is one checkbox away. A separate
+  "Bitrix24" source shows portal reminders. Live updates arrive over SSE while a tab is
+  open; closed-tab Web Push is currently disabled. A weekly digest can go to a Bitrix chat,
+  Telegram, a webhook or email.
 - **Search and keyboard.** Global search across projects, `Ctrl/Cmd+K` command palette,
   quick create, `j`/`k` navigation through cards and `g` then `h`/`t`/`m`/`w`/`s`
   go-to shortcuts.
@@ -155,9 +158,9 @@ Values come from `.env.local`. The template lives in [.env.example](.env.example
 | `MONGO_PASSWORD`                                         | none                                      | Root password.                                                                                                           |
 | `MONGO_APP_USERNAME`                                     | `bitrix_app`                              | App user in MongoDB. Compose refuses to start without it.                                                                |
 | `MONGO_APP_PASSWORD`                                     | none                                      | App user password.                                                                                                       |
-| `AUTH_USERNAME`                                          | `admin`                                   | First administrator login; accounts are then managed in the Accounts section.                                            |
-| `AUTH_PASSWORD`                                          | none                                      | First administrator password; changed in the app after the first sign-in.                                                |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | none                                      | Web Push keys (`npx web-push generate-vapid-keys`); without them notifications only reach an open tab.                   |
+| `AUTH_USERNAME`                                          | `admin`                                   | First administrator login in mock mode; in production the portal owner becomes admin on Bitrix OAuth sign-in.            |
+| `AUTH_PASSWORD`                                          | none                                      | First administrator password in mock mode; production sign-in uses Bitrix24 OAuth only.                                  |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | none                                      | Reserved in the template; active Web Push delivery is disabled, notifications arrive over SSE.                           |
 | `AUTH_SESSION_SECRET`                                    | none                                      | HMAC key for the session cookie signature.                                                                               |
 | `DUCKDNS_TOKEN`                                          | none                                      | DuckDNS token for the Caddy TLS certificate.                                                                             |
 | `SENTRY_DSN`                                             | empty                                     | Sentry DSN. Without it error reporting is off.                                                                           |
@@ -173,6 +176,7 @@ Values come from `.env.local`. The template lives in [.env.example](.env.example
 | `SMTP_URL`, `DIGEST_EMAIL_TO`, `DIGEST_EMAIL_FROM`       | empty                                     | Email digest: `smtps://user:pass@host:465`, recipients and sender.                                                       |
 | `HOURS_EXCLUDED_USER_IDS`                                | empty                                     | Comma-separated service accounts whose time logs are excluded from hour analytics. The UI setting overrides it.          |
 | `WIKI_PRODUCT_DOC_ID`, `WIKI_TECH_DOC_ID`                | none                                      | Bitrix Knowledge Base 2.0 document IDs behind the Wiki section.                                                          |
+| `RND_LEAD_USER_ID`                                       | `35` in `docker-compose.yml`              | R&D lead: default acceptor, initiator of technology tasks and assignee of the brief form.                                |
 | `TEST_MONGO_URL`                                         | `mongodb://127.0.0.1:27018`               | UI-test database.                                                                                                        |
 | `SCREENSHOT_PORT`                                        | `3112`                                    | Port of the build used for screenshots.                                                                                  |
 
@@ -192,26 +196,30 @@ task_mirror      -> /api/tasks/all   -> React
 events_stream    -> /api/events (SSE) -> React
 ```
 
-1. **OAuth.** `/api/oauth/start` creates state and redirects to Bitrix24. `/api/oauth`
-   accepts the callback or a marketplace install, exchanges the code for tokens and stores
-   them in `user_tokens`. The app then subscribes to `OnTaskAdd`, `OnTaskUpdate`,
-   `OnTaskDelete` and `OnTaskCommentAdd`.
-2. **Session.** `/api/auth/login` checks a local account from `app_users` (the first
-   administrator is created from `AUTH_USERNAME` and `AUTH_PASSWORD`), issues a signed
-   HttpOnly cookie for 8 hours and stores the session hash in MongoDB. `src/proxy.ts`
-   closes everything except sign-in, install, OAuth, the event handler and `/api/health`.
+1. **OAuth.** `/api/oauth` without `code` creates `state` and redirects to Bitrix24; the
+   callback or a marketplace install exchanges the code for tokens, stores the personal
+   token in `person_tokens` and, on a clean install, makes the first token the portal token
+   in `user_tokens`. The app then subscribes to `OnTaskAdd`, `OnTaskUpdate`, `OnTaskDelete`
+   and `OnTaskCommentAdd`.
+2. **Session.** Production sign-in goes through Bitrix24 OAuth: the portal owner gets the
+   `admin` role and everyone else `user`. Password `/api/auth/login` remains for
+   `MOCK_B24=1` and local bootstrap (`AUTH_USERNAME`/`AUTH_PASSWORD`). A successful sign-in
+   issues a signed HttpOnly cookie for 8 hours and stores the session hash in MongoDB.
+   `src/proxy.ts` closes everything except sign-in, install, OAuth, the event handler,
+   health and public PWA files.
 3. **Mirror.** A background sync started from `src/instrumentation.ts` polls every 60
    seconds for tasks changed since the last pass and folds them into `task_mirror`.
    Every 10 minutes it reconciles the full task set and deletes tasks that no longer
    exist in Bitrix. A separate poller reads messenger events (one reader per portal
    token) and sleeps while no tab is open.
-4. **Events.** The handler verifies `application_token`, writes a notification addressed
-   to the task participants (responsible, creator, co-executors, watchers and users
-   mentioned via `[USER=id]`) plus an `events_stream` record, marks summaries stale and
-   queues a point mirror update. Bitrix24 gets its response before that work runs.
+4. **Events.** The handler verifies `application_token`, marks summaries stale, queues a
+   point mirror update and answers immediately. In `after()` it enriches the event with the
+   task participants (responsible, creator, co-executors, watchers and users mentioned via
+   `[USER=id]`), writes a notification and an `events_stream` record, and then refreshes the
+   mirror.
 5. **Reading.** `/api/tasks/all` assembles lists from `task_mirror` and `tasks` with a
    MongoDB aggregation, with server-side filters, sorting and grouping. `/api/events`
-   serves the SSE stream from `events_stream`.
+   serves the SSE stream from `events_stream` with a `forMe` flag for the personal bell.
 
 Workflow state (discovery statuses, DoR confirmations, sprint and release membership,
 task sizes) lives in ordinary Bitrix task tags and service tasks in hidden groups, so
@@ -268,7 +276,8 @@ npm run check:bundle-size # gzip budget of client chunks
 npm run screenshots     # recapture README pictures
 ```
 
-GitHub Actions runs these checks on pull requests and on pushes to `main`.
+GitHub Actions runs these checks on pull requests and on pushes to `main`; after a green
+run on `main`, the `Deploy production` job deploys the commit to the host automatically.
 
 ### UI tests
 
@@ -304,9 +313,11 @@ The checks live in `tests/ui.spec.ts` and run in the same pass as the screenshot
 ./scripts/deploy.sh 0.3.0      # release = version (Sentry release name)
 ```
 
-The script builds the image, restarts `app` and waits until the container is `healthy`
-and `/api/health` answers `ok`. If the app does not come up, it rolls back to the
-previous image (kept as `bitrix-kanban-app:previous`) and exits with an error.
+Auto-deploy calls the same script on the host with the commit SHA after green `quality`,
+`ui` and `secrets` jobs; manual runs work as before. The script builds the image, restarts
+`app` and waits until the container is `healthy` and `/api/health` answers `ok`; a successful
+release is appended to `backups/.releases`. If the app does not come up, it rolls back to
+the previous image (kept as `bitrix-kanban-app:previous`) and exits with an error.
 Rollback can be verified without a real failure: `DEPLOY_FORCE_FAIL=1 ./scripts/deploy.sh`.
 A plain `docker compose --env-file .env.local up -d --build` also works, but without the
 health check and rollback.
