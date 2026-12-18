@@ -133,6 +133,8 @@ async function outlineRequestBody<T>(
     headers: {
       Authorization: `Bearer ${config.token}`,
       'Content-Type': 'application/json',
+      // Сжатый ответ проходит через сеть контейнера без зависания на больших статьях.
+      'Accept-Encoding': 'gzip',
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
