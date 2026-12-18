@@ -105,6 +105,10 @@ for (const dbName of dbNames) {
     'events_stream',
     'cache',
     'workload_time_task',
+    // Агрегат и статус факта времени не пересобирались и оставались от прошлого
+    // локального прогона: мобильный эталон нагрузки ловил чужую отметку «Данные на».
+    'workload_time_aggregate',
+    'workload_time_status',
     'project_status',
     'project_status_history',
     'project_class_periods',
