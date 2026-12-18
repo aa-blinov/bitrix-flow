@@ -235,6 +235,10 @@ R&D остаётся статусом `discovery:rnd`, но живёт в отд
 
 Markdown рендерится через `react-markdown` и `remark-gfm`, без `dangerouslySetInnerHTML`. Заголовки получают устойчивые якоря и оглавление, таблицы остаются таблицами, сырой HTML не исполняется, ссылки проходят через `safeHref`.
 
+### Синхронизация статей Outline
+
+`src/lib/outline-wiki-sync.ts` тянет выбранные статьи из Outline API (`documents.info`, `documents.list` и дерево `collections.documents`) и переносит их в базу знаний Bitrix24 через `note.document.add/update/move` (`OUTLINE_API_TOKEN`, `OUTLINE_WIKI_SYNC_DOC_IDS`, `OUTLINE_WIKI_SYNC_COLLECTION_IDS`, `OUTLINE_WIKI_SYNC_PARENT_ID`). Направление одностороннее: источник правды — Outline, статьи в Bitrix обновляются по сохранённой в `wiki_outline_links` связи `outline_id ↔ bitrix_id`. Неизменившиеся статьи не пишутся повторно, перемещения и обновления идут отдельными вызовами с инвалидацией кэша `wiki`. Удалённые в Outline статьи в Bitrix автоматически не удаляются. Синхронизацию можно запустить вручную админским `POST /api/wiki/sync` или включить фоном через `OUTLINE_WIKI_SYNC_INTERVAL_MIN`; при старте процесс поднимает планировщик из `instrumentation.ts`.
+
 ## Релизы
 
 Релиз это обычная служебная задача Bitrix в скрытой группе `BitrixFlow: Релизы` с тегом

@@ -134,6 +134,11 @@ docker compose --env-file .env.local up -d --build
   через `react-markdown` и `remark-gfm`: есть заголовки, якоря, оглавление и таблицы, сырой HTML не исполняется.
   Редактор создаёт, обновляет и перемещает статьи через `note.document.add/update/move` личным токеном
   человека (`asUser`, `overwrite=false`), корневые документы не перемещаются, кэш `<memberId>:wiki:` инвалидируется.
+  Статьи из Outline синхронизирует `src/lib/outline-wiki-sync.ts` через `OUTLINE_API_TOKEN` и
+  `OUTLINE_WIKI_SYNC_*`; связь `outline_id ↔ bitrix_id` живёт в `wiki_outline_links`, дерево
+  каждого раздела строится только от его корневого документа. Ручной запуск — `POST /api/wiki/sync`
+  (только администратор), фон — `OUTLINE_WIKI_SYNC_INTERVAL_MIN`, удалённые в Outline статьи в
+  Bitrix автоматически не удаляются.
 - **Состояние входа для UI-тестов не хранит кэш приложения.** `auth.setup.ts` оставляет в
   `state-N.json` только куки и `bitrix_member_id`: кэш `bitrix-kanban-cache` со стадиями проекта
   главная страница записывает за разное время, и тесты то стартовали с готовыми стадиями (в

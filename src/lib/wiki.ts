@@ -165,8 +165,14 @@ async function fetchTree(memberId: string, kind: WikiKind): Promise<WikiTreeNode
     list.sort(compare);
     for (const node of list) sortTree(node.children);
   };
-  sortTree(roots);
-  return roots;
+  void roots;
+  // Дерево раздела — только корневой документ и его потомки. В одной коллекции
+  // Bitrix могут лежать оба корня (продуктовый и технический): без этого оба
+  // дерева показывали весь набор статей, включая чужие разделы.
+  const rootNode = nodes.get(root.id);
+  if (!rootNode) return [{ ...root, children: [] }];
+  sortTree([rootNode]);
+  return [rootNode];
 }
 
 export function loadWikiDocument(

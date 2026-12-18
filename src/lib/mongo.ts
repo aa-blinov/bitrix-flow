@@ -113,6 +113,7 @@ async function setupIndexes(database: Db) {
     ['task_sync_jobs', { failed_at: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 }],
     ['deadline_changes', { member_id: 1, messageId: 1 }, { unique: true }],
     ['deadline_changes', { member_id: 1, at: 1 }],
+    ['wiki_outline_links', { member_id: 1, outline_id: 1 }, { unique: true }],
   ];
   for (const [collection, key, options] of specs) {
     try {

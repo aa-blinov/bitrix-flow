@@ -17,6 +17,8 @@ export async function register() {
   startMessengerEvents();
   const { startDigest } = await import('./lib/digest');
   startDigest();
+  const { startOutlineWikiSyncScheduler } = await import('./lib/outline-wiki-sync');
+  startOutlineWikiSyncScheduler();
 }
 
 // Next вызывает этот хук на каждую необработанную ошибку серверного рендера и
