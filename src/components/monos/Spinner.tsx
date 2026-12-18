@@ -30,7 +30,12 @@ export function Spinner({
       aria-label={label || undefined}
       aria-hidden={label ? undefined : 'true'}
     >
-      <svg className="animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <svg
+        className="animate-spin motion-reduce:animate-none"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
         <circle
           cx="12"
           cy="12"

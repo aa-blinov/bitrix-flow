@@ -34,9 +34,11 @@ export function Card({
 }: CardProps) {
   const classes = cn(
     'relative block rounded-ui border bg-surface text-ink shadow-rest',
-    selected ? 'border-ink-soft' : 'border-line',
+    selected ? 'border-accent-text' : 'border-line',
     interactive
-      ? 'cursor-pointer transition duration-fast hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift motion-reduce:hover:translate-y-0'
+      ? `cursor-pointer transition duration-fast hover:-translate-y-0.5 ${
+          selected ? 'hover:border-accent-text' : 'hover:border-line-strong'
+        } hover:shadow-lift motion-reduce:hover:translate-y-0`
       : '',
     PADDINGS[padding],
     className,

@@ -76,9 +76,9 @@ export function RadioGroup({
               checked={current === option.value}
               disabled={disabled || option.disabled}
               onChange={() => choose(option)}
-              className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-full border border-line-control bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink forced-colors:border-[CanvasText] forced-colors:checked:bg-[Highlight] disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:checked:border-ink-muted disabled:checked:bg-ink-muted"
+              className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-full border border-line-control bg-canvas transition-colors duration-fast checked:border-accent-text checked:bg-accent-text forced-colors:border-[CanvasText] forced-colors:checked:border-[Highlight] forced-colors:checked:bg-[Highlight] disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:checked:border-ink-muted disabled:checked:bg-ink-muted"
             />
-            <span className="pointer-events-none absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-canvas opacity-0 peer-checked:opacity-100" />
+            <span className="pointer-events-none absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-canvas opacity-0 peer-checked:opacity-100 forced-colors:bg-[HighlightText]" />
           </span>
           <span className="min-w-0">
             <span

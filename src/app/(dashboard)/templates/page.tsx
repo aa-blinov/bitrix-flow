@@ -384,8 +384,8 @@ function TemplateDialog({
                   }
                   className={`min-w-10 rounded-ui border px-2 py-1 text-sm ${
                     on
-                      ? 'border-ink bg-ink text-canvas'
-                      : 'border-line text-ink-soft hover:text-ink'
+                      ? 'border-[color-mix(in_srgb,var(--ui-accent)_45%,transparent)] bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink'
+                      : 'border-line text-ink-soft hover:border-line-control hover:text-ink'
                   }`}
                 >
                   {label}

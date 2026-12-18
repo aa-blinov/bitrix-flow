@@ -180,10 +180,10 @@ export default function ProjectGantt({
                     type="button"
                     aria-pressed={scale === value}
                     onClick={() => setScale(value)}
-                    className={`rounded-ui px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
+                    className={`rounded-[calc(var(--ui-radius)-2px)] px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
                       scale === value
-                        ? 'bg-ink text-canvas'
-                        : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
+                        ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_45%,transparent)]'
+                        : 'text-ink-soft hover:bg-surface hover:text-ink'
                     }`}
                   >
                     {label}

@@ -45,13 +45,13 @@ export function TextField({
     variant === 'boxed'
       ? `rounded-ui border bg-surface px-3 ${
           error
-            ? 'border-danger focus:border-danger'
-            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
+            ? 'border-danger focus:border-danger focus:shadow-[0_0_0_1px_var(--ui-danger)]'
+            : 'border-line-control focus:border-ink focus:shadow-[0_0_0_1px_var(--ui-ink)] forced-colors:border-[CanvasText]'
         }`
       : `border-b bg-transparent px-1 ${
           error
-            ? 'border-danger focus:border-danger'
-            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
+            ? 'border-danger focus:border-danger focus:shadow-[0_1px_0_0_var(--ui-danger)]'
+            : 'border-line-control focus:border-ink focus:shadow-[0_1px_0_0_var(--ui-ink)] forced-colors:border-[CanvasText]'
         }`;
 
   return (

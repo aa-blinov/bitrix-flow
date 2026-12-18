@@ -41,6 +41,15 @@
   --color-success-text: var(--ui-success-text);
   --color-info-text: var(--ui-info-text);
   --color-scrim: var(--ui-scrim);
+  --color-media: var(--ui-media);
+  --color-focus: var(--ui-focus);
+  --color-selection: var(--ui-selection);
+  --color-chart-1: var(--ui-chart-1);
+  --color-chart-2: var(--ui-chart-2);
+  --color-chart-3: var(--ui-chart-3);
+  --color-chart-4: var(--ui-chart-4);
+  --color-chart-5: var(--ui-chart-5);
+  --color-chart-6: var(--ui-chart-6);
 
   /* Один радиус на всё. */
   --radius-ui: var(--ui-radius);
@@ -91,216 +100,171 @@
   --z-index-tooltip: var(--ui-z-tooltip);
 }
 
-/* Доступность палитр.
-   В наборе приглушённые роли и сигнальные тексты подобраны на глаз: в
-   грувбоксе, например, `ink-soft` на приподнятой поверхности даёт 3.65:1, а
-   требование WCAG AA — 4.5:1. Приложение держит эту планку (её проверяет
-   axe-core в UI-тестах), поэтому ниже те же роли подкручены по каждой палитре
-   и режиму: значение сдвинуто к чёрному в светлой теме и к белому в тёмной,
-   пока контраст не проходит. Характер палитр при этом сохраняется — меняется
-   только читаемость. */
-[data-theme='catppuccin'][data-mode='dark'] {
-  --ui-ink-muted: #81879f;
-}
+/* Доступность палитр: значения набора чуть подтянуты, чтобы текст,
+   статусные слова и приглушённые роли держали AA на странице, карточке
+   и выбранной поверхности во всех двенадцати темах. */
 [data-theme='catppuccin'][data-mode='light'] {
-  --ui-ink-soft: #535660;
-  --ui-ink-faint: #535660;
-  --ui-accent-text: #1851c2;
-  --ui-danger-text: #b10d30;
-  --ui-warning-text: #983c07;
-  --ui-success-text: #29651b;
-  --ui-info-text: #1851c2;
-  --ui-ink-muted: #646678;
+  --ui-ink-faint: #575a6e;
+  --ui-ink-muted: #626578;
+  --ui-accent-text: #1953c7;
+  --ui-danger-text: #b70d31;
 }
-[data-theme='dracula'][data-mode='dark'] {
-  --ui-danger-text: #ff9b9b;
-  --ui-ink-muted: #8ea1d9;
+[data-theme='catppuccin'][data-mode='dark'] {
+  --ui-ink-faint: #9ca1b8;
+  --ui-ink-muted: #8d91a3;
 }
 [data-theme='dracula'][data-mode='light'] {
-  --ui-accent-text: #035f87;
-  --ui-danger-text: #a32e22;
-  --ui-warning-text: #7c4f13;
-  --ui-success-text: #3a6230;
-  --ui-info-text: #035f87;
-  --ui-ink-muted: #6c664b;
+  --ui-danger-text: #af3125;
 }
-[data-theme='github'][data-mode='dark'] {
-  --ui-ink-muted: #7d858f;
+[data-theme='dracula'][data-mode='dark'] {
+  --ui-ink-muted: #96a0c2;
+  --ui-danger-text: #ff9797;
+  --ui-info-text: #c8a4fa;
 }
 [data-theme='github'][data-mode='light'] {
-  --ui-accent-text: #0965d2;
-  --ui-danger-text: #c9212d;
-  --ui-warning-text: #b14800;
-  --ui-success-text: #197934;
-  --ui-info-text: #0965d2;
-  --ui-ink-muted: #6a7179;
+  --ui-ink-faint: #5f656f;
+  --ui-ink-muted: #656e79;
+  --ui-accent-text: #0860c7;
+  --ui-danger-text: #c01f2b;
+  --ui-warning-text: #a94400;
+  --ui-success-text: #187433;
 }
-[data-theme='gruvbox'][data-mode='dark'] {
-  --ui-ink-soft: #c9baa5;
-  --ui-ink-faint: #c9baa5;
-  --ui-accent-text: #9fc5b6;
-  --ui-danger-text: #ffa490;
-  --ui-warning-text: #ffaa21;
-  --ui-success-text: #c2c528;
-  --ui-info-text: #9fc5b6;
-  --ui-ink-muted: #b1a18c;
+[data-theme='github'][data-mode='dark'] {
+  --ui-ink-faint: #8c959f;
+  --ui-ink-muted: #808893;
+  --ui-danger-text: #f9615a;
+  --ui-info-text: #aa7bf7;
 }
 [data-theme='gruvbox'][data-mode='light'] {
-  /* Родной #fbf1c7 из набора заливал канвас сплошным жёлтым: насыщенность
-     снижена в пользу читаемости, характер палитры держит поверхность. */
-  --ui-bg: #f6efdd;
-  --ui-ink-soft: #5b5149;
-  --ui-ink-faint: #5b5149;
-  --ui-accent-text: #2f595b;
+  --ui-ink-soft: #564c44;
+  --ui-ink-faint: #5a5049;
+  --ui-ink-muted: #695e53;
+  --ui-accent-text: #2e585a;
   --ui-danger-text: #a01c17;
   --ui-warning-text: #883b09;
-  --ui-success-text: #55550e;
-  --ui-info-text: #2f595b;
-  --ui-ink-muted: #685e55;
+  --ui-success-text: #54540f;
 }
-[data-theme='nord'][data-mode='dark'] {
-  --ui-ink-soft: #babfcd;
-  --ui-ink-faint: #babfcd;
-  --ui-accent-text: #a2bfdc;
-  --ui-danger-text: #e9acb1;
-  --ui-warning-text: #ebad99;
-  --ui-success-text: #abc893;
-  --ui-info-text: #a2bfdc;
-  --ui-ink-muted: #a4b0c6;
+[data-theme='gruvbox'][data-mode='dark'] {
+  --ui-ink-soft: #c7baa4;
+  --ui-ink-faint: #bfb5a5;
+  --ui-ink-muted: #aca196;
+  --ui-accent-text: #a2bcb2;
+  --ui-danger-text: #fd9c90;
+  --ui-warning-text: #fea054;
+  --ui-success-text: #babd28;
+  --ui-info-text: #92c382;
 }
 [data-theme='nord'][data-mode='light'] {
-  --ui-accent-text: #496485;
-  --ui-danger-text: #954b53;
-  --ui-warning-text: #855748;
-  --ui-success-text: #58664c;
-  --ui-info-text: #496485;
-  --ui-ink-muted: #5e687c;
+  --ui-ink-faint: #525c71;
+  --ui-ink-muted: #58647b;
+  --ui-accent-text: #455d7d;
+  --ui-danger-text: #8b474d;
+  --ui-success-text: #526046;
 }
-[data-theme='solarized'][data-mode='dark'] {
-  --ui-ink: #a1b5b7;
-  --ui-ink-soft: #a3b4b8;
-  --ui-ink-faint: #a3b4b8;
-  --ui-accent-text: #58bafe;
-  --ui-danger-text: #ff9592;
-  --ui-warning-text: #ff976b;
-  --ui-success-text: #a7bc17;
-  --ui-info-text: #58bafe;
-  --ui-ink-muted: #849fa5;
+[data-theme='nord'][data-mode='dark'] {
+  --ui-ink-faint: #bdc1cc;
+  --ui-ink-muted: #a6afc0;
+  --ui-accent-text: #afc4d7;
+  --ui-danger-text: #e2b7bb;
+  --ui-warning-text: #e3b8aa;
+  --ui-success-text: #b2c89e;
+  --ui-info-text: #d2bacd;
 }
 [data-theme='solarized'][data-mode='light'] {
-  --ui-ink: #4c6067;
-  --ui-ink-soft: #4f6066;
-  --ui-ink-faint: #4f6066;
-  --ui-accent-text: #1b6193;
-  --ui-danger-text: #b02826;
-  --ui-warning-text: #a23c12;
-  --ui-success-text: #566300;
-  --ui-info-text: #1b6193;
-  --ui-ink-muted: #5a6a6e;
+  --ui-ink-faint: #4f5f66;
+  --ui-ink-muted: #5c6a6a;
+  --ui-warning-text: #a13c12;
 }
-
-/* System-режим появился в monos-ui 3.0. Держим те же поправки контраста,
-   что и для явных light/dark, включая обе ветки prefers-color-scheme. */
+[data-theme='solarized'][data-mode='dark'] {
+  --ui-ink-faint: #a1afb2;
+  --ui-ink-muted: #869da4;
+  --ui-accent-text: #71b3e1;
+  --ui-warning-text: #e29b7e;
+  --ui-success-text: #a6b542;
+  --ui-info-text: #a5a8da;
+}
 @media (prefers-color-scheme: light) {
   [data-theme='catppuccin'][data-mode='system'] {
-    --ui-ink-soft: #535660;
-    --ui-ink-faint: #535660;
-    --ui-accent-text: #1851c2;
-    --ui-danger-text: #b10d30;
-    --ui-warning-text: #983c07;
-    --ui-success-text: #29651b;
-    --ui-info-text: #1851c2;
-    --ui-ink-muted: #646678;
+    --ui-ink-faint: #575a6e;
+    --ui-ink-muted: #626578;
+    --ui-accent-text: #1953c7;
+    --ui-danger-text: #b70d31;
   }
   [data-theme='dracula'][data-mode='system'] {
-    --ui-accent-text: #035f87;
-    --ui-danger-text: #a32e22;
-    --ui-warning-text: #7c4f13;
-    --ui-success-text: #3a6230;
-    --ui-info-text: #035f87;
-    --ui-ink-muted: #6c664b;
+    --ui-danger-text: #af3125;
   }
   [data-theme='github'][data-mode='system'] {
-    --ui-accent-text: #0965d2;
-    --ui-danger-text: #c9212d;
-    --ui-warning-text: #b14800;
-    --ui-success-text: #197934;
-    --ui-info-text: #0965d2;
-    --ui-ink-muted: #6a7179;
+    --ui-ink-faint: #5f656f;
+    --ui-ink-muted: #656e79;
+    --ui-accent-text: #0860c7;
+    --ui-danger-text: #c01f2b;
+    --ui-warning-text: #a94400;
+    --ui-success-text: #187433;
   }
   [data-theme='gruvbox'][data-mode='system'] {
-    --ui-bg: #f6efdd;
-    --ui-ink-soft: #5b5149;
-    --ui-ink-faint: #5b5149;
-    --ui-accent-text: #2f595b;
+    --ui-ink-soft: #564c44;
+    --ui-ink-faint: #5a5049;
+    --ui-ink-muted: #695e53;
+    --ui-accent-text: #2e585a;
     --ui-danger-text: #a01c17;
     --ui-warning-text: #883b09;
-    --ui-success-text: #55550e;
-    --ui-info-text: #2f595b;
-    --ui-ink-muted: #685e55;
+    --ui-success-text: #54540f;
   }
   [data-theme='nord'][data-mode='system'] {
-    --ui-accent-text: #496485;
-    --ui-danger-text: #954b53;
-    --ui-warning-text: #855648;
-    --ui-success-text: #58664c;
-    --ui-info-text: #496485;
-    --ui-ink-muted: #5e687c;
+    --ui-ink-faint: #525c71;
+    --ui-ink-muted: #58647b;
+    --ui-accent-text: #455d7d;
+    --ui-danger-text: #8b474d;
+    --ui-success-text: #526046;
   }
   [data-theme='solarized'][data-mode='system'] {
-    --ui-ink: #4c6067;
-    --ui-ink-soft: #4f6066;
-    --ui-ink-faint: #4f6066;
-    --ui-accent-text: #1b6193;
-    --ui-danger-text: #b02826;
-    --ui-warning-text: #a23c12;
-    --ui-success-text: #566300;
-    --ui-info-text: #1b6193;
-    --ui-ink-muted: #5a6a6e;
+    --ui-ink-faint: #4f5f66;
+    --ui-ink-muted: #5c6a6a;
+    --ui-warning-text: #a13c12;
   }
 }
-
 @media (prefers-color-scheme: dark) {
   [data-theme='catppuccin'][data-mode='system'] {
-    --ui-ink-muted: #81879f;
+    --ui-ink-faint: #9ca1b8;
+    --ui-ink-muted: #8d91a3;
   }
   [data-theme='dracula'][data-mode='system'] {
-    --ui-danger-text: #ff9b9b;
-    --ui-ink-muted: #8ea1d9;
+    --ui-ink-muted: #96a0c2;
+    --ui-danger-text: #ff9797;
+    --ui-info-text: #c8a4fa;
   }
   [data-theme='github'][data-mode='system'] {
-    --ui-ink-muted: #7d858f;
+    --ui-ink-faint: #8c959f;
+    --ui-ink-muted: #808893;
+    --ui-danger-text: #f9615a;
+    --ui-info-text: #aa7bf7;
   }
   [data-theme='gruvbox'][data-mode='system'] {
-    --ui-ink-soft: #c9baa5;
-    --ui-ink-faint: #c9baa5;
-    --ui-accent-text: #9fc5b6;
-    --ui-danger-text: #ffa490;
-    --ui-warning-text: #ffaa21;
-    --ui-success-text: #c2c528;
-    --ui-info-text: #9fc5b6;
-    --ui-ink-muted: #b1a18c;
+    --ui-ink-soft: #c7baa4;
+    --ui-ink-faint: #bfb5a5;
+    --ui-ink-muted: #aca196;
+    --ui-accent-text: #a2bcb2;
+    --ui-danger-text: #fd9c90;
+    --ui-warning-text: #fea054;
+    --ui-success-text: #babd28;
+    --ui-info-text: #92c382;
   }
   [data-theme='nord'][data-mode='system'] {
-    --ui-ink-soft: #babfcd;
-    --ui-ink-faint: #babfcd;
-    --ui-accent-text: #a2bfdc;
-    --ui-danger-text: #e9acb1;
-    --ui-warning-text: #ebad99;
-    --ui-success-text: #abc893;
-    --ui-info-text: #a2bfdc;
-    --ui-ink-muted: #a4b0c6;
+    --ui-ink-faint: #bdc1cc;
+    --ui-ink-muted: #a6afc0;
+    --ui-accent-text: #afc4d7;
+    --ui-danger-text: #e2b7bb;
+    --ui-warning-text: #e3b8aa;
+    --ui-success-text: #b2c89e;
+    --ui-info-text: #d2bacd;
   }
   [data-theme='solarized'][data-mode='system'] {
-    --ui-ink: #a1b5b7;
-    --ui-ink-soft: #a3b4b8;
-    --ui-ink-faint: #a3b4b8;
-    --ui-accent-text: #58bafe;
-    --ui-danger-text: #ff9592;
-    --ui-warning-text: #ff976b;
-    --ui-success-text: #a7bc17;
-    --ui-info-text: #58bafe;
-    --ui-ink-muted: #849fa5;
+    --ui-ink-faint: #a1afb2;
+    --ui-ink-muted: #869da4;
+    --ui-accent-text: #71b3e1;
+    --ui-warning-text: #e29b7e;
+    --ui-success-text: #a6b542;
+    --ui-info-text: #a5a8da;
   }
 }
 

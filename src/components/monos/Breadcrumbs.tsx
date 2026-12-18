@@ -38,6 +38,7 @@ export function Breadcrumbs({
                 <a
                   href={item.href}
                   className="min-w-0 truncate rounded-ui px-0.5 max-sm:-my-3.5 max-sm:py-3.5 transition-colors duration-fast hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  dir="auto"
                 >
                   {item.label}
                 </a>
@@ -45,6 +46,7 @@ export function Breadcrumbs({
                 <span
                   aria-current={isLast ? 'page' : undefined}
                   className={cn('min-w-0 truncate', isLast ? 'text-ink' : '')}
+                  dir="auto"
                 >
                   {item.label}
                 </span>

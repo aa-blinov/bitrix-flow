@@ -51,15 +51,24 @@ export function Switch({
       >
         <span
           className={cn(
-            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-ui border border-line-control px-0.5 transition-colors duration-fast forced-colors:border-[CanvasText]',
+            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-ui border px-0.5 transition-colors duration-fast forced-colors:border-[CanvasText]',
             disabled
               ? 'justify-start border-line bg-surface'
               : value
-                ? 'justify-end border-ink bg-ink forced-colors:bg-[Highlight]'
-                : 'justify-start bg-surface-2',
+                ? 'justify-end border-accent-text bg-accent-text forced-colors:border-[Highlight] forced-colors:bg-[Highlight]'
+                : 'justify-start border-line-control bg-surface-2',
           )}
         >
-          <span className="inline-block h-4 w-4 rounded-ui bg-canvas shadow-rest" />
+          <span
+            className={cn(
+              'inline-block h-4 w-4 rounded-ui shadow-rest transition-colors duration-fast forced-colors:bg-[CanvasText]',
+              disabled
+                ? 'bg-ink-muted'
+                : value
+                  ? 'bg-canvas forced-colors:bg-[HighlightText]'
+                  : 'bg-ink-soft',
+            )}
+          />
         </span>
         <span
           className={`text-xs transition-colors duration-fast group-hover:text-ink ${disabled ? 'text-ink-muted' : 'text-ink-soft'}`}

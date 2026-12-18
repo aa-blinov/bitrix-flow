@@ -15,7 +15,11 @@ export type TabsProps = {
   value?: string;
   onChange?: (value: string, meta?: { keyboard?: boolean }) => void;
   label?: string;
-  variant?: 'line' | 'pill';
+  variant?: 'line' | 'pill' | 'bare';
+  /** Крестик у вкладки: закрытие по нему и Delete на вкладке. */
+  closable?: boolean;
+  closeLabel?: string;
+  onClose?: (id: string) => void;
   /** Содержимое панели; получает id активной вкладки. */
   panel?: (active: string) => React.ReactNode;
   className?: string;
@@ -37,6 +41,9 @@ export function Tabs({
   onChange,
   label = '',
   variant = 'line',
+  closable = false,
+  closeLabel = 'Close',
+  onClose,
   panel,
   className,
   autoFocus = false,
@@ -97,7 +104,11 @@ export function Tabs({
     else if (event.key === 'ArrowLeft') next = position + (direction === 'rtl' ? 1 : -1);
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = enabled.length - 1;
-    else return;
+    else if (event.key === 'Delete' && closable) {
+      event.preventDefault();
+      onClose?.(item.id);
+      return;
+    } else return;
     event.preventDefault();
     if (!enabled.length) return;
     const wrapped = (next + enabled.length) % enabled.length;
@@ -112,15 +123,26 @@ export function Tabs({
       'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 max-sm:tracking-normal touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted';
     if (variant === 'pill') {
       return cn(
-        'min-h-7 rounded-ui px-3 max-sm:px-2',
+        'relative min-h-7 rounded-ui px-3 max-sm:px-2',
         base,
-        active === item.id ? 'bg-canvas text-ink shadow-rest' : 'text-ink-soft hover:text-ink',
+        active === item.id
+          ? 'font-bold text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+          : 'text-ink-soft hover:text-ink',
+      );
+    }
+    if (variant === 'bare') {
+      return cn(
+        'min-h-7 rounded-ui px-2',
+        base,
+        active === item.id
+          ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+          : 'text-ink-soft hover:bg-surface hover:text-ink',
       );
     }
     return cn(
       'relative px-0.5 pb-2 pt-1',
       base,
-      active === item.id ? 'font-bold text-ink' : 'text-ink-faint hover:text-ink',
+      active === item.id ? 'font-bold text-accent-text' : 'text-ink-faint hover:text-ink',
     );
   };
 
@@ -134,29 +156,67 @@ export function Tabs({
         aria-label={label || undefined}
         className={
           variant === 'pill'
-            ? 'inline-flex max-w-full flex-wrap overflow-y-hidden rounded-ui border border-line-control bg-surface p-0.5 max-sm:w-full sm:flex-nowrap sm:overflow-x-auto'
-            : 'flex max-w-full gap-2 overflow-x-auto overflow-y-hidden border-b border-line sm:gap-6'
+            ? 'inline-flex max-w-full flex-wrap overflow-y-hidden rounded-ui border border-line bg-surface p-0.5 max-sm:w-full sm:flex-nowrap sm:overflow-x-auto'
+            : variant === 'bare'
+              ? 'flex max-w-full gap-1 overflow-x-auto overflow-y-hidden'
+              : 'flex max-w-full gap-2 overflow-x-auto overflow-y-hidden border-b border-line sm:gap-6'
         }
       >
         {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`${baseId}-tab-${item.id}`}
-            aria-selected={active === item.id}
-            aria-controls={panel || externalPanelId ? panelElementId : undefined}
-            tabIndex={active === item.id ? 0 : -1}
-            disabled={item.disabled}
-            className={tabClass(item)}
-            onClick={() => select(item)}
-            onKeyDown={(event) => onKeyDown(event, item)}
-          >
-            {item.label}
-            {variant !== 'pill' && active === item.id ? (
-              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-ink" aria-hidden="true" />
+          <div key={item.id} className="group flex items-center">
+            <button
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${item.id}`}
+              aria-selected={active === item.id}
+              aria-controls={panel || externalPanelId ? panelElementId : undefined}
+              tabIndex={active === item.id ? 0 : -1}
+              aria-keyshortcuts={closable ? 'Delete' : undefined}
+              disabled={item.disabled}
+              className={tabClass(item)}
+              onClick={() => select(item)}
+              onKeyDown={(event) => onKeyDown(event, item)}
+            >
+              {variant === 'pill' && active === item.id ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-ui bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_45%,transparent)]"
+                />
+              ) : null}
+              <span className="relative">{item.label}</span>
+              {variant === 'line' && active === item.id ? (
+                <span
+                  className="absolute inset-x-0 bottom-0 h-0.5 bg-accent-text forced-colors:bg-[Highlight]"
+                  aria-hidden="true"
+                />
+              ) : null}
+            </button>
+            {closable ? (
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-hidden="true"
+                title={closeLabel}
+                className={cn(
+                  'me-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-ui text-ink-soft transition-opacity duration-fast group-hover:opacity-100 hover:text-ink touch:opacity-60',
+                  active === item.id ? 'opacity-60' : 'opacity-0',
+                )}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onClose?.(item.id);
+                }}
+              >
+                <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="m6 6 12 12M18 6 6 18"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
             ) : null}
-          </button>
+          </div>
         ))}
       </div>
 
@@ -166,7 +226,7 @@ export function Tabs({
           id={panelElementId}
           aria-labelledby={`${baseId}-tab-${active}`}
           tabIndex={0}
-          className="mt-4 rounded-ui outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="mt-4 rounded-ui outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ui-focus)]"
         >
           {panel(active)}
         </div>

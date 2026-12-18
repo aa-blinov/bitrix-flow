@@ -378,7 +378,7 @@ export function Menu({
             aria-checked={item.checked}
             disabled={item.disabled}
             className={cn(
-              'flex min-h-8 w-full items-center max-sm:min-h-11 touch:min-h-11 gap-2.5 rounded-ui px-3 text-start text-sm outline-none transition-colors duration-fast focus:bg-surface focus:text-ink',
+              'flex min-h-8 w-full items-center max-sm:min-h-11 touch:min-h-11 gap-2.5 rounded-[calc(var(--ui-radius)-2px)] px-3 text-start text-sm outline-none transition-colors duration-fast focus:bg-surface focus:text-ink',
               item.danger
                 ? 'text-danger-text hover:bg-[color-mix(in_srgb,var(--ui-danger)_10%,transparent)] hover:text-danger-text'
                 : 'text-ink-soft hover:bg-surface hover:text-ink',
@@ -398,7 +398,9 @@ export function Menu({
                 {item.icon}
               </span>
             ) : null}
-            <span className="truncate">{item.label}</span>
+            <span className="truncate" dir="auto">
+              {item.label}
+            </span>
           </button>
         ),
       )}

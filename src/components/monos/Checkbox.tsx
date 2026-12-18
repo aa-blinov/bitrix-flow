@@ -54,7 +54,7 @@ export function Checkbox({
           aria-label={ariaLabel || undefined}
           checked={checked}
           disabled={disabled}
-          className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-ui border border-line-control bg-canvas transition-colors duration-fast checked:border-ink checked:bg-ink forced-colors:border-[CanvasText] forced-colors:checked:bg-[Highlight] group-hover:border-line-strong disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:checked:border-ink-muted disabled:checked:bg-ink-muted"
+          className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-ui border border-line-control bg-canvas transition-colors duration-fast checked:border-accent-text checked:bg-accent-text forced-colors:border-[CanvasText] forced-colors:checked:border-[Highlight] forced-colors:checked:bg-[Highlight] group-hover:border-line-strong disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:checked:border-ink-muted disabled:checked:bg-ink-muted"
           {...props}
           onChange={(event) => {
             setMixed(false);
@@ -89,6 +89,7 @@ export function Checkbox({
       </span>
       <span
         className={`text-xs transition-colors duration-fast group-hover:text-ink ${disabled ? 'text-ink-muted' : 'text-ink-soft'}`}
+        dir="auto"
       >
         {children}
       </span>

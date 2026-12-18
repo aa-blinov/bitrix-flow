@@ -100,7 +100,7 @@ export function Drawer({
       event.preventDefault();
       onCloseRef.current();
     });
-    const frame = window.requestAnimationFrame(() => panel.current?.focus());
+    const frame = window.requestAnimationFrame(() => panel.current?.focus({ preventScroll: true }));
 
     return () => {
       window.cancelAnimationFrame(frame);

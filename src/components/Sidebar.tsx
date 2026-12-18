@@ -213,7 +213,9 @@ export default function Sidebar({
 
   const projectLinkClass = (active: boolean) =>
     `flex min-h-9 items-center gap-2.5 rounded-ui px-2.5 text-sm transition-colors duration-fast max-sm:min-h-11 ${
-      active ? 'bg-surface font-bold text-ink' : 'text-ink-soft hover:bg-surface hover:text-ink'
+      active
+        ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_35%,transparent)]'
+        : 'text-ink-soft hover:bg-surface hover:text-ink'
     }`;
 
   const SidebarContent = ({ compact }: { compact: boolean }) => (
@@ -279,7 +281,7 @@ export default function Sidebar({
                   className={cn(
                     'flex size-9 shrink-0 items-center justify-center rounded-ui text-xs font-bold transition-colors duration-fast',
                     active
-                      ? 'bg-surface text-ink'
+                      ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_35%,transparent)]'
                       : 'text-ink-soft hover:bg-surface hover:text-ink',
                   )}
                 >
@@ -553,7 +555,9 @@ export default function Sidebar({
               <span
                 className={cn(
                   'relative flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-fast',
-                  active ? 'bg-surface-2' : '',
+                  active
+                    ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_35%,transparent)]'
+                    : '',
                 )}
               >
                 <Icon size={20} strokeWidth={1.7} aria-hidden />

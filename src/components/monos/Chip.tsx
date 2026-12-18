@@ -48,7 +48,9 @@ export function Chip({
       )}
       {...props}
     >
-      <span className="truncate">{children}</span>
+      <span className="truncate" dir="auto">
+        {children}
+      </span>
       {removable ? (
         <button
           type="button"

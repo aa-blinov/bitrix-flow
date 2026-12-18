@@ -33,14 +33,15 @@ export function TextArea({
     variant === 'boxed'
       ? `rounded-ui border bg-surface px-3 py-2 ${
           error
-            ? 'border-danger focus:border-danger'
-            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
+            ? 'border-danger focus:border-danger focus:shadow-[0_0_0_1px_var(--ui-danger)]'
+            : 'border-line-control focus:border-ink focus:shadow-[0_0_0_1px_var(--ui-ink)] forced-colors:border-[CanvasText]'
         }`
       : `border-b bg-transparent px-1 py-2 ${
           error
-            ? 'border-danger focus:border-danger'
-            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
+            ? 'border-danger focus:border-danger focus:shadow-[0_1px_0_0_var(--ui-danger)]'
+            : 'border-line-control focus:border-ink focus:shadow-[0_1px_0_0_var(--ui-ink)] forced-colors:border-[CanvasText]'
         }`;
+  const resize = Number(rows) <= 2 ? 'resize-none overflow-y-auto' : 'resize-y';
 
   return (
     <div className={className}>
@@ -64,9 +65,10 @@ export function TextArea({
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={describedBy}
         className={cn(
-          'block w-full resize-y text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted disabled:placeholder:text-ink-muted touch:min-h-11',
+          'block w-full leading-normal text-ink outline-none transition-colors duration-fast placeholder:text-ink-faint disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted disabled:placeholder:text-ink-muted touch:min-h-11',
           size === 'sm' ? 'text-xs' : 'text-sm',
           'max-sm:text-[16px]',
+          resize,
           shape,
         )}
         {...props}

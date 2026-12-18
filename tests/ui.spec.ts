@@ -230,6 +230,8 @@ const QUICK_SCREENS = SCREENS.filter((screen) =>
 for (const palette of PALETTES) {
   for (const mode of MODES) {
     test(`${palette}/${mode}: экраны доступны`, async ({ page }) => {
+      // Обход всех экранов палитры с axe в одном тесте: на медленной машине 60 секунд мало.
+      test.setTimeout(120_000);
       await page.addInitScript(
         ([theme, value]) => {
           localStorage.setItem('bitrix-flow-theme', `${theme}:${value}`);

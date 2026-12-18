@@ -344,7 +344,11 @@ function NavLink({
       title={compact ? item.label : undefined}
       className={`relative flex min-h-9 items-center rounded-ui text-sm transition-colors duration-fast max-sm:min-h-11 ${
         compact ? 'w-9 justify-center px-0' : 'gap-2.5 px-2.5'
-      } ${active ? 'bg-surface font-bold text-ink' : 'text-ink-soft hover:bg-surface hover:text-ink'}`}
+      } ${
+        active
+          ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_35%,transparent)]'
+          : 'text-ink-soft hover:bg-surface hover:text-ink'
+      }`}
     >
       <Icon size={16} strokeWidth={1.7} />
       {compact ? (

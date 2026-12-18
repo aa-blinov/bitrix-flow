@@ -12,6 +12,8 @@ export type AvatarProps = {
   alt?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   status?: AvatarStatus;
+  /** Картинка не загрузилась: вызывающий может обновить адрес. */
+  onError?: (src: string) => void;
   className?: string;
 };
 
@@ -42,7 +44,7 @@ const STATUSES: Record<AvatarStatus, string> = {
  * Человек или продукт. С картинкой показывает картинку, без неё — инициалы
  * имени; если картинка не загрузилась, остаются инициалы.
  */
-export function Avatar({ name, src, alt, size = 'md', status, className }: AvatarProps) {
+export function Avatar({ name, src, alt, size = 'md', status, onError, className }: AvatarProps) {
   // Храним адрес сорвавшейся картинки, а не флаг: сменился src — и ошибка
   // прежней картинки больше не действует, без лишнего эффекта.
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
@@ -91,7 +93,10 @@ export function Avatar({ name, src, alt, size = 'md', status, className }: Avata
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover"
             onLoad={() => setFailedSrc(null)}
-            onError={() => setFailedSrc(src)}
+            onError={() => {
+              setFailedSrc(src);
+              onError?.(src);
+            }}
           />
         ) : null}
       </span>

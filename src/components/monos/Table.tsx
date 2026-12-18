@@ -168,7 +168,7 @@ export function Table({
 
   return (
     <div className={cn('w-full overflow-x-auto rounded-ui border border-line', className)}>
-      <table className="w-full border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
+      <table className="w-full border-collapse text-left text-sm tabular-nums text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
         <thead className={cn(stickyHeader ? 'sticky top-0 z-10' : '', 'bg-canvas')}>
           <tr className="border-b border-line">

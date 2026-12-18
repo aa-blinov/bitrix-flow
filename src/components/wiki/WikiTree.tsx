@@ -31,7 +31,7 @@ function TreeItem({
         className={cn(
           'flex min-h-9 items-center rounded-ui text-sm transition-colors duration-fast',
           active
-            ? 'bg-surface font-bold text-ink'
+            ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_35%,transparent)]'
             : 'text-ink-soft hover:bg-surface hover:text-ink',
         )}
       >

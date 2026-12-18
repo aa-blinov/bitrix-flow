@@ -257,13 +257,13 @@ export function SelectField({
     variant === 'boxed'
       ? `rounded-ui border bg-surface pl-3 pr-2 ${
           error
-            ? 'border-danger focus:border-danger'
-            : 'border-line-control hover:border-line-strong focus:border-ink-soft forced-colors:border-[CanvasText]'
+            ? 'border-danger focus:border-danger focus:shadow-[0_0_0_1px_var(--ui-danger)]'
+            : 'border-line-control hover:border-ink-faint focus:border-ink focus:shadow-[0_0_0_1px_var(--ui-ink)] forced-colors:border-[CanvasText]'
         }`
       : `border-b bg-transparent pl-1 pr-1 ${
           error
-            ? 'border-danger focus:border-danger'
-            : 'border-line-control focus:border-ink-soft forced-colors:border-[CanvasText]'
+            ? 'border-danger focus:border-danger focus:shadow-[0_1px_0_0_var(--ui-danger)]'
+            : 'border-line-control focus:border-ink focus:shadow-[0_1px_0_0_var(--ui-ink)] forced-colors:border-[CanvasText]'
         }`;
 
   return (
@@ -305,10 +305,12 @@ export function SelectField({
           shape,
         )}
       >
-        <span className={cn('truncate', empty && 'text-ink-faint')}>{display}</span>
+        <span className={cn('truncate', empty && 'text-ink-faint')} dir="auto">
+          {display}
+        </span>
         <svg
           className={cn(
-            'h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-fast',
+            'h-3.5 w-3.5 shrink-0 text-ink-soft transition-transform duration-fast',
             open && 'rotate-180',
           )}
           viewBox="0 0 12 12"
@@ -375,11 +377,15 @@ export function SelectField({
                   disabled={option.disabled}
                   onClick={() => choose(option)}
                   className={cn(
-                    'flex min-h-8 w-full items-center gap-2 rounded-ui px-2.5 text-left text-sm outline-none transition-colors duration-fast hover:bg-surface hover:text-ink focus:bg-surface focus:text-ink disabled:cursor-not-allowed disabled:text-ink-muted max-sm:min-h-11',
-                    chosen ? 'text-ink' : 'text-ink-soft',
+                    'flex min-h-8 w-full items-center gap-2 rounded-ui px-2.5 text-left text-sm outline-none transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted max-sm:min-h-11',
+                    chosen
+                      ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] text-ink hover:bg-[color-mix(in_srgb,var(--ui-accent)_16%,transparent)] focus:bg-[color-mix(in_srgb,var(--ui-accent)_16%,transparent)]'
+                      : 'text-ink-soft hover:bg-surface hover:text-ink focus:bg-surface focus:text-ink',
                   )}
                 >
-                  <span className="truncate">{option.label ?? option.value}</span>
+                  <span className="truncate" dir="auto">
+                    {option.label ?? option.value}
+                  </span>
                   {chosen ? (
                     <svg
                       className="ml-auto h-3.5 w-3.5 shrink-0"

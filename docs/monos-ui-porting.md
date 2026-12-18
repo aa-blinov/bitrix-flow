@@ -1,10 +1,10 @@
 # Портирование @monos/ui в React
 
-Приложение живёт на Next.js 16 и React 19, а набор @monos/ui 3.4.0 разрабатывается на Svelte 5 и поддерживает Svelte 4 и 5.
+Приложение живёт на Next.js 16 и React 19, а набор @monos/ui 3.10.0 разрабатывается на Svelte 5 и поддерживает Svelte 4 и 5.
 Svelte-компоненты в React-приложение не встают, поэтому набор переносится вручную:
-исходник каждого компонента лежит в `/tmp/monos-ui-ref/src/components/*.svelte`
-(клон `github:aa-blinov/monos-ui`), и порт повторяет его разметку, классы и
-поведение один в один.
+исходник каждого компонента лежит в `node_modules/@monos/ui/src/components/*.svelte`
+(пакет ставится из `github:aa-blinov/monos-ui`), и порт повторяет его разметку,
+классы и поведение один в один.
 
 ## Что переносится
 
@@ -20,16 +20,17 @@ Svelte-компоненты в React-приложение не встают, п�
 сгенерируется: элемент останется без тени, рамки или слоя, и поломку видно
 не сразу — так окно задачи однажды оказалось под липкой шапкой таблицы.
 
-| Имя из пресета                        | Как в Tailwind 4                                           |
-| ------------------------------------- | ---------------------------------------------------------- |
-| `zIndex: { menu, modal, tooltip }`    | `--z-index-menu`, `--z-index-modal`, `--z-index-tooltip`   |
-| `transitionDuration: { fast, base }`  | `--transition-duration-fast`, `--transition-duration-base` |
-| `borderRadius: { ui }`                | `--radius-ui`                                              |
-| `boxShadow: { rest, lift, overlay }`  | `--shadow-rest`, `--shadow-lift`, `--shadow-overlay`       |
-| `fontSize: { whisper }`               | `--text-whisper`                                           |
-| `fontFamily: { ui }`                  | `--font-ui`                                                |
-| `spacing: { hair, tight, … }`         | `--spacing-hair`, `--spacing-tight`, …                     |
-| `colors: { canvas, surface, ink, … }` | `--color-canvas`, `--color-surface`, …                     |
+| Имя из пресета                              | Как в Tailwind 4                                                            |
+| ------------------------------------------- | --------------------------------------------------------------------------- |
+| `zIndex: { menu, modal, tooltip }`          | `--z-index-menu`, `--z-index-modal`, `--z-index-tooltip`                    |
+| `transitionDuration: { fast, base }`        | `--transition-duration-fast`, `--transition-duration-base`                  |
+| `borderRadius: { ui }`                      | `--radius-ui`                                                               |
+| `boxShadow: { rest, lift, overlay }`        | `--shadow-rest`, `--shadow-lift`, `--shadow-overlay`                        |
+| `fontSize: { whisper }`                     | `--text-whisper`                                                            |
+| `fontFamily: { ui }`                        | `--font-ui`                                                                 |
+| `spacing: { hair, tight, … }`               | `--spacing-hair`, `--spacing-tight`, …                                      |
+| `colors: { canvas, surface, ink, … }`       | `--color-canvas`, `--color-surface`, …                                      |
+| `chart-1..6`, `focus`, `selection`, `media` | `--color-chart-1..6`, `--color-focus`, `--color-selection`, `--color-media` |
 
 Ловит такие промахи `npm run check:utilities`: скрипт берёт классы набора из
 разметки и ищет их в собранном CSS.
@@ -72,7 +73,7 @@ Svelte-компоненты в React-приложение не встают, п�
 ## Уже портировано (образец)
 
 `src/components/monos/Button.tsx`, `Card.tsx`, `TextField.tsx`, `Modal.tsx`,
-`Tooltip.tsx` — по ним видно, как переносить слоты, счётчики `id` и обработчики.
+`Tooltip.tsx`, `Icon.tsx`, `StatusDot.tsx`, `BackButton.tsx` — по ним видно, как переносить слоты, счётчики `id` и обработчики.
 
 ## Таблица замен классов
 

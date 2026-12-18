@@ -37,7 +37,9 @@ export function NavItem({
 }: NavItemProps) {
   const classes = cn(
     'group flex min-h-9 w-full items-center gap-2.5 rounded-ui px-2.5 text-start text-sm transition-colors duration-fast max-sm:min-h-11 touch:min-h-11',
-    active ? 'bg-surface font-bold text-ink' : 'text-ink-soft hover:bg-surface hover:text-ink',
+    active
+      ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_35%,transparent)]'
+      : 'text-ink-soft hover:bg-surface hover:text-ink',
     disabled && 'cursor-not-allowed opacity-50',
     className,
   );
@@ -45,7 +47,9 @@ export function NavItem({
   const content = (
     <>
       {icon}
-      <span className="min-w-0 flex-1 truncate">{children ?? label}</span>
+      <span className="min-w-0 flex-1 truncate" dir="auto">
+        {children ?? label}
+      </span>
       {trailing}
     </>
   );
