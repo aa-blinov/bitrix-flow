@@ -722,6 +722,14 @@ export async function GET(req: NextRequest) {
   if (bootstrap && !boardColumns.length)
     return NextResponse.json({ columns: [], stages: boardStages });
   if (boardColumns.length && hasMirroredTasks) {
+    // Имена спринта/релиза и клиент нужны возвращаемым строкам, если только
+    // сортировка по sprintName/releaseName или фильтр по клиенту не требуют
+    // их до $match. Иначе lookup платится по всем задачам колонки/проекта
+    // ради 50 строк страницы (замер на проде: 432 мс против 95 мс за 2 колонки).
+    const boardSortNeedsNames = sortEntries.some(
+      ([field]) => field === 'sprintName' || field === 'releaseName',
+    );
+    const clientBeforeFacet = client !== 'all';
     const facet: Record<string, Array<Record<string, unknown>>> = {};
     for (const [index, column] of boardColumns.entries()) {
       const columnFilter: Record<string, unknown> = { ...filter };
@@ -745,19 +753,30 @@ export async function GET(req: NextRequest) {
         columnFilter.discoveryStatus = null;
       }
       const matched = [{ $match: columnFilter }];
-      // Спринт и релиз нужны только возвращаемым задачам: lookup до $match
-      // по проекту джойнил всё зеркало (1.6 с на проде против 0.07 с без него).
-      // Внутри колонки задач десятки, и сортировка по sprintName при этом
-      // остаётся честной. $count lookup не нужен вовсе.
-      facet[`c${index}_tasks`] = [
-        ...matched,
-        ...sprintStages(memberId),
-        ...releaseStages(memberId),
-        ...emptyLastStages,
-        { $sort: sort },
-        { $limit: limit },
-        taskWithExtras(),
-      ];
+      // Спринт, релиз и клиент нужны только возвращаемым задачам: lookup до
+      // $match по проекту джойнил всё зеркало (1.6 с на проде против 0.07 с
+      // без него). $count lookup не нужен вовсе.
+      facet[`c${index}_tasks`] = boardSortNeedsNames
+        ? [
+            ...matched,
+            ...sprintStages(memberId),
+            ...releaseStages(memberId),
+            ...emptyLastStages,
+            { $sort: sort },
+            { $limit: limit },
+            ...(clientBeforeFacet ? [] : clientStage()),
+            taskWithExtras(),
+          ]
+        : [
+            ...matched,
+            ...emptyLastStages,
+            { $sort: sort },
+            { $limit: limit },
+            ...(clientBeforeFacet ? [] : clientStage()),
+            ...sprintStages(memberId),
+            ...releaseStages(memberId),
+            taskWithExtras(),
+          ];
       facet[`c${index}_total`] = [...matched, { $count: 'value' }];
     }
     const result = await db
@@ -765,10 +784,9 @@ export async function GET(req: NextRequest) {
       .aggregate(
         [
           ...stages,
-          // Клиент нужен самому $match колонок (фильтр по клиенту), поэтому
-          // остаётся до $facet; таблица реестра крошечная. Спринт и релиз
-          // уехали внутрь колонок — см. facet выше.
-          ...clientStage(),
+          // Клиент до $facet нужен только фильтру по клиенту; без него lookup
+          // выполняется внутри колонок после лимита — см. facet выше.
+          ...(clientBeforeFacet ? clientStage() : []),
           { $facet: facet },
         ],
         { allowDiskUse: true },
@@ -828,12 +846,15 @@ export async function GET(req: NextRequest) {
   const needsNamesBeforeSort =
     sortEntries.some(([field]) => field === 'sprintName' || field === 'releaseName') ||
     groupBy === 'release';
+  // Клиент нужен до $match только фильтру по клиенту и группировке по нему;
+  // иначе его lookup тоже выполняется после лимита страницы.
+  const clientBeforeMatch = client !== 'all' || groupBy === 'client';
   const page = await db
     .collection('task_mirror')
     .aggregate(
       [
         ...stages,
-        ...clientStage(),
+        ...(clientBeforeMatch ? clientStage() : []),
         { $match: filter },
         ...(needsNamesBeforeSort ? [...sprintStages(memberId), ...releaseStages(memberId)] : []),
         ...emptyLastStages,
@@ -857,6 +878,7 @@ export async function GET(req: NextRequest) {
             tasks: [
               { $skip: offset },
               { $limit: limit },
+              ...(clientBeforeMatch ? [] : clientStage()),
               ...(needsNamesBeforeSort
                 ? []
                 : [...sprintStages(memberId), ...releaseStages(memberId)]),
