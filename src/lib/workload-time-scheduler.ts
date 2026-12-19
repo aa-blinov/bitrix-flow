@@ -1,5 +1,6 @@
 import { getDb } from './mongo';
 import { mondayFor } from './planned-hours';
+import { isMockEnabled } from './mock-b24';
 
 export { mondayFor };
 
@@ -32,6 +33,10 @@ function addDays(date: string, days: number) {
 }
 
 async function runNightlyRefresh() {
+  // В мок-режиме портала нет: ночной сбор там некому делать, а его фолбэк по
+  // задачам с ретраями держит страницы аналитики и нагрузки в refreshing
+  // минутами (в CI это окно 02:00 по Москве роняло тесты).
+  if (isMockEnabled()) return;
   if (schedulerRunning) return;
   const now = moscowNow();
   if (now.hour !== SCHEDULER_HOUR_MOSCOW) return;
