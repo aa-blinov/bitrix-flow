@@ -167,7 +167,7 @@ export default function DashboardPage() {
     <div className="min-h-full bg-canvas">
       <PageHeader title={t('Главная')} description={t('Обзор проектов, задач и сроков')} />
 
-      <div className="max-w-6xl px-4 py-6 lg:px-6">
+      <div className="px-4 py-4 lg:px-6 lg:py-5">
         {dashboardsIntro && (
           <Notice
             tone="info"
@@ -205,7 +205,7 @@ export default function DashboardPage() {
           </Notice>
         )}
         {/* Stats */}
-        <div className="mb-8 grid auto-rows-fr grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="mb-4 grid auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
             href="/all-tasks?status=attention"
             icon={AlertTriangle}
@@ -245,7 +245,7 @@ export default function DashboardPage() {
                 aria-label={t('Найти проект')}
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                className="w-40 sm:w-64"
+                className="w-40 sm:w-64 xl:w-80"
               />
               <SelectField
                 size="sm"
@@ -263,10 +263,13 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="divide-y divide-line">
+          <div className="grid xl:grid-cols-2">
             {showProjectSkeletons
               ? Array.from({ length: Math.max(1, projects.length + 1) }, (_, index) => (
-                  <div key={index} className="flex h-[65px] items-center gap-4 px-5 py-3.5">
+                  <div
+                    key={index}
+                    className="flex h-[65px] items-center gap-4 border-b border-line px-5 py-3.5 xl:odd:border-r"
+                  >
                     <Skeleton width="2.25rem" height="2.25rem" />
                     <div className="min-w-0 flex-1 space-y-2">
                       <Skeleton width="10rem" height="0.875rem" />
@@ -287,7 +290,7 @@ export default function DashboardPage() {
                       // Без этого Next подтягивал все страницы проектов вперёд:
                       // на портале их 51, и вход стоил 67 запросов.
                       prefetch={false}
-                      className="group flex items-center gap-4 px-5 py-3.5 transition-colors duration-fast hover:bg-surface"
+                      className="group flex items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-fast hover:bg-surface xl:odd:border-r"
                     >
                       {/* Метка проекта: в наборе цвет означает состояние, поэтому
                         проект помечается инициалами, а не радугой цветов. */}
@@ -356,7 +359,7 @@ export default function DashboardPage() {
               !projectsFailed &&
               (filteredProjects.length === 0 ||
                 (projects.length === 0 && !searchQuery && archiveFilter !== 'archived')) && (
-                <div className="py-12 text-center text-sm text-ink-soft">
+                <div className="py-12 text-center text-sm text-ink-soft xl:col-span-2">
                   {filteredProjects.length === 0 && (searchQuery || archiveFilter === 'archived')
                     ? t('Проекты не найдены')
                     : t('Проектов пока нет')}
@@ -388,14 +391,14 @@ function StatCard({
   return (
     <Link href={href} className="block h-full rounded-ui">
       <Card padding="none" className="h-full transition duration-fast hover:bg-surface">
-        <div className="flex h-24 flex-col justify-center gap-1.5 p-4">
-          <p className="flex items-center gap-1.5 text-xs text-ink-soft">
+        <div className="flex h-full items-center justify-between gap-3 px-4 py-3 max-sm:flex-col max-sm:items-start max-sm:justify-center max-sm:gap-1">
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-soft">
             <Icon
               size={14}
               aria-hidden="true"
               className={cn('shrink-0', lit && 'text-warning-text')}
             />
-            {label}
+            <span className="truncate">{label}</span>
           </p>
           <p
             className={cn(
