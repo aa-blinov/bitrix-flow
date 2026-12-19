@@ -312,7 +312,7 @@ async function fillReleaseMirror(call: Call, memberId: string) {
       // в уникальный id. Её строку не трогаем, остальной snapshot продолжает работать.
       if ((error as { code?: number })?.code !== 11000) throw error;
     }
-    invalidateTaskMirrorVersion(memberId, true);
+    invalidateTaskMirrorVersion(memberId);
     const { transitionDiscoveryBackfill } = await import('./task-mirror');
     await transitionDiscoveryBackfill(memberId, tasks);
   }

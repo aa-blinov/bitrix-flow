@@ -644,19 +644,9 @@ export function currentVersion(db: Db, memberId: string) {
 // Прямые записи в зеркало происходят до ответа API. Без сброса короткого кэша
 // версии следующий запрос может пересобрать доску по старому отпечатку и вернуть
 // устаревшие задачи ещё 250 мс.
-//
-// urgent=true — своя правка через API (спринты, релизы): следующее чтение
-// обязано видеть её сразу и ждёт пересборку. Обычная инвалидация приходит и от
-// фонового синка (поллер, события портала): там свежесть в пределах полминуты
-// уже есть у источника, а ожидание пересборки на 3.3k задач превращало каждое
-// открытие доски в полсекунды. Такое чтение отдаёт предыдущую склейку и
-// пересобирается в фоне.
-const urgentRebuild = new Set<string>();
-
-export function invalidateTaskMirrorVersion(memberId: string, urgent = false) {
+export function invalidateTaskMirrorVersion(memberId: string) {
   versionCache.delete(memberId);
   built.delete(memberId);
-  if (urgent) urgentRebuild.add(memberId);
   const job = counting.get(memberId);
   if (job)
     void job.then(
@@ -668,21 +658,14 @@ export function invalidateTaskMirrorVersion(memberId: string, urgent = false) {
 async function ensureMerged(db: Db, memberId: string) {
   // Сборки сериализованы: если версия сменилась во время $out, новая ждёт
   // завершения старой и только потом заменяет коллекцию. Иначе поздний старый
-  // $out мог перезаписать более свежий результат.
-  //
-  // Фоновая пересборка (см. invalidateTaskMirrorVersion): пока версия разошлась
-  // только из-за синка, чтение отдаёт предыдущую склейку. $out заменяет
-  // коллекцию атомарно, читатели не видят полуфайла. Первый запуск в процессе
-  // (built пуст) всегда ждёт: коллекция в Mongo могла остаться от старой схемы.
+  // $out мог перезаписать более свежий результат. Чтение всегда ждёт сборку
+  // до конца: отдавать предыдущую склейку быстрее, но это stale-ответ после
+  // свежей записи — потеря актуальности, ради которой экономия не нужна.
   while (true) {
     const version = await currentVersion(db, memberId);
-    if (built.get(memberId) === version) {
-      urgentRebuild.delete(memberId);
-      return;
-    }
+    if (built.get(memberId) === version) return;
     const current = pending.get(memberId);
     if (current) {
-      if (!urgentRebuild.has(memberId)) return;
       await current.done;
       continue;
     }
@@ -700,18 +683,11 @@ async function ensureMerged(db: Db, memberId: string) {
       .then(async () => {
         await ensureMergedIndexes(db, memberId);
         built.set(memberId, version);
-        urgentRebuild.delete(memberId);
       })
       .finally(() => {
         if (pending.get(memberId)?.done === done) pending.delete(memberId);
       });
     pending.set(memberId, { version, done });
-    if (built.has(memberId) && !urgentRebuild.has(memberId)) {
-      void done.catch((error) =>
-        console.error(`[task-mirror] фоновая пересборка склейки ${memberId} не удалась`, error),
-      );
-      return;
-    }
     await done;
   }
 }

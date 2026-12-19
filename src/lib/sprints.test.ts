@@ -362,7 +362,7 @@ describe('buildSprintBoard', () => {
       true,
     );
     expect(bulkWrite).toHaveBeenCalledTimes(1);
-    expect(invalidateTaskMirrorVersion).toHaveBeenCalledWith('member', true);
+    expect(invalidateTaskMirrorVersion).toHaveBeenCalledWith('member');
     expect(board.backlog.map((task) => task.id)).toEqual(['1']);
   });
 });
@@ -1051,7 +1051,7 @@ describe('sprint task mutations', () => {
       endDatePlan: '2026-12-13T23:59:59+03:00',
     });
     expect(update.$set.data.tags).toEqual({ 0: { title: 'bitrixflow:sprint' } });
-    expect(invalidateTaskMirrorVersion).toHaveBeenCalledWith('member', true);
+    expect(invalidateTaskMirrorVersion).toHaveBeenCalledWith('member');
     expect(invalidateByPrefix).toHaveBeenCalledWith('member:');
   });
 
