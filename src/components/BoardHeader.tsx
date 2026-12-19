@@ -6,9 +6,10 @@ import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 
 /**
- * Единая шапка досок и представлений: верхняя строка держит навигацию по видам
- * и главные действия, вторая — поиск и фильтры. Так на разных экранах контролы
- * стоят на одних местах и не разъезжаются, когда не влезают в одну строку.
+ * Единая шапка досок и представлений: один ряд тулбара слева направо — вид,
+ * поиск (тянется на свободное место), фильтры и действия справа. Так на разных
+ * экранах контролы стоят на одних местах и не оставляют пустых разрывов между
+ * рядами, когда не влезают в одну строку.
  */
 export default function BoardHeader({
   leading,
@@ -39,24 +40,20 @@ export default function BoardHeader({
       )}
     >
       <div className="space-y-1.5 px-4 py-2.5 lg:space-y-2 lg:px-6 lg:py-3">
-        {(leading || actions) && (
+        {(leading || search || filters || actions) && (
           <div className="flex flex-wrap items-center gap-2">
             {leading && (
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{leading}</div>
             )}
-            {actions && (
-              <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5">
-                {actions}
-              </div>
-            )}
-          </div>
-        )}
-        {(search || filters) && (
-          <div className="flex flex-wrap items-center gap-2">
             {search && <div className="min-w-0 flex-1 basis-64 max-sm:basis-full">{search}</div>}
             {filters && (
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-0.5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:shrink-0">
                 {filters}
+              </div>
+            )}
+            {actions && (
+              <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5">
+                {actions}
               </div>
             )}
           </div>

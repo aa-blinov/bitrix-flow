@@ -2377,7 +2377,7 @@ export default function TaskGrid({
               }}
               placeholder={t('Поиск задач…')}
               aria-label={t('Поиск задач')}
-              className="w-full sm:max-w-80 [&_input]:h-11 sm:[&_input]:h-9"
+              className="w-full [&_input]:h-11 sm:[&_input]:h-9"
             />
           }
           filters={

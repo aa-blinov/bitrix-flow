@@ -353,7 +353,7 @@ export default function DiscoveryBoard() {
             placeholder={t('Поиск в Discovery')}
             label={t('Поиск в Discovery')}
             size="sm"
-            className="w-full sm:max-w-80"
+            className="w-full"
           />
         }
         filters={

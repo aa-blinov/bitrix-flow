@@ -382,7 +382,7 @@ export default function RndBoard() {
             placeholder={t('Поиск в R&D')}
             label={t('Поиск в R&D')}
             size="sm"
-            className="w-full sm:max-w-80"
+            className="w-full"
           />
         }
         filters={

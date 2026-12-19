@@ -1008,7 +1008,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             placeholder={t('Поиск задач…')}
             label={t('Поиск задач на доске')}
             size="sm"
-            className="w-full sm:max-w-80"
+            className="w-full"
           />
         }
         filters={
