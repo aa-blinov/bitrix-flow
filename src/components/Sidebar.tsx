@@ -229,10 +229,29 @@ export default function Sidebar({
         style={{ height: 'var(--page-header-h, 4rem)' }}
         className={cn(
           'flex shrink-0 items-center border-b border-line',
-          compact ? 'justify-center px-1' : 'justify-between gap-2 px-4',
+          compact ? 'justify-center gap-1 px-1' : 'justify-between gap-2 px-4',
         )}
       >
-        {!compact && <span className="text-lg font-bold tracking-tight text-ink">BitrixFlow</span>}
+        {/* Логотип ведёт на главную: на него кликают как на домашнюю кнопку. */}
+        {compact ? (
+          <Link
+            href="/"
+            onClick={closeMobile}
+            aria-label="BitrixFlow"
+            title="BitrixFlow"
+            className="flex size-9 shrink-0 items-center justify-center rounded-ui bg-ink text-sm font-bold text-canvas transition-colors duration-fast hover:bg-ink-soft"
+          >
+            B
+          </Link>
+        ) : (
+          <Link
+            href="/"
+            onClick={closeMobile}
+            className="rounded-ui text-lg font-bold tracking-tight text-ink transition-colors duration-fast hover:text-ink-soft"
+          >
+            BitrixFlow
+          </Link>
+        )}
         {onToggleRail && (
           <IconButton
             label={rail ? t('Развернуть меню') : t('Свернуть меню')}

@@ -28,6 +28,13 @@ test('connect передаёт исходный путь в OAuth', async ({ pag
   await expect(page).toHaveURL(/\/api\/oauth\?next=%2Fanalytics%3Ffrom%3D2026-11-01/);
 });
 
+test('логотип BitrixFlow ведёт на главную', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop');
+  await page.goto('/all-tasks');
+  await page.getByRole('link', { name: 'BitrixFlow' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
 test('connection-help открывается без подключения', async ({ page }) => {
   await page.route('**/api/oauth/check', (route) =>
     route.fulfill({ json: { connected: false, session: true } }),
