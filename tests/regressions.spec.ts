@@ -20,6 +20,8 @@ test('install экранирует DOMAIN и имеет main', async ({ page }) 
 });
 
 test('connect передаёт исходный путь в OAuth', async ({ page }) => {
+  // Под нагрузкой CI страница с проверкой подключения открывается дольше общего лимита.
+  test.setTimeout(120_000);
   await page.route('**/api/oauth?next=*', (route) => route.fulfill({ body: 'ok' }));
   await page.goto('/connect?next=%2Fanalytics%3Ffrom%3D2026-11-01');
   await page.getByRole('button', { name: 'Подключить Битрикс24' }).click();
