@@ -163,7 +163,7 @@ Rules:
 
 - The Signal Only Rule. Цвет на экране означает состояние.
 - The Semantic Text Rule. Сигнал читается через текстовую роль `*-text`; фон и точка только усиливают его.
-- The One Face Rule. Во всём приложении используется JetBrains Mono.
+- The One Face Rule. Интерфейс — IBM Plex Sans, код и цифры — JetBrains Mono.
 - The Whisper Rule. Шёпот служит меткам, статусам и метаданными.
 - The Layer Rule. Тень соответствует слою или состоянию.
 - The One Radius Rule. Новый прямоугольный компонент использует `rounded-ui`.

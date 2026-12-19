@@ -54,8 +54,9 @@
   /* Один радиус на всё. */
   --radius-ui: var(--ui-radius);
 
-  /* Одна гарнитура: JetBrains Mono с системным моноширинным запасным. */
+  /* Интерфейс — IBM Plex Sans через --ui-font; моноширина только коду и цифрам. */
   --font-ui: var(--ui-font);
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Шёпот: 11px и 12px, верхний регистр и разрядка. */
   --text-whisper: var(--ui-text-whisper);
@@ -100,178 +101,261 @@
   --z-index-tooltip: var(--ui-z-tooltip);
 }
 
-/* Доступность палитр: значения набора чуть подтянуты, чтобы текст,
-   статусные слова и приглушённые роли держали AA на странице, карточке
-   и выбранной поверхности во всех двенадцати темах. */
+/* Контраст палитр: значения набора усилены в сторону Linear: основной текст
+   держит 9:1, вторичный — 7:1, приглушённый — 5.5:1 на странице, карточке
+   и выбранной поверхности, статусные слова — 5.5:1 с подложками. Иерархия
+   ink > ink-soft > ink-faint при этом сохраняется заметным шагом (в Nord
+   dark поверхность-2 светлая, поэтому там потолок ниже — иерархия важнее). */
 [data-theme='catppuccin'][data-mode='light'] {
-  --ui-ink-faint: #575a6e;
-  --ui-ink-muted: #626578;
-  --ui-accent-text: #1953c7;
-  --ui-danger-text: #b70d31;
+  --ui-ink: #2c2e41;
+  --ui-ink-soft: #3d3f51;
+  --ui-ink-faint: #4c4e60;
+  --ui-ink-muted: #5c5f70;
+  --ui-accent-text: #1548ad;
+  --ui-danger-text: #a00b2b;
+  --ui-warning-text: #893606;
+  --ui-success-text: #255b18;
+  --ui-info-text: #672ab7;
 }
 [data-theme='catppuccin'][data-mode='dark'] {
-  --ui-ink-faint: #9ca1b8;
-  --ui-ink-muted: #8d91a3;
+  --ui-ink: #dce1f4;
+  --ui-ink-soft: #c4c8d9;
+  --ui-ink-faint: #adb1c4;
+  --ui-ink-muted: #9598aa;
+  --ui-danger-text: #f497b1;
 }
 [data-theme='dracula'][data-mode='light'] {
-  --ui-danger-text: #af3125;
+  --ui-ink-soft: #474435;
+  --ui-ink-faint: #585341;
+  --ui-ink-muted: #686248;
+  --ui-accent-text: #03597d;
+  --ui-danger-text: #9a2b20;
+  --ui-warning-text: #744a12;
+  --ui-success-text: #365c2e;
+  --ui-info-text: #553abd;
 }
 [data-theme='dracula'][data-mode='dark'] {
-  --ui-ink-muted: #96a0c2;
-  --ui-danger-text: #ff9797;
-  --ui-info-text: #c8a4fa;
+  --ui-ink: #fafaf8;
+  --ui-ink-soft: #dbdeea;
+  --ui-ink-faint: #bfc6da;
+  --ui-ink-muted: #9fa9c8;
+  --ui-danger-text: #ffb2b2;
+  --ui-info-text: #d5bafb;
 }
 [data-theme='github'][data-mode='light'] {
-  --ui-ink-faint: #5f656f;
-  --ui-ink-muted: #656e79;
-  --ui-accent-text: #0860c7;
-  --ui-danger-text: #c01f2b;
-  --ui-warning-text: #a94400;
-  --ui-success-text: #187433;
+  --ui-ink-soft: #434a53;
+  --ui-ink-faint: #535961;
+  --ui-ink-muted: #5f6771;
+  --ui-accent-text: #0755b0;
+  --ui-danger-text: #a81b26;
+  --ui-warning-text: #953c00;
+  --ui-success-text: #15662d;
+  --ui-info-text: #6838c4;
 }
 [data-theme='github'][data-mode='dark'] {
-  --ui-ink-faint: #8c959f;
-  --ui-ink-muted: #808893;
-  --ui-danger-text: #f9615a;
-  --ui-info-text: #aa7bf7;
+  --ui-ink-soft: #b1bac4;
+  --ui-ink-faint: #9ca4ad;
+  --ui-ink-muted: #888f99;
+  --ui-danger-text: #fa7e78;
+  --ui-warning-text: #e38f5a;
+  --ui-success-text: #3fba50;
+  --ui-info-text: #b790f8;
 }
 [data-theme='gruvbox'][data-mode='light'] {
-  --ui-ink-soft: #564c44;
-  --ui-ink-faint: #5a5049;
-  --ui-ink-muted: #695e53;
-  --ui-accent-text: #2e585a;
-  --ui-danger-text: #a01c17;
-  --ui-warning-text: #883b09;
-  --ui-success-text: #54540f;
+  --ui-ink: #262322;
+  --ui-ink-soft: #3c3530;
+  --ui-ink-faint: #4d443e;
+  --ui-ink-muted: #63584e;
+  --ui-accent-text: #274b4d;
+  --ui-danger-text: #8a1814;
+  --ui-warning-text: #733308;
+  --ui-success-text: #48480d;
+  --ui-info-text: #324c33;
 }
 [data-theme='gruvbox'][data-mode='dark'] {
-  --ui-ink-soft: #c7baa4;
-  --ui-ink-faint: #bfb5a5;
-  --ui-ink-muted: #aca196;
-  --ui-accent-text: #a2bcb2;
-  --ui-danger-text: #fd9c90;
-  --ui-warning-text: #fea054;
-  --ui-success-text: #babd28;
-  --ui-info-text: #92c382;
+  --ui-ink: #fdfcf9;
+  --ui-ink-soft: #e5e0d6;
+  --ui-ink-faint: #cfc7bb;
+  --ui-ink-muted: #b3a99e;
+  --ui-accent-text: #b9ccc5;
+  --ui-danger-text: #feb6ad;
+  --ui-warning-text: #feba83;
+  --ui-success-text: #cccf2c;
+  --ui-info-text: #add2a1;
 }
 [data-theme='nord'][data-mode='light'] {
-  --ui-ink-faint: #525c71;
-  --ui-ink-muted: #58647b;
-  --ui-accent-text: #455d7d;
-  --ui-danger-text: #8b474d;
-  --ui-success-text: #526046;
+  --ui-ink: #2b303c;
+  --ui-ink-soft: #394150;
+  --ui-ink-faint: #475062;
+  --ui-ink-muted: #535e74;
+  --ui-accent-text: #3c516d;
+  --ui-danger-text: #7a3e43;
+  --ui-warning-text: #6c463a;
+  --ui-success-text: #47533d;
+  --ui-info-text: #5e4a5a;
 }
 [data-theme='nord'][data-mode='dark'] {
-  --ui-ink-faint: #bdc1cc;
-  --ui-ink-muted: #a6afc0;
-  --ui-accent-text: #afc4d7;
-  --ui-danger-text: #e2b7bb;
-  --ui-warning-text: #e3b8aa;
-  --ui-success-text: #b2c89e;
-  --ui-info-text: #d2bacd;
+  --ui-ink-soft: #d5d9e2;
+  --ui-ink-faint: #c4c8d1;
+  --ui-ink-muted: #b0b8c7;
+  --ui-accent-text: #c7d5e3;
+  --ui-danger-text: #ebcdcf;
+  --ui-warning-text: #eccec4;
+  --ui-success-text: #c9d9bb;
+  --ui-info-text: #dfcfdc;
 }
 [data-theme='solarized'][data-mode='light'] {
-  --ui-ink-faint: #4f5f66;
-  --ui-ink-muted: #5c6a6a;
-  --ui-warning-text: #a13c12;
+  --ui-ink: #253338;
+  --ui-ink-soft: #344449;
+  --ui-ink-faint: #455359;
+  --ui-ink-muted: #576464;
+  --ui-accent-text: #175480;
+  --ui-danger-text: #992321;
+  --ui-warning-text: #8d3410;
+  --ui-success-text: #4b5600;
+  --ui-info-text: #484b82;
 }
 [data-theme='solarized'][data-mode='dark'] {
-  --ui-ink-faint: #a1afb2;
-  --ui-ink-muted: #869da4;
-  --ui-accent-text: #71b3e1;
-  --ui-warning-text: #e29b7e;
-  --ui-success-text: #a6b542;
-  --ui-info-text: #a5a8da;
+  --ui-ink: #eaf0f0;
+  --ui-ink-soft: #ccd6d8;
+  --ui-ink-faint: #b4bfc1;
+  --ui-ink-muted: #90a4ab;
+  --ui-accent-text: #90c3e8;
+  --ui-danger-text: #f1abaa;
+  --ui-warning-text: #e9b19a;
+  --ui-success-text: #b8c560;
+  --ui-info-text: #b8bae2;
 }
 @media (prefers-color-scheme: light) {
   [data-theme='catppuccin'][data-mode='system'] {
-    --ui-ink-faint: #575a6e;
-    --ui-ink-muted: #626578;
-    --ui-accent-text: #1953c7;
-    --ui-danger-text: #b70d31;
+    --ui-ink: #2c2e41;
+    --ui-ink-soft: #3d3f51;
+    --ui-ink-faint: #4c4e60;
+    --ui-ink-muted: #5c5f70;
+    --ui-accent-text: #1548ad;
+    --ui-danger-text: #a00b2b;
+    --ui-warning-text: #893606;
+    --ui-success-text: #255b18;
+    --ui-info-text: #672ab7;
   }
   [data-theme='dracula'][data-mode='system'] {
-    --ui-danger-text: #af3125;
+    --ui-ink-soft: #474435;
+    --ui-ink-faint: #585341;
+    --ui-ink-muted: #686248;
+    --ui-accent-text: #03597d;
+    --ui-danger-text: #9a2b20;
+    --ui-warning-text: #744a12;
+    --ui-success-text: #365c2e;
+    --ui-info-text: #553abd;
   }
   [data-theme='github'][data-mode='system'] {
-    --ui-ink-faint: #5f656f;
-    --ui-ink-muted: #656e79;
-    --ui-accent-text: #0860c7;
-    --ui-danger-text: #c01f2b;
-    --ui-warning-text: #a94400;
-    --ui-success-text: #187433;
+    --ui-ink-soft: #434a53;
+    --ui-ink-faint: #535961;
+    --ui-ink-muted: #5f6771;
+    --ui-accent-text: #0755b0;
+    --ui-danger-text: #a81b26;
+    --ui-warning-text: #953c00;
+    --ui-success-text: #15662d;
+    --ui-info-text: #6838c4;
   }
   [data-theme='gruvbox'][data-mode='system'] {
-    --ui-ink-soft: #564c44;
-    --ui-ink-faint: #5a5049;
-    --ui-ink-muted: #695e53;
-    --ui-accent-text: #2e585a;
-    --ui-danger-text: #a01c17;
-    --ui-warning-text: #883b09;
-    --ui-success-text: #54540f;
+    --ui-ink: #262322;
+    --ui-ink-soft: #3c3530;
+    --ui-ink-faint: #4d443e;
+    --ui-ink-muted: #63584e;
+    --ui-accent-text: #274b4d;
+    --ui-danger-text: #8a1814;
+    --ui-warning-text: #733308;
+    --ui-success-text: #48480d;
+    --ui-info-text: #324c33;
   }
   [data-theme='nord'][data-mode='system'] {
-    --ui-ink-faint: #525c71;
-    --ui-ink-muted: #58647b;
-    --ui-accent-text: #455d7d;
-    --ui-danger-text: #8b474d;
-    --ui-success-text: #526046;
+    --ui-ink: #2b303c;
+    --ui-ink-soft: #394150;
+    --ui-ink-faint: #475062;
+    --ui-ink-muted: #535e74;
+    --ui-accent-text: #3c516d;
+    --ui-danger-text: #7a3e43;
+    --ui-warning-text: #6c463a;
+    --ui-success-text: #47533d;
+    --ui-info-text: #5e4a5a;
   }
   [data-theme='solarized'][data-mode='system'] {
-    --ui-ink-faint: #4f5f66;
-    --ui-ink-muted: #5c6a6a;
-    --ui-warning-text: #a13c12;
+    --ui-ink: #253338;
+    --ui-ink-soft: #344449;
+    --ui-ink-faint: #455359;
+    --ui-ink-muted: #576464;
+    --ui-accent-text: #175480;
+    --ui-danger-text: #992321;
+    --ui-warning-text: #8d3410;
+    --ui-success-text: #4b5600;
+    --ui-info-text: #484b82;
   }
 }
 @media (prefers-color-scheme: dark) {
   [data-theme='catppuccin'][data-mode='system'] {
-    --ui-ink-faint: #9ca1b8;
-    --ui-ink-muted: #8d91a3;
+    --ui-ink: #dce1f4;
+    --ui-ink-soft: #c4c8d9;
+    --ui-ink-faint: #adb1c4;
+    --ui-ink-muted: #9598aa;
+    --ui-danger-text: #f497b1;
   }
   [data-theme='dracula'][data-mode='system'] {
-    --ui-ink-muted: #96a0c2;
-    --ui-danger-text: #ff9797;
-    --ui-info-text: #c8a4fa;
+    --ui-ink: #fafaf8;
+    --ui-ink-soft: #dbdeea;
+    --ui-ink-faint: #bfc6da;
+    --ui-ink-muted: #9fa9c8;
+    --ui-danger-text: #ffb2b2;
+    --ui-info-text: #d5bafb;
   }
   [data-theme='github'][data-mode='system'] {
-    --ui-ink-faint: #8c959f;
-    --ui-ink-muted: #808893;
-    --ui-danger-text: #f9615a;
-    --ui-info-text: #aa7bf7;
+    --ui-ink-soft: #b1bac4;
+    --ui-ink-faint: #9ca4ad;
+    --ui-ink-muted: #888f99;
+    --ui-danger-text: #fa7e78;
+    --ui-warning-text: #e38f5a;
+    --ui-success-text: #3fba50;
+    --ui-info-text: #b790f8;
   }
   [data-theme='gruvbox'][data-mode='system'] {
-    --ui-ink-soft: #c7baa4;
-    --ui-ink-faint: #bfb5a5;
-    --ui-ink-muted: #aca196;
-    --ui-accent-text: #a2bcb2;
-    --ui-danger-text: #fd9c90;
-    --ui-warning-text: #fea054;
-    --ui-success-text: #babd28;
-    --ui-info-text: #92c382;
+    --ui-ink: #fdfcf9;
+    --ui-ink-soft: #e5e0d6;
+    --ui-ink-faint: #cfc7bb;
+    --ui-ink-muted: #b3a99e;
+    --ui-accent-text: #b9ccc5;
+    --ui-danger-text: #feb6ad;
+    --ui-warning-text: #feba83;
+    --ui-success-text: #cccf2c;
+    --ui-info-text: #add2a1;
   }
   [data-theme='nord'][data-mode='system'] {
-    --ui-ink-faint: #bdc1cc;
-    --ui-ink-muted: #a6afc0;
-    --ui-accent-text: #afc4d7;
-    --ui-danger-text: #e2b7bb;
-    --ui-warning-text: #e3b8aa;
-    --ui-success-text: #b2c89e;
-    --ui-info-text: #d2bacd;
+    --ui-ink-soft: #d5d9e2;
+    --ui-ink-faint: #c4c8d1;
+    --ui-ink-muted: #b0b8c7;
+    --ui-accent-text: #c7d5e3;
+    --ui-danger-text: #ebcdcf;
+    --ui-warning-text: #eccec4;
+    --ui-success-text: #c9d9bb;
+    --ui-info-text: #dfcfdc;
   }
   [data-theme='solarized'][data-mode='system'] {
-    --ui-ink-faint: #a1afb2;
-    --ui-ink-muted: #869da4;
-    --ui-accent-text: #71b3e1;
-    --ui-warning-text: #e29b7e;
-    --ui-success-text: #a6b542;
-    --ui-info-text: #a5a8da;
+    --ui-ink: #eaf0f0;
+    --ui-ink-soft: #ccd6d8;
+    --ui-ink-faint: #b4bfc1;
+    --ui-ink-muted: #90a4ab;
+    --ui-accent-text: #90c3e8;
+    --ui-danger-text: #f1abaa;
+    --ui-warning-text: #e9b19a;
+    --ui-success-text: #b8c560;
+    --ui-info-text: #b8bae2;
   }
 }
 
-/* Шрифт приходит из next/font: подставляем его в токен набора, чтобы
-   моноширинная гарнитура была одна и та же во всех шести темах. */
+/* Шрифты приходят из next/font: интерфейс — пропорциональный IBM Plex Sans
+   (как в Linear, он читается чётче моноширины на мелких размерах), моноширина
+   JetBrains Mono остаётся коду и цифрам через --font-mono. */
 :root {
-  --ui-font: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ui-font: var(--font-plex), system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* Палитры набора приходят с `[data-theme][data-mode]`. Без атрибутов

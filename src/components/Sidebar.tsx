@@ -224,8 +224,11 @@ export default function Sidebar({
     <div className="flex h-full w-full min-w-0 flex-col bg-canvas">
       {/* Logo and collapse */}
       <div
+        // Высота логотипа едет за измеренной высотой PageHeader (--page-header-h):
+        // иначе нижняя линия сайдбара не совпадает с линией шапки страницы.
+        style={{ height: 'var(--page-header-h, 4rem)' }}
         className={cn(
-          'flex h-16 shrink-0 items-center border-b border-line',
+          'flex shrink-0 items-center border-b border-line',
           compact ? 'justify-center px-1' : 'justify-between gap-2 px-4',
         )}
       >

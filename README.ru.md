@@ -235,7 +235,7 @@ events_stream    -> /api/events (SSE) -> React
 `npm test`.
 
 Интерфейс собран на наборе [@monos/ui](https://github.com/aa-blinov/monos-ui): шесть
-палитр в светлом и тёмном режиме, одна гарнитура (JetBrains Mono), один радиус, цвет
+палитр в светлом и тёмном режиме, интерфейс на IBM Plex Sans, код и цифры JetBrains Mono, один радиус, цвет
 означает состояние, а не украшение.
 
 | Что              | Как                                                                                         |

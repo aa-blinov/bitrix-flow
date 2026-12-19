@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import { JetBrains_Mono } from 'next/font/google';
+import { IBM_Plex_Sans, JetBrains_Mono } from 'next/font/google';
 import { cn } from '@/lib/utils';
 import { ToastProvider } from '@/components/monos/toast';
 import { ConfirmProvider } from '@/components/monos/confirm-dialog';
@@ -8,11 +8,20 @@ import { ThemeProvider } from '@/components/monos/theme';
 import LocaleProvider from '@/components/LocaleProvider';
 import PwaRegister from '@/components/PwaRegister';
 
-// JetBrains Mono — единственная гарнитура в наборе @monos/ui. Подгружается
-// с кириллицей, потому что весь интерфейс приложения русский.
+// JetBrains Mono — моноширина набора @monos/ui (код и цифры), IBM Plex Sans — интерфейс.
+// Обе подгружаются с кириллицей, потому что интерфейс приложения русский.
 const jetbrains = JetBrains_Mono({
   subsets: ['latin', 'cyrillic'],
   variable: '--font-jetbrains',
+  display: 'swap',
+});
+
+// Интерфейс рисуется пропорциональным sans, как в Linear: на мелких размерах он
+// читается заметно чётче моноширины. Моноширина остаётся коду и цифрам.
+const plexSans = IBM_Plex_Sans({
+  subsets: ['latin', 'cyrillic'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-plex',
   display: 'swap',
 });
 
@@ -47,7 +56,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" className={cn('font-ui', jetbrains.variable)} suppressHydrationWarning>
+    <html
+      lang="ru"
+      className={cn('font-ui', jetbrains.variable, plexSans.variable)}
+      suppressHydrationWarning
+    >
       <body className="h-full antialiased">
         {/* Тема ставится до первой отрисовки, иначе страница моргает белым.
             Набор из @monos/ui различает палитру и режим атрибутами

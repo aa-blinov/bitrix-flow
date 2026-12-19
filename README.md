@@ -241,7 +241,7 @@ goes through `t('russian text')`, and the English variant is added to
 `src/lib/i18n-en.ts`: without it `npm test` fails.
 
 The UI is built on [@monos/ui](https://github.com/aa-blinov/monos-ui): six palettes in
-light and dark mode, one typeface (JetBrains Mono), one radius, and color means state,
+light and dark mode, IBM Plex Sans for the UI with JetBrains Mono for code and figures, one radius, and color means state,
 not decoration.
 
 | What               | How                                                                                    |
