@@ -281,11 +281,17 @@ test('задачу «Ждёт контроля» принимают через a
   );
   // Статус приходит из списка, а не из карточки: подменяем его там.
   await page.route('**/api/tasks/all**', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    for (const task of body.tasks ?? [])
-      if (String(task.id ?? task.ID) === '107') task.status = '4';
-    await route.fulfill({ json: body });
+    // Фоновая перезагрузка списка после approve может прийти уже на закрытии
+    // страницы: её ответ никто не ждёт, и «disposed» там — не отказ приложения.
+    try {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const task of body.tasks ?? [])
+        if (String(task.id ?? task.ID) === '107') task.status = '4';
+      await route.fulfill({ json: body });
+    } catch {
+      await route.fallback().catch(() => {});
+    }
   });
   const called: string[] = [];
   page.on('request', (request) => {

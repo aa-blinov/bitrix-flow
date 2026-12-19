@@ -140,7 +140,7 @@ export default function TemplatesPage() {
           </Button>
         }
       />
-      <div className="max-w-4xl px-4 pt-4 lg:px-6">
+      <div className="px-4 pt-4 lg:px-6">
         {error && (
           <Notice tone="danger" className="mb-3">
             {error}
@@ -161,13 +161,16 @@ export default function TemplatesPage() {
             description={t('Шаблон экономит время на задачах, которые ставятся снова и снова.')}
           />
         ) : (
-          <ul aria-label={t('Шаблоны задач')} className="space-y-2">
+          <ul
+            aria-label={t('Шаблоны задач')}
+            className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3"
+          >
             {templates.map((template) => (
               <li
                 key={template.id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-ui border border-line bg-canvas px-3 py-2.5"
+                className="flex min-w-0 flex-col gap-2 rounded-ui border border-line bg-canvas p-3"
               >
-                <div className="min-w-0 flex-1 basis-56">
+                <div className="min-w-0">
                   <p className="truncate font-medium text-ink">{template.title}</p>
                   <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-ink-soft">
                     {name(template.responsibleId) && <span>{name(template.responsibleId)}</span>}
@@ -180,7 +183,7 @@ export default function TemplatesPage() {
                     )}
                   </p>
                 </div>
-                <div className="flex w-full flex-wrap gap-1 sm:w-auto sm:shrink-0">
+                <div className="mt-auto flex flex-wrap gap-1 pt-1">
                   <Button
                     size="sm"
                     variant="secondary"
