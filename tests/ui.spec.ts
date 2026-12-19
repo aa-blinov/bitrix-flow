@@ -61,11 +61,10 @@ for (const screen of SCREENS) {
     // Дата в браузере — московская (timezoneId в конфиге), и эталон workload
     // привязан к сегодняшнему столбцу календаря: снимок, сделанный в субботу,
     // в воскресенье уже не совпадает. Пинним часы на день генерации эталонов;
-    // shouldAdvanceTime оставляет таймеры живыми, фиксируя только дату.
-    await page.clock.install({
-      time: new Date('2026-12-19T12:00:00+03:00'),
-      shouldAdvanceTime: true,
-    });
+    // resume оставляет таймеры живыми (иначе загрузки с дебаунсом встанут),
+    // фиксируя только дату.
+    await page.clock.install({ time: new Date('2026-12-19T12:00:00+03:00') });
+    await page.clock.resume();
     await page.goto(screen.path);
     await settle(page);
     await expect(page).toHaveScreenshot(`${screen.name}.png`, {
