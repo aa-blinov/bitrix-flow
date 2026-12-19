@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
 import type { BxTask } from '@/types/bitrix';
 import { convertBxTask, useKanbanStore } from '@/store/kanban';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -9,13 +8,18 @@ import { useTaskUrl } from '@/hooks/useTaskUrl';
 import { TaskCard } from '@/components/kanban/TaskCard';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import RefreshButton from '@/components/RefreshButton';
-import BoardHeader, { BoardSwitch } from '@/components/BoardHeader';
+import BoardHeader, {
+  BOARD_COLUMN_CLASS,
+  BOARD_ROW_CLASS,
+  BoardColumn,
+  BoardSwitch,
+} from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
 import { Button } from '@/components/monos/Button';
 import { Notice } from '@/components/monos/Notice';
 import { EmptyState } from '@/components/monos/EmptyState';
 import { SelectField } from '@/components/monos/SelectField';
-import { TextField } from '@/components/monos/TextField';
+import { SearchField } from '@/components/monos/SearchField';
 import {
   DISCOVERY_STAGES,
   discoveryStatusFromTags,
@@ -258,13 +262,14 @@ export default function DiscoveryBoard() {
   const avatars = useMemo(() => new Map(users.map((user) => [user.id, user.icon])), [users]);
   const total = Object.values(columns).reduce((sum, column) => sum + column.total, 0);
 
-  const renderColumn = (stage: (typeof DISCOVERY_STAGES)[number], mobile: boolean) => {
+  const renderColumn = (stage: (typeof DISCOVERY_STAGES)[number]) => {
     const column = columns[stage.id];
     return (
-      <section
+      <BoardColumn
         key={stage.id}
         aria-label={t(stage.label)}
         data-discovery-stage={stage.id}
+        dragOver={dragOver === stage.id}
         onDragOver={(event) => {
           event.preventDefault();
           setDragOver(stage.id);
@@ -279,66 +284,53 @@ export default function DiscoveryBoard() {
             .find((item) => item.id === id);
           if (task) void move(task, stage.id);
         }}
-        className={
-          mobile
-            ? 'min-w-0 rounded-ui border border-line bg-surface-2 p-3'
-            : `flex h-full min-h-0 w-[20rem] shrink-0 flex-col rounded-ui border bg-surface-2 lg:w-auto lg:flex-[1_0_14rem] lg:max-w-[22rem] ${
-                dragOver === stage.id ? 'border-accent bg-accent/10' : 'border-line'
-              }`
-        }
+        title={t(stage.label)}
+        count={column.total}
+        className={`h-full ${BOARD_COLUMN_CLASS}`}
       >
-        <header className="mb-3 flex items-center justify-between gap-2 px-1">
-          <h2 className="min-w-0 truncate text-sm font-bold text-ink" title={t(stage.label)}>
-            {t(stage.label)}
-          </h2>
-          <span className="shrink-0 text-xs text-ink-faint">{column.total}</span>
-        </header>
-        <div className={mobile ? 'space-y-2' : 'min-h-0 flex-1 space-y-2 overflow-y-auto pr-1'}>
-          {column.tasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              avatarUrl={task.assigneeId ? avatars.get(task.assigneeId) : undefined}
-              onDragStart={(event, id) => {
-                event.dataTransfer.setData('text/plain', id);
-                event.dataTransfer.effectAllowed = 'move';
-                setDraggingId(id);
-              }}
-              onClick={() => openTask(task.id)}
-              isDragging={draggingId === task.id}
-              stages={DISCOVERY_STAGES.map((item) => ({ id: item.id, name: t(item.label) }))}
-              currentMoveId={discoveryStatusFromTags(task.tags || []) || undefined}
-              statusWarning={
-                hasDiscoveryStatusTag(task.tags || []) && !discoveryStatusFromTags(task.tags || [])
-                  ? t('Конфликт статуса Discovery')
-                  : undefined
-              }
-              moveLabel={t('Переместить в статус Discovery')}
-              quickEditFields={['title', 'status', 'assignee', 'prio', 'size', 'deadline']}
-              onMoveToStage={(id, target) => {
-                const moved = column.tasks.find((item) => item.id === id);
-                if (moved) void move(moved, target as DiscoveryStatus);
-              }}
-            />
-          ))}
-          {column.nextOffset && (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="w-full"
-              icon={<Plus size={14} strokeWidth={1.7} />}
-              onClick={() => void loadMore(stage.id).catch(() => void load())}
-            >
-              {t('Показать ещё')}
-            </Button>
-          )}
-        </div>
-        {column.error && (
-          <div className="mt-2">
-            <Notice tone="danger">{column.error}</Notice>
-          </div>
+        {column.tasks.map((task) => (
+          <TaskCard
+            key={task.id}
+            task={task}
+            avatarUrl={task.assigneeId ? avatars.get(task.assigneeId) : undefined}
+            onDragStart={(event, id) => {
+              event.dataTransfer.setData('text/plain', id);
+              event.dataTransfer.effectAllowed = 'move';
+              setDraggingId(id);
+            }}
+            onDragEnd={() => {
+              setDraggingId(null);
+              setDragOver(null);
+            }}
+            onClick={() => openTask(task.id)}
+            isDragging={draggingId === task.id}
+            stages={DISCOVERY_STAGES.map((item) => ({ id: item.id, name: t(item.label) }))}
+            currentMoveId={discoveryStatusFromTags(task.tags || []) || undefined}
+            statusWarning={
+              hasDiscoveryStatusTag(task.tags || []) && !discoveryStatusFromTags(task.tags || [])
+                ? t('Конфликт статуса Discovery')
+                : undefined
+            }
+            moveLabel={t('Переместить в статус Discovery')}
+            quickEditFields={['title', 'status', 'assignee', 'prio', 'size', 'deadline']}
+            onMoveToStage={(id, target) => {
+              const moved = column.tasks.find((item) => item.id === id);
+              if (moved) void move(moved, target as DiscoveryStatus);
+            }}
+          />
+        ))}
+        {column.nextOffset && (
+          <Button
+            variant="quiet"
+            size="md"
+            full
+            onClick={() => void loadMore(stage.id).catch(() => void load())}
+          >
+            {t('Показать ещё')}
+          </Button>
         )}
-      </section>
+        {column.error && <Notice tone="danger">{column.error}</Notice>}
+      </BoardColumn>
     );
   };
 
@@ -355,14 +347,13 @@ export default function DiscoveryBoard() {
         }
         loading={loading}
         search={
-          <TextField
-            variant="boxed"
-            size="sm"
+          <SearchField
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
             placeholder={t('Поиск в Discovery')}
-            aria-label={t('Поиск в Discovery')}
-            className="w-full [&_input]:h-11 sm:[&_input]:h-9"
+            label={t('Поиск в Discovery')}
+            size="sm"
+            className="w-full sm:max-w-80"
           />
         }
         filters={
@@ -417,16 +408,10 @@ export default function DiscoveryBoard() {
         />
       ) : isMobile === null ? (
         <LoadingState />
-      ) : isMobile ? (
-        <div className="space-y-3 p-3">
-          {DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) =>
-            renderColumn(stage, true),
-          )}
-        </div>
       ) : (
-        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 xl:gap-4">
+        <div className={`${BOARD_ROW_CLASS} min-h-0 flex-1`}>
           {DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) =>
-            renderColumn(stage, false),
+            renderColumn(stage),
           )}
         </div>
       )}

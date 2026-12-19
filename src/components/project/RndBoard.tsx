@@ -7,16 +7,21 @@ import { convertBxTask, useKanbanStore } from '@/store/kanban';
 import { useTaskUrl } from '@/hooks/useTaskUrl';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import RefreshButton from '@/components/RefreshButton';
-import BoardHeader, { BoardSwitch } from '@/components/BoardHeader';
+import BoardHeader, {
+  BOARD_COLUMN_CLASS,
+  BOARD_ROW_CLASS,
+  BoardColumn,
+  BoardSwitch,
+} from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Notice } from '@/components/monos/Notice';
 import { EmptyState } from '@/components/monos/EmptyState';
 import { SelectField } from '@/components/monos/SelectField';
-import { TextField } from '@/components/monos/TextField';
+import { SearchField } from '@/components/monos/SearchField';
+import { TaskCard } from '@/components/kanban/TaskCard';
 import { useTaskToasts } from '@/components/monos/toast';
-import { TaskTypePriority } from '@/components/TaskTypePriority';
 import {
   RND_DECISIONS,
   RND_MISSING_LABELS,
@@ -52,6 +57,7 @@ function RndCard({
   onOpen,
   onDragStart,
   onDragEnd,
+  onMoveToState,
 }: {
   task: BxTask;
   users: UserOption[];
@@ -59,6 +65,7 @@ function RndCard({
   onOpen: (taskId: string) => void;
   onDragStart: (event: DragEvent, taskId: string) => void;
   onDragEnd: () => void;
+  onMoveToState: (task: BxTask, state: RndState) => void;
 }) {
   const state = (task.rndState || 'queue') as RndState;
   const tags = task.tags || [];
@@ -79,36 +86,44 @@ function RndCard({
       : initiatorTurn
         ? name(task.rndInitiatorId)
         : task.assigneeName || '';
+  const avatarUrl = task.assigneeId
+    ? (users.find((user) => user.id === task.assigneeId) as { icon?: string } | undefined)?.icon
+    : undefined;
   return (
-    <button
-      type="button"
-      draggable
-      onDragStart={(event) => onDragStart(event, task.id)}
+    <TaskCard
+      task={task}
+      avatarUrl={avatarUrl}
+      onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(task.id)}
-      className={`block w-full space-y-2 rounded-ui border border-line bg-surface p-3 text-left hover:border-line-strong ${
-        dragging ? 'opacity-50' : ''
-      }`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0 flex-1 text-sm font-medium text-ink">{task.title}</span>
-        <TaskTypePriority tags={task.tags} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-        {task.rndDecision && (
-          <Badge tone="neutral">{t(DECISION_LABELS[task.rndDecision as RndDecision])}</Badge>
-        )}
-        {kind && <Badge tone="neutral">{t(RND_KIND_LABELS[kind])}</Badge>}
-        {task.rndSource && <span>{t(SOURCE_LABELS[task.rndSource as RndSource])}</span>}
-        {task.rndLimit ? <span>{t('Лимит: {0} ч', task.rndLimit)}</span> : null}
-        {turn && <span>{t('Ход: {0}', turn)}</span>}
-        {acceptorName && <span>{t('Принимает: {0}', acceptorName)}</span>}
-        {task.client && <span>{task.client}</span>}
-      </div>
-      {missing.length > 0 && (
-        <p className="text-xs text-warning-text">{t('Не заполнено: {0}', missing.join(', '))}</p>
-      )}
-    </button>
+      isDragging={dragging}
+      stages={STATES.map((item) => ({ id: item, name: t(STATE_LABELS[item]) }))}
+      currentMoveId={state}
+      moveLabel={t('Переместить в статус R&D')}
+      onMoveToStage={(id, target) => onMoveToState(task, target as RndState)}
+      showQuickEdit={false}
+      showMoveMenu={false}
+      extra={
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+            {task.rndDecision && (
+              <Badge tone="neutral">{t(DECISION_LABELS[task.rndDecision as RndDecision])}</Badge>
+            )}
+            {kind && <Badge tone="neutral">{t(RND_KIND_LABELS[kind])}</Badge>}
+            {task.rndSource && <span>{t(SOURCE_LABELS[task.rndSource as RndSource])}</span>}
+            {task.rndLimit ? <span>{t('Лимит: {0} ч', task.rndLimit)}</span> : null}
+            {turn && <span>{t('Ход: {0}', turn)}</span>}
+            {acceptorName && <span>{t('Принимает: {0}', acceptorName)}</span>}
+            {task.client && <span>{task.client}</span>}
+          </div>
+          {missing.length > 0 && (
+            <p className="text-xs text-warning-text">
+              {t('Не заполнено: {0}', missing.join(', '))}
+            </p>
+          )}
+        </div>
+      }
+    />
   );
 }
 
@@ -261,12 +276,8 @@ export default function RndBoard() {
     setDragId(null);
     setOver(null);
   };
-  const dropOn = async (state: RndState) => {
-    const task = tasks.find((item) => item.id === dragId);
-    const from = dragId;
-    setDragId(null);
-    setOver(null);
-    if (!task || !from || (task.rndState || 'queue') === state) return;
+  const moveToState = async (task: BxTask, state: RndState) => {
+    if ((task.rndState || 'queue') === state) return;
     try {
       await updateRndTask(task.id, {
         state,
@@ -280,6 +291,14 @@ export default function RndBoard() {
       // Переход требует заполненных полей: открываем карточку, чтобы было что исправить.
       openTask(task.id);
     }
+  };
+  const dropOn = async (state: RndState) => {
+    const task = tasks.find((item) => item.id === dragId);
+    const from = dragId;
+    setDragId(null);
+    setOver(null);
+    if (!task || !from) return;
+    await moveToState(task, state);
   };
   const dropProps = (state: RndState) => ({
     onDragOver: (event: DragEvent) => {
@@ -302,6 +321,7 @@ export default function RndBoard() {
       onOpen={openTask}
       onDragStart={dragStart}
       onDragEnd={endDrag}
+      onMoveToState={(moved, state) => void moveToState(moved, state)}
     />
   );
   const renderDoneGroups = (list: BxTask[]) => (
@@ -356,14 +376,13 @@ export default function RndBoard() {
           </>
         }
         search={
-          <TextField
-            variant="boxed"
-            size="sm"
+          <SearchField
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
             placeholder={t('Поиск в R&D')}
-            aria-label={t('Поиск в R&D')}
-            className="w-full [&_input]:h-11 sm:[&_input]:h-9"
+            label={t('Поиск в R&D')}
+            size="sm"
+            className="w-full sm:max-w-80"
           />
         }
         filters={
@@ -448,7 +467,7 @@ export default function RndBoard() {
           description={t('Создайте первую или переведите инициативу в R&D.')}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-4">
+        <div className={`${BOARD_ROW_CLASS} min-h-0 flex-1`}>
           {STATES.map((state) => {
             const count =
               state === 'done'
@@ -457,18 +476,15 @@ export default function RndBoard() {
                   : doneActive.length
                 : grouped.get(state)?.length || 0;
             return (
-              <section
+              <BoardColumn
                 key={state}
                 aria-label={t(STATE_LABELS[state])}
                 {...dropProps(state)}
-                className={`w-72 shrink-0 space-y-2 rounded-ui p-1 -m-1 transition-colors ${
-                  over === state ? 'bg-accent/5 ring-1 ring-accent' : ''
-                }`}
+                dragOver={over === state}
+                title={t(STATE_LABELS[state])}
+                count={count}
+                className={`h-full ${BOARD_COLUMN_CLASS}`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-ink">{t(STATE_LABELS[state])}</h2>
-                  <Badge tone="neutral">{count}</Badge>
-                </div>
                 {state === 'done' ? (
                   <>
                     {doneActive.length > 0
@@ -503,7 +519,7 @@ export default function RndBoard() {
                 ) : (
                   (grouped.get(state) || []).map(renderCard)
                 )}
-              </section>
+              </BoardColumn>
             );
           })}
         </div>

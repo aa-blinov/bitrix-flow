@@ -54,6 +54,7 @@ export function TaskCard({
   task,
   avatarUrl,
   onDragStart,
+  onDragEnd,
   onClick,
   isDragging,
   stages,
@@ -62,10 +63,14 @@ export function TaskCard({
   currentMoveId,
   quickEditFields,
   statusWarning,
+  extra,
+  showQuickEdit = true,
+  showMoveMenu = true,
 }: {
   task: BxTask;
   avatarUrl?: string;
   onDragStart: (e: React.DragEvent, id: string) => void;
+  onDragEnd?: (e: React.DragEvent, id: string) => void;
   onClick: () => void;
   isDragging: boolean;
   stages: Array<{ id: string; name: string }>;
@@ -74,6 +79,10 @@ export function TaskCard({
   currentMoveId?: string;
   quickEditFields?: TaskQuickEditField[];
   statusWarning?: string;
+  /** Дополнительная строка под названием для доски со своими полями (R&D). */
+  extra?: React.ReactNode;
+  showQuickEdit?: boolean;
+  showMoveMenu?: boolean;
 }) {
   const taskTags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
@@ -103,6 +112,7 @@ export function TaskCard({
       draggable
       data-task-id={task.id}
       onDragStart={(e) => onDragStart(e, task.id)}
+      onDragEnd={onDragEnd ? (e) => onDragEnd(e, task.id) : undefined}
       // Без content-visibility: карточки за краем экрана получали высоту заглушки, а при
       // прокрутке доски вбок дорисовывались своей, колонки меняли высоту и полоса прокрутки
       // прыгала. Пара сотен карточек браузеру по силам и без пропуска отрисовки.
@@ -125,54 +135,62 @@ export function TaskCard({
       />
       {/* Перенос карточки: HTML5 drag&drop не работает на тач-экранах, поэтому
           фазу можно выбрать и списком. */}
-      <div
-        className="absolute right-2 top-2 z-10 flex items-center gap-1 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100"
-        // Клик по меню не должен открывать карточку.
-        onClick={(event) => event.stopPropagation()}
-      >
-        <IconButton
-          label={t('Быстро изменить задачу {0}', task.title)}
-          tooltipText={t('Быстро изменить')}
-          variant="ghost"
-          size="sm"
-          onClick={(event) => {
-            event.stopPropagation();
-            setQuickEditOpen((value) => !value);
-          }}
+      {(showQuickEdit || showMoveMenu) && (
+        <div
+          className="absolute right-2 top-2 z-10 flex items-center gap-1 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100"
+          // Клик по меню не должен открывать карточку.
+          onClick={(event) => event.stopPropagation()}
         >
-          <Pencil className="size-4" strokeWidth={1.7} />
-        </IconButton>
-        <Menu
-          // Выпадашка рисуется порталом: колонка — скролл-контейнер, и обычный
-          // absolute-поповер обрезался её низом, когда меню открывалось
-          // на карточке из нижней части длинной колонки.
-          portal
-          label={moveLabel}
-          align="end"
-          width="auto"
-          items={stages.map((stage) => ({
-            value: stage.id,
-            label: stage.name,
-            disabled: stage.id === (currentMoveId ?? task.stageId),
-            onSelect: () => onMoveToStage(task.id, stage.id),
-          }))}
-          trigger={
+          {showQuickEdit && (
             <IconButton
-              label={t('Переместить задачу {0}', task.title)}
-              // Подсказка без полного названия: строка длиннее двух слов и хвост
-              // с переносами только мешает; полное имя и так видно на карточке.
-              tooltipText={moveLabel}
+              label={t('Быстро изменить задачу {0}', task.title)}
+              tooltipText={t('Быстро изменить')}
               variant="ghost"
               size="sm"
-              onClick={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                setQuickEditOpen((value) => !value);
+              }}
             >
-              <MoveHorizontal className="size-4" strokeWidth={1.7} />
+              <Pencil className="size-4" strokeWidth={1.7} />
             </IconButton>
-          }
-        />
-      </div>
+          )}
+          {showMoveMenu && (
+            <Menu
+              // Выпадашка рисуется порталом: колонка — скролл-контейнер, и обычный
+              // absolute-поповер обрезался её низом, когда меню открывалось
+              // на карточке из нижней части длинной колонки.
+              portal
+              label={moveLabel}
+              align="end"
+              width="auto"
+              items={stages.map((stage) => ({
+                value: stage.id,
+                label: stage.name,
+                disabled: stage.id === (currentMoveId ?? task.stageId),
+                onSelect: () => onMoveToStage(task.id, stage.id),
+              }))}
+              trigger={
+                <IconButton
+                  label={t('Переместить задачу {0}', task.title)}
+                  // Подсказка без полного названия: строка длиннее двух слов и хвост
+                  // с переносами только мешает; полное имя и так видно на карточке.
+                  tooltipText={moveLabel}
+                  variant="ghost"
+                  size="sm"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <MoveHorizontal className="size-4" strokeWidth={1.7} />
+                </IconButton>
+              }
+            />
+          )}
+        </div>
+      )}
       {hasChips && (
-        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-1 pr-14">
+        <div
+          className={`mb-2 flex min-w-0 flex-wrap items-center gap-1 ${showQuickEdit || showMoveMenu ? 'pr-14' : ''}`}
+        >
           {task.sprintName && (
             <Chip title={task.sprintName} className="max-w-40">
               {task.sprintName}
@@ -206,7 +224,7 @@ export function TaskCard({
       )}
 
       <h3
-        className={`mb-2 text-sm leading-snug line-clamp-2 xl:line-clamp-3 ${hasChips ? '' : 'pr-14'} ${
+        className={`mb-2 text-sm leading-snug line-clamp-2 xl:line-clamp-3 ${hasChips || !(showQuickEdit || showMoveMenu) ? '' : 'pr-14'} ${
           isCompleted ? 'text-ink-soft line-through' : 'text-ink'
         }`}
       >
@@ -234,6 +252,7 @@ export function TaskCard({
           />
         </div>
       )}
+      {extra && <div className="mb-2">{extra}</div>}
       {/* Признак описания отдельной строкой под названием, как в Asana: сбоку от
           названия он отъедал у него ширину, а в строке меты терялся среди срока и часов. */}
       {task.description && (

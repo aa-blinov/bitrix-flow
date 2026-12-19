@@ -5,6 +5,9 @@ import LoadingState from '@/components/LoadingState';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { useKanbanStore } from '@/store/kanban';
 import PageHeader from '@/components/PageHeader';
+import { Calendar } from 'lucide-react';
+import { BoardColumn, BOARD_COLUMN_CLASS, boardStageDotClass } from '@/components/BoardHeader';
+import { Card } from '@/components/monos/Card';
 import { SelectField } from '@/components/monos/SelectField';
 import { Button } from '@/components/monos/Button';
 import { useTaskModal } from '@/components/project/shared';
@@ -123,14 +126,15 @@ export default function MyPlanPage() {
       ) : !stages ? (
         <LoadingState />
       ) : (
-        <div className="mt-4 flex items-start gap-3 overflow-x-auto px-4 pb-4 lg:px-6">
+        <div className="flex gap-3 overflow-x-auto overscroll-x-contain px-4 py-4 lg:px-6">
           {stages.map((stage) => {
             const limit = limits[stage.id] || 20;
             const visible = stage.tasks.slice(0, limit);
             return (
-              <section
+              <BoardColumn
                 key={stage.id}
                 aria-label={stage.title}
+                dragOver={over === stage.id}
                 onDragOver={(event) => {
                   if (!dragId) return;
                   event.preventDefault();
@@ -143,80 +147,80 @@ export default function MyPlanPage() {
                   if (dragId) void move(dragId, stage.id);
                   setDragId(null);
                 }}
+                title={stage.title}
+                count={stage.tasks.length}
+                dotClassName={boardStageDotClass(stage.color)}
                 // Колонка прокручивается сама: сотня нераспланированных тянула страницу на шесть экранов.
-                className={`flex max-h-[calc(100dvh-8rem)] w-72 shrink-0 flex-col rounded-ui border bg-surface p-2 ${
-                  over === stage.id ? 'border-accent' : 'border-line'
-                }`}
+                className={`max-h-[calc(100dvh-8rem)] ${BOARD_COLUMN_CLASS}`}
+                bodyClassName="min-h-16"
               >
-                <h2 className="mb-2 flex items-center justify-between px-1 text-sm font-bold text-ink">
-                  {stage.title}
-                  <span className="text-xs font-normal text-ink-soft">{stage.tasks.length}</span>
-                </h2>
-                <div className="-mr-1 flex min-h-16 flex-col gap-1.5 overflow-y-auto pr-1">
-                  {visible.map((task) => (
-                    <div
-                      key={task.id}
-                      className="rounded-ui border border-line bg-canvas px-2.5 py-2 text-sm text-ink [content-visibility:auto] [contain-intrinsic-size:auto_150px]"
+                {visible.map((task) => (
+                  <Card
+                    key={task.id}
+                    padding="none"
+                    className="border-transparent p-3 hover:border-line-strong hover:shadow-lift [content-visibility:auto] [contain-intrinsic-size:auto_150px]"
+                  >
+                    <button
+                      type="button"
+                      draggable={isMobile === false}
+                      onDragStart={() => setDragId(task.id)}
+                      onDragEnd={() => {
+                        setDragId(null);
+                        setOver(null);
+                      }}
+                      onClick={() => void open(task.id)}
+                      className="w-full text-left"
                     >
-                      <button
-                        type="button"
-                        draggable={isMobile === false}
-                        onDragStart={() => setDragId(task.id)}
-                        onDragEnd={() => {
-                          setDragId(null);
-                          setOver(null);
-                        }}
-                        onClick={() => void open(task.id)}
-                        className="w-full rounded-ui text-left hover:underline"
-                      >
-                        <span className="line-clamp-2">{task.title}</span>
-                        <TaskTypePriority tags={task.tags} className="mt-1" />
+                      <span className="line-clamp-2 text-sm leading-snug text-ink">
+                        {task.title}
+                      </span>
+                      <TaskTypePriority tags={task.tags} className="mt-1.5" />
+                      <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
                         {projectName(task.groupId) && (
-                          <span className="mt-1 block truncate text-xs text-ink-soft">
-                            {projectName(task.groupId)}
-                          </span>
+                          <span className="min-w-0 truncate">{projectName(task.groupId)}</span>
                         )}
                         {task.deadline && (
                           <span
-                            className={`mt-1 block text-xs ${
+                            className={`flex items-center gap-1 ${
                               new Date(task.deadline).getTime() < now
-                                ? 'text-danger-text'
-                                : 'text-ink-soft'
+                                ? 'font-medium text-danger-text'
+                                : ''
                             }`}
                           >
+                            <Calendar size={12} strokeWidth={1.7} className="shrink-0" />
                             {DUE.format(new Date(task.deadline))}
                           </span>
                         )}
-                      </button>
-                      <SelectField
-                        size="sm"
-                        variant="underline"
-                        aria-label={t('Переместить задачу {0}', task.title)}
-                        value={stage.id}
-                        options={stageOptions}
-                        disabled={movingId !== null}
-                        onChange={(event) => void move(task.id, event.currentTarget.value)}
-                        className="mt-1 [&_button]:h-11 sm:[&_button]:h-9"
-                      />
-                    </div>
-                  ))}
-                  {stage.tasks.length > visible.length && (
-                    <Button
-                      variant="text"
+                      </span>
+                    </button>
+                    <SelectField
                       size="sm"
-                      className="mt-1 self-start"
-                      onClick={() =>
-                        setLimits((current) => ({
-                          ...current,
-                          [stage.id]: (current[stage.id] || 20) + 20,
-                        }))
-                      }
-                    >
-                      {t('Показать ещё')}
-                    </Button>
-                  )}
-                </div>
-              </section>
+                      variant="underline"
+                      aria-label={t('Переместить задачу {0}', task.title)}
+                      value={stage.id}
+                      options={stageOptions}
+                      disabled={movingId !== null}
+                      onChange={(event) => void move(task.id, event.currentTarget.value)}
+                      className="mt-1 [&_button]:h-11 sm:[&_button]:h-9"
+                    />
+                  </Card>
+                ))}
+                {stage.tasks.length > visible.length && (
+                  <Button
+                    variant="text"
+                    size="sm"
+                    className="mt-1 self-start"
+                    onClick={() =>
+                      setLimits((current) => ({
+                        ...current,
+                        [stage.id]: (current[stage.id] || 20) + 20,
+                      }))
+                    }
+                  >
+                    {t('Показать ещё')}
+                  </Button>
+                )}
+              </BoardColumn>
             );
           })}
         </div>

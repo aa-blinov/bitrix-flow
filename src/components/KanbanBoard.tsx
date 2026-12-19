@@ -32,7 +32,6 @@ import { Pencil, Plus, Filter, Search, SlidersHorizontal } from 'lucide-react';
 import { DateField } from '@/components/monos/DateField';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
-import { Card } from '@/components/monos/Card';
 import { Drawer } from '@/components/monos/Drawer';
 import { EmptyState } from '@/components/monos/EmptyState';
 import { IconButton } from '@/components/monos/IconButton';
@@ -44,7 +43,11 @@ import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import LoadingState from '@/components/LoadingState';
-import BoardHeader from '@/components/BoardHeader';
+import BoardHeader, {
+  BOARD_COLUMN_CLASS,
+  BoardColumn,
+  boardStageDotClass,
+} from '@/components/BoardHeader';
 import { kanbanSortParams, type KanbanSort } from '@/lib/kanban-sort';
 import { t } from '@/lib/i18n';
 import { pluralRu } from '@/lib/utils';
@@ -58,18 +61,6 @@ const toolbarControl = 'h-11 sm:h-9 rounded-ui';
 const toolbarSelect = 'h-11 sm:h-9';
 const toolbarPanel =
   'flex w-full flex-wrap items-center gap-2 rounded-ui border border-line bg-surface-2 p-2.5';
-
-// Точка стадии: цвет берём из ролей набора, а не из палитры Tailwind.
-function getStageDotColor(hex: string): string {
-  const colors: Record<string, string> = {
-    '47d1e2': 'bg-info-text',
-    '75d900': 'bg-success-text',
-    ffab00: 'bg-warning-text',
-    ff5752: 'bg-danger-text',
-    '1eae43': 'bg-success-text',
-  };
-  return colors[hex?.toLowerCase()] || 'bg-ink-muted';
-}
 
 type KanbanStagePage = { tasks: BxTask[]; total: number; loading: boolean; next: number | null };
 const KANBAN_OFFSET_STEP = '50';
@@ -855,6 +846,11 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     setDragOverColumn(null);
   };
 
+  const handleDragEnd = () => {
+    setDraggedTask(null);
+    setDragOverColumn(null);
+  };
+
   // Доска держит задачи колонок у себя, а в сторе их может не быть: тогда перенос молча
   // ничего не делал. Сначала подгружаем задачу, как при перетаскивании.
   const moveCardToStage = async (taskId: string, stageId: string) => {
@@ -1245,87 +1241,28 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               if (!colTasks.length && !hasMore) return null;
 
               return (
-                <Card
+                <BoardColumn
                   key={stage.id}
-                  padding="none"
                   data-stage={stage.id}
-                  className="flex max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] w-[85vw] max-w-80 shrink-0 flex-col bg-surface-2"
-                >
-                  <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
-                    <div
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        isRest ? 'bg-ink-muted' : getStageDotColor(stage.color)
-                      }`}
-                    />
-                    <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-ink">
-                      {isRest ? t('Остальные фазы') : stage.name}
-                    </h2>
-                    <span className="shrink-0 whitespace-nowrap text-xs text-ink-faint">
+                  title={isRest ? t('Остальные фазы') : stage.name}
+                  dotClassName={isRest ? 'bg-ink-muted' : boardStageDotClass(stage.color)}
+                  count={
+                    <>
                       {colTasks.length}
-                      {/* Дробь только пока колонка догружается: «1 / 1» повторяло само себя. */}
                       {(stagePages[stage.id]?.total ?? 0) > colTasks.length
                         ? ` / ${stagePages[stage.id].total}`
                         : ''}
-                    </span>
-                  </div>
-                  <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-                    {colTasks.map((task) => (
-                      <TaskCard
-                        key={task.id}
-                        task={task}
-                        avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
-                        onDragStart={handleDragStart}
-                        isDragging={draggedTask === task.id}
-                        stages={allStages}
-                        onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
-                        onClick={() => {
-                          useKanbanStore.getState().rememberTask(task);
-                          void openTask(task.id);
-                        }}
-                      />
-                    ))}
-                    {hasMore && (
-                      <Button
-                        variant="quiet"
-                        size="md"
-                        full
-                        disabled={stagePages[stage.id]?.loading}
-                        onClick={() =>
-                          void (isRest
-                            ? loadStagePage(
-                                REST_STAGES_COLUMN,
-                                stagePages[REST_STAGES_COLUMN]?.next || 0,
-                                false,
-                                stageRequestVersion.current,
-                                restStageIds,
-                              )
-                            : loadStagePage(stage.id, stagePages[stage.id]?.next || 0))
-                        }
-                      >
-                        {stagePages[stage.id]?.loading ? t('Загружаем…') : t('Показать ещё')}
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              );
-            })}
-            {orphanTasks.length > 0 && (
-              <Card
-                padding="none"
-                className="flex max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] w-[85vw] max-w-80 shrink-0 flex-col border-dashed bg-surface-2 opacity-80"
-              >
-                <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
-                  <div className="h-2 w-2 rounded-full bg-ink-muted" />
-                  <h2 className="flex-1 text-sm font-bold text-ink">{t('Без фазы')}</h2>
-                  <span className="text-xs text-ink-faint">{orphanTasks.length}</span>
-                </div>
-                <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-                  {orphanTasks.map((task) => (
+                    </>
+                  }
+                  className={`max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] ${BOARD_COLUMN_CLASS}`}
+                >
+                  {colTasks.map((task) => (
                     <TaskCard
                       key={task.id}
                       task={task}
                       avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
                       onDragStart={handleDragStart}
+                      onDragEnd={handleDragEnd}
                       isDragging={draggedTask === task.id}
                       stages={allStages}
                       onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
@@ -1335,8 +1272,54 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                       }}
                     />
                   ))}
-                </div>
-              </Card>
+                  {hasMore && (
+                    <Button
+                      variant="quiet"
+                      size="md"
+                      full
+                      disabled={stagePages[stage.id]?.loading}
+                      onClick={() =>
+                        void (isRest
+                          ? loadStagePage(
+                              REST_STAGES_COLUMN,
+                              stagePages[REST_STAGES_COLUMN]?.next || 0,
+                              false,
+                              stageRequestVersion.current,
+                              restStageIds,
+                            )
+                          : loadStagePage(stage.id, stagePages[stage.id]?.next || 0))
+                      }
+                    >
+                      {stagePages[stage.id]?.loading ? t('Загружаем…') : t('Показать ещё')}
+                    </Button>
+                  )}
+                </BoardColumn>
+              );
+            })}
+            {orphanTasks.length > 0 && (
+              <BoardColumn
+                dashed
+                title={t('Без фазы')}
+                count={orphanTasks.length}
+                className={`max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] ${BOARD_COLUMN_CLASS}`}
+              >
+                {orphanTasks.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
+                    onDragStart={handleDragStart}
+                    onDragEnd={handleDragEnd}
+                    isDragging={draggedTask === task.id}
+                    stages={allStages}
+                    onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
+                    onClick={() => {
+                      useKanbanStore.getState().rememberTask(task);
+                      void openTask(task.id);
+                    }}
+                  />
+                ))}
+              </BoardColumn>
             )}
           </div>
         </>
@@ -1357,27 +1340,50 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             const isDragOver = dragOverColumn === stage.id;
 
             return (
-              <Card
+              <BoardColumn
                 key={stage.id}
-                padding="none"
-                // data-stage:_tests целились в колонку хрупким xpath-предком;
-                // после скрытия закрытых пустая колонка теряла h3 и предок
-                // вылезал на всю доску.
                 data-stage={stage.id}
-                // На десктопе колонка растёт до 22rem, пока на экране есть место: при
-                // фиксированных 14rem половина широкого окна пустовала, а в карточках
-                // обрезались теги и переносилась строка со сроком и часами.
-                className={`w-[20rem] shrink-0 bg-surface-2 lg:w-auto lg:flex-[1_0_14rem] lg:max-w-[22rem] ${
-                  isDragOver ? 'border-accent bg-accent/10' : ''
-                }`}
+                dotClassName={boardStageDotClass(stage.color)}
+                dragOver={isDragOver}
                 onDragOver={(e) => handleDragOver(e, stage.id)}
                 onDragLeave={handleDragLeave}
                 onDrop={(e) => void handleDrop(e, stage.id)}
-              >
-                {/* Column header */}
-                <div className="group flex items-center gap-2 border-b border-line px-3 py-2.5">
-                  <div className={`w-2 h-2 rounded-full ${getStageDotColor(stage.color)}`} />
-                  {editingStageId === stage.id ? (
+                className={BOARD_COLUMN_CLASS}
+                bodyClassName="min-h-[200px]"
+                count={
+                  <>
+                    {colTasks.length}
+                    {(stagePages[stage.id]?.total ?? 0) > colTasks.length
+                      ? ` / ${stagePages[stage.id].total}`
+                      : ''}
+                  </>
+                }
+                headerActions={
+                  <>
+                    <IconButton
+                      label={t('Переименовать фазу {0}', stage.name)}
+                      variant="ghost"
+                      size="sm"
+                      className="opacity-0 transition-opacity duration-fast focus-visible:opacity-100 group-hover:opacity-100"
+                      onClick={() => {
+                        setEditingStageId(stage.id);
+                        setEditingStageTitle(stage.name);
+                      }}
+                    >
+                      <Pencil size={14} strokeWidth={1.7} />
+                    </IconButton>
+                    <IconButton
+                      label={t('Добавить задачу в фазу {0}', stage.name)}
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setInlineAddStage(stage.id)}
+                    >
+                      <Plus size={15} strokeWidth={1.7} />
+                    </IconButton>
+                  </>
+                }
+                titleNode={
+                  editingStageId === stage.id ? (
                     <TextField
                       autoFocus
                       value={editingStageTitle}
@@ -1395,151 +1401,108 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                       className="min-w-0 flex-1"
                       aria-label={t('Название фазы')}
                     />
-                  ) : (
-                    <h2
-                      className="flex-1 cursor-text text-sm font-bold text-ink"
-                      onDoubleClick={() => {
-                        setEditingStageId(stage.id);
-                        setEditingStageTitle(stage.name);
-                      }}
-                    >
-                      {stage.name}
-                    </h2>
-                  )}
-                  <IconButton
-                    label={t('Переименовать фазу {0}', stage.name)}
-                    variant="ghost"
-                    size="sm"
-                    // Карандаш в каждой шапке был шумом: показываем его по наведению на
-                    // шапку и по фокусу с клавиатуры. Двойной клик по названию тоже правит.
-                    className="opacity-0 transition-opacity duration-fast focus-visible:opacity-100 group-hover:opacity-100"
-                    onClick={() => {
-                      setEditingStageId(stage.id);
-                      setEditingStageTitle(stage.name);
-                    }}
-                  >
-                    <Pencil size={14} strokeWidth={1.7} />
-                  </IconButton>
-                  <span className="shrink-0 whitespace-nowrap text-xs text-ink-faint">
-                    {colTasks.length}
-                    {/* Дробь только пока колонка догружается: «1 / 1» повторяло само себя. */}
-                    {(stagePages[stage.id]?.total ?? 0) > colTasks.length
-                      ? ` / ${stagePages[stage.id].total}`
-                      : ''}
-                  </span>
-                  <IconButton
-                    label={t('Добавить задачу в фазу {0}', stage.name)}
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setInlineAddStage(stage.id)}
-                  >
-                    <Plus size={15} strokeWidth={1.7} />
-                  </IconButton>
-                </div>
-
-                {/* Tasks list */}
-                <div className="flex-1 p-2 space-y-1.5 overflow-y-auto min-h-[200px]">
-                  {colTasks.map((task) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
-                      onDragStart={handleDragStart}
-                      stages={allStages}
-                      onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
-                      onClick={() => {
-                        // Карточка открывается сразу задачей колонки, а права и детали
-                        // догружает сама. Раньше ждали полную задачу из портала, и окно
-                        // появлялось через 0,3–1 с после клика, хотя всё нужное уже было.
-                        // В оба списка, как loadTaskById: колонки сверяются с allTasks, и
-                        // без него фаза, сменённая в карточке, не переносила задачу на доске.
-                        useKanbanStore.getState().rememberTask(task);
-                        openTask(task.id);
-                      }}
-                      isDragging={draggedTask === task.id}
-                    />
-                  ))}
-
-                  {!colTasks.length && inlineAddStage !== stage.id && (
-                    <p className="px-2 py-8 text-center text-xs text-ink-faint">
-                      {t('Перетащите задачу сюда')}
-                    </p>
-                  )}
-                  {inlineAddStage === stage.id && (
-                    <InlineAddForm
-                      defaultAssigneeId={currentUser.id}
-                      users={users}
-                      onSubmit={(data) => handleInlineAdd(stage.id, data)}
-                      onCancel={() => setInlineAddStage(null)}
-                    />
-                  )}
-                  {(stagePages[stage.id]?.next ?? null) !== null && (
-                    <Button
-                      variant="quiet"
-                      size="md"
-                      full
-                      disabled={stagePages[stage.id]?.loading}
-                      onClick={() => void loadStagePage(stage.id, stagePages[stage.id]?.next || 0)}
-                    >
-                      {stagePages[stage.id]?.loading ? t('Загружаем…') : t('Показать ещё')}
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-
-          {orphanTasks.length > 0 && (
-            <Card
-              padding="none"
-              data-stage="0"
-              className="w-[20rem] flex-shrink-0 border-dashed opacity-80 lg:w-auto lg:flex-[1_0_14rem] lg:max-w-[22rem]"
-              // Колонка без фазы не принимает перенос: сбрасывать фазу (stageId «0»)
-              // REST Битрикса здесь нельзя (см. moveTaskToProject), и дроп вхолостую
-              // выглядел бы как сработавший перенос.
-            >
-              <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-                <div className="w-2 h-2 rounded-full bg-ink-muted" />
-                <h2 className="flex-1 text-sm font-bold text-ink">{t('Без фазы')}</h2>
-                <span className="text-xs text-ink-faint">{orphanTasks.length}</span>
-              </div>
-              <div className="flex-1 p-2 space-y-1.5 overflow-y-auto min-h-[200px]">
-                {orphanTasks.map((task) => (
+                  ) : undefined
+                }
+                title={stage.name}
+              >
+                {colTasks.map((task) => (
                   <TaskCard
                     key={task.id}
                     task={task}
                     avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
                     onDragStart={handleDragStart}
+                    onDragEnd={handleDragEnd}
                     stages={allStages}
                     onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
                     onClick={() => {
+                      // Карточка открывается сразу задачей колонки, а права и детали
+                      // догружает сама. Раньше ждали полную задачу из портала, и окно
+                      // появлялось через 0,3–1 с после клика, хотя всё нужное уже было.
+                      // В оба списка, как loadTaskById: колонки сверяются с allTasks, и
+                      // без него фаза, сменённая в карточке, не переносила задачу на доске.
                       useKanbanStore.getState().rememberTask(task);
                       openTask(task.id);
                     }}
                     isDragging={draggedTask === task.id}
                   />
                 ))}
-                {(stagePages[REST_STAGES_COLUMN]?.next ?? null) !== null && (
+
+                {!colTasks.length && inlineAddStage !== stage.id && (
+                  <p className="px-2 py-8 text-center text-xs text-ink-faint">
+                    {t('Перетащите задачу сюда')}
+                  </p>
+                )}
+                {inlineAddStage === stage.id && (
+                  <InlineAddForm
+                    defaultAssigneeId={currentUser.id}
+                    users={users}
+                    onSubmit={(data) => handleInlineAdd(stage.id, data)}
+                    onCancel={() => setInlineAddStage(null)}
+                  />
+                )}
+                {(stagePages[stage.id]?.next ?? null) !== null && (
                   <Button
                     variant="quiet"
                     size="md"
                     full
-                    disabled={stagePages[REST_STAGES_COLUMN]?.loading}
-                    onClick={() =>
-                      void loadStagePage(
-                        REST_STAGES_COLUMN,
-                        stagePages[REST_STAGES_COLUMN]?.next || 0,
-                        false,
-                        stageRequestVersion.current,
-                        restStageIds,
-                      )
-                    }
+                    disabled={stagePages[stage.id]?.loading}
+                    onClick={() => void loadStagePage(stage.id, stagePages[stage.id]?.next || 0)}
                   >
-                    {stagePages[REST_STAGES_COLUMN]?.loading ? t('Загружаем…') : t('Показать ещё')}
+                    {stagePages[stage.id]?.loading ? t('Загружаем…') : t('Показать ещё')}
                   </Button>
                 )}
-              </div>
-            </Card>
+              </BoardColumn>
+            );
+          })}
+
+          {orphanTasks.length > 0 && (
+            <BoardColumn
+              dashed
+              data-stage="0"
+              title={t('Без фазы')}
+              count={orphanTasks.length}
+              className={BOARD_COLUMN_CLASS}
+              bodyClassName="min-h-[200px]"
+              // Колонка без фазы не принимает перенос: сбрасывать фазу (stageId «0»)
+              // REST Битрикса здесь нельзя (см. moveTaskToProject), и дроп вхолостую
+              // выглядел бы как сработавший перенос.
+            >
+              {orphanTasks.map((task) => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  avatarUrl={task.assigneeAvatar || avatarByUserId.get(task.assigneeId || '')}
+                  onDragStart={handleDragStart}
+                  onDragEnd={handleDragEnd}
+                  stages={allStages}
+                  onMoveToStage={(taskId, stageId) => void moveCardToStage(taskId, stageId)}
+                  onClick={() => {
+                    useKanbanStore.getState().rememberTask(task);
+                    openTask(task.id);
+                  }}
+                  isDragging={draggedTask === task.id}
+                />
+              ))}
+              {(stagePages[REST_STAGES_COLUMN]?.next ?? null) !== null && (
+                <Button
+                  variant="quiet"
+                  size="md"
+                  full
+                  disabled={stagePages[REST_STAGES_COLUMN]?.loading}
+                  onClick={() =>
+                    void loadStagePage(
+                      REST_STAGES_COLUMN,
+                      stagePages[REST_STAGES_COLUMN]?.next || 0,
+                      false,
+                      stageRequestVersion.current,
+                      restStageIds,
+                    )
+                  }
+                >
+                  {stagePages[REST_STAGES_COLUMN]?.loading ? t('Загружаем…') : t('Показать ещё')}
+                </Button>
+              )}
+            </BoardColumn>
           )}
         </div>
       </div>

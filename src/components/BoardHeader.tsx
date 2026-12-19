@@ -87,7 +87,7 @@ export function BoardSwitch({
   return (
     <nav
       aria-label={t('Разделы')}
-      className="inline-flex max-w-full items-center overflow-x-auto rounded-ui border border-line-control bg-surface p-0.5"
+      className="inline-flex max-w-full items-center overflow-x-auto rounded-ui border border-line bg-surface p-0.5"
     >
       {items.map((item) => (
         <Link
@@ -96,12 +96,109 @@ export function BoardSwitch({
           aria-current={item.active ? 'page' : undefined}
           className={cn(
             'inline-flex min-h-11 items-center whitespace-nowrap rounded-ui px-3 text-xs uppercase tracking-widest transition-colors duration-fast sm:min-h-7 touch:min-h-11',
-            item.active ? 'bg-canvas text-ink shadow-rest' : 'text-ink-soft hover:text-ink',
+            item.active
+              ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_45%,transparent)]'
+              : 'text-ink-soft hover:text-ink',
           )}
         >
           {item.label}
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** Точка колонки по цвету стадии портала: цвет берём из ролей набора, а не из палитры Tailwind. */
+export function boardStageDotClass(hex?: string): string {
+  const colors: Record<string, string> = {
+    '00c4fb': 'bg-info-text',
+    '47d1e2': 'bg-info-text',
+    '75d900': 'bg-success-text',
+    ffab00: 'bg-warning-text',
+    ff5752: 'bg-danger-text',
+    '1eae43': 'bg-success-text',
+    d0d0d0: 'bg-ink-muted',
+  };
+  return colors[hex?.toLowerCase() || ''] || 'bg-ink-muted';
+}
+
+/** Ширина колонок досок: на телефоне почти весь экран, на компьютере — гибкая до 22rem. */
+export const BOARD_COLUMN_CLASS =
+  'w-[85vw] max-w-80 shrink-0 lg:w-auto lg:flex-[1_0_14rem] lg:max-w-[22rem]';
+
+/** Ряд колонок досок: горизонтальная прокрутка, отступы одинаковые везде. */
+export const BOARD_ROW_CLASS = 'flex gap-3 overflow-x-auto overscroll-x-contain px-4 py-4';
+
+/**
+ * Единая колонка канбан-досок: поверхность второго уровня, шапка с точкой,
+ * названием и счётчиком, тело с собственной прокруткой. Так выглядят проектный
+ * канбан, Discovery, R&D, спринты, «Сроки» и «Мой план».
+ */
+export function BoardColumn({
+  title,
+  titleNode,
+  headingLevel = 2,
+  count,
+  dotClassName,
+  dashed = false,
+  dragOver = false,
+  headerActions,
+  bodyClassName,
+  className,
+  children,
+  ...props
+}: {
+  title?: ReactNode;
+  /** Заменяет заголовок целиком, например поле переименования фазы. */
+  titleNode?: ReactNode;
+  headingLevel?: 2 | 3;
+  count?: ReactNode;
+  /** false прячет точку, undefined — серая точка. */
+  dotClassName?: string | false;
+  dashed?: boolean;
+  dragOver?: boolean;
+  headerActions?: ReactNode;
+  bodyClassName?: string;
+  className?: string;
+  children?: ReactNode;
+} & React.ComponentProps<'section'>) {
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
+  return (
+    <section
+      {...props}
+      className={cn(
+        'relative flex flex-col rounded-ui border bg-surface-2 text-ink shadow-rest',
+        dashed ? 'border-dashed opacity-80' : 'border-line',
+        dragOver && 'border-accent bg-accent/10',
+        className,
+      )}
+    >
+      <div className="group flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
+        {dotClassName !== false && (
+          <span
+            aria-hidden="true"
+            className={cn('h-2 w-2 shrink-0 rounded-full', dotClassName || 'bg-ink-muted')}
+          />
+        )}
+        {titleNode ??
+          (title !== undefined && (
+            <Heading
+              className="min-w-0 flex-1 truncate text-sm font-bold text-ink"
+              title={typeof title === 'string' ? title : undefined}
+            >
+              {title}
+            </Heading>
+          ))}
+        {headerActions}
+        {count !== undefined && (
+          <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-ink-faint">
+            {count}
+          </span>
+        )}
+      </div>
+      <div className={cn('min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2', bodyClassName)}>
+        {children}
+      </div>
+    </section>
   );
 }

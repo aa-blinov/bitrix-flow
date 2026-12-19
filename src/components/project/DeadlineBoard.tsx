@@ -3,7 +3,12 @@
 import { useState, type ReactNode } from 'react';
 import { Ellipsis } from 'lucide-react';
 import LoadingState from '@/components/LoadingState';
-import BoardHeader from '@/components/BoardHeader';
+import BoardHeader, {
+  BOARD_COLUMN_CLASS,
+  BOARD_ROW_CLASS,
+  BoardColumn,
+} from '@/components/BoardHeader';
+import { Card } from '@/components/monos/Card';
 import { Button } from '@/components/monos/Button';
 import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
@@ -99,14 +104,15 @@ export default function DeadlineBoard({
       ) : !tasks ? (
         <LoadingState />
       ) : (
-        <div className="flex gap-3 overflow-x-auto px-4 pb-4 lg:px-6">
+        <div className={BOARD_ROW_CLASS}>
           {BUCKETS.map((bucket) => {
             const list = grouped.get(bucket)!;
             const droppable = bucketDeadline(bucket) !== undefined;
             return (
-              <section
+              <BoardColumn
                 key={bucket}
                 aria-label={BUCKET_LABELS[bucket]()}
+                dragOver={over === bucket}
                 onDragOver={(event) => {
                   if (!droppable || !dragId) return;
                   event.preventDefault();
@@ -119,78 +125,75 @@ export default function DeadlineBoard({
                   if (dragId) void move(dragId, bucket);
                   setDragId(null);
                 }}
-                className={`flex w-64 shrink-0 flex-col rounded-ui border bg-surface p-2 ${
-                  over === bucket ? 'border-accent' : 'border-line'
-                }`}
+                title={BUCKET_LABELS[bucket]()}
+                count={list.length}
+                dotClassName={
+                  bucket === 'overdue' && list.length ? 'bg-danger-text' : 'bg-ink-muted'
+                }
+                className={BOARD_COLUMN_CLASS}
+                bodyClassName="min-h-16"
               >
-                <h2
-                  className={`mb-2 flex items-center justify-between px-1 text-whisper font-bold tracking-widest uppercase ${
-                    bucket === 'overdue' && list.length ? 'text-danger-text' : 'text-ink-faint'
-                  }`}
-                >
-                  {BUCKET_LABELS[bucket]()}
-                  <span className="text-ink-soft">{list.length}</span>
-                </h2>
-                <div className="flex min-h-16 flex-col gap-1.5">
-                  {list.map((task) => {
-                    const currentBucket = deadlineBucket(task.dueDate);
-                    return (
-                      <div
-                        key={task.id}
-                        data-deadline-task={task.id}
-                        className="group relative rounded-ui border border-line bg-canvas hover:border-line-strong [content-visibility:auto] [contain-intrinsic-size:auto_92px]"
+                {list.map((task) => {
+                  const currentBucket = deadlineBucket(task.dueDate);
+                  return (
+                    <Card
+                      key={task.id}
+                      padding="none"
+                      data-deadline-task={task.id}
+                      className="group border-transparent p-3 hover:border-line-strong hover:shadow-lift [content-visibility:auto] [contain-intrinsic-size:auto_92px]"
+                    >
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={() => setDragId(task.id)}
+                        onDragEnd={() => setDragId(null)}
+                        onClick={() => void open(task.id)}
+                        className="block w-full pr-8 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                       >
-                        <button
-                          type="button"
-                          draggable
-                          onDragStart={() => setDragId(task.id)}
-                          onDragEnd={() => setDragId(null)}
-                          onClick={() => void open(task.id)}
-                          className="block w-full rounded-ui px-2.5 py-2 pr-10 text-left text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                        >
-                          <span className="line-clamp-2">{task.title}</span>
-                          <TaskTypePriority tags={task.tags} className="mt-1" />
-                          <span className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-soft">
-                            <span className="min-w-0">{task.assigneeName || t('Не назначен')}</span>
-                            {task.dueDate && (
-                              <span
-                                className={`shrink-0 ${bucket === 'overdue' ? 'text-danger-text' : ''}`}
-                              >
-                                {DUE.format(new Date(task.dueDate))}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                        <div className="absolute top-1 right-1">
-                          <Menu
-                            portal
-                            align="end"
-                            label={t('Перенести срок')}
-                            trigger={
-                              <IconButton
-                                label={t('Перенести срок')}
-                                variant="ghost"
-                                size="sm"
-                                className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                              >
-                                <Ellipsis className="size-4" strokeWidth={1.7} />
-                              </IconButton>
-                            }
-                            items={BUCKETS.filter(
-                              (target) =>
-                                target !== currentBucket && bucketDeadline(target) !== undefined,
-                            ).map((target) => ({
-                              value: target,
-                              label: BUCKET_LABELS[target](),
-                              onSelect: () => void move(task.id, target),
-                            }))}
-                          />
-                        </div>
+                        <span className="line-clamp-2 text-sm leading-snug text-ink">
+                          {task.title}
+                        </span>
+                        <TaskTypePriority tags={task.tags} className="mt-1.5" />
+                        <span className="mt-1.5 flex items-center justify-between gap-2 text-xs text-ink-soft">
+                          <span className="min-w-0">{task.assigneeName || t('Не назначен')}</span>
+                          {task.dueDate && (
+                            <span
+                              className={`shrink-0 ${bucket === 'overdue' ? 'text-danger-text' : ''}`}
+                            >
+                              {DUE.format(new Date(task.dueDate))}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <div className="absolute top-1 right-1">
+                        <Menu
+                          portal
+                          align="end"
+                          label={t('Перенести срок')}
+                          trigger={
+                            <IconButton
+                              label={t('Перенести срок')}
+                              variant="ghost"
+                              size="sm"
+                              className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+                            >
+                              <Ellipsis className="size-4" strokeWidth={1.7} />
+                            </IconButton>
+                          }
+                          items={BUCKETS.filter(
+                            (target) =>
+                              target !== currentBucket && bucketDeadline(target) !== undefined,
+                          ).map((target) => ({
+                            value: target,
+                            label: BUCKET_LABELS[target](),
+                            onSelect: () => void move(task.id, target),
+                          }))}
+                        />
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
+                    </Card>
+                  );
+                })}
+              </BoardColumn>
             );
           })}
         </div>

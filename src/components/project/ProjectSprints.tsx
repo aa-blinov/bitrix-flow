@@ -3,7 +3,7 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChevronDown, CircleCheck, Copy, GripVertical, RotateCcw } from 'lucide-react';
-import BoardHeader from '@/components/BoardHeader';
+import BoardHeader, { BoardColumn } from '@/components/BoardHeader';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
 import { Avatar } from '@/components/monos/Avatar';
@@ -1271,8 +1271,8 @@ const SprintTaskCard = memo(function SprintTaskCard({
       draggable={!busy}
       onDragStart={(event) => onDragStart(event, task.id)}
       onDragEnd={onDragEnd}
-      className={`space-y-2 rounded-ui border border-line bg-surface p-3 shadow-rest ${
-        dragging ? 'opacity-40' : ''
+      className={`space-y-2 rounded-ui border border-transparent bg-surface p-3 shadow-rest hover:border-line-strong hover:shadow-lift ${
+        dragging ? 'opacity-40 rotate-1' : ''
       }`}
     >
       <div className="flex items-start gap-2">
@@ -3239,10 +3239,12 @@ export default function ProjectSprints({
                                 (task) => taskStatus(task.status) === column.value,
                               );
                               return (
-                                <section
+                                <BoardColumn
                                   key={column.value}
                                   aria-label={column.label}
                                   data-sprint-status={column.value}
+                                  headingLevel={3}
+                                  dragOver={over === key}
                                   {...dropProps(key, true)}
                                   onDrop={(event) =>
                                     drop(event, (task) => {
@@ -3251,18 +3253,10 @@ export default function ProjectSprints({
                                       else void moveTask(task, shown.id);
                                     })
                                   }
-                                  className={`min-h-24 min-w-60 flex-1 snap-start space-y-2 rounded-ui border p-2 ${
-                                    over === key
-                                      ? 'border-accent bg-accent/5'
-                                      : 'border-line bg-canvas'
-                                  }`}
+                                  title={column.label}
+                                  count={tasks.length}
+                                  className="min-h-24 min-w-60 flex-1 snap-start"
                                 >
-                                  <div className="flex items-center justify-between gap-2 px-1">
-                                    <h3 className="truncate text-sm font-bold text-ink">
-                                      {column.label}
-                                    </h3>
-                                    <span className="text-xs text-ink-faint">{tasks.length}</span>
-                                  </div>
                                   {tasks.length ? (
                                     tasks.map((task) => taskCard(task, shown.id))
                                   ) : (
@@ -3270,7 +3264,7 @@ export default function ProjectSprints({
                                       {t('Перетащите задачу сюда')}
                                     </p>
                                   )}
-                                </section>
+                                </BoardColumn>
                               );
                             })}
                           </div>

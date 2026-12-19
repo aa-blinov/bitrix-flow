@@ -75,6 +75,7 @@ export const EN: Record<string, string> = {
   'Статус Discovery и DoR меняются в панели Discovery.':
     'Discovery status and DoR are changed in the Discovery panel.',
   'Переместить в статус Discovery': 'Move to Discovery status',
+  'Переместить в статус R&D': 'Move to R&D status',
   'Поиск в Discovery': 'Search Discovery',
   'Все исполнители': 'All assignees',
   'Загружаем Discovery…': 'Loading Discovery…',
