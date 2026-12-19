@@ -114,6 +114,9 @@ async function setupIndexes(database: Db) {
     ['deadline_changes', { member_id: 1, messageId: 1 }, { unique: true }],
     ['deadline_changes', { member_id: 1, at: 1 }],
     ['wiki_outline_links', { member_id: 1, outline_id: 1 }, { unique: true }],
+    // /api/tasks/all джойнит клиента по проекту на каждую задачу: без индекса
+    // это скан реестра на каждую строку выборки.
+    ['project_status', { projectId: 1 }],
   ];
   for (const [collection, key, options] of specs) {
     try {

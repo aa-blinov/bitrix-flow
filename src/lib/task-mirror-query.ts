@@ -575,6 +575,11 @@ async function ensureMergedIndexes(db: Db, memberId: string) {
     { responsibleId: 1 },
     { deadlineDate: 1 },
     { changedAt: -1 },
+    // Сортировка доски и грида по сроку/обновлению внутри проекта: без этих
+    // индексов каждая колонка сортировала все совпавшие задачи в памяти.
+    { groupId: 1, changedDate: -1 },
+    { groupId: 1, deadlineDate: 1 },
+    { groupId: 1, createdDate: -1 },
   ];
   for (const key of specs) {
     try {
@@ -587,20 +592,25 @@ async function ensureMergedIndexes(db: Db, memberId: string) {
 }
 
 async function sourceVersion(db: Db, memberId: string) {
-  const stamp = (coll: string, fields: string[]) =>
-    db
-      .collection(coll)
-      .aggregate([
-        { $match: { member_id: memberId } },
-        {
-          $group: {
-            _id: null,
-            n: { $sum: 1 },
-            ...Object.fromEntries(fields.map((field) => [field, { $max: `$${field}` }])),
-          },
-        },
-      ])
-      .next();
+  // Отпечаток через $group с $max сканировал коллекцию целиком (~40 мс на
+  // проде) и платился каждым запросом списка. Максимум по индексу
+  // {member_id, поле:-1} — это findOne с сортировкой на одну строку.
+  const stamp = async (coll: string, fields: string[]) => {
+    const col = db.collection(coll);
+    const [n, ...latest] = await Promise.all([
+      col.countDocuments({ member_id: memberId }),
+      ...fields.map((field) =>
+        col.findOne(
+          { member_id: memberId },
+          { sort: { [field]: -1 }, projection: { _id: 0, [field]: 1 } },
+        ),
+      ),
+    ]);
+    return {
+      n,
+      ...Object.fromEntries(fields.map((field, i) => [field, latest[i]?.[field] ?? null])),
+    };
+  };
   const [mirror, tasks] = await Promise.all([
     stamp('task_mirror', ['updated_at', 'synced_at']),
     stamp('tasks', ['updated_at']),
@@ -634,9 +644,19 @@ export function currentVersion(db: Db, memberId: string) {
 // Прямые записи в зеркало происходят до ответа API. Без сброса короткого кэша
 // версии следующий запрос может пересобрать доску по старому отпечатку и вернуть
 // устаревшие задачи ещё 250 мс.
-export function invalidateTaskMirrorVersion(memberId: string) {
+//
+// urgent=true — своя правка через API (спринты, релизы): следующее чтение
+// обязано видеть её сразу и ждёт пересборку. Обычная инвалидация приходит и от
+// фонового синка (поллер, события портала): там свежесть в пределах полминуты
+// уже есть у источника, а ожидание пересборки на 3.3k задач превращало каждое
+// открытие доски в полсекунды. Такое чтение отдаёт предыдущую склейку и
+// пересобирается в фоне.
+const urgentRebuild = new Set<string>();
+
+export function invalidateTaskMirrorVersion(memberId: string, urgent = false) {
   versionCache.delete(memberId);
   built.delete(memberId);
+  if (urgent) urgentRebuild.add(memberId);
   const job = counting.get(memberId);
   if (job)
     void job.then(
@@ -649,11 +669,20 @@ async function ensureMerged(db: Db, memberId: string) {
   // Сборки сериализованы: если версия сменилась во время $out, новая ждёт
   // завершения старой и только потом заменяет коллекцию. Иначе поздний старый
   // $out мог перезаписать более свежий результат.
+  //
+  // Фоновая пересборка (см. invalidateTaskMirrorVersion): пока версия разошлась
+  // только из-за синка, чтение отдаёт предыдущую склейку. $out заменяет
+  // коллекцию атомарно, читатели не видят полуфайла. Первый запуск в процессе
+  // (built пуст) всегда ждёт: коллекция в Mongo могла остаться от старой схемы.
   while (true) {
     const version = await currentVersion(db, memberId);
-    if (built.get(memberId) === version) return;
+    if (built.get(memberId) === version) {
+      urgentRebuild.delete(memberId);
+      return;
+    }
     const current = pending.get(memberId);
     if (current) {
+      if (!urgentRebuild.has(memberId)) return;
       await current.done;
       continue;
     }
@@ -671,11 +700,18 @@ async function ensureMerged(db: Db, memberId: string) {
       .then(async () => {
         await ensureMergedIndexes(db, memberId);
         built.set(memberId, version);
+        urgentRebuild.delete(memberId);
       })
       .finally(() => {
         if (pending.get(memberId)?.done === done) pending.delete(memberId);
       });
     pending.set(memberId, { version, done });
+    if (built.has(memberId) && !urgentRebuild.has(memberId)) {
+      void done.catch((error) =>
+        console.error(`[task-mirror] фоновая пересборка склейки ${memberId} не удалась`, error),
+      );
+      return;
+    }
     await done;
   }
 }

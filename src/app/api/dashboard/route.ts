@@ -9,8 +9,11 @@ import { sessionCookie } from '@/lib/session';
 import { isMockEnabled, mockHandle } from '@/lib/mock-b24';
 import { hoursSettings } from '@/lib/hours-settings';
 import { isServiceGroup } from '@/lib/service-tasks';
+import { createHash } from 'node:crypto';
 
 // Batch endpoint - загружает все данные для дашборда одним запросом
+const lastProjectsHash = new Map<string, string>();
+
 export async function GET(req: NextRequest) {
   if (isMockEnabled()) {
     const rawProjects = mockHandle('sonet_group.get', {}) as any[];
@@ -161,8 +164,12 @@ export async function GET(req: NextRequest) {
 
     // Фоновый sync и /api/tasks/all берут проекты из MongoDB. Без этой записи
     // после рестарта им нечего прогревать, и первый открывший приложение
-    // пользователь ждёт полный обход Bitrix24.
-    if (projects.length > 0) {
+    // пользователь ждёт полный обход Bitrix24. Но этот роут дёргают почти все
+    // экраны: писать те же проекты на каждый запрос — лишняя запись сотни
+    // документов. Пишем только когда набор реально изменился.
+    const projectsHash = createHash('sha256').update(JSON.stringify(projects)).digest('hex');
+    if (projects.length > 0 && lastProjectsHash.get(memberId) !== projectsHash) {
+      lastProjectsHash.set(memberId, projectsHash);
       try {
         const db = await getDb();
         await db.collection('projects').bulkWrite(

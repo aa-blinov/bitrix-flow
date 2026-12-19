@@ -127,22 +127,28 @@ describe('normalized release fields', () => {
 });
 
 describe('currentVersion', () => {
-  it('не повторяет полный скан зеркала внутри короткого окна', async () => {
+  // Отпечаток считается countDocuments + findOne по индексу, а не $group-сканом:
+  // считаем вызовы countDocuments (два на подсчёт — зеркало и tasks).
+  const fakeDb = () => {
+    const countDocuments = vi.fn(async () => 1);
+    const findOne = vi.fn(async () => ({ updated_at: new Date(), synced_at: new Date() }));
+    const db = { collection: vi.fn(() => ({ countDocuments, findOne })) } as unknown as Db;
+    return { db, countDocuments };
+  };
+
+  it('не повторяет подсчёт зеркала внутри короткого окна', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
     try {
-      const aggregate = vi.fn(() => ({
-        next: async () => ({ n: 1, updated_at: new Date(), synced_at: new Date() }),
-      }));
-      const db = { collection: vi.fn(() => ({ aggregate })) } as unknown as Db;
+      const { db, countDocuments } = fakeDb();
 
       await currentVersion(db, 'version-cache-member');
       await currentVersion(db, 'version-cache-member');
-      expect(aggregate).toHaveBeenCalledTimes(2);
+      expect(countDocuments).toHaveBeenCalledTimes(2);
 
       vi.advanceTimersByTime(300);
       await currentVersion(db, 'version-cache-member');
-      expect(aggregate).toHaveBeenCalledTimes(4);
+      expect(countDocuments).toHaveBeenCalledTimes(4);
     } finally {
       vi.useRealTimers();
     }
@@ -152,15 +158,12 @@ describe('currentVersion', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
     try {
-      const aggregate = vi.fn(() => ({
-        next: async () => ({ n: 1, updated_at: new Date(), synced_at: new Date() }),
-      }));
-      const db = { collection: vi.fn(() => ({ aggregate })) } as unknown as Db;
+      const { db, countDocuments } = fakeDb();
 
       await currentVersion(db, 'version-invalidate-member');
       invalidateTaskMirrorVersion('version-invalidate-member');
       await currentVersion(db, 'version-invalidate-member');
-      expect(aggregate).toHaveBeenCalledTimes(4);
+      expect(countDocuments).toHaveBeenCalledTimes(4);
     } finally {
       vi.useRealTimers();
     }

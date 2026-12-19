@@ -609,7 +609,7 @@ async function fetchProjectMirror(call: Call, memberId: string, projectId?: stri
       };
     }),
   );
-  invalidateTaskMirrorVersion(memberId);
+  invalidateTaskMirrorVersion(memberId, true);
   const { transitionDiscoveryBackfill } = await import('./task-mirror');
   await transitionDiscoveryBackfill(memberId, tasks);
 }
@@ -1002,7 +1002,7 @@ async function mirrorTask(
     },
     { upsert: true },
   );
-  invalidateTaskMirrorVersion(memberId);
+  invalidateTaskMirrorVersion(memberId, true);
 }
 
 async function saveMirror(

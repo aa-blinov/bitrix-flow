@@ -27,11 +27,15 @@ const coldStarts = new Map<string, Promise<boolean>>();
 // The Mongo mirror holds full Bitrix task payloads (checklists, group/user objects,
 // action maps, etc.). The grid only needs this compact shape; task details are
 // fetched when the user opens a card.
-function toTaskListItem(task: any) {
+function toTaskListItem(task: any, board = false) {
+  const fullDescription = task.description || task.DESCRIPTION || '';
   return {
     id: String(task.id ?? task.ID),
     title: task.title || task.TITLE || '',
-    description: task.description || task.DESCRIPTION || '',
+    // Карточка доски описание не печатает — только иконка «есть описание» и
+    // хэштеги в начале текста. Полный текст на 400 карточек bootstrap-ответа
+    // весил сотни килобайт и ехал ради неиспользуемых байтов.
+    description: board ? fullDescription.slice(0, 500) : fullDescription,
     status: String(task.status ?? task.STATUS ?? '1'),
     subStatus: String(task.subStatus ?? task.SUB_STATUS ?? ''),
     priority: String(task.priority ?? task.PRIORITY ?? '1'),
@@ -741,8 +745,14 @@ export async function GET(req: NextRequest) {
         columnFilter.discoveryStatus = null;
       }
       const matched = [{ $match: columnFilter }];
+      // Спринт и релиз нужны только возвращаемым задачам: lookup до $match
+      // по проекту джойнил всё зеркало (1.6 с на проде против 0.07 с без него).
+      // Внутри колонки задач десятки, и сортировка по sprintName при этом
+      // остаётся честной. $count lookup не нужен вовсе.
       facet[`c${index}_tasks`] = [
         ...matched,
+        ...sprintStages(memberId),
+        ...releaseStages(memberId),
         ...emptyLastStages,
         { $sort: sort },
         { $limit: limit },
@@ -755,9 +765,10 @@ export async function GET(req: NextRequest) {
       .aggregate(
         [
           ...stages,
+          // Клиент нужен самому $match колонок (фильтр по клиенту), поэтому
+          // остаётся до $facet; таблица реестра крошечная. Спринт и релиз
+          // уехали внутрь колонок — см. facet выше.
           ...clientStage(),
-          ...sprintStages(memberId),
-          ...releaseStages(memberId),
           { $facet: facet },
         ],
         { allowDiskUse: true },
@@ -768,7 +779,7 @@ export async function GET(req: NextRequest) {
       const total = result?.[`c${index}_total`]?.[0]?.value || 0;
       return {
         id: column.id,
-        tasks: tasks.map(toTaskListItem),
+        tasks: tasks.map((task: any) => toTaskListItem(task, true)),
         total,
         nextOffset: limit < total ? limit : null,
       };
@@ -799,7 +810,10 @@ export async function GET(req: NextRequest) {
         { allowDiskUse: true },
       )
       .toArray();
-    const ranked = rankTasks(candidates.map(toTaskListItem), query);
+    const ranked = rankTasks(
+      candidates.map((task: any) => toTaskListItem(task)),
+      query,
+    );
     return NextResponse.json({
       tasks: ranked.slice(offset, offset + limit),
       ancestors: [],
@@ -808,6 +822,12 @@ export async function GET(req: NextRequest) {
       page: requestedPage,
     });
   }
+  // Имена спринта и релиза нужны только строкам страницы, если сортировка и
+  // группировка их не требуют для порядка и подписей групп. Иначе lookup
+  // платился по всему совпадению до лимита — по тысячам задач ради 50 строк.
+  const needsNamesBeforeSort =
+    sortEntries.some(([field]) => field === 'sprintName' || field === 'releaseName') ||
+    groupBy === 'release';
   const page = await db
     .collection('task_mirror')
     .aggregate(
@@ -815,8 +835,7 @@ export async function GET(req: NextRequest) {
         ...stages,
         ...clientStage(),
         { $match: filter },
-        ...sprintStages(memberId),
-        ...releaseStages(memberId),
+        ...(needsNamesBeforeSort ? [...sprintStages(memberId), ...releaseStages(memberId)] : []),
         ...emptyLastStages,
         ...(grouping ? [{ $addFields: grouping.fields }] : []),
         // Одна задача без имени проекта иначе рвала группу на две: пустая подпись
@@ -838,6 +857,9 @@ export async function GET(req: NextRequest) {
             tasks: [
               { $skip: offset },
               { $limit: limit },
+              ...(needsNamesBeforeSort
+                ? []
+                : [...sprintStages(memberId), ...releaseStages(memberId)]),
               grouping ? taskWithExtras({ __group: '$groupKey' }) : taskWithExtras(),
             ],
             total: [{ $count: 'value' }],
@@ -983,8 +1005,8 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({
-    tasks: mirroredTasks.map(toTaskListItem),
-    ancestors: ancestors.map(toTaskListItem),
+    tasks: mirroredTasks.map((task: any) => toTaskListItem(task)),
+    ancestors: ancestors.map((task: any) => toTaskListItem(task)),
     total,
     groups,
     nextOffset: offset + limit < total ? offset + limit : null,
