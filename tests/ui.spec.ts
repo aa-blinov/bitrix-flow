@@ -58,6 +58,14 @@ for (const screen of SCREENS) {
     await page.route('**/api/task-grid-preferences**', (route) =>
       route.fulfill({ json: { preference: null } }),
     );
+    // Дата в браузере — московская (timezoneId в конфиге), и эталон workload
+    // привязан к сегодняшнему столбцу календаря: снимок, сделанный в субботу,
+    // в воскресенье уже не совпадает. Пинним часы на день генерации эталонов;
+    // shouldAdvanceTime оставляет таймеры живыми, фиксируя только дату.
+    await page.clock.install({
+      time: new Date('2026-12-19T12:00:00+03:00'),
+      shouldAdvanceTime: true,
+    });
     await page.goto(screen.path);
     await settle(page);
     await expect(page).toHaveScreenshot(`${screen.name}.png`, {

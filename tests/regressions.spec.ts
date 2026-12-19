@@ -111,7 +111,10 @@ test('смена периода во время обновления не ост
   await page.goto('/analytics');
   const refresh = page.getByRole('button', { name: 'Обновить' });
   await expect(refresh).toBeVisible();
-  await expect(refresh).toBeEnabled();
+  // Первая загрузка аналитики в CI бывает дольше стандартных 5 с (фолбэк
+  // списаний времени), кнопка в это время честно в busy: ждём её конца, а не
+  // падаем на медленной машине. Сам сценарий по-прежнему проверяется ниже.
+  await expect(refresh).toBeEnabled({ timeout: 30_000 });
   holdRefresh = true;
   const request = page.waitForRequest(
     (item) => item.url().endsWith('/api/analytics/hours') && item.method() === 'POST',
