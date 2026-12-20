@@ -35,6 +35,31 @@ test('логотип BitrixFlow ведёт на главную', async ({ page }
   await expect(page).toHaveURL(/\/$/);
 });
 
+test(
+  'телефон: плашка обновления целиком на экране и над навигацией',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    let version = 'build-1';
+    await page.route('**/api/version', (route) => route.fulfill({ json: { version } }));
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Главная', level: 1 })).toBeVisible();
+    // Первый ответ запоминает базовую версию; смена видна по возврату на вкладку.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    version = 'build-2';
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const notice = page.getByRole('status').filter({ hasText: 'Вышла новая версия приложения' });
+    await expect(notice).toBeVisible();
+    const box = await notice.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(412);
+    const navBox = await page.getByRole('navigation', { name: 'Основная навигация' }).boundingBox();
+    expect(navBox).toBeTruthy();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(navBox!.y + 1);
+  },
+);
+
 test('connection-help открывается без подключения', async ({ page }) => {
   await page.route('**/api/oauth/check', (route) =>
     route.fulfill({ json: { connected: false, session: true } }),

@@ -45,6 +45,7 @@ import { cn, unreadBadge } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { fetchTaskCounters } from '@/lib/bitrix24';
 import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
+import { useVisualViewportBottom } from '@/hooks/useVisualViewportBottom';
 
 // Подписи идут через t() при показе: язык известен только после монтирования.
 const BOTTOM_NAV = [
@@ -127,23 +128,8 @@ export default function Sidebar({
     };
   }, [loadProjects]);
   // Панель браузера Chrome внизу экрана перекрывает fixed-низ страницы:
-  // layout viewport включает её зону, а visual viewport — нет. Поднимаем
-  // нижнюю навигацию над ней по разнице высот, иначе табы уезжают под кнопки браузера.
-  const [chromeBottom, setChromeBottom] = useState(0);
-  useEffect(() => {
-    const visual = window.visualViewport;
-    if (!visual) return;
-    const update = () => {
-      setChromeBottom(Math.max(0, window.innerHeight - (visual.height + visual.offsetTop)));
-    };
-    update();
-    visual.addEventListener('resize', update);
-    visual.addEventListener('scroll', update);
-    return () => {
-      visual.removeEventListener('resize', update);
-      visual.removeEventListener('scroll', update);
-    };
-  }, []);
+  // поднимаем навигацию над ней, иначе табы уезжают под кнопки браузера.
+  const chromeBottom = useVisualViewportBottom();
 
   const closeMobile = () => setMobileOpen(false);
   const pathname = usePathname();
