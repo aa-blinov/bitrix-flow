@@ -733,7 +733,7 @@ export default function ProjectPage() {
                 label={t('Настройки проекта')}
                 variant="ghost"
                 size="md"
-                className={isNoProject ? 'hidden' : undefined}
+                className={cn(isNoProject && 'hidden', 'max-sm:size-11')}
                 onClick={openSettings}
               >
                 <Settings className="size-4" strokeWidth={1.7} />

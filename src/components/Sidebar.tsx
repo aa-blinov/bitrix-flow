@@ -126,6 +126,25 @@ export default function Sidebar({
       window.removeEventListener('focus', refresh);
     };
   }, [loadProjects]);
+  // Панель браузера Chrome внизу экрана перекрывает fixed-низ страницы:
+  // layout viewport включает её зону, а visual viewport — нет. Поднимаем
+  // нижнюю навигацию над ней по разнице высот, иначе табы уезжают под кнопки браузера.
+  const [chromeBottom, setChromeBottom] = useState(0);
+  useEffect(() => {
+    const visual = window.visualViewport;
+    if (!visual) return;
+    const update = () => {
+      setChromeBottom(Math.max(0, window.innerHeight - (visual.height + visual.offsetTop)));
+    };
+    update();
+    visual.addEventListener('resize', update);
+    visual.addEventListener('scroll', update);
+    return () => {
+      visual.removeEventListener('resize', update);
+      visual.removeEventListener('scroll', update);
+    };
+  }, []);
+
   const closeMobile = () => setMobileOpen(false);
   const pathname = usePathname();
   // Активный проект может лежать ниже видимой части длинного списка: подводим его в поле зрения.
@@ -555,6 +574,7 @@ export default function Sidebar({
           задач надо было открывать панель. */}
       <nav
         aria-label={t('Основная навигация')}
+        style={chromeBottom ? { bottom: chromeBottom } : undefined}
         className={cn(
           'fixed inset-x-0 bottom-0 z-menu flex border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden',
           keyboardOpen && 'hidden',

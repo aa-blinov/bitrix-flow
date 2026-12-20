@@ -860,6 +860,82 @@ test(
   },
 );
 
+test(
+  'телефон: клавиатура не перекрывает ввод на проекте, в задачах, поиске и шаблонах',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    const nav = page.getByRole('navigation', { name: 'Основная навигация' });
+    const shrink = async () => {
+      await page.setViewportSize({ width: 412, height: 520 });
+      await page.waitForTimeout(600);
+    };
+    const restore = async () => {
+      await page.setViewportSize({ width: 412, height: 915 });
+      await page.waitForTimeout(300);
+    };
+    const expectInViewport = async (locator: Locator, label: string) => {
+      await expect(locator).toBeVisible();
+      const box = await locator.boundingBox();
+      expect(box, label).toBeTruthy();
+      expect(box!.y, label).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height, label).toBeLessThanOrEqual(520);
+    };
+
+    // Проект: поиск по доске и создание задачи через мобильный плюс.
+    await page.goto('/projects/10');
+    await expect(page.getByRole('heading', { name: 'Разработка API v2', level: 1 })).toBeVisible();
+    const boardSearch = page.getByPlaceholder('Поиск задач…');
+    await boardSearch.click();
+    await shrink();
+    await expect(nav).toBeHidden();
+    await expectInViewport(boardSearch, 'поиск по доске');
+    await restore();
+    await page.getByRole('button', { name: 'Новая задача' }).click();
+    const createTitle = page.getByPlaceholder('Что нужно сделать');
+    await expect(createTitle).toBeVisible();
+    await createTitle.click();
+    await shrink();
+    await expect(nav).toBeHidden();
+    await expectInViewport(createTitle, 'создание задачи');
+    await page.keyboard.press('Escape');
+    await restore();
+
+    // Карточка задачи: правка названия в окне.
+    await page.goto('/projects/10?task=101');
+    const dialog = page.getByRole('dialog', { name: 'Перевести справочники на GraphQL' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Изменить название' }).click();
+    const taskTitle = dialog.getByRole('textbox', { name: 'Название задачи' });
+    await taskTitle.click();
+    await shrink();
+    await expect(nav).toBeHidden();
+    await expectInViewport(taskTitle, 'название задачи');
+    await page.keyboard.press('Escape');
+    await restore();
+
+    // Поиск по порталу.
+    await page.goto('/search');
+    const portalSearch = page.getByPlaceholder('Поиск задач по названию…');
+    await expect(portalSearch).toBeVisible();
+    await portalSearch.click();
+    await shrink();
+    await expect(nav).toBeHidden();
+    await expectInViewport(portalSearch, 'поиск по порталу');
+    await restore();
+
+    // Шаблоны: форма создания.
+    await page.goto('/templates');
+    await page.getByRole('button', { name: 'Новый шаблон' }).click();
+    const templateName = page.getByRole('dialog').getByRole('textbox', { name: 'Название' });
+    await expect(templateName).toBeVisible();
+    await templateName.click();
+    await shrink();
+    await expect(nav).toBeHidden();
+    await expectInViewport(templateName, 'шаблон');
+  },
+);
+
 test('язык интерфейса без cookie берётся из системной локали браузера', async ({
   browser,
 }, testInfo) => {
