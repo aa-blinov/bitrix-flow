@@ -391,84 +391,111 @@ test('перенос в другой проект не закрывает кар
   await expect(page).toHaveURL(/\/all-tasks/);
 });
 
-test('фильтр по исполнителю сузает список и ставит чип', { tag: '@mobile' }, async ({ page }) => {
-  // Иначе в снимок попадает раскладка, сохранённая чужими тестами этого же потока.
-  await page.route('**/api/task-grid-preferences**', (route) =>
-    route.fulfill({ json: { preference: null } }),
-  );
-  await page.goto('/all-tasks');
-  await settle(page);
-  // Панель фильтров: кнопка «Фильтры» открывает её, дальше — «Фильтр» со
-  // списком полей и значения с галочками. В наборе @monos/ui меню состоит
-  // из данных, поэтому полей и значений два шага, а не вложенное подменю.
-  await page
-    .getByRole('button', { name: /Фильтры/ })
-    .first()
-    .click();
-  await settle(page);
-  // Задачам исполнителя теперь дефолтом скрывают закрытые: снимаем чип
-  // «Скрыть закрытые» прямо в панели, иначе список у Марии пустой.
-  await page.getByRole('button', { name: /Убрать фильтр «Скрыть закрытые»/ }).click();
-  await settle(page);
-  await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
-  // Поля фильтра живут в поповере: без области поиска под кнопку «Исполнитель»
-  // попадает ещё и заголовок таблицы с сортировкой.
-  const filterPanel = page.getByRole('dialog');
-  await filterPanel.getByRole('button', { name: 'Исполнитель', exact: true }).click();
-  await filterPanel.getByRole('checkbox', { name: 'Мария Орлова' }).check();
-  await page.keyboard.press('Escape');
-  await settle(page);
-  // Чип рисуется и в панели над списком, и в ящике фильтров на телефоне, поэтому
-  // берём видимый, а не первый подходящий.
-  await expect(page.getByText('Исполнитель: Мария Орлова').filter({ visible: true })).toBeVisible();
-  await expect(page.getByText('Согласовать лимиты запросов')).toBeVisible();
-  await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
-  // Снимок — сам список с чипом: открытая шторка в кадре плавала от позиции
-  // её внутренней прокрутки между локальным и CI-прогонами.
-  await page.keyboard.press('Escape');
-  await settle(page);
-  await expect(page).toHaveScreenshot('filtered-list.png', { mask: [page.locator('time')] });
-});
-
-test('задача выпадает из списка после смены исполнителя', { tag: '@mobile' }, async ({ page }) => {
-  let changed = false;
-  await page.route('**/api/tasks/all?*', async (route) => {
-    const url = new URL(route.request().url());
-    if (changed && url.searchParams.get('assigneeId') === '1') {
-      await route.fulfill({ json: { tasks: [], total: 0, nextOffset: null, page: 1 } });
-      return;
+test(
+  'фильтр по исполнителю сузает список и ставит чип',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    // Иначе в снимок попадает раскладка, сохранённая чужими тестами этого же потока.
+    await page.route('**/api/task-grid-preferences**', (route) =>
+      route.fulfill({ json: { preference: null } }),
+    );
+    await page.goto('/all-tasks');
+    await settle(page);
+    // Панель фильтров: кнопка «Фильтры» открывает её, дальше — «Фильтр» со
+    // списком полей и значения с галочками. В наборе @monos/ui меню состоит
+    // из данных, поэтому полей и значений два шага, а не вложенное подменю.
+    await page
+      .getByRole('button', { name: /Фильтры/ })
+      .first()
+      .click();
+    await settle(page);
+    // Задачам исполнителя теперь дефолтом скрывают закрытые: снимаем чип
+    // «Скрыть закрытые» прямо в панели, иначе список у Марии пустой.
+    await page.getByRole('button', { name: /Убрать фильтр «Скрыть закрытые»/ }).click();
+    await settle(page);
+    const filterPanel = page.getByRole('dialog');
+    if (testInfo.project.name === 'mobile') {
+      // В шторке поля списком, выбор значений — второй уровень той же шторки.
+      await filterPanel.getByRole('button', { name: /^Исполнитель/ }).click();
+      await filterPanel.getByRole('checkbox', { name: 'Мария Орлова' }).check();
+      await filterPanel.getByRole('button', { name: 'Готово' }).click();
+    } else {
+      await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
+      // Поля фильтра живут в поповере: без области поиска под кнопку «Исполнитель»
+      // попадает ещё и заголовок таблицы с сортировкой.
+      await filterPanel.getByRole('button', { name: 'Исполнитель', exact: true }).click();
+      await filterPanel.getByRole('checkbox', { name: 'Мария Орлова' }).check();
+      await page.keyboard.press('Escape');
     }
-    await route.continue();
-  });
-  await page.goto('/all-tasks');
-  await settle(page);
-  await page
-    .getByRole('button', { name: /Фильтры/ })
-    .first()
-    .click();
-  await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
-  const filterPanel = page.getByRole('dialog');
-  await filterPanel.getByRole('button', { name: 'Исполнитель', exact: true }).click();
-  await filterPanel.getByRole('checkbox', { name: 'Анна Кузнецова' }).check();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await settle(page);
+    await settle(page);
+    // Чип рисуется и в панели над списком, и в ящике фильтров на телефоне, поэтому
+    // берём видимый, а не первый подходящий.
+    await expect(
+      page.getByText('Исполнитель: Мария Орлова').filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page.getByText('Согласовать лимиты запросов')).toBeVisible();
+    await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
+    // Снимок — сам список с чипом: открытая шторка в кадре плавала от позиции
+    // её внутренней прокрутки между локальным и CI-прогонами. На мобильном
+    // шторка ещё открыта после «Готово», закрываем её перед снимком.
+    await page.keyboard.press('Escape');
+    await settle(page);
+    await expect(page).toHaveScreenshot('filtered-list.png', { mask: [page.locator('time')] });
+  },
+);
 
-  const taskButton = page.getByRole('button', { name: 'Перевести справочники на GraphQL' }).first();
-  await expect(taskButton).toBeVisible();
-  await taskButton.click();
-  const dialog = page.getByRole('dialog', { name: /Перевести справочники на GraphQL/ });
-  await dialog.getByRole('button', { name: 'Изменить: Исполнитель' }).click();
-  await dialog.getByRole('combobox', { name: 'Исполнитель', exact: true }).click();
-  await page
-    .getByRole('listbox')
-    .getByRole('option', { name: 'Мария Орлова', exact: true })
-    .click();
-  changed = true;
+test(
+  'задача выпадает из списка после смены исполнителя',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    let changed = false;
+    await page.route('**/api/tasks/all?*', async (route) => {
+      const url = new URL(route.request().url());
+      if (changed && url.searchParams.get('assigneeId') === '1') {
+        await route.fulfill({ json: { tasks: [], total: 0, nextOffset: null, page: 1 } });
+        return;
+      }
+      await route.continue();
+    });
+    await page.goto('/all-tasks');
+    await settle(page);
+    await page
+      .getByRole('button', { name: /Фильтры/ })
+      .first()
+      .click();
+    const filterPanel = page.getByRole('dialog');
+    if (testInfo.project.name === 'mobile') {
+      await filterPanel.getByRole('button', { name: /^Исполнитель/ }).click();
+      await filterPanel.getByRole('checkbox', { name: 'Анна Кузнецова' }).check();
+      await filterPanel.getByRole('button', { name: 'Готово' }).click();
+      await page.keyboard.press('Escape');
+    } else {
+      await page.getByRole('button', { name: 'Фильтр', exact: true }).click();
+      await filterPanel.getByRole('button', { name: 'Исполнитель', exact: true }).click();
+      await filterPanel.getByRole('checkbox', { name: 'Анна Кузнецова' }).check();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+    }
+    await settle(page);
 
-  await expect(taskButton).toHaveCount(0);
-  await expect(dialog).toBeVisible();
-});
+    const taskButton = page
+      .getByRole('button', { name: 'Перевести справочники на GraphQL' })
+      .first();
+    await expect(taskButton).toBeVisible();
+    await taskButton.click();
+    const dialog = page.getByRole('dialog', { name: /Перевести справочники на GraphQL/ });
+    await dialog.getByRole('button', { name: 'Изменить: Исполнитель' }).click();
+    await dialog.getByRole('combobox', { name: 'Исполнитель', exact: true }).click();
+    await page
+      .getByRole('listbox')
+      .getByRole('option', { name: 'Мария Орлова', exact: true })
+      .click();
+    changed = true;
+
+    await expect(taskButton).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+  },
+);
 
 test('пустой результат предлагает сбросить фильтры', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/all-tasks');

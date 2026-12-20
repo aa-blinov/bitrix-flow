@@ -469,6 +469,8 @@ export const EN: Record<string, string> = {
   'Быстро изменить задачу {0}': 'Quick edit task {0}',
   'Быстро изменить': 'Quick edit',
   'Быстро изменить задачу': 'Quick edit task',
+  'Поиск значения': 'Search value',
+  Выбрать: 'Select',
   Стадии: 'Stages',
   Сейчас: 'Current',
   'Проект не сохранился': 'Could not save the project',

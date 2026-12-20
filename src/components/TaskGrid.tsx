@@ -1278,6 +1278,15 @@ export default function TaskGrid({
   const showFilters = useKanbanStore((state) => state.filtersPanelOpen);
   const setShowFilters = useKanbanStore((state) => state.setFiltersPanelOpen);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // Чекбоксы в мобильных карточках видны только в режиме выбора: постоянная
+  // колонка галок съедала ширину заголовка без пользы в обычном просмотре.
+  const [selectionMode, setSelectionMode] = useState(false);
+  const toggleSelectionMode = () => {
+    setSelectionMode((current) => {
+      if (current) setSelectedIds(new Set());
+      return !current;
+    });
+  };
   const [columnWidths, setColumnWidths] = useState(COLUMN_WIDTHS);
   const [visibleColumns, setVisibleColumns] = useState<ColumnKey[]>(DEFAULT_COLUMNS);
   const [loadedLayoutScope, setLoadedLayoutScope] = useState<string | null>(null);
@@ -2516,6 +2525,15 @@ export default function TaskGrid({
                   </Badge>
                 )}
               </Button>
+              <Button
+                variant={selectionMode ? 'primary' : 'secondary'}
+                size="sm"
+                className={`${toolbarControl} sm:hidden`}
+                aria-pressed={selectionMode}
+                onClick={toggleSelectionMode}
+              >
+                {selectionMode ? t('Готово') : t('Выбрать')}
+              </Button>
             </>
           }
           actions={
@@ -2702,21 +2720,21 @@ export default function TaskGrid({
                       }`}
                     >
                       <div className="flex items-start gap-2">
-                        {/* Галка обычного размера, но область касания — 40px:
-                        padding даёт обёртка, иначе раздувается сама рамка. */}
-                        <span
-                          className="-m-2.5 shrink-0 p-2.5"
-                          onClick={(event) => {
-                            if (event.target === event.currentTarget) toggleSelected(task.id);
-                          }}
-                        >
-                          <Checkbox
-                            checked={selectedIds.has(task.id)}
-                            onChange={() => toggleSelected(task.id)}
-                            ariaLabel={t('Выбрать задачу {0}', task.title)}
-                            className="mt-0.5"
-                          />
-                        </span>
+                        {selectionMode && (
+                          <span
+                            className="-m-2.5 shrink-0 p-2.5"
+                            onClick={(event) => {
+                              if (event.target === event.currentTarget) toggleSelected(task.id);
+                            }}
+                          >
+                            <Checkbox
+                              checked={selectedIds.has(task.id)}
+                              onChange={() => toggleSelected(task.id)}
+                              ariaLabel={t('Выбрать задачу {0}', task.title)}
+                              className="mt-0.5"
+                            />
+                          </span>
+                        )}
                         {groupBy === 'hierarchy' &&
                           (hierarchy.childCount.get(task.id) || 0) > 0 && (
                             <span className="mt-0.5 shrink-0">
