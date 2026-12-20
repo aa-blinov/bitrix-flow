@@ -434,7 +434,9 @@ export default function DiscoveryBoard() {
           title={t('Фильтры')}
           className="lg:hidden"
         >
-          <div className="flex flex-col gap-3 [&_button]:w-full">{filterSelects}</div>
+          <div className="flex flex-col gap-3 [&_[data-slot=select-trigger]]:h-11 [&_button]:w-full">
+            {filterSelects}
+          </div>
         </Drawer>
       )}
 

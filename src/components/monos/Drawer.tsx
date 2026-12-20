@@ -27,6 +27,9 @@ const DRAWER_CSS = `
 .ui-drawer {
   animation: ui-drawer-in var(--ui-duration-base) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.ui-drawer-scrim {
+  animation: ui-drawer-fade var(--ui-duration-base) ease-out;
+}
 @keyframes ui-drawer-in {
   from {
     opacity: 0.6;
@@ -37,8 +40,17 @@ const DRAWER_CSS = `
     transform: translateX(0);
   }
 }
+@keyframes ui-drawer-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .ui-drawer {
+  .ui-drawer,
+  .ui-drawer-scrim {
     animation: none;
   }
 }
@@ -82,8 +94,29 @@ export function Drawer({
     const state = drag.current;
     drag.current = null;
     if (!state || !panel.current) return;
-    if (state.dy > 96 || state.dy === 0) onCloseRef.current();
-    else panel.current.style.transform = '';
+    const panelEl = panel.current;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (state.dy > 96 || state.dy === 0) {
+      // Закрытие свайпом доигрывает анимацией до края, а не исчезает на месте.
+      if (reduced || state.dy === 0) {
+        onCloseRef.current();
+        return;
+      }
+      panelEl.style.transition = 'transform 200ms cubic-bezier(0.32, 0.72, 0, 1)';
+      panelEl.style.transform = 'translateY(100%)';
+      window.setTimeout(() => onCloseRef.current(), 200);
+      return;
+    }
+    // Недотянул до порога: панель плавно возвращается к ручке, а не прыгает.
+    // Animation остаётся none до размонтирования: её снятие перезапустит
+    // въездную анимацию с translateY(100%).
+    if (!reduced) {
+      panelEl.style.transition = 'transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)';
+      window.setTimeout(() => {
+        panelEl.style.transition = '';
+      }, 220);
+    }
+    panelEl.style.transform = '';
   };
   const uid = React.useId();
   const titleId = `ui-drawer-title-${uid}`;
@@ -128,7 +161,7 @@ export function Drawer({
           type="button"
           tabIndex={-1}
           aria-label={closeLabel}
-          className="absolute inset-0 h-full w-full cursor-default bg-scrim backdrop-blur-sm"
+          className="ui-drawer-scrim absolute inset-0 h-full w-full cursor-default bg-scrim backdrop-blur-sm"
           onClick={onClose}
         />
         <section
