@@ -5,6 +5,10 @@ import { useEffect, useState } from 'react';
  * Сравниваем с максимумом высоты за сессию, а не с innerHeight напрямую:
  * на Android с interactive-widget=resizes-content сужается и layout viewport,
  * поэтому innerHeight и visualViewport уменьшаются вместе.
+ *
+ * Порог 160px, а не 80: панель Chrome при скролле отъедает у видимой зоны
+ * до 120px, и с меньшим порогом таб-бар прятался при обычном скролле вверх.
+ * Настоящая клавиатура ниже 180px почти не бывает.
  */
 export function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
@@ -26,7 +30,7 @@ export function useKeyboardOpen(): boolean {
       }
       baseline = Math.max(baseline, window.innerHeight);
       const visible = Math.min(window.innerHeight, visual?.height ?? window.innerHeight);
-      setOpen(visible < baseline - 80);
+      setOpen(visible < baseline - 160);
     };
 
     update();
