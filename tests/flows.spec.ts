@@ -3942,6 +3942,31 @@ test('спринты: добавить из бэклога переводит в
   await expect(week.getByText('Вторая из бэклога')).toBeVisible();
 });
 
+test(
+  'спринты: на телефоне вид по дням показывает секции недели @mobile',
+  { tag: '@mobile' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile');
+    await page.setViewportSize({ width: 412, height: 915 });
+    const active = sprintFixture('201', 'Текущая неделя', 'active', [
+      sprintTask('401', 'Задача вторника', { deadline: '2026-12-08T12:00:00+03:00' }),
+      sprintTask('402', 'Задача среды', { deadline: '2026-12-09T12:00:00+03:00' }),
+      sprintTask('403', 'Просроченная задача', { deadline: '2026-12-05T12:00:00+03:00' }),
+      sprintTask('404', 'Задача без срока'),
+    ]);
+    await mockSprintBoard(page, boardFixture([active], []));
+    await page.goto('/sprints');
+    const week = page.getByRole('region', { name: 'Текущая неделя' });
+    await week.getByRole('button', { name: 'По дням' }).click();
+    await expect(week.getByRole('heading', { name: /вторник/i })).toBeVisible();
+    await expect(week.getByText('Задача вторника')).toBeVisible();
+    await expect(week.getByRole('heading', { name: 'Просрочено' })).toBeVisible();
+    await expect(week.getByText('Просроченная задача')).toBeVisible();
+    await expect(week.getByRole('heading', { name: 'Без срока' })).toBeVisible();
+    await expect(week.getByText('Задача без срока')).toBeVisible();
+  },
+);
+
 test('спринты: карточка задачи показывает метаполя и сохраняет теги при смене размера', async ({
   page,
 }) => {

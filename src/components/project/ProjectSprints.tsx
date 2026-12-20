@@ -33,6 +33,7 @@ import {
 import { mapBxPriority } from '@/lib/bitrix24';
 import { bitrixPlainText } from '@/lib/bitrix-markup';
 import { dateFormat, t } from '@/lib/i18n';
+import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { mapBitrixTaskStatus } from '@/lib/task-status';
 import { cn } from '@/lib/utils';
 import type { BxTask } from '@/types/bitrix';
@@ -77,6 +78,7 @@ import { prefetchTaskModal } from '@/components/LazyTaskModal';
 import { TaskTypePriority } from '@/components/TaskTypePriority';
 
 const DAY = dateFormat({ day: 'numeric', month: 'short' });
+const DAY_LONG = dateFormat({ weekday: 'long', day: 'numeric', month: 'long' });
 // Задача спринта в формате общего стора: карточка открывается сразу, без ожидания портала, а
 // недостающее (теги, комментарии, часы) она догружает сама.
 function toBxTask(task: SprintTask): BxTask {
@@ -1448,6 +1450,7 @@ export default function ProjectSprints({
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   // Пейджер статусов недели на телефоне: активный чип по позиции скролла.
   const [sprintStatusIdx, setSprintStatusIdx] = useState(0);
+  const [sprintDayView, setSprintDayView] = useState(false);
   const syncSprintStatusIdx = () => {
     const container = boardScrollRef.current;
     if (!container) return;
@@ -1931,6 +1934,37 @@ export default function ProjectSprints({
   // Локальный перенос кладёт задачу в начало недели; без сортировки она прыгала бы на своё
   // место при следующей перечитке доски.
   const weekTasks = shown?.tasks.filter(matchesWeek).sort(compareSprintTasks) || [];
+  // Вид «По дням» на телефоне: задачи недели секциями по сроку. Просроченные
+  // впереди, без срока последним разделом.
+  const sprintDayGroups = (() => {
+    const dayKey = (value: string | null) => {
+      if (!value) return 'none';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return 'none';
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${day}`;
+    };
+    const startKey = dayKey(shown?.dateStart || null);
+    const byKey = new Map<string, SprintTask[]>();
+    for (const task of weekTasks) {
+      const key = dayKey(task.deadline);
+      const group = key === 'none' || key >= startKey ? key : 'overdue';
+      byKey.set(group, [...(byKey.get(group) || []), task]);
+    }
+    const labelFor = (key: string) => {
+      if (key === 'overdue') return t('Просрочено');
+      if (key === 'none') return t('Без срока');
+      const formatted = DAY_LONG.format(new Date(`${key}T12:00:00`));
+      return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+    };
+    return [...byKey.entries()]
+      .map(([key, tasks]) => ({ key, label: labelFor(key), tasks }))
+      .sort((a, b) => {
+        const rank = (key: string) => (key === 'overdue' ? 0 : key === 'none' ? 2 : 1);
+        return rank(a.key) - rank(b.key) || a.key.localeCompare(b.key);
+      });
+  })();
   const matchesBacklog = (task: SprintTask) => matches(task, backlogFilters);
   const backlogTasks = (board?.backlog || []).filter(matchesBacklog);
   const query = search.trim().toLowerCase();
@@ -3148,6 +3182,22 @@ export default function ProjectSprints({
                           <span className="sm:hidden">{t('Изменить')}</span>
                           <span className="hidden sm:inline">{t('Изменить неделю')}</span>
                         </Button>
+                        {isMobile && shown.status === 'active' && weekTasks.length > 0 && (
+                          <div className="mb-2 sm:hidden">
+                            <SegmentedControl
+                              label={t('Вид недели')}
+                              size="sm"
+                              wrap
+                              full
+                              value={sprintDayView ? 'days' : 'status'}
+                              onChange={(value) => setSprintDayView(value === 'days')}
+                              options={[
+                                { value: 'status', label: t('По статусам') },
+                                { value: 'days', label: t('По дням') },
+                              ]}
+                            />
+                          </div>
+                        )}
                         {shown.status === 'active' ? (
                           <>
                             <Button
@@ -3256,80 +3306,100 @@ export default function ProjectSprints({
                     {shown.status === 'active' ? (
                       weekTasks.length ? (
                         <>
-                          <p className="text-xs text-ink-faint sm:hidden">
-                            {t('Колонки листаются вбок')} →
-                          </p>
-                          <div
-                            role="group"
-                            aria-label={t('Статусы недели')}
-                            className="flex gap-2 overflow-x-auto pb-1 sm:hidden [&::-webkit-scrollbar]:hidden"
-                            style={{ scrollbarWidth: 'none' }}
-                          >
-                            {boardStatusColumns(shown.tasks).map((column, index) => {
-                              const count = weekTasks.filter(
-                                (task) => taskStatus(task.status) === column.value,
-                              ).length;
-                              const active = sprintStatusIdx === index;
-                              return (
-                                <button
-                                  key={column.value}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => {
-                                    setSprintStatusIdx(index);
-                                    scrollToSprintStatus(column.value);
-                                  }}
-                                  className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-fast ${
-                                    active
-                                      ? 'border-ink bg-ink text-canvas'
-                                      : 'border-line bg-surface text-ink-soft'
-                                  }`}
-                                >
-                                  {column.label} · {count}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          <div
-                            ref={boardScrollRef}
-                            onScroll={syncSprintStatusIdx}
-                            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
-                          >
-                            {boardStatusColumns(shown.tasks).map((column) => {
-                              const key = `status:${column.value}`;
-                              const tasks = weekTasks.filter(
-                                (task) => taskStatus(task.status) === column.value,
-                              );
-                              return (
-                                <BoardColumn
-                                  key={column.value}
-                                  aria-label={column.label}
-                                  data-sprint-status={column.value}
-                                  headingLevel={3}
-                                  dragOver={over === key}
-                                  {...dropProps(key, true)}
-                                  onDrop={(event) =>
-                                    drop(event, (task) => {
-                                      if (task.sprintId === shown.id)
-                                        void moveStatus(task, column.value);
-                                      else void moveTask(task, shown.id);
-                                    })
-                                  }
-                                  title={column.label}
-                                  count={tasks.length}
-                                  className={`min-h-24 snap-start ${isMobile ? 'w-full max-w-none shrink-0' : 'min-w-60 flex-1'}`}
-                                >
-                                  {tasks.length ? (
-                                    tasks.map((task) => taskCard(task, shown.id))
-                                  ) : (
-                                    <p className="px-1 py-3 text-xs text-ink-faint">
-                                      {t('Перетащите задачу сюда')}
-                                    </p>
-                                  )}
-                                </BoardColumn>
-                              );
-                            })}
-                          </div>
+                          {sprintDayView ? (
+                            <div className="flex flex-col gap-4 pb-2 sm:hidden">
+                              {sprintDayGroups.map((group) => (
+                                <section key={group.key} aria-label={group.label}>
+                                  <div className="flex items-center gap-2 px-1 pt-1 pb-2">
+                                    <h3 className="text-sm font-bold text-ink">{group.label}</h3>
+                                    <span className="text-xs text-ink-faint">
+                                      {group.tasks.length}
+                                    </span>
+                                  </div>
+                                  <div className="space-y-2">
+                                    {group.tasks.map((task) => taskCard(task, shown.id))}
+                                  </div>
+                                </section>
+                              ))}
+                            </div>
+                          ) : (
+                            <>
+                              <p className="text-xs text-ink-faint sm:hidden">
+                                {t('Колонки листаются вбок')} →
+                              </p>
+                              <div
+                                role="group"
+                                aria-label={t('Статусы недели')}
+                                className="flex gap-2 overflow-x-auto pb-1 sm:hidden [&::-webkit-scrollbar]:hidden"
+                                style={{ scrollbarWidth: 'none' }}
+                              >
+                                {boardStatusColumns(shown.tasks).map((column, index) => {
+                                  const count = weekTasks.filter(
+                                    (task) => taskStatus(task.status) === column.value,
+                                  ).length;
+                                  const active = sprintStatusIdx === index;
+                                  return (
+                                    <button
+                                      key={column.value}
+                                      type="button"
+                                      aria-pressed={active}
+                                      onClick={() => {
+                                        setSprintStatusIdx(index);
+                                        scrollToSprintStatus(column.value);
+                                      }}
+                                      className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-fast ${
+                                        active
+                                          ? 'border-ink bg-ink text-canvas'
+                                          : 'border-line bg-surface text-ink-soft'
+                                      }`}
+                                    >
+                                      {column.label} · {count}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div
+                                ref={boardScrollRef}
+                                onScroll={syncSprintStatusIdx}
+                                className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
+                              >
+                                {boardStatusColumns(shown.tasks).map((column) => {
+                                  const key = `status:${column.value}`;
+                                  const tasks = weekTasks.filter(
+                                    (task) => taskStatus(task.status) === column.value,
+                                  );
+                                  return (
+                                    <BoardColumn
+                                      key={column.value}
+                                      aria-label={column.label}
+                                      data-sprint-status={column.value}
+                                      headingLevel={3}
+                                      dragOver={over === key}
+                                      {...dropProps(key, true)}
+                                      onDrop={(event) =>
+                                        drop(event, (task) => {
+                                          if (task.sprintId === shown.id)
+                                            void moveStatus(task, column.value);
+                                          else void moveTask(task, shown.id);
+                                        })
+                                      }
+                                      title={column.label}
+                                      count={tasks.length}
+                                      className={`min-h-24 snap-start ${isMobile ? 'w-full max-w-none shrink-0' : 'min-w-60 flex-1'}`}
+                                    >
+                                      {tasks.length ? (
+                                        tasks.map((task) => taskCard(task, shown.id))
+                                      ) : (
+                                        <p className="px-1 py-3 text-xs text-ink-faint">
+                                          {t('Перетащите задачу сюда')}
+                                        </p>
+                                      )}
+                                    </BoardColumn>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          )}
                         </>
                       ) : shown.tasks.length ? (
                         <div className="rounded-ui border border-line bg-surface p-4 text-center">

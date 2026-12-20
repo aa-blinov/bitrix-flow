@@ -1,5 +1,6 @@
 'use client';
 import { Bx24User, BxFile, BxTask, STATUS_LABELS } from '@/types/bitrix';
+import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { useKanbanStore, useUserDirectory } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1452,6 +1453,48 @@ export default function TaskModal({
                 if (event.key === 'Enter') void handleUpdateField('title', editValue);
               }}
               aria-label={t('Название задачи')}
+            />
+          </div>
+        )}
+
+        {/* Сегмент статуса на телефоне: те же переходы, что кнопками выше,
+            но одним касанием по нужной стадии. Доступность сегментов
+            считается по тем же действиям Битрикса, что и кнопки. */}
+        {!isService && !isRnd && (
+          <div className="mb-4 sm:hidden">
+            <SegmentedControl
+              label={t('Статус задачи')}
+              size="lg"
+              wrap
+              full
+              value={task.status}
+              disabled={!allowedActions}
+              options={[
+                {
+                  value: 'new',
+                  label: STATUS_LABELS.new,
+                  disabled: !(can('renew') || can('pause') || can('disapprove')),
+                },
+                {
+                  value: 'in_progress',
+                  label: STATUS_LABELS.in_progress,
+                  disabled: !can('start'),
+                },
+                {
+                  value: 'testing',
+                  label: STATUS_LABELS.testing,
+                  disabled: task.status !== 'in_progress',
+                },
+                {
+                  value: 'done',
+                  label: STATUS_LABELS.done,
+                  disabled: !(can('complete') || can('approve')),
+                },
+              ]}
+              onChange={(value) => {
+                if (value === 'in_progress') void handleStartTask();
+                else void handleUpdateField('status', value);
+              }}
             />
           </div>
         )}
