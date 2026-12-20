@@ -27,7 +27,7 @@ const DRAWER_CSS = `
 .ui-drawer {
   animation: ui-drawer-in var(--ui-duration-base) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.ui-drawer-scrim {
+.ui-scrim-fade {
   animation: ui-drawer-fade var(--ui-duration-base) ease-out;
 }
 @keyframes ui-drawer-in {
@@ -50,7 +50,7 @@ const DRAWER_CSS = `
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-drawer,
-  .ui-drawer-scrim {
+  .ui-scrim-fade {
     animation: none;
   }
 }
@@ -161,7 +161,7 @@ export function Drawer({
           type="button"
           tabIndex={-1}
           aria-label={closeLabel}
-          className="ui-drawer-scrim absolute inset-0 h-full w-full cursor-default bg-scrim backdrop-blur-sm"
+          className="ui-scrim-fade absolute inset-0 h-full w-full cursor-default bg-scrim backdrop-blur-sm"
           onClick={onClose}
         />
         <section
