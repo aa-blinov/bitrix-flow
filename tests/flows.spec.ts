@@ -34,7 +34,7 @@ async function choose(page: Page, field: Locator, value: string) {
   await page.getByRole('listbox').locator(`[role="option"][data-value="${value}"]`).click();
 }
 
-test('карточка задачи открывается по названию', { tag: '@mobile' }, async ({ page }) => {
+test('карточка задачи открывается по названию', { tag: '@mobile' }, async ({ page }, testInfo) => {
   // Селект фазы рисуется, только когда у клиента есть стадии проекта; здесь их нет ни из
   // кэша (см. auth.setup.ts), ни от портала, поэтому снимок один и тот же.
   await page.route('**/api/bitrix/task.stages.get**', (route) =>
@@ -60,9 +60,16 @@ test('карточка задачи открывается по названию
   expect(dialogBox).toBeTruthy();
   expect(closeBox).toBeTruthy();
   expect(editBox).toBeTruthy();
-  expect(closeBox!.x + closeBox!.width).toBeGreaterThan(dialogBox!.x + dialogBox!.width - 64);
+  // На телефоне панель задачи — страница: закрытие стрелкой назад слева,
+  // на компьютере крестик остаётся справа в углу панели.
+  if (testInfo.project.name === 'mobile') {
+    expect(closeBox!.x).toBeLessThan(dialogBox!.x + 64);
+    expect(closeBox!.x).toBeLessThan(editBox!.x);
+  } else {
+    expect(closeBox!.x + closeBox!.width).toBeGreaterThan(dialogBox!.x + dialogBox!.width - 64);
+    expect(closeBox!.x).toBeGreaterThan(editBox!.x);
+  }
   expect(closeBox!.y).toBeLessThan(dialogBox!.y + 48);
-  expect(closeBox!.x).toBeGreaterThan(editBox!.x);
   expect(closeBox!.y).toBeLessThan(editBox!.y);
   await dialog.evaluate((element) => {
     element.scrollTop = element.scrollHeight;

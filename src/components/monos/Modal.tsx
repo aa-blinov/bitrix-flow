@@ -127,17 +127,53 @@ export function Modal({
       variant={closeSticky ? 'outline' : 'ghost'}
       size="sm"
       tooltipText=""
-      className={closeSticky ? 'absolute end-3 top-3 bg-surface' : 'absolute end-3 top-3'}
+      className={cn(
+        closeSticky ? 'absolute end-3 top-3 bg-surface' : 'absolute end-3 top-3',
+        // Панель задачи на телефоне это страница: закрытие стрелкой назад слева.
+        presentation === 'panel' && 'max-sm:end-auto max-sm:start-3',
+      )}
       onClick={onClose}
     >
-      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="m6 6 12 12M18 6 6 18"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-        />
-      </svg>
+      {presentation === 'panel' ? (
+        <>
+          <svg
+            className="h-4 w-4 max-sm:block sm:hidden"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="m15 5-7 7 7 7"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <svg
+            className="hidden h-4 w-4 sm:block"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="m6 6 12 12M18 6 6 18"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+            />
+          </svg>
+        </>
+      ) : (
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="m6 6 12 12M18 6 6 18"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
     </IconButton>
   );
 
@@ -149,7 +185,7 @@ export function Modal({
       className={
         presentation === 'panel'
           ? 'pointer-events-none fixed inset-0 z-modal'
-          : 'fixed inset-0 z-modal flex items-center justify-center p-4'
+          : 'fixed inset-0 z-modal flex items-center justify-center p-4 max-sm:items-stretch max-sm:p-0'
       }
     >
       {presentation === 'panel' ? null : closeOnBackdrop ? (
@@ -177,7 +213,7 @@ export function Modal({
         className={cn(
           presentation === 'panel'
             ? 'animate-slide-in-right pointer-events-auto absolute inset-y-0 end-0 flex max-h-none w-full max-w-2xl flex-col overflow-y-auto border-y-0 border-e-0 border-s border-line bg-canvas text-ink shadow-overlay outline-none'
-            : 'animate-slide-up relative z-10 max-h-[calc(100dvh-4rem)] w-full overflow-y-auto rounded-ui border border-line bg-canvas text-ink shadow-overlay outline-none',
+            : 'animate-slide-up relative z-10 max-h-[calc(100dvh-4rem)] w-full overflow-y-auto rounded-ui border border-line bg-canvas text-ink shadow-overlay outline-none max-sm:h-dvh max-sm:max-h-none max-sm:rounded-none max-sm:border-0',
           PAD.dialog,
           presentation === 'panel' ? '' : SIZES[size],
           className,
@@ -194,7 +230,14 @@ export function Modal({
         {title ? (
           // Запас под крестик: на телефоне кнопка 44px (touch), на десктопе 28px.
           // pr-10 на телефоне не хватило, и конец длинного заголовка уезжал под крестик.
-          <h2 id={titleId} className={cn(showClose && 'pr-16 sm:pr-12', FONT.dialogTitle)}>
+          <h2
+            id={titleId}
+            className={cn(
+              showClose && 'pr-16 sm:pr-12',
+              presentation === 'panel' && 'max-sm:pl-14 max-sm:pr-2',
+              FONT.dialogTitle,
+            )}
+          >
             {title}
           </h2>
         ) : null}

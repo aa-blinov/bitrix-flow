@@ -121,12 +121,13 @@ export function boardStageDotClass(hex?: string): string {
   return colors[hex?.toLowerCase() || ''] || 'bg-ink-muted';
 }
 
-/** Ширина колонок досок: на телефоне почти весь экран, на компьютере — гибкая до 22rem. */
+/** Ширина колонок досок: на телефоне колонка на весь экран пейджера, на компьютере — гибкая до 22rem. */
 export const BOARD_COLUMN_CLASS =
-  'w-[85vw] max-w-80 shrink-0 lg:w-auto lg:flex-[1_0_14rem] lg:max-w-[22rem]';
+  'w-full max-w-none shrink-0 snap-start lg:w-auto lg:flex-[1_0_14rem] lg:max-w-[22rem]';
 
-/** Ряд колонок досок: горизонтальная прокрутка, отступы одинаковые везде. */
-export const BOARD_ROW_CLASS = 'flex gap-3 overflow-x-auto overscroll-x-contain px-4 py-4';
+/** Ряд колонок досок: горизонтальная прокрутка пейджером на телефоне, отступы одинаковые везде. */
+export const BOARD_ROW_CLASS =
+  'flex gap-3 overflow-x-auto overscroll-x-contain px-4 py-4 snap-x snap-mandatory scroll-px-4 lg:snap-none';
 
 /**
  * Единая колонка канбан-досок: поверхность второго уровня, шапка с точкой,

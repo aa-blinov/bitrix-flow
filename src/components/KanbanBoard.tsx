@@ -739,6 +739,12 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- displayedStageId зависит только от newStageId
   }, [filteredTasks, newStageId]);
   const orphanTasks = filteredTasks.filter((task) => !knownStageIds.has(displayedStageId(task)));
+  // Стадии, которые реально рендерятся в мобильном пейджере: чипы сверху совпадают с колонками.
+  const mobileStages = allStages.filter(
+    (stage) =>
+      (tasksByStage.get(stage.id)?.length || 0) > 0 ||
+      (stagePages[stage.id]?.next ?? null) !== null,
+  );
   const panelTaskIds = useMemo(
     () => [
       ...allStages.flatMap((stage) => (tasksByStage.get(stage.id) || []).map((task) => task.id)),
@@ -784,6 +790,32 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   const [isCreatingStage, setIsCreatingStage] = useState(false);
   const topScrollRef = useRef<HTMLDivElement>(null);
   const boardScrollRef = useRef<HTMLDivElement>(null);
+  // Пейджер колонок на телефоне: активная стадия по позиции скролла ряда.
+  const mobileBoardRef = useRef<HTMLDivElement>(null);
+  const [mobileStageIdx, setMobileStageIdx] = useState(0);
+  const mobileStageScrollQueued = useRef(false);
+  const syncMobileStageIdx = (container: HTMLDivElement) => {
+    if (mobileStageScrollQueued.current) return;
+    mobileStageScrollQueued.current = true;
+    requestAnimationFrame(() => {
+      mobileStageScrollQueued.current = false;
+      const column = container.querySelector<HTMLElement>('[data-stage]');
+      if (!column) return;
+      const step = column.offsetWidth + 12;
+      if (step <= 0) return;
+      setMobileStageIdx(Math.round(container.scrollLeft / step));
+    });
+  };
+  const scrollToMobileStage = (stageId: string) => {
+    const container = mobileBoardRef.current;
+    const column = container?.querySelector<HTMLElement>(`[data-stage="${CSS.escape(stageId)}"]`);
+    if (!container || !column) return;
+    const target =
+      container.scrollLeft +
+      (column.getBoundingClientRect().left - container.getBoundingClientRect().left) -
+      16;
+    container.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+  };
   // Полосы двигают друг друга. Scroll от сдвинутой нами полосы приходит кадром позже, когда
   // ведущая уже уехала дальше, и ответ откатывал её назад: прокрутка шла рывками. Поэтому
   // событие, которое мы сами вызвали, гасим, а не пересылаем обратно.
@@ -1235,7 +1267,62 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               />
             </div>
           ) : null}
-          <div className="flex gap-3 overflow-x-auto overscroll-x-contain bg-canvas px-4 py-4">
+          {(mobileStages.length > 1 || orphanTasks.length > 0) && (
+            <div
+              role="tablist"
+              aria-label={t('Стадии')}
+              className="flex gap-2 overflow-x-auto px-4 pt-3 pb-1 [&::-webkit-scrollbar]:hidden"
+              style={{ scrollbarWidth: 'none' }}
+            >
+              {mobileStages.map((stage, index) => {
+                const total = stagePages[stage.id]?.total;
+                const loaded = tasksByStage.get(stage.id)?.length || 0;
+                const active = mobileStageIdx === index;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setMobileStageIdx(index);
+                      scrollToMobileStage(stage.id);
+                    }}
+                    className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-fast ${
+                      active
+                        ? 'border-ink bg-ink text-canvas'
+                        : 'border-line bg-surface text-ink-soft'
+                    }`}
+                  >
+                    {stage.name} · {total ?? loaded}
+                  </button>
+                );
+              })}
+              {orphanTasks.length > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileStageIdx === mobileStages.length}
+                  onClick={() => {
+                    setMobileStageIdx(mobileStages.length);
+                    scrollToMobileStage('__orphan__');
+                  }}
+                  className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-fast ${
+                    mobileStageIdx === mobileStages.length
+                      ? 'border-ink bg-ink text-canvas'
+                      : 'border-line bg-surface text-ink-soft'
+                  }`}
+                >
+                  {t('Без фазы')} · {orphanTasks.length}
+                </button>
+              )}
+            </div>
+          )}
+          <div
+            ref={mobileBoardRef}
+            onScroll={(event) => syncMobileStageIdx(event.currentTarget)}
+            className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain bg-canvas px-4 py-4 scroll-px-4"
+          >
             {allStages.map((stage) => {
               const colTasks = tasksByStage.get(stage.id) || [];
               const hasMore = (stagePages[stage.id]?.next ?? null) !== null;
@@ -1301,6 +1388,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             {orphanTasks.length > 0 && (
               <BoardColumn
                 dashed
+                data-stage="__orphan__"
                 title={t('Без фазы')}
                 count={orphanTasks.length}
                 className={`max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] ${BOARD_COLUMN_CLASS}`}
