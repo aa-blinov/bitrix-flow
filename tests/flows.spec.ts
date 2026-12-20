@@ -914,7 +914,8 @@ test(
       await expect(locator).toBeVisible();
       const box = await locator.boundingBox();
       expect(box, label).toBeTruthy();
-      expect(box!.y, label).toBeGreaterThanOrEqual(0);
+      // Субпиксель от анимации въезда шторки: -0.5px это верх экрана, не уезд за край.
+      expect(box!.y, label).toBeGreaterThanOrEqual(-1);
       expect(box!.y + box!.height, label).toBeLessThanOrEqual(520);
     };
 

@@ -1269,7 +1269,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
           ) : null}
           {(mobileStages.length > 1 || orphanTasks.length > 0) && (
             <div
-              role="tablist"
+              role="group"
               aria-label={t('Стадии')}
               className="flex gap-2 overflow-x-auto px-4 pt-3 pb-1 [&::-webkit-scrollbar]:hidden"
               style={{ scrollbarWidth: 'none' }}
@@ -1282,8 +1282,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                   <button
                     key={stage.id}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
+                    aria-pressed={active}
                     onClick={() => {
                       setMobileStageIdx(index);
                       scrollToMobileStage(stage.id);
@@ -1301,8 +1300,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               {orphanTasks.length > 0 && (
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={mobileStageIdx === mobileStages.length}
+                  aria-pressed={mobileStageIdx === mobileStages.length}
                   onClick={() => {
                     setMobileStageIdx(mobileStages.length);
                     scrollToMobileStage('__orphan__');
