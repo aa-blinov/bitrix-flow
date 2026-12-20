@@ -44,12 +44,23 @@ test(
     await page.route('**/api/version', (route) => route.fulfill({ json: { version } }));
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Главная', level: 1 })).toBeVisible();
+    await page.waitForTimeout(800);
     // Первый ответ запоминает базовую версию; смена видна по возврату на вкладку.
+    // Слушатель события вешается эффектом после гидратации, поэтому шлём
+    // событие повторно, пока плашка не появится, а не один раз вслепую.
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForTimeout(400);
     version = 'build-2';
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     const notice = page.getByRole('status').filter({ hasText: 'Вышла новая версия приложения' });
-    await expect(notice).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+          return notice.isVisible().catch(() => false);
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
     const box = await notice.boundingBox();
     expect(box).toBeTruthy();
     expect(box!.x).toBeGreaterThanOrEqual(0);
