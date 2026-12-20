@@ -384,6 +384,7 @@ export default function ProjectsSummaryPage() {
               onClick={exportCsv}
               disabled={!shown.length}
               title={t('Выгрузить в CSV проекты, которые сейчас в таблице')}
+              className="max-sm:[&>span]:hidden"
               icon={<Download size={14} strokeWidth={1.7} />}
             >
               <span className="hidden sm:inline">CSV</span>

@@ -266,6 +266,7 @@ export default function WikiPage() {
             <Button
               variant="secondary"
               size="sm"
+              className="max-sm:[&>span]:hidden"
               icon={<RefreshCw className="size-4" strokeWidth={1.7} />}
               loading={isLoading}
               title={t('Обновить')}

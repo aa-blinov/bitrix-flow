@@ -409,6 +409,7 @@ export default function TeamWorkload() {
             onClick={exportCsv}
             disabled={!summary || !assignees.length}
             title={t('Выгрузить в CSV нагрузку на выбранной неделе')}
+            className="max-sm:[&>span]:hidden"
             icon={<Download size={14} strokeWidth={1.7} />}
           >
             <span className="hidden sm:inline">CSV</span>

@@ -817,6 +817,9 @@ function HoursAnalyticsView() {
               onClick={exportCsv}
               disabled={!detail.length}
               aria-label={t('Скачать CSV')}
+              // Подпись скрыта на телефоне: пустая flex-обёртка Button уводила
+              // иконку влево от центра, прячем и её.
+              className="max-sm:[&>span]:hidden"
               icon={<Download size={14} strokeWidth={1.7} />}
             >
               <span className="hidden sm:inline">CSV</span>

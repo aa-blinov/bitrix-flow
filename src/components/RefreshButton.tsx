@@ -69,7 +69,11 @@ export default function RefreshButton({
       onClick={() => void click()}
       aria-label={label ?? t('Обновить список')}
       title={title ?? t('Загрузить свежие данные')}
-      className={className}
+      // Без подписи обёртка детей у Button пустая и flex-1: иконка уезжала
+      // влево от центра. Прячем обёртку до 2xl и держим кнопку квадратной.
+      className={
+        label ? className : `${className ?? ''} w-11 [&>span]:hidden 2xl:w-auto 2xl:[&>span]:flex`
+      }
       icon={<RefreshCw size={14} strokeWidth={1.7} />}
     >
       <span className={label ? undefined : 'hidden 2xl:inline'}>
