@@ -65,6 +65,7 @@ import ReleaseTaskFields from '@/components/ReleaseTaskFields';
 import SprintTaskFields from '@/components/SprintTaskFields';
 import TaskWorkflowFields from '@/components/TaskWorkflowFields';
 import BitrixText, { MarkupPreview } from '@/components/BitrixText';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
@@ -389,6 +390,7 @@ export default function TaskModal({
   const [isCreatingSubtask, setIsCreatingSubtask] = useState(false);
   const [timeHours, setTimeHours] = useState(1);
   const [timeDesc, setTimeDesc] = useState('');
+  const isMobile = useIsMobile() === true;
   const [editingField, setEditingField] = useState<string | null>(null);
   // Пока изменение уходит в портал, подложка и Escape модалку не закрывают: blur
   // при клике в подложку отправляет правку, и закрытие на середине её роняло бы.
@@ -1460,7 +1462,7 @@ export default function TaskModal({
         {/* Сегмент статуса на телефоне: те же переходы, что кнопками выше,
             но одним касанием по нужной стадии. Доступность сегментов
             считается по тем же действиям Битрикса, что и кнопки. */}
-        {!isService && !isRnd && (
+        {isMobile && !isService && !isRnd && (
           <div className="mb-4 sm:hidden">
             <SegmentedControl
               label={t('Статус задачи')}
