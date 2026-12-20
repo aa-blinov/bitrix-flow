@@ -418,6 +418,10 @@ test('фильтр по исполнителю сузает список и ст
   await expect(page.getByText('Исполнитель: Мария Орлова').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('Согласовать лимиты запросов')).toBeVisible();
   await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
+  // Снимок — сам список с чипом: открытая шторка в кадре плавала от позиции
+  // её внутренней прокрутки между локальным и CI-прогонами.
+  await page.keyboard.press('Escape');
+  await settle(page);
   await expect(page).toHaveScreenshot('filtered-list.png', { mask: [page.locator('time')] });
 });
 
