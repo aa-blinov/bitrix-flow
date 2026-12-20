@@ -28,7 +28,7 @@ import { fetchTaskById, type Bx24Stage, type Bx24Task } from '@/lib/bitrix24';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import RefreshButton from '@/components/RefreshButton';
 import { useSearchParams } from 'next/navigation';
-import { Pencil, Plus, Filter, Search, SlidersHorizontal } from 'lucide-react';
+import { Pencil, Plus, Filter, Search } from 'lucide-react';
 import { DateField } from '@/components/monos/DateField';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
@@ -759,8 +759,8 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   }
 
   const showFilters = useKanbanStore((state) => state.filtersPanelOpen);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreWrap = moreOpen ? 'contents' : 'max-sm:hidden sm:contents';
+  // На телефоне сортировка, обновление и фаза живут в нижней шторке
+  // фильтров: отдельной кнопки «Ещё» с инлайн-раскрытием больше нет.
   const setShowFilters = useKanbanStore((state) => state.setFiltersPanelOpen);
   const [activePreset, setActivePreset] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -996,6 +996,50 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     />
   );
 
+  const sortSelect = (
+    <SelectField
+      value={kanbanSort}
+      onChange={(event) => setKanbanSort(event.target.value as KanbanSort)}
+      options={[
+        { value: 'urgency', label: t('По срочности') },
+        { value: 'prio', label: t('По приоритету') },
+        { value: 'updated', label: t('По обновлению') },
+        { value: 'created', label: t('По дате создания') },
+        { value: 'deadline', label: t('По дедлайну') },
+        { value: 'title', label: t('По названию') },
+      ]}
+      variant="boxed"
+      size="sm"
+      className={`${toolbarSelect} w-40 shrink-0 [&_button]:h-full`}
+      aria-label={t('Сортировка задач')}
+    />
+  );
+
+  const handleRefreshBoard = async () => {
+    const refreshKey = boardKeyRef.current;
+    bootstrapInFlight.current = null;
+    stageRequestVersion.current += 1;
+    const { loadTasks, loadStages, selectedProjectId: project } = useKanbanStore.getState();
+    await Promise.all([
+      loadTasks(project ?? undefined),
+      project ? loadStages(project) : Promise.resolve(),
+    ]);
+    if (useKanbanStore.getState().error) throw new Error('refresh failed');
+    if (!project || useKanbanStore.getState().selectedProjectId !== project) return false;
+    // Пока шло ручное обновление, фильтр мог смениться. Новый экран
+    // уже запустил свою загрузку, старый callback её не должен отменять.
+    if (boardKeyRef.current !== refreshKey) return false;
+    const freshStages = useKanbanStore.getState().stages;
+    const requestVersion = ++stageRequestVersion.current;
+    const loaded = await loadBoardPages(
+      requestVersion,
+      freshStages.length ? freshStages : allStages,
+    );
+    if (boardKeyRef.current !== refreshKey) return false;
+    if (!loaded) throw new Error('refresh failed');
+    if (requestVersion === stageRequestVersion.current) setBoardReady(true);
+  };
+
   return (
     <div className="flex min-w-0 flex-col bg-canvas">
       <BoardHeader
@@ -1013,24 +1057,8 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         }
         filters={
           <>
-            <div className={moreWrap}>
-              <SelectField
-                value={kanbanSort}
-                onChange={(event) => setKanbanSort(event.target.value as KanbanSort)}
-                options={[
-                  { value: 'urgency', label: t('По срочности') },
-                  { value: 'prio', label: t('По приоритету') },
-                  { value: 'updated', label: t('По обновлению') },
-                  { value: 'created', label: t('По дате создания') },
-                  { value: 'deadline', label: t('По дедлайну') },
-                  { value: 'title', label: t('По названию') },
-                ]}
-                variant="boxed"
-                size="sm"
-                className={`${toolbarSelect} w-40 shrink-0 [&_button]:h-full`}
-                aria-label={t('Сортировка задач')}
-              />
-            </div>
+            {/* Сортировка на телефоне внутри нижней шторки фильтров. */}
+            <div className="max-sm:hidden sm:contents">{sortSelect}</div>
             <Button
               variant={showFilters || activeFiltersCount > 0 ? 'primary' : 'quiet'}
               size="sm"
@@ -1045,76 +1073,31 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                 </Badge>
               )}
             </Button>
-            {/* Сортировка, обновление и фаза на телефоне за одной кнопкой: четыре ряда
-                контролов отнимали у доски половину экрана. */}
-            <Button
-              variant="quiet"
-              size="sm"
-              className={`${toolbarControl} sm:hidden`}
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-              icon={<SlidersHorizontal size={14} strokeWidth={1.7} />}
-            >
-              {t('Ещё')}
-            </Button>
           </>
         }
         actions={
-          isMobile === true && !moreOpen ? undefined : (
-            <>
-              <div className={moreWrap}>
-                <RefreshButton
-                  className={toolbarControl}
-                  onRefresh={async () => {
-                    const refreshKey = boardKeyRef.current;
-                    bootstrapInFlight.current = null;
-                    stageRequestVersion.current += 1;
-                    const {
-                      loadTasks,
-                      loadStages,
-                      selectedProjectId: project,
-                    } = useKanbanStore.getState();
-                    await Promise.all([
-                      loadTasks(project ?? undefined),
-                      project ? loadStages(project) : Promise.resolve(),
-                    ]);
-                    if (useKanbanStore.getState().error) throw new Error('refresh failed');
-                    if (!project || useKanbanStore.getState().selectedProjectId !== project)
-                      return false;
-                    // Пока шло ручное обновление, фильтр мог смениться. Новый экран
-                    // уже запустил свою загрузку, старый callback её не должен отменять.
-                    if (boardKeyRef.current !== refreshKey) return false;
-                    const freshStages = useKanbanStore.getState().stages;
-                    const requestVersion = ++stageRequestVersion.current;
-                    const loaded = await loadBoardPages(
-                      requestVersion,
-                      freshStages.length ? freshStages : allStages,
-                    );
-                    if (boardKeyRef.current !== refreshKey) return false;
-                    if (!loaded) throw new Error('refresh failed');
-                    if (requestVersion === stageRequestVersion.current) setBoardReady(true);
-                  }}
-                />
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                className={`${toolbarControl} ${moreOpen ? '' : 'max-sm:hidden'}`}
-                onClick={() => setShowStageDialog(true)}
-                icon={<Plus size={14} strokeWidth={1.7} />}
-              >
-                {t('Фаза')}
-              </Button>
-              <Button
-                size="sm"
-                className={`${toolbarControl} max-sm:hidden`}
-                onClick={openAddDialog}
-                icon={<Plus size={14} strokeWidth={1.7} />}
-              >
-                {t('Новая задача')}
-              </Button>
-            </>
-          )
+          <>
+            <div className="max-sm:hidden sm:contents">
+              <RefreshButton className={toolbarControl} onRefresh={handleRefreshBoard} />
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              className={`${toolbarControl} max-sm:hidden`}
+              onClick={() => setShowStageDialog(true)}
+              icon={<Plus size={14} strokeWidth={1.7} />}
+            >
+              {t('Фаза')}
+            </Button>
+            <Button
+              size="sm"
+              className={`${toolbarControl} max-sm:hidden`}
+              onClick={openAddDialog}
+              icon={<Plus size={14} strokeWidth={1.7} />}
+            >
+              {t('Новая задача')}
+            </Button>
+          </>
         }
         panel={
           showFilters && isMobile === false ? (
@@ -1127,11 +1110,30 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
         <Drawer
           open={showFilters}
           onClose={() => setShowFilters(false)}
-          side="right"
+          side="bottom"
           title={t('Фильтры')}
+          className="lg:hidden"
         >
-          <div className="flex flex-col gap-3 [&_[data-slot=select-trigger]]:h-11 [&_button:not([role=checkbox])]:h-11">
+          <div className="flex flex-col gap-4 [&_[data-slot=select-trigger]]:h-11 [&_button:not([role=checkbox])]:h-11">
             {filterControls}
+            <div className="flex flex-col gap-2 border-t border-line pt-3 [&_button]:w-full">
+              {sortSelect}
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+              <RefreshButton className={toolbarControl} onRefresh={handleRefreshBoard} />
+              <Button
+                variant="secondary"
+                size="sm"
+                className={toolbarControl}
+                onClick={() => {
+                  setShowFilters(false);
+                  setShowStageDialog(true);
+                }}
+                icon={<Plus size={14} strokeWidth={1.7} />}
+              >
+                {t('Фаза')}
+              </Button>
+            </div>
           </div>
         </Drawer>
       )}

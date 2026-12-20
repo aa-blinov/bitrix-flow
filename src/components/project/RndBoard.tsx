@@ -14,8 +14,11 @@ import BoardHeader, {
   BoardSwitch,
 } from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
+import { Filter } from 'lucide-react';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
+import { Drawer } from '@/components/monos/Drawer';
 import { Notice } from '@/components/monos/Notice';
 import { EmptyState } from '@/components/monos/EmptyState';
 import { SelectField } from '@/components/monos/SelectField';
@@ -148,6 +151,8 @@ export default function RndBoard() {
   const [assigneeId, setAssigneeId] = useState('all');
   const [source, setSource] = useState('all');
   const [decisionFilter, setDecisionFilter] = useState<'all' | RndDecision>('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const isMobile = useIsMobile();
   const [showArchive, setShowArchive] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<RndState | null>(null);
@@ -347,6 +352,72 @@ export default function RndBoard() {
     null;
   const orderedIds = STATES.flatMap((state) => (grouped.get(state) || []).map((task) => task.id));
 
+  // Селекты фильтров: на компьютере в тулбаре, на телефоне в нижней шторке.
+  const filterSelects = (
+    <>
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Проект')}
+        value={projectId}
+        onChange={(event) => setProjectId(event.target.value)}
+        options={[
+          { value: 'all', label: t('Все проекты') },
+          ...projects.map((project) => ({ value: project.id, label: project.name })),
+        ]}
+      />
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Клиент')}
+        value={client}
+        onChange={(event) => setClient(event.target.value)}
+        options={[
+          { value: 'all', label: t('Все клиенты') },
+          { value: 'none', label: t('Без клиента') },
+          ...clients.map((value) => ({ value, label: value })),
+        ]}
+      />
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Исполнитель')}
+        value={assigneeId}
+        onChange={(event) => setAssigneeId(event.target.value)}
+        options={[
+          { value: 'all', label: t('Все исполнители') },
+          { value: 'none', label: t('Не назначен') },
+          ...users.map((user) => ({ value: user.id, label: user.name })),
+        ]}
+      />
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Источник исследования')}
+        value={source}
+        onChange={(event) => setSource(event.target.value)}
+        options={[
+          { value: 'all', label: t('Все источники') },
+          ...RND_SOURCES.map((value) => ({ value, label: t(SOURCE_LABELS[value]) })),
+        ]}
+      />
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Решение в завершённых')}
+        value={decisionFilter}
+        onChange={(event) => setDecisionFilter(event.target.value as 'all' | RndDecision)}
+        options={[
+          { value: 'all', label: t('Все решения') },
+          ...RND_DECISIONS.map((value) => ({ value, label: t(DECISION_LABELS[value]) })),
+        ]}
+      />
+    </>
+  );
+  const activeFilterCount = [projectId, client, assigneeId, source, decisionFilter].filter(
+    (value) => value !== 'all',
+  ).length;
+
   return (
     <div className="flex min-h-[calc(100dvh-var(--page-header-h,0px)-2rem)] flex-col bg-canvas">
       <BoardHeader
@@ -387,67 +458,37 @@ export default function RndBoard() {
         }
         filters={
           <>
-            <SelectField
-              variant="boxed"
+            <div className="max-sm:hidden sm:contents">{filterSelects}</div>
+            <Button
+              variant={activeFilterCount > 0 ? 'primary' : 'secondary'}
               size="sm"
-              aria-label={t('Проект')}
-              value={projectId}
-              onChange={(event) => setProjectId(event.target.value)}
-              options={[
-                { value: 'all', label: t('Все проекты') },
-                ...projects.map((project) => ({ value: project.id, label: project.name })),
-              ]}
-            />
-            <SelectField
-              variant="boxed"
-              size="sm"
-              aria-label={t('Клиент')}
-              value={client}
-              onChange={(event) => setClient(event.target.value)}
-              options={[
-                { value: 'all', label: t('Все клиенты') },
-                { value: 'none', label: t('Без клиента') },
-                ...clients.map((value) => ({ value, label: value })),
-              ]}
-            />
-            <SelectField
-              variant="boxed"
-              size="sm"
-              aria-label={t('Исполнитель')}
-              value={assigneeId}
-              onChange={(event) => setAssigneeId(event.target.value)}
-              options={[
-                { value: 'all', label: t('Все исполнители') },
-                { value: 'none', label: t('Не назначен') },
-                ...users.map((user) => ({ value: user.id, label: user.name })),
-              ]}
-            />
-            <SelectField
-              variant="boxed"
-              size="sm"
-              aria-label={t('Источник исследования')}
-              value={source}
-              onChange={(event) => setSource(event.target.value)}
-              options={[
-                { value: 'all', label: t('Все источники') },
-                ...RND_SOURCES.map((value) => ({ value, label: t(SOURCE_LABELS[value]) })),
-              ]}
-            />
-            <SelectField
-              variant="boxed"
-              size="sm"
-              aria-label={t('Решение в завершённых')}
-              value={decisionFilter}
-              onChange={(event) => setDecisionFilter(event.target.value as 'all' | RndDecision)}
-              options={[
-                { value: 'all', label: t('Все решения') },
-                ...RND_DECISIONS.map((value) => ({ value, label: t(DECISION_LABELS[value]) })),
-              ]}
-            />
+              className="h-11 sm:hidden"
+              onClick={() => setFiltersOpen(true)}
+              icon={<Filter size={14} strokeWidth={1.7} />}
+            >
+              {t('Фильтры')}
+              {activeFilterCount > 0 && (
+                <Badge tone="neutral" className="ml-2">
+                  {activeFilterCount}
+                </Badge>
+              )}
+            </Button>
           </>
         }
         actions={<RefreshButton onRefresh={load} busy={loading} />}
       />
+
+      {isMobile && (
+        <Drawer
+          open={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          side="bottom"
+          title={t('Фильтры')}
+          className="lg:hidden"
+        >
+          <div className="flex flex-col gap-3 [&_button]:w-full">{filterSelects}</div>
+        </Drawer>
+      )}
 
       {error ? (
         <div className="p-4">

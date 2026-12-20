@@ -56,7 +56,6 @@ import {
   Pencil,
   Bookmark,
   CheckCheck,
-  SlidersHorizontal,
   MessageSquareText,
 } from 'lucide-react';
 import { BxTask, STATUS_LABELS } from '@/types/bitrix';
@@ -1196,8 +1195,9 @@ export default function TaskGrid({
   const projectFilter = filters.project;
   const releaseFilter = filters.release;
   const isMobile = useIsMobile();
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreWrap = moreOpen ? 'contents' : 'max-sm:hidden sm:contents';
+  // На телефоне группировка, сортировка, обновление, CSV и поля живут в
+  // нижней шторке фильтров: отдельная кнопка «Ещё» раскрывала их инлайн
+  // над списком и съедала первый экран.
   const pageSize = isMobile === false ? PAGE_SIZE : MOBILE_PAGE_SIZE;
   const [groupBy, setGroupBy] = useState<GroupBy>(
     isGroupBy(linkState.group) ? linkState.group : initialGroupBy,
@@ -1708,6 +1708,27 @@ export default function TaskGrid({
     }
     if (nextPage === page + 1) void loadNextPage();
   };
+
+  // Смена страницы показывает новый срез задач там же, где стоял человек:
+  // без прокрутки в начало после «Вперёд» видно хвост списка. Начало списка
+  // это верх мобильной выдачи либо скролл контейнера таблицы на десктопе.
+  const listTopRef = useRef<HTMLDivElement | null>(null);
+  const prevPageRef = useRef(page);
+  useEffect(() => {
+    if (prevPageRef.current === page) return;
+    prevPageRef.current = page;
+    const scroller = tableFade.ref.current;
+    const target = scroller ?? listTopRef.current;
+    if (scroller) scroller.scrollTop = 0;
+    if (target) {
+      target.scrollIntoView({ block: 'start' });
+      const headerHeight =
+        parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--page-header-h'),
+        ) || 0;
+      if (headerHeight > 0) window.scrollBy(0, -headerHeight);
+    }
+  }, [page]);
 
   // Только на смену начальных значений из URL. Раньше эти эффекты срабатывали
   // и при монтировании, поэтому переключение доска → список стирало фильтр,
@@ -2290,6 +2311,75 @@ export default function TaskGrid({
     />
   );
 
+  // Группировка и сортировка: на компьютере в тулбаре, на телефоне те же
+  // элементы внутри нижней шторки фильтров.
+  const groupingSelect = (
+    <SelectField
+      size="sm"
+      variant="boxed"
+      aria-label={t('Группировка')}
+      value={groupBy}
+      onChange={(event) => {
+        const value = event.currentTarget.value;
+        if (isGroupBy(value)) setGroupBy(value);
+      }}
+      /* По проекту — только там, где в списке несколько проектов. */
+      options={GROUP_BY_OPTIONS.filter((option) => showProject || option.value !== 'project')}
+      className={`${toolbarSelect} w-40 [&_button]:h-full`}
+    />
+  );
+  const sortSelect = (
+    <SelectField
+      size="sm"
+      variant="boxed"
+      aria-label={t('Сортировка')}
+      value={`${sorts[0]?.key || 'updated'}:${sorts[0]?.direction || 'desc'}`}
+      onChange={(event) => {
+        const [key, direction] = event.currentTarget.value.split(':');
+        setSorts([{ key: key as SortKey, direction: direction as Sort['direction'] }]);
+      }}
+      options={(Object.keys(COLUMN_LABELS) as ColumnKey[]).flatMap((column) => [
+        { value: `${column}:desc`, label: `${COLUMN_LABELS[column]} ↓` },
+        { value: `${column}:asc`, label: `${COLUMN_LABELS[column]} ↑` },
+      ])}
+      className={`${toolbarSelect} w-48 md:hidden [&_button]:h-full`}
+    />
+  );
+  const columnsEditor = (
+    <div className="w-full">
+      <p className="px-1 py-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
+        {t('Перетащите, чтобы изменить порядок')}
+      </p>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={({ active, over }) => {
+          if (over && active.id !== over.id) reorderColumns(String(active.id), String(over.id));
+        }}
+      >
+        <SortableContext items={orderedVisibleColumns} strategy={verticalListSortingStrategy}>
+          {orderedVisibleColumns.map((column) => (
+            <SortableVisibleColumn key={column} column={column} onToggle={toggleColumn} />
+          ))}
+        </SortableContext>
+      </DndContext>
+      {hiddenColumns.length > 0 && <Separator className="my-1" />}
+      {hiddenColumns.map((column) => (
+        <label
+          key={column}
+          className="flex min-h-8 cursor-pointer items-center gap-2 rounded-ui px-1 text-sm text-ink-soft hover:text-ink"
+        >
+          <Checkbox
+            checked={false}
+            onChange={(event) => toggleColumn(column, event.currentTarget.checked)}
+            ariaLabel={COLUMN_LABELS[column]}
+          />
+          <span className="min-w-0 flex-1 truncate">{COLUMN_LABELS[column]}</span>
+        </label>
+      ))}
+    </div>
+  );
+
   return (
     <>
       {/* Панель и содержимое тянутся во всю ширину, как у доски: раньше
@@ -2382,38 +2472,12 @@ export default function TaskGrid({
           }
           filters={
             <>
-              <div className={moreWrap}>
-                <SelectField
-                  size="sm"
-                  variant="boxed"
-                  aria-label={t('Группировка')}
-                  value={groupBy}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    if (isGroupBy(value)) setGroupBy(value);
-                  }}
-                  /* По проекту — только там, где в списке несколько проектов. */
-                  options={GROUP_BY_OPTIONS.filter(
-                    (option) => showProject || option.value !== 'project',
-                  )}
-                  className={`${toolbarSelect} w-40 [&_button]:h-full`}
-                />
+              {/* Группировка и сортировка на телефоне живут в нижней шторке
+                  фильтров: здесь они только от sm и выше. */}
+              <div className="max-sm:hidden sm:contents">
+                {groupingSelect}
                 {/* Сортировка живёт в заголовках таблицы, а на телефоне её нет */}
-                <SelectField
-                  size="sm"
-                  variant="boxed"
-                  aria-label={t('Сортировка')}
-                  value={`${sorts[0]?.key || 'updated'}:${sorts[0]?.direction || 'desc'}`}
-                  onChange={(event) => {
-                    const [key, direction] = event.currentTarget.value.split(':');
-                    setSorts([{ key: key as SortKey, direction: direction as Sort['direction'] }]);
-                  }}
-                  options={(Object.keys(COLUMN_LABELS) as ColumnKey[]).flatMap((column) => [
-                    { value: `${column}:desc`, label: `${COLUMN_LABELS[column]} ↓` },
-                    { value: `${column}:asc`, label: `${COLUMN_LABELS[column]} ↑` },
-                  ])}
-                  className={`${toolbarSelect} w-48 md:hidden [&_button]:h-full`}
-                />
+                {sortSelect}
               </div>
               {/* Закрытые задачи в ежедневном списке мешают: переключатель всегда на
                   виду, а не последним пунктом в меню «+ Фильтр». */}
@@ -2444,95 +2508,42 @@ export default function TaskGrid({
                   </Badge>
                 )}
               </Button>
-              {/* На телефоне вид, обновление, CSV, поля, группировка и сортировка уходят за
-                  одну кнопку: пять рядов контролов съедали треть первого экрана. */}
-              <Button
-                variant="secondary"
-                size="sm"
-                className={`${toolbarControl} sm:hidden`}
-                aria-expanded={moreOpen}
-                onClick={() => setMoreOpen((open) => !open)}
-                icon={<SlidersHorizontal size={14} strokeWidth={1.7} />}
-              >
-                {t('Ещё')}
-              </Button>
             </>
           }
           actions={
-            isMobile === true && !moreOpen ? undefined : (
-              <>
-                <div className={moreWrap}>
-                  {loadPage && (
-                    <RefreshButton
-                      onRefresh={refreshPage}
-                      busy={isServerPagePending}
-                      className={toolbarControl}
-                    />
-                  )}
-                  <Button
-                    variant="secondary"
-                    size="sm"
+            <>
+              <div className="max-sm:hidden sm:contents">
+                {loadPage && (
+                  <RefreshButton
+                    onRefresh={refreshPage}
+                    busy={isServerPagePending}
                     className={toolbarControl}
-                    disabled={blockPageActions}
-                    onClick={() => void exportCsv()}
-                    title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
-                    icon={<Download size={14} strokeWidth={1.7} />}
-                  >
-                    <span className="hidden sm:inline">CSV</span>
-                  </Button>
-                  <Popover
-                    placement="bottom"
-                    trigger={
-                      <Button variant="secondary" size="sm" className={toolbarControl}>
-                        {t('Поля')}
-                      </Button>
-                    }
-                  >
-                    <div className="w-full">
-                      <p className="px-1 py-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                        {t('Перетащите, чтобы изменить порядок')}
-                      </p>
-                      <DndContext
-                        sensors={sensors}
-                        collisionDetection={closestCenter}
-                        onDragEnd={({ active, over }) => {
-                          if (over && active.id !== over.id)
-                            reorderColumns(String(active.id), String(over.id));
-                        }}
-                      >
-                        <SortableContext
-                          items={orderedVisibleColumns}
-                          strategy={verticalListSortingStrategy}
-                        >
-                          {orderedVisibleColumns.map((column) => (
-                            <SortableVisibleColumn
-                              key={column}
-                              column={column}
-                              onToggle={toggleColumn}
-                            />
-                          ))}
-                        </SortableContext>
-                      </DndContext>
-                      {hiddenColumns.length > 0 && <Separator className="my-1" />}
-                      {hiddenColumns.map((column) => (
-                        <label
-                          key={column}
-                          className="flex min-h-8 cursor-pointer items-center gap-2 rounded-ui px-1 text-sm text-ink-soft hover:text-ink"
-                        >
-                          <Checkbox
-                            checked={false}
-                            onChange={(event) => toggleColumn(column, event.currentTarget.checked)}
-                            ariaLabel={COLUMN_LABELS[column]}
-                          />
-                          <span className="min-w-0 flex-1 truncate">{COLUMN_LABELS[column]}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </Popover>
-                </div>
-                {toolbarAction}
-              </>
-            )
+                  />
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className={toolbarControl}
+                  disabled={blockPageActions}
+                  onClick={() => void exportCsv()}
+                  title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
+                  icon={<Download size={14} strokeWidth={1.7} />}
+                >
+                  <span className="hidden sm:inline">CSV</span>
+                </Button>
+                <Popover
+                  placement="bottom"
+                  trigger={
+                    <Button variant="secondary" size="sm" className={toolbarControl}>
+                      {t('Поля')}
+                    </Button>
+                  }
+                >
+                  {columnsEditor}
+                </Popover>
+              </div>
+              {toolbarAction}
+            </>
           }
           panel={
             showFilters ? (
@@ -2640,7 +2651,7 @@ export default function TaskGrid({
           {/* Раньше обе разметки жили в DOM одновременно: 50 строк таблицы плюс
               50 карточек — вдвое больше узлов и работы на каждый рендер. */}
           {isMobile === true && serverPageReady && !serverPageError && tasks.length > 0 && (
-            <div className="divide-y px-4 sm:px-6" inert={blockPageActions}>
+            <div ref={listTopRef} className="divide-y px-4 sm:px-6" inert={blockPageActions}>
               {groupedPageTasks
                 .flatMap((group) => [
                   ...(groupBy !== 'none' && groupBy !== 'hierarchy'
@@ -3279,17 +3290,47 @@ export default function TaskGrid({
         taskIds={panelTaskIds}
         onNavigate={(id) => openTask(id, { replace: true })}
       />
-      {/* Фильтры на телефоне: панель занимала пол-экрана над списком.
+      {/* Фильтры на телефоне: нижняя шторка вместо панели над списком и
+          кнопки «Ещё». Внутри те же фильтры плюс группировка, сортировка,
+          обновление, CSV и поля: всё управление списком в одном месте.
           Только при isMobile — иначе оверлей шторки перехватывает клики по
           инлайн-панели на десктопе. */}
       {isMobile && (
         <Drawer
           open={showFilters}
           onClose={() => setShowFilters(false)}
-          side="left"
+          side="bottom"
           title={t('Фильтры')}
+          className="lg:hidden"
         >
-          <div className="flex flex-col gap-3">{filterControls}</div>
+          <div className="flex flex-col gap-4">
+            {filterControls}
+            <div className="flex flex-col gap-2 border-t border-line pt-3 [&_button]:w-full">
+              {groupingSelect}
+              {sortSelect}
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+              {loadPage && (
+                <RefreshButton
+                  onRefresh={refreshPage}
+                  busy={isServerPagePending}
+                  className={toolbarControl}
+                />
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                className={toolbarControl}
+                disabled={blockPageActions}
+                onClick={() => void exportCsv()}
+                title={t('Выгрузить в CSV все задачи по текущим фильтрам')}
+                icon={<Download size={14} strokeWidth={1.7} />}
+              >
+                {t('CSV')}
+              </Button>
+            </div>
+            <div className="border-t border-line pt-3">{columnsEditor}</div>
+          </div>
         </Drawer>
       )}
     </>

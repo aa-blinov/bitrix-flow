@@ -5639,6 +5639,9 @@ test('мои задачи: страницы списка листаются вп
   await expect(page.getByText('Задача страницы 1', { exact: true })).toBeVisible();
   await pagination.getByRole('button', { name: 'Вперёд' }).click();
   await expect(page.getByText('Задача страницы 51', { exact: true })).toBeVisible();
+  // Смена страницы уводит список в начало: первая задача новой страницы у шапки.
+  const firstOnPage = await page.getByText('Задача страницы 51', { exact: true }).boundingBox();
+  expect(firstOnPage?.y).toBeLessThan(400);
   await expect(page.getByText(/страница 2 из 3/)).toBeVisible();
   await pagination.getByRole('button', { name: 'Вперёд' }).click();
   await expect(page.getByText('Задача страницы 101', { exact: true })).toBeVisible();
@@ -5668,7 +5671,10 @@ test('мои задачи: таблица не создаёт второй ве�
 
 test('проект: пагинация списка всегда в видимой части окна и листает страницы', async ({
   page,
-}) => {
+}, testInfo) => {
+  // На телефоне нумерация идёт обычным потоком после списка и при смене
+  // страницы уезжает вверх вместе со списком: прилипания к низу там нет.
+  test.skip(testInfo.project.name === 'mobile');
   const total = 120;
   await page.route('**/api/tasks/all**', (route) => {
     const url = new URL(route.request().url());

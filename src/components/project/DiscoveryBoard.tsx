@@ -15,7 +15,10 @@ import BoardHeader, {
   BoardSwitch,
 } from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
+import { Filter } from 'lucide-react';
 import { Button } from '@/components/monos/Button';
+import { Badge } from '@/components/monos/Badge';
+import { Drawer } from '@/components/monos/Drawer';
 import { Notice } from '@/components/monos/Notice';
 import { EmptyState } from '@/components/monos/EmptyState';
 import { SelectField } from '@/components/monos/SelectField';
@@ -69,6 +72,7 @@ export default function DiscoveryBoard() {
   const [projectId, setProjectId] = useState('all');
   const [client, setClient] = useState('all');
   const [assigneeId, setAssigneeId] = useState('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<DiscoveryStatus | null>(null);
   const requestSeq = useRef(0);
@@ -334,6 +338,50 @@ export default function DiscoveryBoard() {
     );
   };
 
+  // Селекты фильтров: на компьютере в тулбаре, на телефоне в нижней шторке.
+  const filterSelects = (
+    <>
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Проект')}
+        value={projectId}
+        onChange={(event) => setProjectId(event.target.value)}
+        options={[
+          { value: 'all', label: t('Все проекты') },
+          ...projects.map((project) => ({ value: project.id, label: project.name })),
+        ]}
+      />
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Клиент')}
+        value={client}
+        onChange={(event) => setClient(event.target.value)}
+        options={[
+          { value: 'all', label: t('Все клиенты') },
+          { value: 'none', label: t('Без клиента') },
+          ...clients.map((value) => ({ value, label: value })),
+        ]}
+      />
+      <SelectField
+        variant="boxed"
+        size="sm"
+        aria-label={t('Исполнитель')}
+        value={assigneeId}
+        onChange={(event) => setAssigneeId(event.target.value)}
+        options={[
+          { value: 'all', label: t('Все исполнители') },
+          { value: 'none', label: t('Не назначен') },
+          ...users.map((user) => ({ value: user.id, label: user.name })),
+        ]}
+      />
+    </>
+  );
+  const activeFilterCount = [projectId, client, assigneeId].filter(
+    (value) => value !== 'all',
+  ).length;
+
   return (
     <div className="flex min-h-[calc(100dvh-var(--page-header-h,0px)-2rem)] flex-col bg-canvas">
       <BoardHeader
@@ -358,45 +406,37 @@ export default function DiscoveryBoard() {
         }
         filters={
           <>
-            <SelectField
-              variant="boxed"
+            <div className="max-sm:hidden sm:contents">{filterSelects}</div>
+            <Button
+              variant={activeFilterCount > 0 ? 'primary' : 'secondary'}
               size="sm"
-              aria-label={t('Проект')}
-              value={projectId}
-              onChange={(event) => setProjectId(event.target.value)}
-              options={[
-                { value: 'all', label: t('Все проекты') },
-                ...projects.map((project) => ({ value: project.id, label: project.name })),
-              ]}
-            />
-            <SelectField
-              variant="boxed"
-              size="sm"
-              aria-label={t('Клиент')}
-              value={client}
-              onChange={(event) => setClient(event.target.value)}
-              options={[
-                { value: 'all', label: t('Все клиенты') },
-                { value: 'none', label: t('Без клиента') },
-                ...clients.map((value) => ({ value, label: value })),
-              ]}
-            />
-            <SelectField
-              variant="boxed"
-              size="sm"
-              aria-label={t('Исполнитель')}
-              value={assigneeId}
-              onChange={(event) => setAssigneeId(event.target.value)}
-              options={[
-                { value: 'all', label: t('Все исполнители') },
-                { value: 'none', label: t('Не назначен') },
-                ...users.map((user) => ({ value: user.id, label: user.name })),
-              ]}
-            />
+              className="h-11 sm:hidden"
+              onClick={() => setFiltersOpen(true)}
+              icon={<Filter size={14} strokeWidth={1.7} />}
+            >
+              {t('Фильтры')}
+              {activeFilterCount > 0 && (
+                <Badge tone="neutral" className="ml-2">
+                  {activeFilterCount}
+                </Badge>
+              )}
+            </Button>
           </>
         }
         actions={<RefreshButton onRefresh={load} busy={loading} />}
       />
+
+      {isMobile && (
+        <Drawer
+          open={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          side="bottom"
+          title={t('Фильтры')}
+          className="lg:hidden"
+        >
+          <div className="flex flex-col gap-3 [&_button]:w-full">{filterSelects}</div>
+        </Drawer>
+      )}
 
       {loading && total === 0 ? (
         <LoadingState label={t('Загружаем Discovery…')} />
