@@ -1,0 +1,1813 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BitrixFlow: мобильные вайрфреймы с нуля</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+        background: #e8e6e1;
+        color: #22241f;
+        padding: 28px 20px 60px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 4px 0 6px;
+      }
+      .sub {
+        color: #5c5c55;
+        max-width: 900px;
+        line-height: 1.5;
+        margin-bottom: 18px;
+      }
+      .panel {
+        background: #f7f5ef;
+        border: 1px solid #cfccc2;
+        border-radius: 14px;
+        padding: 18px 20px;
+        margin-bottom: 26px;
+      }
+      .panel h2 {
+        font-size: 18px;
+        margin-bottom: 12px;
+      }
+      .principles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 10px 22px;
+        line-height: 1.45;
+        font-size: 13.5px;
+      }
+      .grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 26px 22px;
+      }
+      figure {
+        width: 312px;
+      }
+      .phone {
+        height: 640px;
+        border: 2px solid #8a877c;
+        border-radius: 30px;
+        background: #fbfaf5;
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        font-size: 13px;
+      }
+      figcaption {
+        margin-top: 8px;
+      }
+      figcaption b {
+        font-size: 14px;
+      }
+      figcaption .route {
+        color: #6d6a5f;
+        font-size: 12px;
+        font-family: ui-monospace, monospace;
+      }
+      figcaption p {
+        color: #4c4a43;
+        font-size: 12.5px;
+        line-height: 1.45;
+        margin-top: 3px;
+      }
+      .hdr {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-bottom: 1px solid #d8d5cb;
+        min-height: 52px;
+        flex: none;
+      }
+      .htitle {
+        font-weight: 700;
+        font-size: 16px;
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hbtn {
+        border: 1px solid #b9b6aa;
+        border-radius: 9px;
+        padding: 6px 9px;
+        background: #fff;
+        font-size: 12px;
+        flex: none;
+      }
+      .hbtn.wide {
+        font-weight: 600;
+      }
+      .pad {
+        padding: 12px;
+        flex: 1;
+        overflow: hidden;
+      }
+      .pad.dim {
+        opacity: 0.45;
+      }
+      .pad.center {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        padding-top: 90px;
+      }
+      .nav {
+        flex: none;
+        display: flex;
+        border-top: 1px solid #d8d5cb;
+        background: #f3f1ea;
+        padding: 6px 2px 10px;
+      }
+      .tab {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        font-size: 10px;
+        color: #6d6a5f;
+      }
+      .tab .ic {
+        width: 20px;
+        height: 20px;
+        border: 1.5px solid currentColor;
+        border-radius: 6px;
+        display: block;
+      }
+      .tab.on {
+        color: #22241f;
+        font-weight: 700;
+      }
+      .tab.on .ic {
+        background: #22241f;
+        border-radius: 999px;
+        width: 34px;
+      }
+      .search {
+        border: 1px solid #b9b6aa;
+        border-radius: 10px;
+        padding: 11px 12px;
+        background: #fff;
+        color: #6d6a5f;
+        margin-bottom: 10px;
+      }
+      .search.big {
+        padding: 13px;
+      }
+      .srow {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .srow .search {
+        flex: 1;
+        margin: 0;
+      }
+      .fbtn {
+        border: 1px solid #b9b6aa;
+        border-radius: 10px;
+        padding: 11px 12px;
+        background: #22241f;
+        color: #fbfaf5;
+        font-weight: 600;
+        flex: none;
+      }
+      .chips {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      .chip {
+        border: 1px solid #b9b6aa;
+        border-radius: 999px;
+        padding: 6px 11px;
+        font-size: 12px;
+        background: #fff;
+      }
+      .chip.on {
+        background: #22241f;
+        color: #fbfaf5;
+        border-color: #22241f;
+        font-weight: 700;
+      }
+      .card {
+        border: 1px solid #cfccc2;
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 10px;
+        background: #fff;
+      }
+      .card.attn {
+        border-color: #8a877c;
+      }
+      .ct {
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      .rows {
+        display: flex;
+        gap: 14px;
+        color: #4c4a43;
+      }
+      .tcard {
+        border: 1px solid #cfccc2;
+        border-radius: 12px;
+        padding: 11px 12px;
+        margin-bottom: 9px;
+        background: #fff;
+      }
+      .tcard-top {
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
+      }
+      .dots {
+        width: 15px;
+        height: 15px;
+        margin-top: 2px;
+        border: 2px solid #8a877c;
+        border-radius: 50%;
+        flex: none;
+      }
+      .tline {
+        font-weight: 600;
+        line-height: 1.35;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .tmeta {
+        color: #6d6a5f;
+        font-size: 12px;
+        margin-top: 5px;
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .badge {
+        border: 1px solid #8a877c;
+        border-radius: 6px;
+        padding: 1px 6px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .badge.warn {
+        background: #e8e2cf;
+      }
+      .proj {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        border-bottom: 1px solid #e0ddd2;
+        padding: 11px 2px;
+      }
+      .ini {
+        width: 38px;
+        height: 38px;
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #e4e1d6;
+        border-radius: 9px;
+        font-weight: 700;
+        font-size: 12px;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .chev {
+        color: #8a877c;
+        font-size: 18px;
+      }
+      .bar {
+        height: 6px;
+        background: #e4e1d6;
+        border-radius: 999px;
+        margin-top: 5px;
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        background: #6d6a5f;
+      }
+      .fab {
+        position: absolute;
+        right: 14px;
+        bottom: 74px;
+        background: #22241f;
+        color: #fbfaf5;
+        border-radius: 999px;
+        padding: 12px 16px;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: rgba(34, 36, 31, 0.45);
+      }
+      .sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: #fbfaf5;
+        border-top: 1px solid #b9b6aa;
+        border-radius: 18px 18px 0 0;
+        padding: 8px 14px 14px;
+        max-height: 82%;
+        overflow: hidden;
+      }
+      .sheet.tall {
+        max-height: 92%;
+      }
+      .handle {
+        width: 40px;
+        height: 5px;
+        border-radius: 999px;
+        background: #b9b6aa;
+        margin: 2px auto 10px;
+      }
+      .sheet-h {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 700;
+        font-size: 15px;
+        margin-bottom: 10px;
+      }
+      .sheet-title {
+        font-weight: 700;
+        font-size: 16px;
+        margin-bottom: 8px;
+      }
+      .xchip {
+        display: inline-block;
+        border: 1px solid #8a877c;
+        border-radius: 999px;
+        padding: 5px 10px;
+        font-size: 12px;
+        margin: 0 6px 8px 0;
+        background: #fff;
+      }
+      .frow {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #e0ddd2;
+        padding: 13px 2px;
+        font-size: 13.5px;
+      }
+      .frow span {
+        color: #6d6a5f;
+      }
+      .frow.sm {
+        padding: 9px 2px;
+        font-size: 13px;
+      }
+      .frow.on {
+        font-weight: 700;
+      }
+      .sheet-bar {
+        display: flex;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .btn {
+        border-radius: 10px;
+        padding: 12px 16px;
+        text-align: center;
+        font-weight: 700;
+      }
+      .btn.primary {
+        background: #22241f;
+        color: #fbfaf5;
+        flex: 1;
+      }
+      .btn.ghost {
+        border: 1px solid #b9b6aa;
+        background: #fff;
+      }
+      .btn.sm {
+        padding: 8px 12px;
+        font-size: 12px;
+      }
+      .btnrow {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .col-h {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 700;
+        margin: 4px 2px 10px;
+      }
+      .col-h span {
+        color: #6d6a5f;
+      }
+      .addrow {
+        border: 1.5px dashed #b9b6aa;
+        border-radius: 12px;
+        padding: 13px;
+        text-align: center;
+        color: #4c4a43;
+        font-weight: 600;
+      }
+      .dots-nav {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        margin-top: 14px;
+      }
+      .dots-nav i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #cfccc2;
+      }
+      .dots-nav i.on {
+        background: #22241f;
+      }
+      .ttitle {
+        font-size: 19px;
+        font-weight: 750;
+        line-height: 1.3;
+        margin-bottom: 10px;
+      }
+      .segrow {
+        display: flex;
+        border: 1px solid #b9b6aa;
+        border-radius: 11px;
+        overflow: hidden;
+        margin-bottom: 12px;
+      }
+      .segrow span {
+        flex: 1;
+        text-align: center;
+        padding: 9px 2px;
+        font-size: 12px;
+        border-right: 1px solid #d8d5cb;
+        background: #fff;
+      }
+      .segrow span:last-child {
+        border-right: 0;
+      }
+      .segrow span.on {
+        background: #22241f;
+        color: #fbfaf5;
+        font-weight: 700;
+      }
+      .segrow.wrap {
+        flex-wrap: wrap;
+        border-radius: 11px;
+      }
+      .segrow.wrap span {
+        flex: 1 1 40%;
+      }
+      .field {
+        display: flex;
+        justify-content: space-between;
+        border-bottom: 1px solid #e0ddd2;
+        padding: 11px 2px;
+      }
+      .field span {
+        color: #6d6a5f;
+      }
+      .sec {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6d6a5f;
+        margin: 16px 0 7px;
+      }
+      .txt {
+        line-height: 1.5;
+        color: #33352e;
+      }
+      .cmt {
+        background: #fff;
+        border: 1px solid #cfccc2;
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+      }
+      .cmt.mine {
+        margin-left: 36px;
+      }
+      .preview {
+        border: 1.5px dashed #8a877c;
+        border-radius: 12px;
+        padding: 10px 12px;
+        color: #4c4a43;
+        margin-bottom: 8px;
+      }
+      .preview b {
+        color: #22241f;
+      }
+      .composer {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        border-top: 1px solid #d8d5cb;
+        padding: 10px 12px;
+        background: #f3f1ea;
+      }
+      .composer .cinput {
+        flex: 1;
+        border: 1px solid #b9b6aa;
+        border-radius: 999px;
+        padding: 10px 14px;
+        background: #fff;
+        color: #6d6a5f;
+      }
+      .send {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: #22241f;
+        color: #fbfaf5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+      .stickybar {
+        flex: none;
+        display: flex;
+        gap: 8px;
+        border-top: 1px solid #d8d5cb;
+        padding: 12px;
+        background: #f3f1ea;
+      }
+      .stickybar .btn.primary {
+        flex: 1;
+      }
+      .flabel {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6d6a5f;
+        margin: 12px 0 5px;
+      }
+      .input {
+        border: 1px solid #b9b6aa;
+        border-radius: 10px;
+        padding: 12px;
+        background: #fff;
+        color: #6d6a5f;
+      }
+      .input.multi {
+        min-height: 74px;
+      }
+      .dlg {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        border-bottom: 1px solid #e0ddd2;
+        padding: 11px 2px;
+      }
+      .ava {
+        width: 44px;
+        height: 44px;
+        flex: none;
+        border-radius: 50%;
+        background: #e4e1d6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 12px;
+      }
+      .ava.sm {
+        width: 30px;
+        height: 30px;
+        font-size: 11px;
+      }
+      .unread {
+        background: #22241f;
+        color: #fbfaf5;
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .bub {
+        background: #fff;
+        border: 1px solid #cfccc2;
+        border-radius: 14px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        max-width: 82%;
+        line-height: 1.45;
+      }
+      .bub.mine {
+        margin-left: auto;
+        background: #e8e6da;
+      }
+      .caprow {
+        border: 1px solid #cfccc2;
+        border-radius: 10px;
+        padding: 11px 12px;
+        background: #fff;
+        margin-bottom: 6px;
+      }
+      .gantt {
+        border: 1px solid #cfccc2;
+        border-radius: 12px;
+        padding: 11px 12px;
+        margin-bottom: 9px;
+        background: #fff;
+      }
+      .track {
+        height: 14px;
+        background: #e4e1d6;
+        border-radius: 999px;
+        position: relative;
+        margin: 8px 0 6px;
+      }
+      .track i {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: #6d6a5f;
+        border-radius: 999px;
+      }
+      .track i.late {
+        background: #22241f;
+      }
+      .metric2 {
+        display: flex;
+        gap: 9px;
+        margin-bottom: 9px;
+      }
+      .metric {
+        flex: 1;
+        border: 1px solid #cfccc2;
+        border-radius: 12px;
+        padding: 11px;
+        background: #fff;
+      }
+      .metric b {
+        font-size: 20px;
+        display: block;
+        margin: 3px 0;
+      }
+      .chart {
+        border: 1px solid #cfccc2;
+        border-radius: 12px;
+        padding: 11px;
+        background: #fff;
+        margin-bottom: 9px;
+      }
+      .bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+        height: 74px;
+        margin-top: 8px;
+      }
+      .bars i {
+        flex: 1;
+        background: #8a877c;
+        border-radius: 5px 5px 0 0;
+      }
+      .doc .dtitle {
+        font-size: 21px;
+        font-weight: 750;
+        margin-bottom: 10px;
+      }
+      .doc .txt {
+        margin-bottom: 12px;
+      }
+      .mrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 13px 4px;
+        border-bottom: 1px solid #e0ddd2;
+        font-weight: 600;
+      }
+      .mrow.on {
+        background: #e8e6da;
+        border-radius: 10px;
+      }
+      .mini {
+        width: 30px;
+        height: 30px;
+        background: #e4e1d6;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        flex: none;
+      }
+      .empty-ic {
+        width: 54px;
+        height: 54px;
+        border: 1.5px dashed #8a877c;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        color: #6d6a5f;
+      }
+      .empty-t {
+        font-weight: 750;
+        font-size: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>BitrixFlow на телефоне: вайрфреймы с нуля</h1>
+    <p class="sub">
+      Проект мобильных экранов без десктопных модалок и поповеров: короткие выборы нижней шторкой,
+      длинные формы и детали отдельными полноэкранными страницами, главное действие внизу под
+      большим пальцем. Каждый экран — маршрут приложения и его мобильный паттерн.
+    </p>
+
+    <section class="panel" id="principles">
+      <h2>Принципы мобильного интерфейса</h2>
+      <div class="principles">
+        <div>
+          <b>1. Один ряд шапки.</b> Назад или заголовок, справа одно действие. Поиск и кнопка
+          «Фильтры» в одном ряду, больше ничего в шапке нет.
+        </div>
+        <div>
+          <b>2. Десктопных окон нет.</b> Никаких центрированных модалок и всплывающих поповеров.
+          Короткие выборы — нижняя шторка, длинные формы — отдельная полноэкранная страница.
+        </div>
+        <div>
+          <b>3. Деталь это страница, не модалка.</b> Карточка задачи, чат, статья вики открываются
+          страницей со своей шапкой назад. Место в списке восстанавливается браузерной стрелкой, а
+          не крестиком поверх.
+        </div>
+        <div>
+          <b>4. Большой палец внизу.</b> Главные действия у нижнего края: сохранение, отправка,
+          «Показать». При открытой клавиатуре они поднимаются над ней, а нижний таб-бар прячется.
+        </div>
+        <div>
+          <b>5. Шторка одна за раз.</b> Вложенные меню заменяет второй уровень той же шторки с
+          кнопкой назад внутри неё. Никаких меню поверх шторок.
+        </div>
+        <div>
+          <b>6. Список это 2 строки.</b> Заголовок до двух строк, одна строка меты со статусом.
+          Выбор задач для массовых действий включается кнопкой «Выбрать» и тогда появляются
+          чекбоксы.
+        </div>
+        <div>
+          <b>7. Доска это пейджер колонок.</b> Чипы стадий сверху со счётчиками, одна колонка на
+          экран, свайп между стадиями. Перенос задачи — действие в карточке со шторкой выбора
+          стадии, без перетаскивания пальцем.
+        </div>
+        <div>
+          <b>8. Один скролл.</b> Страница листается целиком. Вложенных прокруток внутри страницы
+          нет, кроме самой шторки и ленты колонок-чипов сверху.
+        </div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <figure id="shell-home">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Главная</div>
+            <span class="hbtn wide">Обновить</span>
+          </div>
+          <div class="pad">
+            <div class="card attn">
+              <div class="ct">Требуют внимания · 5</div>
+              <div class="rows"><span>Просрочено: 3</span><span>На этой неделе: 2</span></div>
+            </div>
+            <div class="search">⌕ Поиск проекта</div>
+            <div class="chips">
+              <span class="chip on">Активные</span><span class="chip">Архив</span
+              ><span class="chip">Все</span>
+            </div>
+            <div class="proj">
+              <span class="ini">РА</span>
+              <div class="grow">
+                <div class="tline">Разработка API v2 с длинным названием проекта</div>
+                <div class="tmeta">3 задачи · просрочено 2</div>
+                <div class="bar"><i style="width: 70%"></i></div>
+              </div>
+              <span class="chev">›</span>
+            </div>
+            <div class="proj">
+              <span class="ini">МQ</span>
+              <div class="grow">
+                <div class="tline">Маркетинг Q4</div>
+                <div class="tmeta">3 задачи · просрочено 2</div>
+                <div class="bar"><i style="width: 40%"></i></div>
+              </div>
+              <span class="chev">›</span>
+            </div>
+            <div class="proj">
+              <span class="ini">ВБ</span>
+              <div class="grow">
+                <div class="tline">Внутренний бэклог</div>
+                <div class="tmeta">3 задачи · просрочено 2</div>
+                <div class="bar"><i style="width: 100%"></i></div>
+              </div>
+              <span class="chev">›</span>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Главная</b> <span class="route">/</span>
+          <p>
+            Проекты одним списком: поиск по проектам, строка проекта это инициалы, название в одну
+            строку с обрезкой и прогресс. Сверху карточка внимания со счётчиками, она же первый
+            экран утренней проверки.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="task-list">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Мои задачи</div>
+            <span class="hbtn wide">Выбрать</span>
+          </div>
+          <div class="pad">
+            <div class="srow">
+              <div class="search">⌕ Поиск задач</div>
+              <div class="fbtn">⚙ Фильтры</div>
+            </div>
+            <div class="chips">
+              <span class="chip on">Активные</span><span class="chip">На неделе</span
+              ><span class="chip">Просрочено</span>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Обновить зависимости и починить сборку в CI</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Внутренний бэклог · Анна К. · 11 мар</span>
+              </div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Свести бюджет кампании</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">В РАБОТЕ</span><span>Маркетинг Q4 · Анна К. · 1 мар</span>
+              </div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Перевести справочники на GraphQL</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Разработка API v2 · Анна К. · 24 фев</span>
+              </div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Почистить очередь техдолга</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">ГОТОВО</span><span>Внутренний бэклог · Мария О.</span>
+              </div>
+            </div>
+          </div>
+          <div class="fab">＋ Новая задача</div>
+          <div class="nav">
+            <div class="tab"><span class="ic"></span>Главная</div>
+            <div class="tab on"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Список задач</b>
+          <span class="route">/my-tasks · /all-tasks · /delivery · грид проекта</span>
+          <p>
+            Один паттерн для всех списков. Поиск и «Фильтры» в одном ряду, карточки в две строки,
+            создание — плавающая кнопка над таб-баром справа в большом пальце. Чекбоксов нет, пока
+            не включён режим выбора.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="filters-sheet">
+        <div class="phone">
+          <div class="hdr"><div class="htitle">Все задачи</div></div>
+          <div class="pad dim">
+            <div class="srow">
+              <div class="search">⌕ Поиск задач</div>
+              <div class="fbtn">⚙ Фильтры</div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Обновить зависимости</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Внутренний бэклог</span>
+              </div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Свести бюджет кампании</div>
+              </div>
+              <div class="tmeta"><span class="badge">НОВАЯ</span><span>Маркетинг Q4</span></div>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div class="sheet">
+            <div class="handle"></div>
+            <div class="sheet-h"><span>‹ Фильтры</span><span>Сбросить</span></div>
+            <div class="chips">
+              <span class="chip">Мои</span><span class="chip on">Просроченные</span
+              ><span class="chip">На неделе</span><span class="chip">Без срока</span>
+            </div>
+            <span class="xchip">Исполнитель: Мария О. ✕</span
+            ><span class="xchip">Скрыть закрытые ✕</span>
+            <div class="frow">Исполнитель<span>Мария О. ›</span></div>
+            <div class="frow">Проект<span>Все ›</span></div>
+            <div class="frow">Срок<span>Просрочено ›</span></div>
+            <div class="frow">Сортировка<span>По обновлению ›</span></div>
+            <div class="sheet-bar">
+              <div class="btn ghost">Сбросить</div>
+              <div class="btn primary">Показать · 12</div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab"><span class="ic"></span>Главная</div>
+            <div class="tab on"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Фильтры: нижняя шторка</b> <span class="route">все списки и доски</span>
+          <p>
+            Кнопка «Фильтры» открывает шторку снизу. Пресеты свёрнуты в чипы, активные фильтры
+            чипами с крестиком вверху шторки, поля списком строк 44px. Тап по полю меняет содержимое
+            шторки на выбор значений, назад ведёт стрелка внутри шторки, а не второй слой поверх.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="filters-picker">
+        <div class="phone">
+          <div class="hdr"><div class="htitle">Все задачи</div></div>
+          <div class="pad dim">
+            <div class="srow">
+              <div class="search">⌕ Поиск задач</div>
+              <div class="fbtn">⚙ Фильтры</div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Обновить зависимости</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Внутренний бэклог</span>
+              </div>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div class="sheet">
+            <div class="handle"></div>
+            <div class="sheet-h"><span>‹ Фильтры</span><span>Готово</span></div>
+            <div class="sheet-title">Исполнитель</div>
+            <div class="search">⌕ Поиск человека</div>
+            <div class="frow on">☑ Мария Орлова</div>
+            <div class="frow">☐ Анна Кузнецова</div>
+            <div class="frow">☐ Дмитрий Соколов</div>
+            <div class="frow">☐ Иван Петров</div>
+            <div class="sheet-bar">
+              <div class="btn ghost">Сбросить</div>
+              <div class="btn primary">Показать · 12</div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab"><span class="ic"></span>Главная</div>
+            <div class="tab on"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Фильтры: выбор значений</b> <span class="route">второй уровень шторки</span>
+          <p>
+            Выбор значений поля заменяет содержимое шторки. Поиск по значениям сверху для длинных
+            списков, строки с галочками 48px, применение одной кнопкой внизу. Обратно — стрелка
+            «Фильтры» в шапке шторки.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="board">
+        <div class="phone">
+          <div class="hdr">
+            <span class="hbtn">‹</span>
+            <div class="htitle">Разработка API v2</div>
+            <span class="hbtn wide">＋</span>
+          </div>
+          <div class="chips">
+            <span class="chip">Бэклог · 1</span><span class="chip on">В работе · 2</span
+            ><span class="chip">Проверка · 1</span><span class="chip">Готово · 4</span>
+          </div>
+          <div class="pad">
+            <div class="col-h">В работе <span>2</span></div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Перевести справочники на GraphQL</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>24 февр. · Факт 7 ч</span>
+              </div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Описать схему подписок</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>28 февр. · Дмитрий С.</span>
+              </div>
+            </div>
+            <div class="addrow">＋ Задача в «В работе»</div>
+            <div class="dots-nav"><i class="on"></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Доска проекта</b> <span class="route">/projects/:id · канбан</span>
+          <p>
+            Колонки как страницы: сверху чипы стадий со счётчиками, видна одна колонка, свайп
+            листает стадии. Карточка открывается страницей, перенос — действием из карточки.
+            Создание задачи из шапки колонки кнопкой плюс в строке стадии.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="move-sheet">
+        <div class="phone">
+          <div class="hdr">
+            <span class="hbtn">‹</span>
+            <div class="htitle">Разработка API v2</div>
+          </div>
+          <div class="pad dim">
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Перевести справочники на GraphQL</div>
+              </div>
+              <div class="tmeta"><span class="badge">НОВАЯ</span><span>В работе</span></div>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div class="sheet">
+            <div class="handle"></div>
+            <div class="sheet-title">Переместить в</div>
+            <div class="frow on">● В работе</div>
+            <div class="frow">● Проверка</div>
+            <div class="frow">● Готово</div>
+            <div class="frow">Отложить</div>
+            <div class="frow">Открыть в Битриксе ↗</div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Перенос задачи: шторка действий</b>
+          <span class="route">карточка на доске и в списке</span>
+          <p>
+            Действие «…» в карточке открывает шторку: перенести в стадию списком, сменить
+            исполнителя, открыть в Битриксе. Никакого перетаскивания пальцем по доске.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="task-detail">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">‹ Все задачи</div>
+            <span class="hbtn wide">Открыть в Битриксе ↗</span>
+          </div>
+          <div class="pad">
+            <div class="ttitle">Перевести справочники на GraphQL</div>
+            <div class="segrow">
+              <span>Новая</span><span class="on">В работе</span><span>Проверка</span
+              ><span>Готово</span>
+            </div>
+            <div class="field"><span>Исполнитель</span><b>Анна Кузнецова ›</b></div>
+            <div class="field"><span>Проект</span><b>Разработка API v2 ›</b></div>
+            <div class="field"><span>Срок</span><b>24 февр. 12:00 ›</b></div>
+            <div class="sec">Описание</div>
+            <div class="txt">
+              Перенести справочники на новый API, сохранить обратную совместимость с клиентами.
+            </div>
+            <div class="sec">Чек-лист · 2 из 3</div>
+            <div class="frow sm on">☑ Схема готова</div>
+            <div class="frow sm on">☑ Миграция выполнена</div>
+            <div class="frow sm">☐ Регрессия по клиенту</div>
+            <div class="sec">Результаты</div>
+            <div class="txt">Сделана схема, осталось прогнать регрессию.</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Карточка задачи: страница</b>
+          <span class="route">/projects/:id?task= · /all-tasks?task=</span>
+          <p>
+            Полноэкранная страница вместо модалки. Шапка назад, статус сегментом сразу под
+            заголовком, секции друг под другом одним скроллом. Редактирование полей по тапу
+            открывает редактор на всю шторку или полноэкранный, но не инлайн в строке таблицы.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="task-comments">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">‹ Задача</div>
+            <span class="hbtn wide">···</span>
+          </div>
+          <div class="pad">
+            <div class="cmt"><b>Мария Орлова</b><span> Схема готова, смотрите **ревью**</span></div>
+            <div class="cmt mine"><b>Я</b><span> Запушил, проверяйте [b]сегодня[/b]</span></div>
+            <div class="preview">Предпросмотр: Запушил, проверяйте <b>сегодня</b></div>
+          </div>
+          <div class="composer"><span>Написать комментарий…</span><span class="send">➤</span></div>
+        </div>
+        <figcaption>
+          <b>Карточка: комментарии и клавиатура</b> <span class="route">низ страницы задачи</span>
+          <p>
+            Комментарии в конце той же страницы. Композер закреплён над клавиатурой, таб-бар
+            прячется, кнопка отправки в большом пальце. Разметка MD и Битрикса рендерится и в
+            предпросмотре над полем, и в отправленном комментарии одинаково.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="create">
+        <div class="phone">
+          <div class="hdr">
+            <span class="hbtn">‹</span>
+            <div class="htitle">Новая задача</div>
+          </div>
+          <div class="pad">
+            <div class="flabel">Название</div>
+            <div class="input">Что нужно сделать</div>
+            <div class="flabel">Описание</div>
+            <div class="input multi">Контекст, ссылки, критерий готовности</div>
+            <div class="flabel">Проект</div>
+            <div class="input">Разработка API v2 ›</div>
+            <div class="flabel">Исполнитель</div>
+            <div class="input">Анна Кузнецова ›</div>
+            <div class="flabel">Срок</div>
+            <div class="input">Не задан ›</div>
+            <div class="chips">
+              <span class="chip">P1</span><span class="chip on">P2</span
+              ><span class="chip">P3</span>
+            </div>
+          </div>
+          <div class="stickybar"><div class="btn primary">Создать задачу</div></div>
+        </div>
+        <figcaption>
+          <b>Создание задачи: полноэкранная форма</b>
+          <span class="route">плюс на любом экране</span>
+          <p>
+            Создание это страница, а не модалка поверх списка: заголовок, описание с предпросмотром,
+            проект и исполнитель чипами и селектами во всю ширину, сохранить кнопкой внизу над
+            клавиатурой. Список не теряется, назад ведёт стрелка.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="messenger-list">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Сообщения</div>
+            <span class="hbtn wide">Новое</span>
+          </div>
+          <div class="pad">
+            <div class="search">⌕ Поиск сообщений</div>
+            <div class="chips">
+              <span class="chip on">Все</span><span class="chip">Личные</span
+              ><span class="chip">Группы</span><span class="chip">Задачи</span>
+            </div>
+            <div class="dlg">
+              <span class="ava">ДС</span>
+              <div class="grow">
+                <div class="tline">Дмитрий Соколов</div>
+                <div class="tmeta">Посмотришь ревью?</div>
+              </div>
+              <span class="unread">2</span>
+            </div>
+            <div class="dlg">
+              <span class="ava">РА</span>
+              <div class="grow">
+                <div class="tline">Разработка API v2</div>
+                <div class="tmeta">Релиз в четверг</div>
+              </div>
+              <span class="unread">2</span>
+            </div>
+            <div class="dlg">
+              <span class="ava">МО</span>
+              <div class="grow">
+                <div class="tline">Мария Орлова</div>
+                <div class="tmeta">Спасибо</div>
+              </div>
+              <span class="unread">2</span>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab on"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Сообщения: список</b> <span class="route">/messenger</span>
+          <p>
+            Список диалогов одной колонкой. Вкладки сверху чипами, активный чат открывается
+            страницей. Композер и кнопки только внутри чата.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="chat">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">‹ Дмитрий Соколов</div>
+            <span class="hbtn wide">⌕</span>
+          </div>
+          <div class="pad">
+            <div class="bub">Посмотришь ревью?</div>
+            <div class="bub mine">Смотрю схему подписок, через час скажу</div>
+            <div class="bub">Ок, жду</div>
+          </div>
+          <div class="composer">
+            <span>📎</span><span class="cinput">Сообщение</span><span class="send">➤</span>
+          </div>
+        </div>
+        <figcaption>
+          <b>Чат: страница диалога</b> <span class="route">/messenger · диалог</span>
+          <p>
+            Шапка назад и имя. Сообщения пузырями, свои справа. Действия с сообщением — шторкой по
+            долгому нажатию или кнопке на сообщении. Композер над клавиатурой, таб-бар скрыт.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="notifications">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Уведомления</div>
+            <span class="hbtn wide">Очистить</span>
+          </div>
+          <div class="pad">
+            <div class="chips">
+              <span class="chip on">События задач</span><span class="chip">Bitrix24</span>
+            </div>
+            <div class="card attn">
+              <div class="ct">Новая задача</div>
+              <div class="txt">Перевести справочники на GraphQL · Разработка API v2</div>
+            </div>
+            <div class="card">
+              <div class="ct">Комментарий</div>
+              <div class="txt">Уточните лимиты, пожалуйста</div>
+            </div>
+            <div class="card">
+              <div class="ct">Срок завтра</div>
+              <div class="txt">Описать схему подписок</div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab on"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Уведомления</b> <span class="route">/notifications</span>
+          <p>
+            Лента событий карточками в одну колонку. Тап открывает задачу страницей, а не модалкой.
+            Фильтры только чипами сверху.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="search">
+        <div class="phone">
+          <div class="hdr">
+            <span class="hbtn">‹</span>
+            <div class="htitle">Поиск</div>
+          </div>
+          <div class="pad">
+            <div class="search big">⌕ Граф</div>
+            <div class="chips">
+              <span class="chip on">Недавние: graphql</span><span class="chip">подписки</span
+              ><span class="chip">релиз</span>
+            </div>
+            <div class="proj">
+              <span class="ini">РА</span>
+              <div class="grow">
+                <div class="tline">Перевести справочники на GraphQL</div>
+                <div class="tmeta">Разработка API v2 · в работе</div>
+              </div>
+            </div>
+            <div class="proj">
+              <span class="ini">РА</span>
+              <div class="grow">
+                <div class="tline">Описать схему подписок GraphQL</div>
+                <div class="tmeta">Разработка API v2 · новая</div>
+              </div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Поиск</b> <span class="route">/search</span>
+          <p>
+            Отдельная страница поиска на весь экран. Поле ввода сразу в фокусе, история и частые
+            запросы чипами, результаты сгруппированы по проектам строками.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="sprints">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Спринты</div>
+            <span class="hbtn wide">Новая неделя</span>
+          </div>
+          <div class="chips">
+            <span class="chip on">Неделя 15–19 дек</span><span class="chip">План 22–26 дек</span
+            ><span class="chip">Бэклог</span>
+          </div>
+          <div class="pad">
+            <div class="caprow">5 чел. · план 32 ч из 40 ч ›</div>
+            <div class="sec">Понедельник</div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Перевести справочники на GraphQL</div>
+              </div>
+              <div class="tmeta"><span class="badge">НОВАЯ</span><span>Анна К. · 6 ч</span></div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Описать схему подписок</div>
+              </div>
+              <div class="tmeta"><span class="badge">НОВАЯ</span><span>Дмитрий С. · 4 ч</span></div>
+            </div>
+            <div class="sec">Бэклог недели</div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Почистить очередь техдолга</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Без исполнителя · не оценена</span>
+              </div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Спринты</b> <span class="route">/sprints</span>
+          <p>
+            Неделя переключается чипами под шапкой. Ёмкость одной строкой, раскрывается касанием.
+            Задачи недели сгруппированы по дням, бэклог ниже отдельной секцией со своим поиском.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="deadlines">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Сроки</div>
+            <span class="hbtn wide">‹ Сегодня ›</span>
+          </div>
+          <div class="pad">
+            <div class="sec">Просрочено · 2</div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Перевести справочники</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>24 февр. · Анна К.</span>
+              </div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Описать схему подписок</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>28 февр. · Дмитрий С.</span>
+              </div>
+            </div>
+            <div class="sec">Сегодня · 1</div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Согласовать лимиты запросов</div>
+              </div>
+              <div class="tmeta"><span class="badge">НОВАЯ</span><span>15:00 · Мария О.</span></div>
+            </div>
+            <div class="sec">На неделе ›</div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Сроки и мой план</b> <span class="route">/projects/:id?view=deadlines · /my-plan</span>
+          <p>
+            Вместо колонок досок — дни списком сверху вниз: просрочено, сегодня, завтра, неделя.
+            День раскрывается касанием. Переход между днями стрелками в шапке секции, а не
+            горизонтальной доской.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="discovery-rnd">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">R&D</div>
+            <span class="hbtn wide">＋ Задача</span>
+          </div>
+          <div class="chips">
+            <span class="chip">Очередь · 3</span><span class="chip">Дизайн · 1</span
+            ><span class="chip on">Исследование · 2</span><span class="chip">Приёмка · 1</span>
+          </div>
+          <div class="pad">
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Проверить кэширование GraphQL</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Технологии · лимит 8 ч</span>
+              </div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Сравнить очереди Kafka и SQS</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Технологии · лимит 6 ч</span>
+              </div>
+            </div>
+            <div class="addrow">＋ В очередь исследований</div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Discovery и R&D</b> <span class="route">/discovery · /rnd</span>
+          <p>
+            Стадии чипами сверху, как на доске: одна стадия на экран. Карточка R&D открывает
+            страницу исследования секциями, следующее действие закреплено внизу страницы.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="rnd-detail">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">‹ R&D задача</div>
+            <span class="hbtn wide">···</span>
+          </div>
+          <div class="pad">
+            <div class="ttitle">Проверить кэширование GraphQL ответов</div>
+            <div class="badge warn">Исследование · осталось 3 ч лимита</div>
+            <div class="sec">Зачем</div>
+            <div class="txt">
+              Ответы справочников тяжёлые, нужен **выигрыш по времени** без риска протухших данных.
+            </div>
+            <div class="sec">Что решим по ответу</div>
+            <div class="txt">Включаем кэш в прод или нет, по замеру на [b]10% трафика[/b].</div>
+            <div class="sec">Ограничения</div>
+            <div class="txt">Только чтение, без записи в основную базу.</div>
+            <div class="sec">Вопрос и порог успеха</div>
+            <div class="txt">Даст ли кэш выигрыш p95 больше 30%?</div>
+          </div>
+          <div class="stickybar">
+            <div class="btn primary">На приёмку</div>
+            <div class="btn ghost">Отложить</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>R&D: страница исследования</b> <span class="route">карточка R&D задачи</span>
+          <p>
+            Секции постановки, дизайна и итога идут одной страницей. Каждое поле с живым
+            предпросмотром разметки. Следующий шаг кнопкой внизу над навигацией, недостающие поля
+            подсвечены в заголовках секций.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="gantt">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Roadmap</div>
+            <span class="hbtn wide">Месяц ▾</span>
+          </div>
+          <div class="pad">
+            <div class="segrow">
+              <span class="on">Дни</span><span>Недели</span><span>Месяцы</span>
+            </div>
+            <div class="gantt">
+              <div class="tline">Перевести справочники</div>
+              <div class="track"><i class="bar-fill" style="left: 32%; width: 48%"></i></div>
+              <div class="tmeta">10–24 февр.</div>
+            </div>
+            <div class="gantt">
+              <div class="tline">Описать схему подписок</div>
+              <div class="track"><i class="bar-fill late" style="left: 45%; width: 40%"></i></div>
+              <div class="tmeta">18 февр. – 6 мар · просрочено</div>
+            </div>
+            <div class="gantt">
+              <div class="tline">Миграция REST-эндпоинтов</div>
+              <div class="track"><i class="bar-fill" style="left: 8%; width: 30%"></i></div>
+              <div class="tmeta">3–20 мар.</div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Гант и roadmap</b> <span class="route">/projects/:id?view=gantt · /roadmap</span>
+          <p>
+            Таблица заменена вертикальным списком проектов: название, полоса во всю ширину карточки
+            и даты под ней. Период переключается сегментом сверху, отдельного кода у дорожки нет.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="analytics">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Аналитика часов</div>
+            <span class="hbtn wide">Обновить</span>
+          </div>
+          <div class="pad">
+            <div class="segrow wrap">
+              <span>Этот месяц</span><span>Прошлый месяц</span><span class="on">Квартал</span
+              ><span>3 месяца</span>
+            </div>
+            <div class="metric2">
+              <div class="metric">
+                <div class="ct">Коммерческие</div>
+                <b>12 ч</b><span>30%</span>
+              </div>
+              <div class="metric">
+                <div class="ct">Брак</div>
+                <b>2 ч</b><span>5%</span>
+              </div>
+            </div>
+            <div class="chart">
+              <div class="ct">Часы по неделям</div>
+              <div class="bars">
+                <i style="height: 40%"></i><i style="height: 65%"></i><i style="height: 50%"></i
+                ><i style="height: 80%"></i><i style="height: 60%"></i>
+              </div>
+            </div>
+            <div class="sec">По проектам</div>
+            <div class="proj">
+              <span class="ini">РА</span>
+              <div class="grow">
+                <div class="tline">Разработка API v2</div>
+                <div class="tmeta">план 9 ч · факт 3,8 ч</div>
+              </div>
+              <b>42%</b>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Аналитика и сводки</b>
+          <span class="route">/analytics · /dashboards · /projects-summary · отчёты</span>
+          <p>
+            Один паттерн отчёта: период сегментом в две строки при тесноте, карточки метрик по две в
+            ряд, графики во всю ширину, таблицы превращаются в сгруппированные строки со всеми
+            значениями внутри строки.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="wiki">
+        <div class="phone">
+          <div class="hdr">
+            <span class="hbtn">‹</span>
+            <div class="htitle">Документация</div>
+            <span class="hbtn wide">Содержание</span>
+          </div>
+          <div class="pad doc">
+            <div class="dtitle">Процесс R&D в EORA</div>
+            <div class="txt">
+              Исследование начинается с постановки: зачем оно нужно и что решим по ответу.
+            </div>
+            <div class="txt">
+              <b>Зачем</b> — одна секция у каждой задачи, без неё переход в дизайн закрыт.
+            </div>
+            <div class="txt">
+              Подробности по полям — в статье «Задача R&D: поля и как их заполнять».
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Вики: чтение и оглавление</b> <span class="route">/wiki</span>
+          <p>
+            Статья страницей текста во всю ширину. Оглавление и поиск по документации открываются
+            шторкой по кнопке «Содержание» в шапке, редактор статьи отдельная полноэкранная страница
+            с переключателем «Текст / Предпросмотр».
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="menu">
+        <div class="phone">
+          <div class="pad dim">
+            <div class="tcard">
+              <div class="tcard-top">
+                <span class="dots"></span>
+                <div class="tline">Перевести справочники</div>
+              </div>
+              <div class="tmeta">
+                <span class="badge">НОВАЯ</span><span>Разработка API v2</span>
+              </div>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div class="sheet tall">
+            <div class="handle"></div>
+            <div class="mrow on">Работа</div>
+            <div class="mrow">Планирование ›</div>
+            <div class="mrow">Контроль ›</div>
+            <div class="mrow">Знания ›</div>
+            <div class="search">⌕ Найти проект</div>
+            <div class="mrow"><span class="mini">РА</span> Разработка API v2</div>
+            <div class="mrow"><span class="mini">МQ</span> Маркетинг Q4</div>
+            <div class="mrow"><span class="ava sm">АК</span> Анна Кузнецова</div>
+          </div>
+          <div class="nav">
+            <div class="tab"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab on"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Меню: нижняя шторка</b> <span class="route">кнопка «Меню» в таб-баре</span>
+          <p>
+            Главное меню сегодня нижняя шторка на 85dvh, она и остаётся: группы раскрываются внутри
+            шторки, проекты списком с поиском, внизу профиль. Открывается из таб-бара большим
+            пальцем, закрывается свайпом вниз.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="templates-releases">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Шаблоны</div>
+            <span class="hbtn wide">＋</span>
+          </div>
+          <div class="pad">
+            <div class="card">
+              <div class="ct">Еженедельный отчёт</div>
+              <div class="tmeta">Проект: Разработка API v2 · повтор чт</div>
+              <div class="btnrow">
+                <span class="btn primary sm">Создать задачу</span
+                ><span class="btn ghost sm">Изменить</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="ct">Релиз 2.4</div>
+              <div class="tmeta">Собрано 8 из 10 задач</div>
+              <div class="bar"><i style="width: 80%"></i></div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Шаблоны и релизы</b> <span class="route">/templates · /releases</span>
+          <p>
+            Списки одной колонкой: карточка шаблона с кнопками в одно касание, релиз строкой со
+            статусом и прогрессом. Создание — полноэкранная форма, как у задачи.
+          </p>
+        </figcaption>
+      </figure>
+      <figure id="empty-states">
+        <div class="phone">
+          <div class="hdr">
+            <div class="htitle">Релизы</div>
+            <span class="hbtn wide">＋ Релиз</span>
+          </div>
+          <div class="pad center">
+            <div class="empty-ic">▢</div>
+            <div class="empty-t">Релизов пока нет</div>
+            <div class="tmeta">Создайте первый релиз и добавляйте в него задачи из карточек</div>
+            <div class="btn primary">Создать релиз</div>
+          </div>
+          <div class="nav">
+            <div class="tab on"><span class="ic"></span>Главная</div>
+            <div class="tab"><span class="ic"></span>Мои задачи</div>
+            <div class="tab"><span class="ic"></span>Сообщения</div>
+            <div class="tab"><span class="ic"></span>Уведомления</div>
+            <div class="tab"><span class="ic"></span>Меню</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>Пустые и ошибочные состояния</b> <span class="route">все экраны</span>
+          <p>
+            Один паттерн на всех: иконка, одна строка что случилось своими словами, одна кнопка
+            действия. Никаких голых спиннеров на весь экран дольше короткой загрузки списка.
+          </p>
+        </figcaption>
+      </figure>
+    </div>
+  </body>
+</html>
