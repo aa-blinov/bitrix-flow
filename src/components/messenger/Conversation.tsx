@@ -26,7 +26,7 @@ import { IconButton } from '@/components/monos/IconButton';
 import { Popover } from '@/components/monos/Popover';
 import { SearchField } from '@/components/monos/SearchField';
 import { TextArea } from '@/components/monos/TextArea';
-import BitrixText from '@/components/BitrixText';
+import BitrixText, { MarkupPreview } from '@/components/BitrixText';
 import FileViewer from '@/components/FileViewer';
 import LoadingState from '@/components/LoadingState';
 import QuickCreateTask from '@/components/QuickCreateTask';
@@ -2000,12 +2000,13 @@ export default function Conversation({
             </ul>
           )}
           <form
-            className="flex items-end gap-1.5 p-2 md:max-lg:pr-20"
+            className="flex flex-wrap items-end gap-1.5 p-2 md:max-lg:pr-20"
             onSubmit={(event) => {
               event.preventDefault();
               void send();
             }}
           >
+            <MarkupPreview text={draft} className="basis-full" />
             <input
               ref={picker}
               type="file"

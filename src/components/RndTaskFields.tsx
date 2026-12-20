@@ -54,6 +54,7 @@ import {
   RND_STATE_LABELS,
 } from '@/lib/workflow-shared';
 import { discoveryDoR, type DiscoveryDoRMissing } from '@/lib/discovery-shared';
+import { MarkupPreview } from '@/components/BitrixText';
 import { t } from '@/lib/i18n';
 
 const DOR_MISSING_LABELS: Record<DiscoveryDoRMissing, string> = {
@@ -220,6 +221,7 @@ export default function RndTaskFields({ task }: { task: BxTask }) {
         value={form[key]}
         onChange={(event) => set(key)(event.target.value)}
       />
+      <MarkupPreview text={form[key]} />
       {extra}
     </div>
   );

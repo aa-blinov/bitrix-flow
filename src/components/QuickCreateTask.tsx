@@ -12,6 +12,7 @@ import { Modal } from '@/components/monos/Modal';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
+import { MarkupPreview } from '@/components/BitrixText';
 import { toolbarControl } from '@/components/monos/toolbar';
 import { useTaskToasts } from '@/components/monos/toast';
 import { t } from '@/lib/i18n';
@@ -205,14 +206,17 @@ export default function QuickCreateTask({
               if (event.key === 'Enter' && title.trim() && projectId && assigneeId) void submit();
             }}
           />
-          <TextArea
-            variant="boxed"
-            label={t('Описание')}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder={t('Контекст, ссылки, критерий готовности')}
-            rows={5}
-          />
+          <div>
+            <TextArea
+              variant="boxed"
+              label={t('Описание')}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder={t('Контекст, ссылки, критерий готовности')}
+              rows={5}
+            />
+            <MarkupPreview text={description} />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
               variant="boxed"

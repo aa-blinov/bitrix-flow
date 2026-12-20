@@ -103,12 +103,38 @@ function render(nodes: BitrixNode[], stableImages: boolean): ReactNode[] {
   });
 }
 
-// markdown: в чате пишут и тегами Битрикса, и обычным Markdown. В задачах
-// и комментариях звёздочки и подчёркивания остаются текстом, как их написали.
+// Признак разметки в тексте: Markdown (жир, заголовки, списки, ссылки, код)
+// или теги Битрикса. Обычный текст предпросмотр не дублирует.
+const MARKUP_RE =
+  /(\*\*|__|`|^#{1,6}\s|^\s*[-*+]\s|^\s*\d{1,3}[.)]\s|\[[^\]\n]+\]\([^)\s]+\)|\[(b|i|u|s|url|code|quote|list|img|user)([=\]]))/m;
+
+/**
+ * Предпросмотр результата под полем ввода: тот же текст, но с разметкой.
+ * Нужен полям R&D, где пишут и Markdown, и тегами Битрикса, а портал и
+ * обычная форма показывают сырой текст. Без разметки ничего не рендерит:
+ * дублировать обычный текст под полем бессмысленно.
+ */
+export function MarkupPreview({ text, className }: { text?: string; className?: string }) {
+  if (!text?.trim() || !MARKUP_RE.test(text)) return null;
+  return (
+    <div
+      className={cn(
+        'mt-1.5 rounded-ui border border-line bg-surface px-2.5 py-1.5 text-sm text-ink-soft',
+        className,
+      )}
+    >
+      <BitrixText text={text} markdown />
+    </div>
+  );
+}
+
+// Единый рендер текста везде: теги Битрикса и Markdown разбираются оба.
+// Раньше задачи и комментарии шли без Markdown, и один и тот же текст
+// выглядел по-разному в чате и в задаче.
 export default function BitrixText({
   text,
   className,
-  markdown = false,
+  markdown = true,
   stableImages = false,
 }: {
   text?: string;

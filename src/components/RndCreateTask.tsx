@@ -11,6 +11,7 @@ import { Modal } from '@/components/monos/Modal';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
+import { MarkupPreview } from '@/components/BitrixText';
 import { toolbarControl } from '@/components/monos/toolbar';
 import { useTaskToasts } from '@/components/monos/toast';
 import {
@@ -76,15 +77,18 @@ export default function RndCreateTask() {
   };
 
   const area = (key: 'why' | 'decide' | 'constraints' | 'context', required = true) => (
-    <TextArea
-      variant="boxed"
-      label={t(RND_FIELD_LABELS[key])}
-      placeholder={t(RND_FIELD_HINTS[key])}
-      required={required}
-      rows={3}
-      value={form[key]}
-      onChange={(event) => set(key)(event.target.value)}
-    />
+    <div>
+      <TextArea
+        variant="boxed"
+        label={t(RND_FIELD_LABELS[key])}
+        placeholder={t(RND_FIELD_HINTS[key])}
+        required={required}
+        rows={3}
+        value={form[key]}
+        onChange={(event) => set(key)(event.target.value)}
+      />
+      <MarkupPreview text={form[key]} />
+    </div>
   );
 
   return (

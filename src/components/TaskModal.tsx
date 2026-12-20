@@ -63,7 +63,7 @@ import RndTaskFields from '@/components/RndTaskFields';
 import ReleaseTaskFields from '@/components/ReleaseTaskFields';
 import SprintTaskFields from '@/components/SprintTaskFields';
 import TaskWorkflowFields from '@/components/TaskWorkflowFields';
-import BitrixText from '@/components/BitrixText';
+import BitrixText, { MarkupPreview } from '@/components/BitrixText';
 import { StableImage } from '@/components/monos/MediaFrame';
 import { formatBitrixDateTime } from '@/lib/bitrix-markup';
 import { extractTaskTags, tagKey } from '@/lib/task-tags';
@@ -1484,27 +1484,30 @@ export default function TaskModal({
                     {t('Описание')}
                   </h3>
                   {editingField === 'description' && !hasRndSections ? (
-                    <TextArea
-                      variant="boxed"
-                      rows={3}
-                      autoFocus
-                      value={editValue}
-                      onChange={(event) => setEditValue(event.target.value)}
-                      onBlur={() => {
-                        if (cancelledInlineEdit.current) return;
-                        void handleUpdateField('description', editValue);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'Escape') return;
-                        event.preventDefault();
-                        event.stopPropagation();
-                        cancelledInlineEdit.current = true;
-                        setEditingField(null);
-                        setEditValue('');
-                        window.requestAnimationFrame(() => descriptionEditRef.current?.focus());
-                      }}
-                      aria-label={t('Описание задачи')}
-                    />
+                    <>
+                      <TextArea
+                        variant="boxed"
+                        rows={3}
+                        autoFocus
+                        value={editValue}
+                        onChange={(event) => setEditValue(event.target.value)}
+                        onBlur={() => {
+                          if (cancelledInlineEdit.current) return;
+                          void handleUpdateField('description', editValue);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Escape') return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          cancelledInlineEdit.current = true;
+                          setEditingField(null);
+                          setEditValue('');
+                          window.requestAnimationFrame(() => descriptionEditRef.current?.focus());
+                        }}
+                        aria-label={t('Описание задачи')}
+                      />
+                      <MarkupPreview text={editValue} />
+                    </>
                   ) : (
                     <div className="relative min-h-[50px] rounded-ui bg-surface-2 p-3 text-sm text-ink">
                       <div className="relative [&_a]:relative [&_a]:z-10">
@@ -1993,6 +1996,7 @@ export default function TaskModal({
                               }}
                               aria-label={t('Изменить результат')}
                             />
+                            <MarkupPreview text={editingResultText} />
                             <div className="flex gap-2">
                               <Button
                                 size="sm"
@@ -2046,25 +2050,28 @@ export default function TaskModal({
               </div>
               <div className="border-t border-line p-3">
                 <div className="flex items-end gap-2">
-                  <TextArea
-                    variant="boxed"
-                    value={taskResultText}
-                    onChange={(event) => setTaskResultText(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key === 'Enter' &&
-                        event.shiftKey &&
-                        !event.nativeEvent.isComposing
-                      ) {
-                        event.preventDefault();
-                        void handleAddResult();
-                      }
-                    }}
-                    placeholder={t('Что сделано… Shift+Enter — сохранить')}
-                    aria-label={t('Новый результат')}
-                    rows={2}
-                    className="min-w-0 flex-1"
-                  />
+                  <div className="min-w-0 flex-1">
+                    <TextArea
+                      variant="boxed"
+                      value={taskResultText}
+                      onChange={(event) => setTaskResultText(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'Enter' &&
+                          event.shiftKey &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          void handleAddResult();
+                        }
+                      }}
+                      placeholder={t('Что сделано… Shift+Enter — сохранить')}
+                      aria-label={t('Новый результат')}
+                      rows={2}
+                      className="w-full"
+                    />
+                    <MarkupPreview text={taskResultText} />
+                  </div>
                   <Button
                     onClick={() => void handleAddResult()}
                     disabled={!taskResultText.trim() || isSendingResult}
@@ -2135,6 +2142,7 @@ export default function TaskModal({
                       aria-label={t('Комментарий')}
                       rows={2}
                     />
+                    <MarkupPreview text={comment} />
                     {mentionUsers.length > 0 && (
                       <div className="absolute bottom-full left-0 z-menu mb-1 w-full rounded-ui border border-line bg-canvas p-1 shadow-overlay">
                         {mentionUsers.map((user) => (

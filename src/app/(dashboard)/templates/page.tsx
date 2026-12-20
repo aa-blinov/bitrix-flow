@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/monos/Checkbox';
 import { Modal } from '@/components/monos/Modal';
 import { SelectField } from '@/components/monos/SelectField';
 import { TextArea } from '@/components/monos/TextArea';
+import { MarkupPreview } from '@/components/BitrixText';
 import { TextField } from '@/components/monos/TextField';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { useTaskModal } from '@/components/project/shared';
@@ -314,11 +315,14 @@ function TemplateDialog({
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
-        <TextArea
-          label={t('Описание')}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
+        <div>
+          <TextArea
+            label={t('Описание')}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+          <MarkupPreview text={description} />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <SelectField
             label={t('Исполнитель')}
