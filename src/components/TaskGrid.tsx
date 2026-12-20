@@ -2396,9 +2396,12 @@ export default function TaskGrid({
           loading={isServerPagePending}
           leading={
             <>
-              {toolbarLeading}
+              {/* На телефоне в шапке только поиск и «Фильтры»: вкладки вида,
+                  заголовок и чипы видов уходят в шторку или уже есть в
+                  шапке страницы. */}
+              <div className="max-sm:hidden sm:contents">{toolbarLeading}</div>
               {title !== null && (
-                <h2 className="shrink-0 text-base font-bold tracking-tight text-ink">
+                <h2 className="shrink-0 text-base font-bold tracking-tight text-ink max-sm:hidden">
                   {title ?? t('Задачи проекта')}
                 </h2>
               )}
@@ -2408,7 +2411,7 @@ export default function TaskGrid({
                     key={view.id}
                     variant={activeViewId === view.id ? 'secondary' : 'quiet'}
                     size="sm"
-                    className={`${toolbarControl} max-w-40 truncate`}
+                    className={`${toolbarControl} max-w-40 truncate max-sm:hidden`}
                     aria-pressed={activeViewId === view.id}
                     onClick={() => applyView(view.id)}
                   >
@@ -2446,9 +2449,12 @@ export default function TaskGrid({
                       onClick={() => setViewsRequested(true)}
                     >
                       {/* Раньше тут было голое «По умолчанию» — не догадаться, что это
-                        меню сохранённых видов. */}
-                      {t('Вид:')}{' '}
-                      {views.find((view) => view.id === activeViewId)?.name || t('по умолчанию')}
+                        меню сохранённых видов. На телефоне только закладка:
+                        подпись съедала ряд рядом с поиском. */}
+                      <span className="max-sm:hidden">
+                        {t('Вид:')}{' '}
+                        {views.find((view) => view.id === activeViewId)?.name || t('по умолчанию')}
+                      </span>
                     </Button>
                   }
                 />
@@ -2484,7 +2490,9 @@ export default function TaskGrid({
               <Button
                 variant={hideDone ? 'primary' : 'secondary'}
                 size="sm"
-                className={toolbarControl}
+                // На телефоне «Скрыть закрытые» живёт в шторке фильтров тем же
+                // полем: отдельный переключатель рядом с поиском лишний.
+                className={`${toolbarControl} max-sm:hidden`}
                 aria-pressed={hideDone}
                 onClick={() => setFilterValue('hideDone', hideDone ? 'off' : 'on')}
                 icon={<CheckCheck size={14} strokeWidth={1.7} />}

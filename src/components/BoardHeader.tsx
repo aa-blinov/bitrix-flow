@@ -45,7 +45,9 @@ export default function BoardHeader({
             {leading && (
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{leading}</div>
             )}
-            {search && <div className="min-w-0 flex-1 basis-64 max-sm:basis-full">{search}</div>}
+            {/* На телефоне поиск и кнопка фильтров в одном ряду: basis-full
+                уводил фильтры на вторую строку и съедал высоту экрана. */}
+            {search && <div className="min-w-0 flex-1 basis-40 sm:basis-64">{search}</div>}
             {filters && (
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-0.5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:shrink-0">
                 {filters}
