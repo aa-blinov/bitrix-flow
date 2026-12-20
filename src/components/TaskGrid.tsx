@@ -3179,10 +3179,12 @@ export default function TaskGrid({
         </div>
         {(pageCount > 1 || hasMore) && !serverPageError && (
           <div
-            // Прилипает к низу окна: в проекте шапка выше, и пагинация уезжала под край экрана.
-            // По центру и в духе Material 3: круглые цели 40px (48px на тач-экране), текущая
-            // страница тональная, шеврон вместо слов.
-            className="sticky bottom-[var(--bottom-nav)] z-20 flex flex-col items-center gap-2 lg:bottom-0 border-t border-line bg-canvas px-4 py-3 sm:px-6"
+            // На десктопе прилипает к низу окна: в проекте шапка выше, и пагинация
+            // уезжала под край экрана. На телефоне — обычный поток после списка:
+            // прилипшая панель съедала высоту и цеплялась за нижнюю навигацию.
+            // По центру и в духе Material 3: круглые цели 40px (48px на тач-экране),
+            // текущая страница тональная, шеврон вместо слов.
+            className="flex flex-col items-center gap-2 border-t border-line bg-canvas px-4 py-3 sm:px-6 lg:sticky lg:bottom-0 lg:z-20"
           >
             <p className="text-center text-sm text-ink-soft">
               {/* Считаем только совпадения: в иерархии к ним добавляются
