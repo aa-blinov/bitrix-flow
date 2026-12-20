@@ -30,6 +30,7 @@ export default function PeriodFilter({
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
       <SegmentedControl
         size="sm"
+        wrap
         value={preset}
         onChange={(value) => onChange(PRESETS[value as Preset]())}
         options={[

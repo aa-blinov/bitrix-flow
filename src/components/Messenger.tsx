@@ -651,7 +651,7 @@ export default function Messenger() {
               label={t('Тип диалога')}
               size="sm"
               // Пять вкладок в узкой колонке: сжимаем поля и разрядку, иначе последняя уходит под переписку.
-              className="w-full [&_button]:flex-1 [&_button]:px-1.5 [&_button]:tracking-wide"
+              className="w-full max-sm:h-auto [&_button]:flex-1 [&_button]:px-1.5 [&_button]:tracking-wide [&_button]:max-sm:min-h-11"
               options={[...TABS]}
               value={tab}
               onChange={(value) => setTab(value as typeof tab)}
