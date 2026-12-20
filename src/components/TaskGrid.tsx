@@ -2676,7 +2676,7 @@ export default function TaskGrid({
                             }
                           : undefined
                       }
-                      className={`max-w-full min-w-0 overflow-hidden p-4 ${
+                      className={`max-w-full min-w-0 overflow-hidden py-4 pr-4 pl-2 ${
                         selectedTaskId === task.id ? 'bg-surface-2' : ''
                       } ${contextTaskIds.has(task.id) ? 'bg-surface' : ''} ${
                         task.status === 'done' ? 'text-ink-faint' : ''

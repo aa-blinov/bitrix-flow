@@ -290,7 +290,10 @@ export default function DashboardPage() {
                       // Без этого Next подтягивал все страницы проектов вперёд:
                       // на портале их 51, и вход стоил 67 запросов.
                       prefetch={false}
-                      className="group flex items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-fast hover:bg-surface xl:odd:border-r"
+                      // min-w-0 обязателен: элемент сетки по умолчанию не уже
+                      // своего контента, и длинное название проекта тянуло
+                      // колонку за край экрана вместо обрезки с многоточием.
+                      className="group flex min-w-0 items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-fast hover:bg-surface xl:odd:border-r"
                     >
                       {/* Метка проекта: в наборе цвет означает состояние, поэтому
                         проект помечается инициалами, а не радугой цветов. */}

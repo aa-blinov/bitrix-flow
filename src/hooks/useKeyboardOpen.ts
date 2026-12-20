@@ -6,9 +6,10 @@ import { useEffect, useState } from 'react';
  * на Android с interactive-widget=resizes-content сужается и layout viewport,
  * поэтому innerHeight и visualViewport уменьшаются вместе.
  *
- * Порог 160px, а не 80: панель Chrome при скролле отъедает у видимой зоны
- * до 120px, и с меньшим порогом таб-бар прятался при обычном скролле вверх.
- * Настоящая клавиатура ниже 180px почти не бывает.
+ * Панель Chrome при скролле тоже ужимает visualViewport (на некоторых
+ * телефонах больше 160px), но layout viewport при этом не трогает. Поэтому
+ * клавиатура это либо просадка layout, либо просадка видимой зоны при
+ * фокусе в поле ввода: без фокуса клавиатуре неоткуда взяться.
  */
 export function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
@@ -30,7 +31,12 @@ export function useKeyboardOpen(): boolean {
       }
       baseline = Math.max(baseline, window.innerHeight);
       const visible = Math.min(window.innerHeight, visual?.height ?? window.innerHeight);
-      setOpen(visible < baseline - 160);
+      const active = document.activeElement;
+      const focused =
+        Boolean(active) &&
+        (/INPUT|TEXTAREA|SELECT/.test(active?.tagName || '') ||
+          (active as HTMLElement | null)?.isContentEditable === true);
+      setOpen(baseline - window.innerHeight > 160 || (focused && visible < baseline - 160));
     };
 
     update();
