@@ -1778,11 +1778,13 @@ test(
     await expect(message.getByRole('button', { name: 'Удалить' })).toBeHidden();
 
     await message.getByRole('button', { name: 'Ещё' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Создать задачу' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Изменить' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Удалить' })).toBeVisible();
+    // На телефоне действия сообщения — нижняя шторка, а не меню-поповер.
+    const sheet = page.getByRole('dialog', { name: 'Ещё' });
+    await expect(sheet.getByRole('button', { name: 'Создать задачу' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Изменить' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Удалить' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu', { name: 'Ещё' })).toBeHidden();
+    await expect(sheet).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(message.getByRole('button', { name: 'Ответить' })).toBeHidden();
   },

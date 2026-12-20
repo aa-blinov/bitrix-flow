@@ -276,7 +276,8 @@ test(
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
     await moveButton.click();
-    await expect(page.getByRole('menuitem', { name: 'Без срока', exact: true })).toBeVisible();
+    // На телефоне перенос срока — нижняя шторка, а не меню-поповер.
+    await expect(page.getByRole('button', { name: 'Без срока', exact: true })).toBeVisible();
   },
 );
 

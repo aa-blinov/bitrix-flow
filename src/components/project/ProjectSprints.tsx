@@ -1446,6 +1446,36 @@ export default function ProjectSprints({
   const boardRef = useRef<SprintBoard | null>(initialBoard);
   const lastInitialBoard = useRef(initialBoard);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  // Пейджер статусов недели на телефоне: активный чип по позиции скролла.
+  const [sprintStatusIdx, setSprintStatusIdx] = useState(0);
+  const syncSprintStatusIdx = () => {
+    const container = boardScrollRef.current;
+    if (!container) return;
+    const cols = [...container.querySelectorAll<HTMLElement>('[data-sprint-status]')];
+    if (!cols.length) return;
+    const base = container.getBoundingClientRect().left;
+    let best = 0;
+    let bestDist = Infinity;
+    cols.forEach((el, index) => {
+      const dist = Math.abs(el.getBoundingClientRect().left - base);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = index;
+      }
+    });
+    setSprintStatusIdx(best);
+  };
+  const scrollToSprintStatus = (status: string) => {
+    const container = boardScrollRef.current;
+    const column = container?.querySelector<HTMLElement>(
+      `[data-sprint-status="${CSS.escape(status)}"]`,
+    );
+    if (!container || !column) return;
+    const target =
+      container.scrollLeft +
+      (column.getBoundingClientRect().left - container.getBoundingClientRect().left);
+    container.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+  };
   const commit = useCallback((next: SprintBoard | null) => {
     boardRef.current = next;
     setBoard(next);
@@ -3230,7 +3260,39 @@ export default function ProjectSprints({
                             {t('Колонки листаются вбок')} →
                           </p>
                           <div
+                            role="group"
+                            aria-label={t('Статусы недели')}
+                            className="flex gap-2 overflow-x-auto pb-1 sm:hidden [&::-webkit-scrollbar]:hidden"
+                            style={{ scrollbarWidth: 'none' }}
+                          >
+                            {boardStatusColumns(shown.tasks).map((column, index) => {
+                              const count = weekTasks.filter(
+                                (task) => taskStatus(task.status) === column.value,
+                              ).length;
+                              const active = sprintStatusIdx === index;
+                              return (
+                                <button
+                                  key={column.value}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => {
+                                    setSprintStatusIdx(index);
+                                    scrollToSprintStatus(column.value);
+                                  }}
+                                  className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-fast ${
+                                    active
+                                      ? 'border-ink bg-ink text-canvas'
+                                      : 'border-line bg-surface text-ink-soft'
+                                  }`}
+                                >
+                                  {column.label} · {count}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div
                             ref={boardScrollRef}
+                            onScroll={syncSprintStatusIdx}
                             className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
                           >
                             {boardStatusColumns(shown.tasks).map((column) => {
@@ -3255,7 +3317,7 @@ export default function ProjectSprints({
                                   }
                                   title={column.label}
                                   count={tasks.length}
-                                  className="min-h-24 min-w-60 flex-1 snap-start"
+                                  className={`min-h-24 snap-start ${isMobile ? 'w-full max-w-none shrink-0' : 'min-w-60 flex-1'}`}
                                 >
                                   {tasks.length ? (
                                     tasks.map((task) => taskCard(task, shown.id))

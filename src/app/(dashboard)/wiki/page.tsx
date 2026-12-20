@@ -12,6 +12,8 @@ import { WikiMoveDialog } from '@/components/wiki/WikiMoveDialog';
 import { WikiToc, WikiTocToggle } from '@/components/wiki/WikiToc';
 import { WikiTree } from '@/components/wiki/WikiTree';
 import { Button } from '@/components/monos/Button';
+import { Drawer } from '@/components/monos/Drawer';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { Card } from '@/components/monos/Card';
 import { Notice } from '@/components/monos/Notice';
 import type { WikiDocument, WikiKind, WikiTrees } from '@/lib/wiki';
@@ -71,6 +73,8 @@ export default function WikiPage() {
   const [draftTitle, setDraftTitle] = useState('');
   const [draftMarkdown, setDraftMarkdown] = useState('');
   const [tocOpen, setTocOpen] = useState(true);
+  const isMobile = useIsMobile() === true;
+  const [mobileTocOpen, setMobileTocOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
 
@@ -330,7 +334,12 @@ export default function WikiPage() {
                 )}
               </div>
               <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
-                <WikiTocToggle open={tocOpen} onClick={() => setTocOpen((value) => !value)} />
+                <WikiTocToggle
+                  open={isMobile ? mobileTocOpen : tocOpen}
+                  onClick={() =>
+                    isMobile ? setMobileTocOpen((value) => !value) : setTocOpen((value) => !value)
+                  }
+                />
                 {!editing && (
                   <Button
                     variant="quiet"
@@ -367,13 +376,23 @@ export default function WikiPage() {
               </div>
             </div>
 
-            {toc && tocOpen && (
-              <div className="border-b border-line px-4 py-3 lg:hidden">
-                <p className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                  {t('Содержание')}
-                </p>
-                {toc}
-              </div>
+            {/* На телефоне оглавление — нижняя шторка, а не блок над статьёй. */}
+            {isMobile && (
+              <Drawer
+                open={mobileTocOpen}
+                onClose={() => setMobileTocOpen(false)}
+                side="bottom"
+                title={t('Содержание')}
+                className="lg:hidden"
+              >
+                <div
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('a')) setMobileTocOpen(false);
+                  }}
+                >
+                  {toc}
+                </div>
+              </Drawer>
             )}
 
             <div className="p-4 sm:p-6">

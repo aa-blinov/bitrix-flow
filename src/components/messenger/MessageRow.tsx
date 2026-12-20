@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
+  useState,
   type RefObject,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -23,6 +24,7 @@ import BitrixText from '@/components/BitrixText';
 import { Button } from '@/components/monos/Button';
 import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
+import { Drawer } from '@/components/monos/Drawer';
 import { Popover } from '@/components/monos/Popover';
 import { AttachView, FileView, ReadMark } from '@/components/messenger/MessageParts';
 import { PresenceDot } from '@/components/messenger/Presence';
@@ -234,6 +236,7 @@ export const MessageRow = memo(function MessageRow({
   pressingKey,
   actions,
 }: Props) {
+  const [sheetOpen, setSheetOpen] = useState(false);
   const mine = message.authorId === me;
   const authorName =
     people[String(message.authorId)]?.name || t('Пользователь {0}', message.authorId);
@@ -459,25 +462,18 @@ export const MessageRow = memo(function MessageRow({
               }
               items={menuItems}
             />
-            <Menu
+            {/* На телефоне «Ещё» открывает нижнюю шторку действий вместо
+                поповера: строки 56px под палец, удаление красным внизу. */}
+            <IconButton
               label={t('Ещё')}
-              align="end"
-              width="menu"
-              portal
-              className="inline-block sm:hidden"
-              trigger={
-                <IconButton
-                  label={t('Ещё')}
-                  variant="ghost"
-                  size="sm"
-                  tooltipText=""
-                  className="max-sm:h-11 max-sm:w-11"
-                >
-                  <Ellipsis className="size-3.5" strokeWidth={1.7} />
-                </IconButton>
-              }
-              items={mobileMenuItems}
-            />
+              variant="ghost"
+              size="sm"
+              tooltipText=""
+              className="max-sm:h-11 max-sm:w-11 sm:hidden"
+              onClick={() => setSheetOpen(true)}
+            >
+              <Ellipsis className="size-3.5" strokeWidth={1.7} />
+            </IconButton>
           </div>
         )}
         {!mine && dialogKind !== 'user' && (
@@ -595,6 +591,31 @@ export const MessageRow = memo(function MessageRow({
           )}
         </div>
       </div>
+      <Drawer
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        side="bottom"
+        title={t('Ещё')}
+        className="lg:hidden"
+      >
+        <div className="flex flex-col">
+          {mobileMenuItems.map((item, index) => (
+            <button
+              key={`${item.label}-${index}`}
+              type="button"
+              onClick={() => {
+                setSheetOpen(false);
+                item.onSelect?.();
+              }}
+              className={`flex min-h-14 items-center border-b border-line px-2 text-left text-sm last:border-b-0 ${
+                'danger' in item && item.danger ? 'font-semibold text-danger-text' : 'text-ink'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </Drawer>
     </div>
   );
 });
