@@ -2516,11 +2516,11 @@ export default function TaskGrid({
                 variant={showFilters || activeFilterCount > 0 ? 'primary' : 'secondary'}
                 size="sm"
                 className={toolbarControl}
-                aria-label={t('Фильтры')}
+
                 onClick={() => setShowFilters(!showFilters)}
                 icon={<Filter size={14} strokeWidth={1.7} />}
               >
-                <span className="max-sm:hidden">{t('Фильтры')}</span>
+                <span className="sr-only sm:not-sr-only">{t('Фильтры')}</span>
                 {activeFilterCount > 0 && (
                   <Badge tone="neutral" className="ml-2">
                     {activeFilterCount}
