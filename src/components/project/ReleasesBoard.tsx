@@ -211,8 +211,14 @@ export default function ReleasesBoard() {
         description={t('Состав, готовность и сроки релизов')}
         actions={
           board?.canManage === true ? (
-            <Button size="sm" icon={<Plus size={14} strokeWidth={1.7} />} onClick={openCreate}>
-              {t('Новый релиз')}
+            <Button
+              size="sm"
+              className="max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden"
+              aria-label={t('Новый релиз')}
+              icon={<Plus size={14} strokeWidth={1.7} />}
+              onClick={openCreate}
+            >
+              <span className="max-sm:hidden">{t('Новый релиз')}</span>
             </Button>
           ) : undefined
         }

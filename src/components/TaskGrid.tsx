@@ -56,6 +56,7 @@ import {
   Pencil,
   Bookmark,
   CheckCheck,
+  ListChecks,
   MessageSquareText,
 } from 'lucide-react';
 import { BxTask, STATUS_LABELS } from '@/types/bitrix';
@@ -2515,10 +2516,11 @@ export default function TaskGrid({
                 variant={showFilters || activeFilterCount > 0 ? 'primary' : 'secondary'}
                 size="sm"
                 className={toolbarControl}
+                aria-label={t('Фильтры')}
                 onClick={() => setShowFilters(!showFilters)}
                 icon={<Filter size={14} strokeWidth={1.7} />}
               >
-                {t('Фильтры')}
+                <span className="max-sm:hidden">{t('Фильтры')}</span>
                 {activeFilterCount > 0 && (
                   <Badge tone="neutral" className="ml-2">
                     {activeFilterCount}
@@ -2528,11 +2530,13 @@ export default function TaskGrid({
               <Button
                 variant={selectionMode ? 'primary' : 'secondary'}
                 size="sm"
-                className={`${toolbarControl} sm:hidden`}
+                className={`${toolbarControl} max-sm:w-11 max-sm:px-0 sm:hidden`}
+                aria-label={selectionMode ? t('Готово') : t('Выбрать')}
                 aria-pressed={selectionMode}
                 onClick={toggleSelectionMode}
+                icon={<ListChecks size={14} strokeWidth={1.7} />}
               >
-                {selectionMode ? t('Готово') : t('Выбрать')}
+                <span className="max-sm:hidden">{selectionMode ? t('Готово') : t('Выбрать')}</span>
               </Button>
             </>
           }

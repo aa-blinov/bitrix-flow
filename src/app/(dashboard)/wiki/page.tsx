@@ -282,13 +282,15 @@ export default function WikiPage() {
             </Button>
             <Button
               size="sm"
+              className="max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden"
+              aria-label={t('Новая статья')}
               icon={<Plus className="size-4" strokeWidth={1.7} />}
               onClick={() => {
                 setSaveError('');
                 setCreateOpen(true);
               }}
             >
-              {t('Новая статья')}
+              <span className="max-sm:hidden">{t('Новая статья')}</span>
             </Button>
           </div>
         }

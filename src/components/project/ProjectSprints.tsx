@@ -2,7 +2,7 @@
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ChevronDown, CircleCheck, Copy, GripVertical, RotateCcw } from 'lucide-react';
+import { ChevronDown, CircleCheck, Copy, GripVertical, Plus, RotateCcw } from 'lucide-react';
 import BoardHeader, { BoardColumn } from '@/components/BoardHeader';
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/LoadingState';
@@ -2943,7 +2943,9 @@ export default function ProjectSprints({
         actions={
           <Button
             size="sm"
-            className="shrink-0"
+            className="shrink-0 max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden"
+            aria-label={t('Новая неделя')}
+            icon={<Plus size={14} strokeWidth={1.7} />}
             disabled={busy || !board || !board.canCreateForOthers}
             title={
               board && !board.canCreateForOthers
@@ -2952,7 +2954,7 @@ export default function ProjectSprints({
             }
             onClick={openCreate}
           >
-            {t('Новая неделя')}
+            <span className="max-sm:hidden">{t('Новая неделя')}</span>
           </Button>
         }
       />

@@ -421,6 +421,7 @@ export default function RndBoard() {
   return (
     <div className="flex min-h-[calc(100dvh-var(--page-header-h,0px)-2rem)] flex-col bg-canvas">
       <BoardHeader
+        leadingFullRowOnMobile
         leading={
           <BoardSwitch
             items={[
@@ -463,10 +464,11 @@ export default function RndBoard() {
               variant={activeFilterCount > 0 ? 'primary' : 'secondary'}
               size="sm"
               className="h-11 sm:hidden"
+              aria-label={t('Фильтры')}
               onClick={() => setFiltersOpen(true)}
               icon={<Filter size={14} strokeWidth={1.7} />}
             >
-              {t('Фильтры')}
+              <span className="max-sm:hidden">{t('Фильтры')}</span>
               {activeFilterCount > 0 && (
                 <Badge tone="neutral" className="ml-2">
                   {activeFilterCount}

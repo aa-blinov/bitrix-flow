@@ -163,14 +163,12 @@ export default function QuickCreateTask({
           size="sm"
           // На телефоне подпись скрыта, а обёртка детей у Button это flex-1:
           // без [&>span]:hidden она уводила плюс к левому краю квадратной кнопки.
-          className={`${toolbarControl}${iconOnlyOnMobile ? ' max-sm:w-11 max-sm:px-0 max-sm:gap-0 max-sm:[&>span]:hidden' : ''}`}
+          className={`${toolbarControl} max-sm:w-11 max-sm:px-0 max-sm:gap-0 max-sm:[&>span]:hidden`}
           icon={<Plus size={iconOnlyOnMobile ? 18 : 14} strokeWidth={1.7} />}
           aria-label={label ?? t('Новая задача')}
           onClick={() => setOpen(true)}
         >
-          <span className={iconOnlyOnMobile ? 'max-sm:hidden' : undefined}>
-            {label ?? t('Новая задача')}
-          </span>
+          <span className="max-sm:hidden">{label ?? t('Новая задача')}</span>
         </Button>
       )}
 

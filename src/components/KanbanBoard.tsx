@@ -1095,10 +1095,11 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               variant={showFilters || activeFiltersCount > 0 ? 'primary' : 'quiet'}
               size="sm"
               className={toolbarControl}
+              aria-label={t('Фильтры')}
               onClick={() => setShowFilters(!showFilters)}
               icon={<Filter size={14} strokeWidth={1.7} />}
             >
-              {t('Фильтры')}
+              <span className="max-sm:hidden">{t('Фильтры')}</span>
               {activeFiltersCount > 0 && (
                 <Badge tone="accent" className="ml-2">
                   {activeFiltersCount}

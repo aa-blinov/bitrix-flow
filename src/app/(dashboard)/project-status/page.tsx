@@ -361,13 +361,15 @@ export default function ProjectStatusPage() {
         actions={
           <Button
             size="sm"
+            className="max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden"
+            aria-label={t('Новый статус')}
             onClick={() => {
               setSaveError('');
               setEditingBaseline({ ...EMPTY_FORM });
               setEditing({ ...EMPTY_FORM });
             }}
           >
-            {t('Новый статус')}
+            <span className="max-sm:hidden">{t('Новый статус')}</span>
           </Button>
         }
       />

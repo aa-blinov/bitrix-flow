@@ -72,11 +72,13 @@ export default function RefreshButton({
       // Без подписи обёртка детей у Button пустая и flex-1: иконка уезжала
       // влево от центра. Прячем обёртку до 2xl и держим кнопку квадратной.
       className={
-        label ? className : `${className ?? ''} w-11 [&>span]:hidden 2xl:w-auto 2xl:[&>span]:flex`
+        label
+          ? `${className ?? ''} max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden`
+          : `${className ?? ''} w-11 [&>span]:hidden 2xl:w-auto 2xl:[&>span]:flex`
       }
       icon={<RefreshCw size={14} strokeWidth={1.7} />}
     >
-      <span className={label ? undefined : 'hidden 2xl:inline'}>
+      <span className={label ? 'max-sm:hidden' : 'hidden 2xl:inline'}>
         {busy ? t('Обновляем…') : (label ?? t('Обновить'))}
       </span>
     </Button>

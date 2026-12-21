@@ -134,10 +134,12 @@ export default function TemplatesPage() {
         actions={
           <Button
             size="sm"
+            className="max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden"
+            aria-label={t('Новый шаблон')}
             icon={<Plus className="size-4" strokeWidth={1.7} />}
             onClick={() => setEditing('new')}
           >
-            {t('Новый шаблон')}
+            <span className="max-sm:hidden">{t('Новый шаблон')}</span>
           </Button>
         }
       />

@@ -13,6 +13,7 @@ import { t } from '@/lib/i18n';
  */
 export default function BoardHeader({
   leading,
+  leadingFullRowOnMobile = false,
   search,
   filters,
   actions,
@@ -23,6 +24,8 @@ export default function BoardHeader({
   children,
 }: {
   leading?: ReactNode;
+  /** Ведущий ряд занимает всю ширину на телефоне (переключатель разделов). */
+  leadingFullRowOnMobile?: boolean;
   search?: ReactNode;
   filters?: ReactNode;
   actions?: ReactNode;
@@ -43,7 +46,14 @@ export default function BoardHeader({
         {(leading || search || filters || actions) && (
           <div className="flex flex-wrap items-center gap-2">
             {leading && (
-              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{leading}</div>
+              <div
+                className={cn(
+                  'flex min-w-0 max-w-full flex-wrap items-center gap-2',
+                  leadingFullRowOnMobile && 'max-sm:basis-full',
+                )}
+              >
+                {leading}
+              </div>
             )}
             {/* На телефоне поиск и кнопка фильтров в одном ряду: basis-full
                 уводил фильтры на вторую строку и съедал высоту экрана. */}

@@ -95,11 +95,12 @@ export default function RndCreateTask() {
     <>
       <Button
         size="sm"
-        className={toolbarControl}
+        className={`${toolbarControl} max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden`}
+        aria-label={t('Новая задача')}
         icon={<Plus size={14} strokeWidth={1.7} />}
         onClick={() => setOpen(true)}
       >
-        {t('Новая задача')}
+        <span className="max-sm:hidden">{t('Новая задача')}</span>
       </Button>
       <Modal
         open={open}

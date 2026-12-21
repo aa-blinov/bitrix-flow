@@ -45,7 +45,6 @@ import { cn, unreadBadge } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { fetchTaskCounters } from '@/lib/bitrix24';
 import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
-import { useVisualViewportBottom } from '@/hooks/useVisualViewportBottom';
 
 // Подписи идут через t() при показе: язык известен только после монтирования.
 const BOTTOM_NAV = [
@@ -127,9 +126,6 @@ export default function Sidebar({
       window.removeEventListener('focus', refresh);
     };
   }, [loadProjects]);
-  // Панель браузера Chrome внизу экрана перекрывает fixed-низ страницы:
-  // поднимаем навигацию над ней, иначе табы уезжают под кнопки браузера.
-  const chromeBottom = useVisualViewportBottom();
 
   const closeMobile = () => setMobileOpen(false);
   const pathname = usePathname();
@@ -560,7 +556,6 @@ export default function Sidebar({
           задач надо было открывать панель. */}
       <nav
         aria-label={t('Основная навигация')}
-        style={chromeBottom ? { bottom: chromeBottom } : undefined}
         className={cn(
           'fixed inset-x-0 bottom-0 z-menu flex border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden',
           keyboardOpen && 'hidden',

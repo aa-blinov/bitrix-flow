@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { Button } from '@/components/monos/Button';
 import { IconButton } from '@/components/monos/IconButton';
-import { useVisualViewportBottom } from '@/hooks/useVisualViewportBottom';
 import { t } from '@/lib/i18n';
 
 const CHECK_INTERVAL_MS = 5 * 60_000;
@@ -49,20 +48,14 @@ export default function UpdateNotice() {
     };
   }, [check]);
 
-  // Панель браузера внизу телефона перекрывает fixed-низ: плашку поднимаем
-  // над ней тем же сдвигом, что и нижнюю навигацию.
-  const chromeBottom = useVisualViewportBottom();
-
   if (!updateAvailable || dismissed) return null;
 
   return (
     <div
       role="status"
       // На телефоне плашка на всю ширину с отступами по краям и стоит над
-      // нижней навигацией (--bottom-nav), а не в фиксированных 80px от низа:
-      // раньше на узком экране контент вылезал за края, а с жестовой
-      // панелью низ уезжал под навигацию или под кнопки браузера.
-      style={chromeBottom ? { transform: `translateY(-${chromeBottom}px)` } : undefined}
+      // нижней навигацией (--bottom-nav): без сдвига за панелью браузера
+      // она не прыгает при скролле, а контент не вылезает за края.
       className="fixed inset-x-4 bottom-[calc(var(--bottom-nav,0px)+1rem)] z-40 flex min-w-0 items-center gap-3 rounded-ui border border-line bg-surface p-3 shadow-overlay lg:inset-x-auto lg:right-4 lg:bottom-4 lg:max-w-sm"
     >
       <p className="min-w-0 flex-1 text-sm text-ink">{t('Вышла новая версия приложения')}</p>
