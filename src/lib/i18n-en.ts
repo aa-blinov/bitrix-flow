@@ -474,6 +474,7 @@ export const EN: Record<string, string> = {
   'Нет задач со сроком': 'No tasks with deadlines',
   Стадии: 'Stages',
   'Статусы недели': 'Week statuses',
+  'Колонки плана': 'Plan columns',
   'Статус задачи': 'Task status',
   'Вид недели': 'Week view',
   'По дням': 'By day',

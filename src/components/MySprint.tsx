@@ -84,7 +84,10 @@ export default function MySprint({
             ? ` · ${day(sprint.dateStart)} – ${day(sprint.dateEnd)}`
             : ''}
         </span>
-        <Link href="/sprints" className="ml-auto text-xs text-accent-text hover:underline">
+        <Link
+          href="/sprints"
+          className="ml-auto inline-flex min-h-8 items-center text-xs text-accent-text hover:underline max-sm:min-h-9"
+        >
           {t('Вся доска')}
         </Link>
       </div>
@@ -110,7 +113,7 @@ export default function MySprint({
             <button
               type="button"
               onClick={() => onOpen(task.id)}
-              className={`min-w-0 flex-1 truncate text-left text-ink hover:underline ${task.done ? 'line-through' : ''}`}
+              className={`min-w-0 flex-1 py-1 text-left text-ink hover:underline max-sm:min-h-9 ${task.done ? 'line-through' : ''}`}
             >
               {task.title}
             </button>

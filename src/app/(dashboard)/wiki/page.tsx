@@ -252,7 +252,7 @@ export default function WikiPage() {
     payload && current && current.id !== payload.product.id && current.id !== payload.technical.id,
   );
   const toc = useMemo(
-    () => (current?.headings.length ? <WikiToc headings={current.headings} /> : null),
+    () => (current?.headings?.length ? <WikiToc headings={current.headings} /> : null),
     [current],
   );
   const gridClass =

@@ -52,6 +52,7 @@ export default function MyPlanPage() {
   const { open, modal } = useTaskModal();
   // Граница просрочки на момент открытия: Date.now() в рендере нечист.
   const [now] = useState(() => Date.now());
+  const planScrollRef = useRef<HTMLDivElement | null>(null);
   const projectName = (groupId: string) => projectById.get(groupId) || '';
 
   const load = useCallback(async () => {
@@ -126,103 +127,140 @@ export default function MyPlanPage() {
       ) : !stages ? (
         <LoadingState />
       ) : (
-        <div className="flex gap-3 overflow-x-auto overscroll-x-contain px-4 py-4 lg:px-6">
-          {stages.map((stage) => {
-            const limit = limits[stage.id] || 20;
-            const visible = stage.tasks.slice(0, limit);
-            return (
-              <BoardColumn
-                key={stage.id}
-                aria-label={stage.title}
-                dragOver={over === stage.id}
-                onDragOver={(event) => {
-                  if (!dragId) return;
-                  event.preventDefault();
-                  setOver(stage.id);
-                }}
-                onDragLeave={() => setOver((current) => (current === stage.id ? null : current))}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setOver(null);
-                  if (dragId) void move(dragId, stage.id);
-                  setDragId(null);
-                }}
-                title={stage.title}
-                count={stage.tasks.length}
-                dotClassName={boardStageDotClass(stage.color)}
-                // Колонка прокручивается сама: сотня нераспланированных тянула страницу на шесть экранов.
-                className={`max-h-[calc(100dvh-8rem)] ${BOARD_COLUMN_CLASS}`}
-                bodyClassName="min-h-16"
-              >
-                {visible.map((task) => (
-                  <Card
-                    key={task.id}
-                    padding="none"
-                    className="border-transparent p-3 hover:border-line-strong hover:shadow-lift [content-visibility:auto] [contain-intrinsic-size:auto_150px]"
-                  >
-                    <button
-                      type="button"
-                      draggable={isMobile === false}
-                      onDragStart={() => setDragId(task.id)}
-                      onDragEnd={() => {
-                        setDragId(null);
-                        setOver(null);
-                      }}
-                      onClick={() => void open(task.id)}
-                      className="w-full text-left"
+        <div>
+          {isMobile && stages.length > 1 && (
+            <div
+              role="group"
+              aria-label={t('Колонки плана')}
+              className="flex gap-2 overflow-x-auto px-4 pt-3 pb-1 [&::-webkit-scrollbar]:hidden"
+              style={{ scrollbarWidth: 'none' }}
+            >
+              {stages.map((stage) => (
+                <button
+                  key={stage.id}
+                  type="button"
+                  onClick={() => {
+                    const container = planScrollRef.current;
+                    const column = container?.querySelector<HTMLElement>(
+                      `[data-plan-stage="${CSS.escape(stage.id)}"]`,
+                    );
+                    if (!container || !column) return;
+                    const left =
+                      container.scrollLeft +
+                      (column.getBoundingClientRect().left -
+                        container.getBoundingClientRect().left) -
+                      16;
+                    container.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+                  }}
+                  className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold whitespace-nowrap text-ink-soft"
+                >
+                  {stage.title} · {stage.tasks.length}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            ref={planScrollRef}
+            className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 py-4 scroll-px-4 lg:px-6 lg:snap-none"
+          >
+            {stages.map((stage) => {
+              const limit = limits[stage.id] || 20;
+              const visible = stage.tasks.slice(0, limit);
+              return (
+                <BoardColumn
+                  key={stage.id}
+                  aria-label={stage.title}
+                  data-plan-stage={stage.id}
+                  dragOver={over === stage.id}
+                  onDragOver={(event) => {
+                    if (!dragId) return;
+                    event.preventDefault();
+                    setOver(stage.id);
+                  }}
+                  onDragLeave={() => setOver((current) => (current === stage.id ? null : current))}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setOver(null);
+                    if (dragId) void move(dragId, stage.id);
+                    setDragId(null);
+                  }}
+                  title={stage.title}
+                  count={stage.tasks.length}
+                  dotClassName={boardStageDotClass(stage.color)}
+                  // Колонка прокручивается сама: сотня нераспланированных тянула страницу на шесть экранов.
+                  className={`max-h-[calc(100dvh-8rem)] ${BOARD_COLUMN_CLASS}`}
+                  bodyClassName="min-h-16"
+                >
+                  {visible.map((task) => (
+                    <Card
+                      key={task.id}
+                      padding="none"
+                      className="border-transparent p-3 hover:border-line-strong hover:shadow-lift [content-visibility:auto] [contain-intrinsic-size:auto_150px]"
                     >
-                      <span className="line-clamp-2 text-sm leading-snug text-ink">
-                        {task.title}
-                      </span>
-                      <TaskTypePriority tags={task.tags} className="mt-1.5" />
-                      <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-                        {projectName(task.groupId) && (
-                          <span className="min-w-0 truncate">{projectName(task.groupId)}</span>
-                        )}
-                        {task.deadline && (
-                          <span
-                            className={`flex items-center gap-1 ${
-                              new Date(task.deadline).getTime() < now
-                                ? 'font-medium text-danger-text'
-                                : ''
-                            }`}
-                          >
-                            <Calendar size={12} strokeWidth={1.7} className="shrink-0" />
-                            {DUE.format(new Date(task.deadline))}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                    <SelectField
+                      <button
+                        type="button"
+                        draggable={isMobile === false}
+                        onDragStart={() => setDragId(task.id)}
+                        onDragEnd={() => {
+                          setDragId(null);
+                          setOver(null);
+                        }}
+                        onClick={() => void open(task.id)}
+                        className="w-full text-left"
+                      >
+                        <span className="line-clamp-2 text-sm leading-snug text-ink">
+                          {task.title}
+                        </span>
+                        <TaskTypePriority tags={task.tags} className="mt-1.5" />
+                        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+                          {projectName(task.groupId) && (
+                            <span className="min-w-0 truncate">{projectName(task.groupId)}</span>
+                          )}
+                          {task.deadline && (
+                            <span
+                              className={`flex items-center gap-1 ${
+                                new Date(task.deadline).getTime() < now
+                                  ? 'font-medium text-danger-text'
+                                  : ''
+                              }`}
+                            >
+                              <Calendar size={12} strokeWidth={1.7} className="shrink-0" />
+                              {DUE.format(new Date(task.deadline))}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <SelectField
+                        size="sm"
+                        variant="underline"
+                        aria-label={t('Переместить задачу {0}', task.title)}
+                        value={stage.id}
+                        options={stageOptions}
+                        disabled={movingId !== null}
+                        onChange={(event) => void move(task.id, event.currentTarget.value)}
+                        className="mt-1 [&_button]:h-11 sm:[&_button]:h-9"
+                      />
+                    </Card>
+                  ))}
+                  {stage.tasks.length > visible.length && (
+                    <Button
+                      variant="text"
                       size="sm"
-                      variant="underline"
-                      aria-label={t('Переместить задачу {0}', task.title)}
-                      value={stage.id}
-                      options={stageOptions}
-                      disabled={movingId !== null}
-                      onChange={(event) => void move(task.id, event.currentTarget.value)}
-                      className="mt-1 [&_button]:h-11 sm:[&_button]:h-9"
-                    />
-                  </Card>
-                ))}
-                {stage.tasks.length > visible.length && (
-                  <Button
-                    variant="text"
-                    size="sm"
-                    className="mt-1 self-start"
-                    onClick={() =>
-                      setLimits((current) => ({
-                        ...current,
-                        [stage.id]: (current[stage.id] || 20) + 20,
-                      }))
-                    }
-                  >
-                    {t('Показать ещё')}
-                  </Button>
-                )}
-              </BoardColumn>
-            );
-          })}
+                      className="mt-1 self-start"
+                      onClick={() =>
+                        setLimits((current) => ({
+                          ...current,
+                          [stage.id]: (current[stage.id] || 20) + 20,
+                        }))
+                      }
+                    >
+                      {t('Показать ещё')}
+                    </Button>
+                  )}
+                </BoardColumn>
+              );
+            })}
+          </div>
         </div>
       )}
       {modal}

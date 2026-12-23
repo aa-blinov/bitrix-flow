@@ -120,10 +120,10 @@ export function Tabs({
 
   const tabClass = (item: TabItem) => {
     const base =
-      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 max-sm:tracking-normal touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted';
+      'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 max-sm:normal-case max-sm:tracking-normal touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted';
     if (variant === 'pill') {
       return cn(
-        'relative min-h-7 rounded-ui px-3 max-sm:px-2',
+        'relative min-h-7 rounded-ui px-3 max-sm:px-2 max-sm:text-[12px]',
         base,
         active === item.id
           ? 'font-bold text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'

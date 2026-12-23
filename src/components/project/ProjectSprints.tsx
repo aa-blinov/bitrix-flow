@@ -1309,14 +1309,8 @@ const SprintTaskCard = memo(function SprintTaskCard({
           </Badge>
         )}
       </div>
-      <p
-        className="truncate text-xs font-medium text-ink-soft max-lg:hidden"
-        title={task.projectName}
-      >
-        {task.projectName || t('Без проекта')}
-      </p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-        <span className="max-w-40 truncate font-medium lg:hidden" title={task.projectName}>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-soft">
+        <span className="min-w-0 max-w-[60%] truncate" title={task.projectName}>
           {task.projectName || t('Без проекта')}
         </span>
         <TaskTypePriority prio={task.prio} kind={task.kind} />
@@ -2912,7 +2906,7 @@ export default function ProjectSprints({
       onDragStart={dragStart}
       onDragEnd={endDrag}
       asRow={place === 'backlog' && !isMobile}
-      showFieldLabels
+      showFieldLabels={!isMobile}
       selected={selected.has(task.id)}
       onSelect={place === 'backlog' ? toggleSelect : undefined}
     />
@@ -3159,7 +3153,7 @@ export default function ProjectSprints({
                         </Button>
                         <Button
                           size="sm"
-                          variant="quiet"
+                          variant="secondary"
                           disabled={busy || !board}
                           onClick={() => {
                             ensureFullBacklog();
@@ -3172,7 +3166,7 @@ export default function ProjectSprints({
                         </Button>
                         <Button
                           size="sm"
-                          variant="quiet"
+                          variant="secondary"
                           disabled={busy || !canManage}
                           title={
                             !canManage
@@ -3184,27 +3178,11 @@ export default function ProjectSprints({
                           <span className="sm:hidden">{t('Изменить')}</span>
                           <span className="hidden sm:inline">{t('Изменить неделю')}</span>
                         </Button>
-                        {isMobile && shown.status === 'active' && weekTasks.length > 0 && (
-                          <div className="mb-2 sm:hidden">
-                            <SegmentedControl
-                              label={t('Вид недели')}
-                              size="sm"
-                              wrap
-                              full
-                              value={sprintDayView ? 'days' : 'status'}
-                              onChange={(value) => setSprintDayView(value === 'days')}
-                              options={[
-                                { value: 'status', label: t('По статусам') },
-                                { value: 'days', label: t('По дням') },
-                              ]}
-                            />
-                          </div>
-                        )}
                         {shown.status === 'active' ? (
                           <>
                             <Button
                               size="sm"
-                              variant="quiet"
+                              variant="secondary"
                               disabled={busy || !canManage}
                               title={
                                 !canManage
@@ -3217,7 +3195,7 @@ export default function ProjectSprints({
                             </Button>
                             <Button
                               size="sm"
-                              variant="quiet"
+                              variant="secondary"
                               className="max-sm:order-first"
                               disabled={busy || !canManage}
                               title={
@@ -3282,7 +3260,7 @@ export default function ProjectSprints({
                       <button
                         type="button"
                         onClick={() => openEdit(shown)}
-                        className="text-left text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
+                        className="min-h-8 self-start text-left text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
                         {t('Цель не задана · Задать')}
                       </button>
@@ -3305,6 +3283,22 @@ export default function ProjectSprints({
                       onSelect={setPersonFilter}
                       users={users}
                     />
+                    {isMobile && shown.status === 'active' && weekTasks.length > 0 && (
+                      <div className="sm:hidden">
+                        <SegmentedControl
+                          label={t('Вид недели')}
+                          size="sm"
+                          wrap
+                          full
+                          value={sprintDayView ? 'days' : 'status'}
+                          onChange={(value) => setSprintDayView(value === 'days')}
+                          options={[
+                            { value: 'status', label: t('По статусам') },
+                            { value: 'days', label: t('По дням') },
+                          ]}
+                        />
+                      </div>
+                    )}
                     {shown.status === 'active' ? (
                       weekTasks.length ? (
                         <>
@@ -3326,9 +3320,6 @@ export default function ProjectSprints({
                             </div>
                           ) : (
                             <>
-                              <p className="text-xs text-ink-faint sm:hidden">
-                                {t('Колонки листаются вбок')} →
-                              </p>
                               <div
                                 role="group"
                                 aria-label={t('Статусы недели')}

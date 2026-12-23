@@ -740,11 +740,10 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
   }, [filteredTasks, newStageId]);
   const orphanTasks = filteredTasks.filter((task) => !knownStageIds.has(displayedStageId(task)));
   // Стадии, которые реально рендерятся в мобильном пейджере: чипы сверху совпадают с колонками.
-  const mobileStages = allStages.filter(
-    (stage) =>
-      (tasksByStage.get(stage.id)?.length || 0) > 0 ||
-      (stagePages[stage.id]?.next ?? null) !== null,
-  );
+  // Пейджер стадий показывает ВСЕ стадии проекта, включая пустые: иначе в пустую
+  // колонку (счётчик 0) нельзя попасть или перенести туда задачу, а перенос из
+  // непустой стадии менял набор колонок под пальцем.
+  const mobileStages = allStages;
   const panelTaskIds = useMemo(
     () => [
       ...allStages.flatMap((stage) => (tasksByStage.get(stage.id) || []).map((task) => task.id)),
@@ -1326,7 +1325,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
               const colTasks = tasksByStage.get(stage.id) || [];
               const hasMore = (stagePages[stage.id]?.next ?? null) !== null;
               const isRest = stage.id === REST_STAGES_COLUMN;
-              if (!colTasks.length && !hasMore) return null;
 
               return (
                 <BoardColumn
@@ -1344,6 +1342,11 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                   }
                   className={`max-h-[calc(100dvh-var(--page-header-h,0px)-15rem)] ${BOARD_COLUMN_CLASS}`}
                 >
+                  {!colTasks.length && !hasMore && (
+                    <p className="py-4 text-center text-xs text-ink-faint">
+                      {stagePages[stage.id]?.loading ? t('Загружаем…') : t('Пока нет задач')}
+                    </p>
+                  )}
                   {colTasks.map((task) => (
                     <TaskCard
                       key={task.id}
