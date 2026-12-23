@@ -2333,7 +2333,7 @@ export default function TaskModal({
                     ) : (
                       <button
                         type="button"
-                        className="-mx-1 block cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium text-ink hover:bg-surface-2"
+                        className="task-prop-btn -mx-1 block cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium text-ink hover:bg-surface-2"
                         onClick={() => setEditingField('creatorId')}
                       >
                         {task.creatorName ||
@@ -2364,7 +2364,7 @@ export default function TaskModal({
                       <button
                         type="button"
                         aria-label={`${t('Изменить')}: ${t('Исполнитель')}`}
-                        className="-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium text-ink hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
+                        className="task-prop-btn -mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium text-ink hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11"
                         onClick={() => setEditingField('assigneeId')}
                       >
                         {task.assigneeName || '—'}
@@ -2577,7 +2577,7 @@ export default function TaskModal({
                       <button
                         type="button"
                         aria-label={`${t('Изменить')}: ${t('Дедлайн')}`}
-                        className={`-mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11 ${isOverdue ? 'text-danger-text' : 'text-ink'}`}
+                        className={`task-prop-btn -mx-1 block min-h-6 cursor-pointer rounded-ui px-1 py-0.5 text-left text-sm font-medium hover:bg-surface-2 max-sm:min-h-11 touch:min-h-11 ${isOverdue ? 'text-danger-text' : 'text-ink'}`}
                         onClick={() => setEditingField('deadline')}
                       >
                         {task.dueDate ? formatDate(task.dueDate) : t('Без дедлайна')}

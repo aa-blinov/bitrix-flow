@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
@@ -361,15 +361,14 @@ export default function ProjectStatusPage() {
         actions={
           <Button
             size="sm"
-            className="max-sm:w-11 max-sm:px-0 max-sm:[&>span]:hidden"
-            aria-label={t('Новый статус')}
             onClick={() => {
               setSaveError('');
               setEditingBaseline({ ...EMPTY_FORM });
               setEditing({ ...EMPTY_FORM });
             }}
           >
-            <span className="max-sm:hidden">{t('Новый статус')}</span>
+            <Plus size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+            <span className="max-sm:sr-only">{t('Новый статус')}</span>
           </Button>
         }
       />

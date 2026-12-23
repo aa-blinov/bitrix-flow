@@ -461,19 +461,14 @@ export default function RndBoard() {
           <>
             <div className="max-sm:hidden sm:contents">{filterSelects}</div>
             <Button
-              variant={activeFilterCount > 0 ? 'primary' : 'secondary'}
+              variant="secondary"
               size="sm"
               className="h-11 sm:hidden"
-              aria-label={t('Фильтры')}
+              aria-pressed={activeFilterCount > 0}
               onClick={() => setFiltersOpen(true)}
-              icon={<Filter size={14} strokeWidth={1.7} />}
             >
-              <span className="max-sm:hidden">{t('Фильтры')}</span>
-              {activeFilterCount > 0 && (
-                <Badge tone="neutral" className="ml-2">
-                  {activeFilterCount}
-                </Badge>
-              )}
+              <Filter size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+              <span className="sr-only">{t('Фильтры')}</span>
             </Button>
           </>
         }

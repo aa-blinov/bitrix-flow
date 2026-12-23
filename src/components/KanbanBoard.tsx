@@ -1091,16 +1091,16 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
             {/* Сортировка на телефоне внутри нижней шторки фильтров. */}
             <div className="max-sm:hidden sm:contents">{sortSelect}</div>
             <Button
-              variant={showFilters || activeFiltersCount > 0 ? 'primary' : 'quiet'}
+              variant="secondary"
               size="sm"
               className={toolbarControl}
-
+              aria-pressed={showFilters || activeFiltersCount > 0}
               onClick={() => setShowFilters(!showFilters)}
-              icon={<Filter size={14} strokeWidth={1.7} />}
             >
-              <span className="sr-only sm:not-sr-only">{t('Фильтры')}</span>
+              <Filter size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+              <span className="max-sm:sr-only">{t('Фильтры')}</span>
               {activeFiltersCount > 0 && (
-                <Badge tone="accent" className="ml-2">
+                <Badge tone="accent" className="max-sm:sr-only ml-0 sm:ml-2">
                   {activeFiltersCount}
                 </Badge>
               )}

@@ -2513,16 +2513,16 @@ export default function TaskGrid({
                 <span className="hidden sm:inline">{t('Только активные')}</span>
               </Button>
               <Button
-                variant={showFilters || activeFilterCount > 0 ? 'primary' : 'secondary'}
+                variant="secondary"
                 size="sm"
                 className={toolbarControl}
-
+                aria-pressed={showFilters || activeFilterCount > 0}
                 onClick={() => setShowFilters(!showFilters)}
-                icon={<Filter size={14} strokeWidth={1.7} />}
               >
-                <span className="sr-only sm:not-sr-only">{t('Фильтры')}</span>
+                <Filter size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+                <span className="max-sm:sr-only">{t('Фильтры')}</span>
                 {activeFilterCount > 0 && (
-                  <Badge tone="neutral" className="ml-2">
+                  <Badge tone="neutral" className="max-sm:sr-only ml-0 sm:ml-2">
                     {activeFilterCount}
                   </Badge>
                 )}
@@ -2530,13 +2530,12 @@ export default function TaskGrid({
               <Button
                 variant={selectionMode ? 'primary' : 'secondary'}
                 size="sm"
-                className={`${toolbarControl} max-sm:w-11 max-sm:px-0 sm:hidden`}
-                aria-label={selectionMode ? t('Готово') : t('Выбрать')}
+                className="sm:hidden"
                 aria-pressed={selectionMode}
                 onClick={toggleSelectionMode}
-                icon={<ListChecks size={14} strokeWidth={1.7} />}
               >
-                <span className="max-sm:hidden">{selectionMode ? t('Готово') : t('Выбрать')}</span>
+                <ListChecks size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+                <span className="sr-only">{selectionMode ? t('Готово') : t('Выбрать')}</span>
               </Button>
             </>
           }
