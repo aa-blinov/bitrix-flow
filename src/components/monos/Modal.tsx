@@ -128,7 +128,7 @@ export function Modal({
       size="sm"
       tooltipText=""
       className={cn(
-        closeSticky ? 'absolute end-3 top-3 bg-surface' : 'absolute end-3 top-3',
+        closeSticky ? 'absolute end-3 top-3 bg-surface max-sm:static' : 'absolute end-3 top-3',
         // Панель задачи на телефоне это страница: закрытие стрелкой назад слева.
         presentation === 'panel' && 'max-sm:end-auto max-sm:start-3',
       )}
@@ -221,7 +221,15 @@ export function Modal({
       >
         {showClose ? (
           closeSticky ? (
-            <div className="sticky top-0 z-20 h-0">{closeButton}</div>
+            <div
+              className={cn(
+                'sticky top-0 z-20 h-0',
+                presentation === 'panel' &&
+                  'max-sm:-mx-6 max-sm:h-auto max-sm:w-[calc(100%+3rem)] max-sm:bg-canvas max-sm:px-6 max-sm:pt-1 max-sm:pb-1',
+              )}
+            >
+              {closeButton}
+            </div>
           ) : (
             closeButton
           )
@@ -234,7 +242,8 @@ export function Modal({
             id={titleId}
             className={cn(
               showClose && 'pr-16 sm:pr-12',
-              presentation === 'panel' && 'max-sm:pl-14 max-sm:pr-2',
+              presentation === 'panel' &&
+                'max-sm:pl-0 max-sm:pr-2 max-sm:text-xl max-sm:leading-snug',
               FONT.dialogTitle,
             )}
           >

@@ -1204,33 +1204,6 @@ export default function TaskModal({
         presentation="panel"
         className="max-w-5xl"
       >
-        {canNavigate && (
-          <div className="mb-3 flex items-center justify-between gap-3 border-b border-line pb-3">
-            <span className="text-xs text-ink-faint">
-              {t('{0} из {1}', taskIndex + 1, taskTotal)}
-            </span>
-            <div className="flex items-center gap-1">
-              <IconButton
-                label={t('Предыдущая задача')}
-                variant="ghost"
-                size="sm"
-                disabled={taskIndex <= 0}
-                onClick={() => onNavigate?.(taskIds![taskIndex - 1])}
-              >
-                <ChevronLeft size={16} strokeWidth={1.7} />
-              </IconButton>
-              <IconButton
-                label={t('Следующая задача')}
-                variant="ghost"
-                size="sm"
-                disabled={taskIndex >= taskTotal - 1}
-                onClick={() => onNavigate?.(taskIds![taskIndex + 1])}
-              >
-                <ChevronRight size={16} strokeWidth={1.7} />
-              </IconButton>
-            </div>
-          </div>
-        )}
         {fieldError && (
           <div className="mb-3">
             <Notice tone="danger">{fieldError}</Notice>
@@ -1241,11 +1214,11 @@ export default function TaskModal({
             углу карточки и не участвует в переносах этой строки.
             Отрицательный top равен паддингу окна: при top-0 шапка липла под паддингом,
             и над ней в щель просвечивал прокручиваемый текст. */}
-        <div className="sticky -top-6 z-10 sm:-top-8 -mx-6 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-6 py-2 sm:-mx-8 sm:px-8">
+        <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-line px-0 py-2 sm:sticky sm:-top-8 sm:z-10 sm:-mx-8 sm:bg-canvas sm:px-8">
           <span className="text-whisper text-ink-faint">#{task.id}</span>
           <Badge tone={statusTone(task.status)}>{STATUS_LABELS[task.status] || task.status}</Badge>
           <div
-            className={`flex shrink-0 flex-wrap items-center gap-1 ${allowedActions ? '' : 'opacity-50'}`}
+            className={`flex shrink-0 flex-wrap items-center gap-1 max-md:order-3 ${allowedActions ? '' : 'opacity-50'}`}
             inert={!allowedActions || isService || isRnd}
             aria-busy={!allowedActions || isService || isRnd || undefined}
           >
@@ -1262,6 +1235,7 @@ export default function TaskModal({
                   <Button
                     variant="secondary"
                     size="sm"
+                    className="max-sm:hidden"
                     onClick={() => void handleUpdateField('status', 'done')}
                   >
                     {t('Завершить')}
@@ -1272,7 +1246,11 @@ export default function TaskModal({
             {task.status === 'new' && (
               <>
                 {can('start') && (
-                  <Button size="sm" onClick={() => void handleStartTask()}>
+                  <Button
+                    size="sm"
+                    className="max-sm:hidden"
+                    onClick={() => void handleStartTask()}
+                  >
                     {t('Начать')}
                   </Button>
                 )}
@@ -1290,6 +1268,7 @@ export default function TaskModal({
                   <Button
                     variant="secondary"
                     size="sm"
+                    className="max-sm:hidden"
                     onClick={() => void handleUpdateField('status', 'done')}
                   >
                     {t('Завершить')}
@@ -1318,7 +1297,11 @@ export default function TaskModal({
                   </Button>
                 )}
                 {can('complete') && (
-                  <Button size="sm" onClick={() => void handleUpdateField('status', 'done')}>
+                  <Button
+                    size="sm"
+                    className="max-sm:hidden"
+                    onClick={() => void handleUpdateField('status', 'done')}
+                  >
                     {t('Завершить')}
                   </Button>
                 )}
@@ -1327,7 +1310,11 @@ export default function TaskModal({
             {task.status === 'testing' && (
               <>
                 {can('approve') && (
-                  <Button size="sm" onClick={() => void handleUpdateField('status', 'done')}>
+                  <Button
+                    size="sm"
+                    className="max-sm:hidden"
+                    onClick={() => void handleUpdateField('status', 'done')}
+                  >
                     {t('Принять')}
                   </Button>
                 )}
@@ -1350,7 +1337,11 @@ export default function TaskModal({
                   </Button>
                 )}
                 {can('complete') && !can('approve') && (
-                  <Button size="sm" onClick={() => void handleUpdateField('status', 'done')}>
+                  <Button
+                    size="sm"
+                    className="max-sm:hidden"
+                    onClick={() => void handleUpdateField('status', 'done')}
+                  >
                     {t('Завершить')}
                   </Button>
                 )}
@@ -1367,7 +1358,7 @@ export default function TaskModal({
               aria-label={t('Фаза задачи')}
               variant="boxed"
               size="sm"
-              className="w-40"
+              className="w-40 max-md:order-0 max-md:w-36"
               value={selectedStageId ?? ''}
               disabled={isService}
               onChange={(event) => {
@@ -1403,7 +1394,34 @@ export default function TaskModal({
               options={projectStages.map((stage) => ({ value: stage.id, label: stage.name }))}
             />
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1 max-md:order-2 max-md:gap-2">
+            {canNavigate && (
+              <div className="flex items-center gap-2 max-sm:order-1">
+                <span className="text-xs text-ink-faint">
+                  {t('{0} из {1}', taskIndex + 1, taskTotal)}
+                </span>
+                <div className="flex items-center gap-1">
+                  <IconButton
+                    label={t('Предыдущая задача')}
+                    variant="ghost"
+                    size="sm"
+                    disabled={taskIndex <= 0}
+                    onClick={() => onNavigate?.(taskIds![taskIndex - 1])}
+                  >
+                    <ChevronLeft size={16} strokeWidth={1.7} />
+                  </IconButton>
+                  <IconButton
+                    label={t('Следующая задача')}
+                    variant="ghost"
+                    size="sm"
+                    disabled={taskIndex >= taskTotal - 1}
+                    onClick={() => onNavigate?.(taskIds![taskIndex + 1])}
+                  >
+                    <ChevronRight size={16} strokeWidth={1.7} />
+                  </IconButton>
+                </div>
+              </div>
+            )}
             <FavoriteButton taskId={task.id} state={personal} />
             {/* Заголовок окна — имя задачи: править его можно только здесь,
                 поэтому кнопка-карандаш стоит рядом с ним. */}
@@ -1466,9 +1484,10 @@ export default function TaskModal({
           <div className="mb-4 sm:hidden">
             <SegmentedControl
               label={t('Статус задачи')}
-              size="lg"
+              size="md"
               wrap
               full
+              className="[&_button]:px-1.5 [&_button]:leading-tight"
               value={task.status}
               disabled={!allowedActions}
               options={[
@@ -1503,9 +1522,9 @@ export default function TaskModal({
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {/* Main */}
-          <div className="min-w-0 space-y-4 md:col-span-2">
+          <div className="min-w-0 space-y-4 max-md:contents max-md:space-y-0 md:col-span-2">
             {/* Description */}
-            <div>
+            <div className="max-md:order-2">
               {isRnd ? (
                 // У задачи R&D описание это её поля: в трети окна «Деталей» они не читались.
                 // Текст вне секций остаётся от задачи до перевода в R&D и дублирует поля,
@@ -1610,7 +1629,7 @@ export default function TaskModal({
                 )}
               </Notice>
             ) : (
-              <div>
+              <div className="max-md:order-3">
                 <h3 className="mb-2 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                   {t('Теги')}
                 </h3>
@@ -1678,7 +1697,7 @@ export default function TaskModal({
             )}
 
             {/* Subtasks - Collapsible */}
-            <Card padding="none" className="overflow-hidden">
+            <Card padding="none" className="overflow-hidden max-md:order-4">
               <Button
                 onClick={() => setShowSubtasks(!showSubtasks)}
                 variant="quiet"
@@ -1837,7 +1856,7 @@ export default function TaskModal({
               )}
             </Card>
 
-            <Card padding="none" className="overflow-hidden">
+            <Card padding="none" className="overflow-hidden max-md:order-5">
               <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-4 py-2">
                 <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
                   <CheckSquare size={14} strokeWidth={1.7} className="text-ink-faint" />
@@ -1982,7 +2001,7 @@ export default function TaskModal({
               </div>
             </Card>
 
-            <Card padding="none" className="overflow-hidden">
+            <Card padding="none" className="overflow-hidden max-md:order-6">
               <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
                 <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
                   <ClipboardCheck size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
@@ -2137,7 +2156,7 @@ export default function TaskModal({
               </div>
             </Card>
 
-            <Card padding="none" className="overflow-hidden">
+            <Card padding="none" className="overflow-hidden max-md:order-7">
               <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
                 <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
                   <MessageSquare size={14} strokeWidth={1.7} className="text-ink-faint" />{' '}
@@ -2232,9 +2251,9 @@ export default function TaskModal({
           </div>
 
           {/* Sidebar */}
-          <div className="min-w-0 space-y-4">
+          <div className="min-w-0 space-y-4 max-md:contents max-md:space-y-0">
             {/* Properties - Collapsible */}
-            <Card padding="none" className="overflow-hidden">
+            <Card padding="none" className="overflow-hidden max-md:order-1">
               <Button
                 onClick={() => setShowDetails(!showDetails)}
                 variant="quiet"
@@ -2255,12 +2274,17 @@ export default function TaskModal({
               </Button>
 
               {showDetails && (
-                <div id={detailsPanelId} className="space-y-4 p-4">
-                  <SprintTaskFields task={task} />
-                  <ReleaseTaskFields task={task} />
-                  <DiscoveryTaskFields task={task} />
-                  {!isRnd && <TaskWorkflowFields task={task} />}
-                  <div>
+                <div
+                  id={detailsPanelId}
+                  className="space-y-4 p-4 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-4 max-md:space-y-0"
+                >
+                  <div className="space-y-4 max-md:order-30 max-md:col-span-2 empty:hidden">
+                    <SprintTaskFields task={task} />
+                    <ReleaseTaskFields task={task} />
+                    <DiscoveryTaskFields task={task} />
+                    {!isRnd && <TaskWorkflowFields task={task} />}
+                  </div>
+                  <div className="max-md:col-span-2 max-md:order-5">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Layers size={12} strokeWidth={1.7} /> {t('Проект')}
                     </p>
@@ -2291,7 +2315,7 @@ export default function TaskModal({
 
                   {/* Постановщик принимает задачу и получает о ней уведомления: его меняют,
                       когда задача переходит к другому руководителю. Пустым он не бывает. */}
-                  <div>
+                  <div className="max-md:col-span-1 max-md:order-2">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <UserPen size={12} strokeWidth={1.7} /> {t('Постановщик')}
                     </p>
@@ -2320,7 +2344,7 @@ export default function TaskModal({
                   </div>
 
                   {/* Assignee */}
-                  <div>
+                  <div className="max-md:col-span-1 max-md:order-1">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <User size={12} strokeWidth={1.7} /> {t('Исполнитель')}
                     </p>
@@ -2349,7 +2373,7 @@ export default function TaskModal({
                   </div>
 
                   {!isService && (
-                    <div>
+                    <div className="max-md:col-span-2 max-md:order-8">
                       <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                         <Clock size={12} strokeWidth={1.7} /> {t('Размер задачи')}
                       </p>
@@ -2377,7 +2401,7 @@ export default function TaskModal({
                     </div>
                   )}
 
-                  <div>
+                  <div className="max-md:order-30 max-md:col-span-2">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Users size={12} strokeWidth={1.7} /> {t('Соисполнители')}
                     </p>
@@ -2435,7 +2459,7 @@ export default function TaskModal({
                     </Popover>
                   </div>
 
-                  <div>
+                  <div className="max-md:order-30 max-md:col-span-2">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Eye size={12} strokeWidth={1.7} /> {t('Наблюдатели')}
                     </p>
@@ -2494,7 +2518,7 @@ export default function TaskModal({
                   </div>
 
                   {/* Priority */}
-                  <div>
+                  <div className="max-md:col-span-1 max-md:order-3">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Flag size={12} strokeWidth={1.7} /> {t('Приоритет')}
                     </p>
@@ -2512,7 +2536,7 @@ export default function TaskModal({
                   </div>
 
                   {/* Type */}
-                  <div>
+                  <div className="max-md:col-span-1 max-md:order-4">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Tag size={12} strokeWidth={1.7} /> {t('Тип')}
                     </p>
@@ -2530,7 +2554,7 @@ export default function TaskModal({
                   </div>
 
                   {/* Deadline */}
-                  <div>
+                  <div className="max-md:col-span-2 max-md:order-6">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Calendar size={12} strokeWidth={1.7} /> {t('Дедлайн')}
                     </p>
@@ -2565,7 +2589,7 @@ export default function TaskModal({
                   </div>
 
                   {/* Parent task */}
-                  <div>
+                  <div className="max-md:order-30 max-md:col-span-2">
                     <p className="mb-1.5 flex items-center gap-1.5 text-whisper font-bold uppercase tracking-widest text-ink-faint">
                       <Layers size={12} strokeWidth={1.7} /> {t('Родительская задача')}
                     </p>
@@ -2626,14 +2650,16 @@ export default function TaskModal({
                     </div>
                   </div>
 
-                  <MemoTaskRelations taskId={task.id} projectId={task.projectId} />
-                  <TaskCrmLinks taskId={task.id} state={personal} />
+                  <div className="space-y-4 max-md:order-40 max-md:col-span-2">
+                    <MemoTaskRelations taskId={task.id} projectId={task.projectId} />
+                    <TaskCrmLinks taskId={task.id} state={personal} />
+                  </div>
                 </div>
               )}
             </Card>
 
             {/* Time Tracking */}
-            <Card padding="none" className="overflow-hidden">
+            <Card padding="none" className="overflow-hidden max-md:order-8">
               <Button
                 onClick={() => setShowTimeEntry(!showTimeEntry)}
                 variant="quiet"
