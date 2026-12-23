@@ -1397,6 +1397,21 @@ function useNarrowScreen() {
   return narrow;
 }
 
+// Таблица бэклога (min-width 70rem = 1120px) помещается в контент без скролла
+// только при окне от 1440px (с сайдбаром 16rem). На планшетах и ноутбуках уже
+// рисуем карточки, иначе колонки «Приоритет» и «Тип» сливались в одно слово.
+function useBacklogCards() {
+  const [cards, setCards] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1439px)');
+    const apply = () => setCards(query.matches);
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, []);
+  return cards;
+}
+
 // Первая порция и шаг «Показать ещё» общие с серверным рендером.
 const BACKLOG_PAGE = SPRINT_BACKLOG_PAGE;
 
@@ -1424,6 +1439,7 @@ export default function ProjectSprints({
   const urlWeek = searchParams.get('week');
   const tab = sprintTabFromUrl(urlTab);
   const isMobile = useNarrowScreen();
+  const backlogCards = useBacklogCards();
   const confirm = useConfirm();
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
   const users = useKanbanStore((state) => state.users);
@@ -2905,7 +2921,7 @@ export default function ProjectSprints({
       onStatus={moveStatus}
       onDragStart={dragStart}
       onDragEnd={endDrag}
-      asRow={place === 'backlog' && !isMobile}
+      asRow={place === 'backlog' && !backlogCards}
       showFieldLabels={!isMobile}
       selected={selected.has(task.id)}
       onSelect={place === 'backlog' ? toggleSelect : undefined}
@@ -3713,7 +3729,7 @@ export default function ProjectSprints({
                     />
                   </div>
                   {visibleBacklogTasks.length ? (
-                    isMobile ? (
+                    backlogCards ? (
                       <div className="space-y-2">
                         {backlogGroups.map((group) => (
                           <Fragment key={group.key || 'all'}>

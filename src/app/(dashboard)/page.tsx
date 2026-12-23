@@ -178,11 +178,11 @@ export default function DashboardPage() {
           >
             {t(
               'Сроки, просрочка, часы и поток задач на одном экране, по клику на число открываются задачи. Раздел «Контроль» в меню.',
-            )}{' '}
+            )}
             <Link
               href="/dashboards"
               onClick={hideDashboardsIntro}
-              className="inline-flex items-center font-semibold text-ink underline max-lg:flex max-lg:min-h-11 max-lg:w-fit"
+              className="mt-1.5 flex min-h-7 w-fit items-center font-semibold text-ink underline underline-offset-4 max-lg:min-h-11"
             >
               {t('Открыть дашборды')}
             </Link>
@@ -205,7 +205,7 @@ export default function DashboardPage() {
           </Notice>
         )}
         {/* Stats */}
-        <div className="mb-4 grid auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-4 grid auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-4">
           <StatCard
             href="/all-tasks?status=attention"
             icon={AlertTriangle}
