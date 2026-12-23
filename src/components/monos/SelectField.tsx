@@ -288,6 +288,7 @@ export function SelectField({
         data-value={currentValue}
         title={title ?? (selected?.display ? selected.label : undefined)}
         disabled={disabled}
+        data-slot="select"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}

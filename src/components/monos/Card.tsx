@@ -45,11 +45,12 @@ export function Card({
   );
 
   if (!interactive) {
-    return <div className={classes} onClick={onClick} {...props} />;
+    return <div data-slot="card" className={classes} onClick={onClick} {...props} />;
   }
 
   return (
     <div
+      data-slot="card"
       role="button"
       tabIndex={0}
       className={classes}

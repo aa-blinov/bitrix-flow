@@ -80,6 +80,7 @@ export function TextField({
           'max-sm:h-11 max-sm:text-[16px] touch:h-11',
           shape,
         )}
+        data-slot="input"
         {...props}
       />
       {error ? (

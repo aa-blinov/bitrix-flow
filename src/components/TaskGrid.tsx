@@ -2454,7 +2454,7 @@ export default function TaskGrid({
                     <Button
                       variant="secondary"
                       size="sm"
-                      className={`${toolbarControl} aria-expanded:bg-surface aria-expanded:text-ink`}
+                      className={`${toolbarControl} max-sm:hidden aria-expanded:bg-surface aria-expanded:text-ink`}
                       icon={<Bookmark size={14} strokeWidth={1.7} />}
                       onClick={() => setViewsRequested(true)}
                     >
@@ -3335,6 +3335,43 @@ export default function TaskGrid({
         >
           <div className="flex flex-col gap-4">
             {filterControls}
+            {viewScope && (
+              <div className="flex flex-col gap-2 border-t border-line pt-3">
+                <p className="text-xs font-semibold text-ink-soft">{t('Представление')}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant={activeViewId ? 'secondary' : 'primary'}
+                    className={toolbarControl}
+                    onClick={() => applyView('default')}
+                  >
+                    {t('По умолчанию')}
+                  </Button>
+                  {views.map((view) => (
+                    <Button
+                      key={view.id}
+                      size="sm"
+                      variant={activeViewId === view.id ? 'primary' : 'secondary'}
+                      className={toolbarControl}
+                      onClick={() => applyView(view.id)}
+                    >
+                      {view.name}
+                    </Button>
+                  ))}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className={toolbarControl}
+                    onClick={() => {
+                      setShowFilters(false);
+                      setSaveViewOpen(true);
+                    }}
+                  >
+                    {t('Сохранить текущий вид')}
+                  </Button>
+                </div>
+              </div>
+            )}
             <div className="flex flex-col gap-2 border-t border-line pt-3 [&_button]:w-full">
               {groupingSelect}
               {sortSelect}

@@ -487,3 +487,66 @@ select:focus-visible {
 html[data-locale-pending] body {
   visibility: hidden;
 }
+
+/* MD3 на телефоне: пилюльные кнопки, круглые иконочные, мягкие скругления 12–16px,
+   плоские карточки без теней в покое, квадратные чекбоксы и подписи обычным регистром
+   вместо капса с разрядкой. Цвета берутся только из ролей палитры, поэтому все темы
+   и контраст AA сохраняются. Правила вне @layer намеренно перебивают утилиты Tailwind
+   только в медиа-запросе ширины телефона. */
+@media (max-width: 767px) {
+  :root {
+    --ui-radius: 12px;
+  }
+
+  [class*='uppercase'] {
+    text-transform: none;
+    letter-spacing: 0.01em;
+  }
+
+  [data-slot='button'] {
+    border-radius: 999px;
+    font-weight: 600;
+  }
+
+  [data-slot='icon-button'] {
+    border-radius: 999px;
+  }
+
+  [data-slot='card'] {
+    border-radius: 16px;
+    box-shadow: none;
+  }
+
+  [data-slot='checkbox'] {
+    border-radius: 4px;
+  }
+
+  [data-slot='chip'] {
+    border-radius: 999px;
+  }
+
+  [data-slot='badge'] {
+    border-radius: 999px;
+    font-weight: 600;
+    padding-inline: 0.5rem;
+  }
+
+  [data-slot='segmented'],
+  [data-slot='segmented'] button {
+    border-radius: 999px;
+  }
+
+  /* Таблица на телефоне почти не встречается, но в ячейках кнопки-действия
+     остаются пилюлями не выше строки. */
+  td [data-slot='button'] {
+    border-radius: 999px;
+  }
+
+  /* Бейдж статуса в строках списка — компактный тональный чип, а не толстая пилюля. */
+  [data-slot='badge'] {
+    font-weight: 500;
+  }
+
+  /* Вертикальные списки с отбивкой-черточками в MD3 чище без рамок вокруг
+     каждой карточки — но рамку оставляем: цвет border-line тонкий. */
+}

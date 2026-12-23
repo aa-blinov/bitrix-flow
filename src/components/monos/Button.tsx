@@ -104,6 +104,7 @@ export function Button({
       full && 'w-full',
       className,
     ),
+    'data-slot': 'button',
     ...props,
     onClickCapture: guardClick,
   };

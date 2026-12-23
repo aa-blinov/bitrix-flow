@@ -71,6 +71,7 @@ export function TextArea({
           resize,
           shape,
         )}
+        data-slot="textarea"
         {...props}
       />
       {error ? (

@@ -72,6 +72,7 @@ export function SegmentedControl({
 
   return (
     <div
+      data-slot="segmented"
       role="group"
       aria-label={label || undefined}
       className={cn(

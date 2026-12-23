@@ -175,7 +175,7 @@ export function Drawer({
             'ui-drawer absolute',
             // Нижняя шторка: на телефоне меню тянется к большому пальцу, а не к краю экрана.
             side === 'bottom'
-              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border border-b-0'
+              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border border-b-0 max-sm:rounded-t-[28px]'
               : cn('inset-y-0 max-w-md', side === 'left' ? 'start-0 border-e' : 'end-0 border-s'),
             'w-full overflow-y-auto border-line bg-canvas text-ink shadow-overlay outline-none',
             PAD.dialog,
@@ -202,7 +202,7 @@ export function Drawer({
               onPointerUp={onHandleUp}
               onPointerCancel={onHandleUp}
             >
-              <span className="h-1 w-10 rounded-full bg-line-strong" />
+              <span className="h-1 w-8 rounded-full bg-line-strong" />
             </div>
           ) : null}
           <IconButton

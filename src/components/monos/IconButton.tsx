@@ -78,6 +78,7 @@ export function IconButton({
       isLink && disabled ? 'cursor-not-allowed border-line text-ink-muted' : '',
       className,
     ),
+    'data-slot': 'icon-button',
     ...props,
     onClickCapture: guardClick,
   };

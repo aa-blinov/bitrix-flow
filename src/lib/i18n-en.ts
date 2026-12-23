@@ -935,6 +935,7 @@ export const EN: Record<string, string> = {
   'Сохранить представление': 'Save the view',
   'Сохранить результат': 'Save the result',
   'Сохранить текущий вид': 'Save the current view',
+  Представление: 'View',
   'Списаний за этот день нет.': 'No time entries for this day.',
   'Списания времени': 'Time entries',
   Список: 'List',

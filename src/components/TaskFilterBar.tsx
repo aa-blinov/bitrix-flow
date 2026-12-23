@@ -143,13 +143,15 @@ export default function TaskFilterBar({
               key={preset.id}
               variant={
                 activePreset === preset.id
-                  ? presetVariant === 'quiet'
+                  ? presetVariant === 'quiet' && !stacked
                     ? 'secondary'
                     : 'primary'
-                  : presetVariant
+                  : stacked && presetVariant === 'quiet'
+                    ? 'secondary'
+                    : presetVariant
               }
               size="sm"
-              className={toolbarControl}
+              className={`${toolbarControl}${stacked ? ' border-line-control' : ''}`}
               onClick={() => onApplyPreset?.(preset)}
             >
               {preset.label}

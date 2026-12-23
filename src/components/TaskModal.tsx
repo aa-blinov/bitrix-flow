@@ -1394,7 +1394,7 @@ export default function TaskModal({
               options={projectStages.map((stage) => ({ value: stage.id, label: stage.name }))}
             />
           )}
-          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1 max-md:order-2 max-md:gap-2">
+          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1 max-md:order-2 max-md:w-full max-md:justify-between max-md:gap-2">
             {canNavigate && (
               <div className="flex items-center gap-2 max-sm:order-1">
                 <span className="text-xs text-ink-faint">

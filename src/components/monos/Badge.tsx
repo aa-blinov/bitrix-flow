@@ -43,6 +43,7 @@ export function Badge({
         TONES[tone],
         className,
       )}
+      data-slot="badge"
       {...props}
     >
       {dot ? (

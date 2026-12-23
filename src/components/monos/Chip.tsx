@@ -46,6 +46,7 @@ export function Chip({
         SIZES[size],
         className,
       )}
+      data-slot="chip"
       {...props}
     >
       <span className="truncate" dir="auto">
