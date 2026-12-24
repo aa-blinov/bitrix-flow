@@ -52,18 +52,26 @@ export default function ProjectGantt({
   const [error, setError] = useState('');
   const [now] = useState(() => Date.now());
 
-  const rows = useMemo(
-    () =>
-      (tasks || [])
-        .filter((task) => !roadmap || !task.parentId)
-        .map((task) => ({ task, span: ganttSpan(task) }))
-        .filter(
-          (row): row is { task: (typeof row)['task']; span: NonNullable<(typeof row)['span']> } =>
-            Boolean(row.span),
-        )
-        .sort((a, b) => a.span.start - b.span.start),
-    [tasks],
-  );
+  const rows = useMemo(() => {
+    // Шкала при открытии прокручивается к сегодняшнему дню. Если сверху стоят самые
+    // старые задачи, их полосы уже позади этого окна: слева видны названия, а справа
+    // пустая сетка. Сначала показываем задачи, чьи полосы идут сейчас или ближе всего
+    // к сегодняшнему дню — их бары попадают на первый экран.
+    const distanceFromNow = (span: { start: number; end: number }) =>
+      span.start > now ? span.start - now : span.end < now ? now - span.end : 0;
+    return (tasks || [])
+      .filter((task) => !roadmap || !task.parentId)
+      .map((task) => ({ task, span: ganttSpan(task) }))
+      .filter(
+        (row): row is { task: (typeof row)['task']; span: NonNullable<(typeof row)['span']> } =>
+          Boolean(row.span),
+      )
+      .sort((a, b) => {
+        const da = distanceFromNow(a.span);
+        const db = distanceFromNow(b.span);
+        return da !== db ? da - db : a.span.start - b.span.start;
+      });
+  }, [tasks, now]);
 
   const idsKey = rows.map((row) => row.task.id).join(',');
   const loadLinks = useCallback(async () => {
@@ -379,7 +387,7 @@ export default function ProjectGantt({
                               ? 'bg-danger-text'
                               : span.planned
                                 ? 'bg-accent-text'
-                                : 'border border-dashed border-ink-muted bg-surface'
+                                : 'border border-line-strong bg-[color-mix(in_srgb,var(--ui-accent)_28%,var(--ui-surface))]'
                           } ${linkFrom && linkFrom !== task.id ? 'ring-2 ring-ink' : ''}`}
                         />
                       </button>

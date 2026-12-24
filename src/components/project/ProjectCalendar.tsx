@@ -160,21 +160,21 @@ export default function ProjectCalendar({
         type="button"
         title={item.meta || item.title}
         onClick={() => void open(item.id)}
-        className={`block w-full truncate rounded-ui px-1 text-left text-xs hover:bg-surface-2 max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:gap-1 max-sm:px-2 ${
+        className={`flex w-full items-center gap-1.5 rounded-ui px-1.5 py-0.5 text-left text-xs hover:bg-surface-2 max-sm:min-h-11 max-sm:px-2 ${
           item.overdue ? 'text-danger-text' : 'text-ink'
         }`}
       >
-        {item.time && <span className="shrink-0 text-ink-soft">{item.time}</span>}
-        <span className="min-w-0 truncate">{item.title}</span>
+        {item.time && <span className="shrink-0 tabular-nums text-ink-soft">{item.time}</span>}
+        <span className="min-w-0 flex-1 truncate">{item.title}</span>
       </button>
     ) : (
       <p
         key={`e${item.id}`}
-        className="block truncate rounded-ui bg-accent/15 px-1 text-xs text-ink max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:gap-1 max-sm:px-2"
+        className="flex w-full items-center gap-1.5 rounded-ui bg-accent/15 px-1.5 py-0.5 text-xs text-ink max-sm:min-h-11 max-sm:px-2"
         title={item.title}
       >
-        {item.time && <span className="shrink-0 text-ink-soft">{item.time}</span>}
-        <span className="min-w-0 truncate">{item.title}</span>
+        {item.time && <span className="shrink-0 tabular-nums text-ink-soft">{item.time}</span>}
+        <span className="min-w-0 flex-1 truncate">{item.title}</span>
       </p>
     );
 

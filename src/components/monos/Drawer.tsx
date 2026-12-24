@@ -210,7 +210,13 @@ export function Drawer({
             variant="ghost"
             size="sm"
             tooltipText=""
-            className="absolute end-3 top-3"
+            // У нижней шторки ручка свайпа — полноширинный sticky z-10 с фоном на h-8:
+            // она перекрывала крестик на top-3 (крестик был скрыт под ней, а тап уходил
+            // в ручку). Ставим крестик ниже ручки, выше неё по z и с видимым кругом.
+            className={cn(
+              'absolute end-3 z-20 border border-line-control bg-surface',
+              side === 'bottom' ? 'top-9' : 'top-3',
+            )}
             onClick={onClose}
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -224,7 +230,7 @@ export function Drawer({
           </IconButton>
 
           {title ? (
-            <h2 id={titleId} className={cn('pr-10', FONT.dialogTitle)}>
+            <h2 id={titleId} className={cn('pr-16', FONT.dialogTitle)}>
               {title}
             </h2>
           ) : null}

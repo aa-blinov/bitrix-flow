@@ -110,6 +110,7 @@ import { toolbarControl, toolbarPanel, toolbarSelect } from '@/components/monos/
 import { useIsMobile } from '@/hooks/useIsMobile';
 import RefreshButton from '@/components/RefreshButton';
 import { useScrollFade } from '@/hooks/useScrollFade';
+import useProjectStagesList from '@/hooks/useProjectStagesList';
 import { useTaskToasts } from '@/components/monos/toast';
 import { useConfirm } from '@/components/monos/confirm-dialog';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
@@ -719,6 +720,7 @@ const FieldControls = memo(function FieldControls({
   readOnly?: boolean;
   column?: EditableColumnKey;
 }) {
+  const fetchedProjectStages = useProjectStagesList(task.projectId);
   const {
     users,
     stages,
@@ -765,17 +767,39 @@ const FieldControls = memo(function FieldControls({
   // В таблице приходит одна колонка. Строим только её контрол, а не все пять
   // на каждую из 50 строк. В компактной карточке по-прежнему нужны все.
   const phase = () => {
-    const projectStages = stages.filter(
-      (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
-    );
+    const projectStages = fetchedProjectStages.length
+      ? fetchedProjectStages.filter(
+          (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
+        )
+      : stages.filter(
+          (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
+        );
     const stageOptions = projectStages.length
       ? projectStages
-      : [{ id: task.stageId, name: task.status === 'done' ? t('Завершена') : t('Без фазы') }];
+      : [
+          {
+            id: String(task.stageId || '0'),
+            name:
+              task.stageId && task.stageId !== '0'
+                ? t('Фаза')
+                : task.status === 'done'
+                  ? t('Завершена')
+                  : t('Без фазы'),
+          },
+        ];
+    const currentStage = stageOptions.find((stage) => String(stage.id) === String(task.stageId));
     return (
       <InlineSelect
-        label={stageOptions.find((stage) => stage.id === task.stageId)?.name || t('Без фазы')}
-        value={task.stageId}
-        options={stageOptions.map((stage) => ({ value: stage.id, label: stage.name }))}
+        label={
+          currentStage?.name ||
+          (task.stageId && task.stageId !== '0'
+            ? t('Фаза')
+            : task.status === 'done'
+              ? t('Завершена')
+              : t('Без фазы'))
+        }
+        value={String(task.stageId || '0')}
+        options={stageOptions.map((stage) => ({ value: String(stage.id), label: stage.name }))}
         onChange={(value) => {
           void moveTaskToStage(task.id, value)
             .then((undo) => {
@@ -1398,7 +1422,7 @@ export default function TaskGrid({
         if (releaseFilter === 'none' && task.releaseId) return false;
         if (releaseFilter !== 'all' && releaseFilter !== 'none' && task.releaseId !== releaseFilter)
           return false;
-        const searchText = `${task.title} ${task.id} ${task.description} ${projectById[task.projectId]?.name || ''} ${task.assigneeName || ''} ${stages.find((stage) => stage.id === task.stageId)?.name || ''}`;
+        const searchText = `${task.title} ${task.id} ${task.description} ${projectById[task.projectId]?.name || ''} ${task.assigneeName || ''} ${stages.find((stage) => String(stage.id) === String(task.stageId))?.name || ''}`;
         return !needle || searchText.toLocaleLowerCase('ru').includes(needle);
       })
       .sort((left, right) => {
@@ -2093,7 +2117,8 @@ export default function TaskGrid({
     const value = (task: BxTask, column: ColumnKey) => {
       if (column === 'title') return task.title;
       if (column === 'project') return projectById[task.projectId]?.name || '';
-      if (column === 'stage') return stages.find((stage) => stage.id === task.stageId)?.name || '';
+      if (column === 'stage')
+        return stages.find((stage) => String(stage.id) === String(task.stageId))?.name || '';
       // Имя может не прийти в строке зеркала: в CSV оно не должно пропадать,
       // если в интерфейсе человек виден по справочнику.
       if (column === 'assignee')
@@ -2419,9 +2444,10 @@ export default function TaskGrid({
                 views.slice(0, 3).map((view) => (
                   <Button
                     key={view.id}
-                    variant={activeViewId === view.id ? 'secondary' : 'quiet'}
+                    variant={activeViewId === view.id ? 'primary' : 'secondary'}
                     size="sm"
-                    className={`${toolbarControl} max-w-40 truncate max-sm:hidden`}
+                    className={`${toolbarControl} max-w-36 truncate max-sm:hidden`}
+                    title={view.name}
                     aria-pressed={activeViewId === view.id}
                     onClick={() => applyView(view.id)}
                   >

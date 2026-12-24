@@ -258,7 +258,7 @@ export default function ProjectStatusPage() {
         })).filter((field) => field.href);
         if (!links.length) return <span className="text-ink-faint">—</span>;
         return (
-          <div className="flex min-w-44 flex-col items-start gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             {links.map((field) => (
               <a
                 key={field.key}
@@ -400,7 +400,7 @@ export default function ProjectStatusPage() {
           )}
           {/* Тот же боковой отступ, что у шапки и списков задач: без него
               панель фильтров и таблица прилипали к краю окна. */}
-          <div className="flex flex-wrap items-center gap-2 px-4 sm:px-6">
+          <div className="grid grid-cols-2 items-center gap-2 px-4 sm:flex sm:flex-wrap sm:px-6">
             <SelectField
               size="sm"
               variant="boxed"
@@ -414,7 +414,7 @@ export default function ProjectStatusPage() {
                   .filter((id, index, all) => all.indexOf(id) === index)
                   .map((id) => ({ value: id, label: projectName(id) })),
               ]}
-              className="w-56"
+              className="w-full sm:w-56"
             />
             <SelectField
               size="sm"
@@ -426,7 +426,7 @@ export default function ProjectStatusPage() {
                 { value: 'all', label: t('Все клиенты') },
                 ...clients.map((client) => ({ value: client, label: client })),
               ]}
-              className="w-48"
+              className="w-full sm:w-48"
             />
             {(filterProject !== 'all' || filterClient !== 'all') && (
               <Button

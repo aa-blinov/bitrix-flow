@@ -8,6 +8,7 @@ import { useTaskToasts } from '@/components/monos/toast';
 import { DateField } from '@/components/monos/DateField';
 import { TextField } from '@/components/monos/TextField';
 import InlineSelect from './InlineSelect';
+import useProjectStagesList from '@/hooks/useProjectStagesList';
 import { t } from '@/lib/i18n';
 import { toLocalInputValue } from '@/lib/utils';
 import { discoveryStatusFromTags } from '@/lib/discovery-shared';
@@ -85,14 +86,26 @@ export default function TaskQuickEdit({
   const [titleDraft, setTitleDraft] = useState(task.title);
   useEffect(() => setTitleDraft(task.title), [task.title]);
 
+  const fetchedStages = useProjectStagesList(task.projectId);
   const stageOptions = useMemo(() => {
-    const list = stages.filter(
+    const source = fetchedStages.length ? fetchedStages : stages;
+    const list = source.filter(
       (stage) => !stage.entityId || String(stage.entityId) === String(task.projectId),
     );
     return list.length
       ? list
-      : [{ id: task.stageId, name: task.status === 'done' ? t('Завершена') : t('Без фазы') }];
-  }, [stages, task.projectId, task.stageId, task.status]);
+      : [
+          {
+            id: String(task.stageId || '0'),
+            name:
+              task.stageId && task.stageId !== '0'
+                ? t('Фаза')
+                : task.status === 'done'
+                  ? t('Завершена')
+                  : t('Без фазы'),
+          },
+        ];
+  }, [fetchedStages, stages, task.projectId, task.stageId, task.status]);
 
   const edit = async (
     field: string,
@@ -188,9 +201,15 @@ export default function TaskQuickEdit({
             <span className="px-2 text-sm text-ink-faint">{STATUS_LABELS[task.status] || '—'}</span>
           ) : (
             <InlineSelect
-              label={stageOptions.find((stage) => stage.id === task.stageId)?.name || t('Без фазы')}
-              value={task.stageId}
-              options={stageOptions.map((stage) => ({ value: stage.id, label: stage.name }))}
+              label={
+                stageOptions.find((stage) => String(stage.id) === String(task.stageId))?.name ||
+                (task.stageId && task.stageId !== '0' ? t('Фаза') : t('Без фазы'))
+              }
+              value={String(task.stageId || '0')}
+              options={stageOptions.map((stage) => ({
+                value: String(stage.id),
+                label: stage.name,
+              }))}
               onChange={(value) => {
                 rememberTask(task);
                 void moveTaskToStage(task.id, value)

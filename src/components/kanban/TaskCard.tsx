@@ -311,7 +311,9 @@ export function TaskCard({
                 // Ссылка в каждой строке: предзагрузка тянула страницу чата на все 50 задач сразу.
                 prefetch={false}
                 onClick={(event) => event.stopPropagation()}
-                className="flex items-center gap-1 hover:text-ink"
+                // Без relative z-10 ссылка лежала под растянутой кнопкой «Открыть задачу»
+                // (absolute inset-0): тап по иконке чата открывал карточку, а не чат.
+                className="relative z-10 flex items-center gap-1 rounded-ui px-1.5 py-1 hover:bg-surface-2 hover:text-ink"
                 aria-label={t('Чат задачи {0}', task.title)}
               >
                 <MessageSquareText size={12} strokeWidth={1.7} />

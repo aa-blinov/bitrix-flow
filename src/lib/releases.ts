@@ -259,7 +259,6 @@ async function fillReleaseMirror(call: Call, memberId: string) {
   );
   if (await meta.findOne({ _id: memberId, release_ready: true })) return;
   const tasks: Record<string, any>[] = [];
-  const snapshotAt = new Date();
   const visited = new Set<number>();
   const snapshotCall: Call = isMockEnabled()
     ? call
@@ -288,10 +287,13 @@ async function fillReleaseMirror(call: Call, memberId: string) {
       await db.collection('task_mirror').bulkWrite(
         tasks.map((task) => ({
           updateOne: {
+            // MongoDB запрещает $expr в фильтре upsert (код 224) на каждой записи:
+            // раньше из-за этого бэкфилл падал всегда, release_ready не ставился,
+            // а /api/releases и /api/releases?options=1 каждый раз перекачивали портал
+            // и отдавали 502. Ключ upsert — только member_id + id, как в спринтах.
             filter: {
               member_id: memberId,
               id: taskIdOf(task),
-              $expr: { $lte: [{ $max: ['$updated_at', '$synced_at'] }, snapshotAt] },
             },
             update: {
               $set: {
@@ -308,8 +310,7 @@ async function fillReleaseMirror(call: Call, memberId: string) {
         { ordered: false },
       );
     } catch (error) {
-      // Параллельная свежая правка выиграла фильтр по времени, а upsert упёрся
-      // в уникальный id. Её строку не трогаем, остальной snapshot продолжает работать.
+      // Параллельная запись успела вставить строку с тем же ключом — оставляем её.
       if ((error as { code?: number })?.code !== 11000) throw error;
     }
     invalidateTaskMirrorVersion(memberId);

@@ -1216,7 +1216,9 @@ export default function TaskModal({
             и над ней в щель просвечивал прокручиваемый текст. */}
         <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-line px-0 py-2 sm:sticky sm:-top-8 sm:z-10 sm:-mx-8 sm:bg-canvas sm:px-8">
           <span className="text-whisper text-ink-faint">#{task.id}</span>
-          <Badge tone={statusTone(task.status)}>{STATUS_LABELS[task.status] || task.status}</Badge>
+          <Badge tone={statusTone(task.status)} className="max-sm:hidden">
+            {STATUS_LABELS[task.status] || task.status}
+          </Badge>
           <div
             className={`flex shrink-0 flex-wrap items-center gap-1 max-md:order-3 ${allowedActions ? '' : 'opacity-50'}`}
             inert={!allowedActions || isService || isRnd}
@@ -1394,7 +1396,7 @@ export default function TaskModal({
               options={projectStages.map((stage) => ({ value: stage.id, label: stage.name }))}
             />
           )}
-          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1 max-md:order-2 max-md:w-full max-md:justify-between max-md:gap-2">
+          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1 max-md:order-2 max-md:gap-2">
             {canNavigate && (
               <div className="flex items-center gap-2 max-sm:order-1">
                 <span className="text-xs text-ink-faint">

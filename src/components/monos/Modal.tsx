@@ -129,6 +129,7 @@ export function Modal({
       tooltipText=""
       className={cn(
         closeSticky ? 'absolute end-3 top-3 bg-surface max-sm:static' : 'absolute end-3 top-3',
+        'max-sm:border max-sm:border-line-control max-sm:bg-surface',
         // Панель задачи на телефоне это страница: закрытие стрелкой назад слева.
         presentation === 'panel' && 'max-sm:end-auto max-sm:start-3',
       )}

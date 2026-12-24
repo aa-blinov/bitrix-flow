@@ -45,29 +45,38 @@ export default function BoardHeader({
       <div className="space-y-1.5 px-4 py-2.5 lg:space-y-2 lg:px-6 lg:py-3">
         {(leading || search || filters || actions) && (
           <div className="flex flex-wrap items-center gap-2">
-            {leading && (
-              <div
-                className={cn(
-                  'flex min-w-0 max-w-full flex-wrap items-center gap-2',
-                  leadingFullRowOnMobile && 'max-sm:basis-full',
-                )}
-              >
-                {leading}
-              </div>
-            )}
-            {/* На телефоне поиск и кнопка фильтров в одном ряду: basis-full
-                уводил фильтры на вторую строку и съедал высоту экрана. */}
-            {search && <div className="min-w-0 flex-1 basis-40 sm:basis-64">{search}</div>}
-            {filters && (
-              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-0.5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:shrink-0">
-                {filters}
-              </div>
-            )}
-            {actions && (
-              <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5">
-                {actions}
-              </div>
-            )}
+            {/* На телефоне группы растворяются (display: contents), и ряд идёт как
+                прежде. На компьютере у левой группы база flex-auto (размер её
+                содержимого, а не 0%), а правая группа flex-none с честной базой:
+                flex-wrap сравнивает реальные ширины. Если пара не влезает в одну
+                строку, правая уходит вниз целиком («фильтры + действия» вместе),
+                а поиск остаётся на первой строке и растягивается на всё место.
+                Вкладки вида при shrink-0 не сжимаются и не наложатся на соседей. */}
+            <div className="flex min-w-0 flex-auto items-center gap-2 max-sm:contents">
+              {leading && (
+                <div
+                  className={cn(
+                    'flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2 xl:flex-nowrap',
+                    leadingFullRowOnMobile && 'max-sm:basis-full',
+                  )}
+                >
+                  {leading}
+                </div>
+              )}
+              {search && <div className="min-w-0 flex-1 basis-48">{search}</div>}
+            </div>
+            <div className="ml-auto flex flex-none items-center gap-2 max-sm:contents xl:flex-nowrap">
+              {filters && (
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-0.5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:shrink-0 xl:shrink-0 xl:flex-nowrap">
+                  {filters}
+                </div>
+              )}
+              {actions && (
+                <div className="ml-auto flex min-w-0 shrink-0 flex-nowrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5">
+                  {actions}
+                </div>
+              )}
+            </div>
           </div>
         )}
         {meta && <div className="min-w-0 text-xs text-ink-soft">{meta}</div>}
@@ -84,6 +93,51 @@ export default function BoardHeader({
         </div>
       )}
     </header>
+  );
+}
+
+/** Чипы пейджера стадий на экранах, где колонки доски идут по одной во всю ширину.
+ * Тот же вид и порядок, что в проектном канбане: активная пилюля чернилами. */
+export function MobileStageChips({
+  stages,
+  activeIndex,
+  onSelect,
+  className,
+}: {
+  stages: Array<{ id: string; name: string; count?: number }>;
+  activeIndex: number;
+  onSelect: (index: number) => void;
+  className?: string;
+}) {
+  if (stages.length <= 1) return null;
+  return (
+    <div
+      role="group"
+      aria-label={t('Стадии')}
+      className={cn(
+        'flex gap-2 overflow-x-auto px-4 pt-3 pb-1 [&::-webkit-scrollbar]:hidden',
+        className,
+      )}
+      style={{ scrollbarWidth: 'none' }}
+    >
+      {stages.map((stage, index) => {
+        const active = activeIndex === index;
+        return (
+          <button
+            key={stage.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(index)}
+            className={cn(
+              'min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-fast',
+              active ? 'border-ink bg-ink text-canvas' : 'border-line bg-surface text-ink-soft',
+            )}
+          >
+            {stage.count !== undefined ? `${stage.name} · ${stage.count}` : stage.name}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

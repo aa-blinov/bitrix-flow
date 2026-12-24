@@ -529,7 +529,11 @@ async function runScheduledSync() {
   } catch (error) {
     state.lastRunAt = Date.now();
     state.lastError = error instanceof Error ? error.message : String(error);
-    console.error('[outline-wiki] синхронизация не удалась:', error);
+    // У DOMException TimeoutError в перечислимых свойствах 25 кодов DOM-ошибок:
+    // печать объекта целиком заливала лог страницами шума вместо одной причины.
+    const reason =
+      error instanceof Error ? `${error.name}: ${error.message || 'timeout'}` : String(error);
+    console.error(`[outline-wiki] синхронизация не удалась: ${reason}`);
   } finally {
     state.inFlight = false;
   }

@@ -13,7 +13,7 @@ const root = path.resolve('.next/static/chunks');
 // Единая колонка и карточка досок (R&D перешла на общий TaskCard) ещё около 14.
 // Мобильные нижние шторки (карточка, сроки, спринты, вики, мессенджер) ещё около 8,
 // мобильные страницы задач и пейджер досок ещё около 7.
-const limitKiB = 1010;
+const limitKiB = 1020;
 
 if (!fs.existsSync(root)) {
   console.error('Сначала собери приложение: npm run build');

@@ -13,6 +13,7 @@ import BoardHeader, {
   BOARD_ROW_CLASS,
   BoardColumn,
   BoardSwitch,
+  MobileStageChips,
 } from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
 import { Filter } from 'lucide-react';
@@ -266,6 +267,34 @@ export default function DiscoveryBoard() {
   const avatars = useMemo(() => new Map(users.map((user) => [user.id, user.icon])), [users]);
   const total = Object.values(columns).reduce((sum, column) => sum + column.total, 0);
 
+  // Пейджер стадий для узких экранов (колонки w-full до lg): чипы листают колонки
+  // по клику и подсвечивают текущую при свайпе, иначе без свайпа стадии не найти.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [activeStageIdx, setActiveStageIdx] = useState(0);
+  const visibleStages = useMemo(() => DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd'), []);
+  const selectStage = (index: number) => {
+    setActiveStageIdx(index);
+    const row = rowRef.current;
+    const column = row?.children[index] as HTMLElement | undefined;
+    if (row && column)
+      row.scrollTo({ left: Math.max(0, column.offsetLeft - 16), behavior: 'smooth' });
+  };
+  const onRowScroll = () => {
+    const row = rowRef.current;
+    if (!row) return;
+    let best = 0;
+    let bestDistance = Infinity;
+    for (let i = 0; i < row.children.length; i += 1) {
+      const child = row.children[i] as HTMLElement;
+      const distance = Math.abs(child.offsetLeft - 16 - row.scrollLeft);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = i;
+      }
+    }
+    setActiveStageIdx(best);
+  };
+
   const renderColumn = (stage: (typeof DISCOVERY_STAGES)[number]) => {
     const column = columns[stage.id];
     return (
@@ -290,7 +319,7 @@ export default function DiscoveryBoard() {
         }}
         title={t(stage.label)}
         count={column.total}
-        className={`h-full ${BOARD_COLUMN_CLASS}`}
+        className={BOARD_COLUMN_CLASS}
       >
         {column.tasks.map((task) => (
           <TaskCard
@@ -448,11 +477,21 @@ export default function DiscoveryBoard() {
       ) : isMobile === null ? (
         <LoadingState />
       ) : (
-        <div className={`${BOARD_ROW_CLASS} min-h-0 flex-1`}>
-          {DISCOVERY_STAGES.filter((stage) => stage.id !== 'rnd').map((stage) =>
-            renderColumn(stage),
-          )}
-        </div>
+        <>
+          <MobileStageChips
+            className="lg:hidden"
+            stages={visibleStages.map((stage) => ({
+              id: stage.id,
+              name: t(stage.label),
+              count: columns[stage.id]?.total ?? columns[stage.id]?.tasks.length ?? 0,
+            }))}
+            activeIndex={activeStageIdx}
+            onSelect={selectStage}
+          />
+          <div ref={rowRef} onScroll={onRowScroll} className={`${BOARD_ROW_CLASS} min-h-0 flex-1`}>
+            {visibleStages.map((stage) => renderColumn(stage))}
+          </div>
+        </>
       )}
 
       <LazyTaskModal

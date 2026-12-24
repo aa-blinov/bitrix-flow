@@ -546,6 +546,19 @@ html[data-locale-pending] body {
     border-radius: 999px;
   }
 
+  /* Активная пилюля переключателя — насыщенные чернила и текст поверхности:
+     полупрозрачная заливка 12% на тёмной дорожке почти не читалась, а статус задачи
+     выглядел таким же, как неактивные. ink/canvas проходят AA во всех палитрах. */
+  [data-slot='segmented'] button[aria-pressed='true'] {
+    color: var(--ui-bg) !important;
+  }
+
+  [data-slot='segmented'] button[aria-pressed='true'] > span[aria-hidden='true'] {
+    border-radius: 999px !important;
+    background-color: var(--ui-ink) !important;
+    box-shadow: none !important;
+  }
+
   /* Кнопки текстовых свойств в карточке задачи выглядят так же, как селекты рядом:
      единые контролы с рамкой вместо голого текста рядом с полями. */
   [id^='task-details-'] .task-prop-btn {

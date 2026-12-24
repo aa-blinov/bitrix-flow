@@ -12,6 +12,7 @@ import BoardHeader, {
   BOARD_ROW_CLASS,
   BoardColumn,
   BoardSwitch,
+  MobileStageChips,
 } from '@/components/BoardHeader';
 import LoadingState from '@/components/LoadingState';
 import { Filter } from 'lucide-react';
@@ -418,6 +419,37 @@ export default function RndBoard() {
     (value) => value !== 'all',
   ).length;
 
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [activeStageIdx, setActiveStageIdx] = useState(0);
+  const stateCount = (state: RndState) =>
+    state === 'done'
+      ? showArchive
+        ? doneAll.length
+        : doneActive.length
+      : grouped.get(state)?.length || 0;
+  const selectStage = (index: number) => {
+    setActiveStageIdx(index);
+    const row = rowRef.current;
+    const column = row?.children[index] as HTMLElement | undefined;
+    if (row && column)
+      row.scrollTo({ left: Math.max(0, column.offsetLeft - 16), behavior: 'smooth' });
+  };
+  const onRowScroll = () => {
+    const row = rowRef.current;
+    if (!row) return;
+    let best = 0;
+    let bestDistance = Infinity;
+    for (let i = 0; i < row.children.length; i += 1) {
+      const child = row.children[i] as HTMLElement;
+      const distance = Math.abs(child.offsetLeft - 16 - row.scrollLeft);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = i;
+      }
+    }
+    setActiveStageIdx(best);
+  };
+
   return (
     <div className="flex min-h-[calc(100dvh-var(--page-header-h,0px)-2rem)] flex-col bg-canvas">
       <BoardHeader
@@ -507,62 +539,69 @@ export default function RndBoard() {
           description={t('Создайте первую или переведите инициативу в R&D.')}
         />
       ) : (
-        <div className={`${BOARD_ROW_CLASS} min-h-0 flex-1`}>
-          {STATES.map((state) => {
-            const count =
-              state === 'done'
-                ? showArchive
-                  ? doneAll.length
-                  : doneActive.length
-                : grouped.get(state)?.length || 0;
-            return (
-              <BoardColumn
-                key={state}
-                aria-label={t(STATE_LABELS[state])}
-                {...dropProps(state)}
-                dragOver={over === state}
-                title={t(STATE_LABELS[state])}
-                count={count}
-                className={`h-full ${BOARD_COLUMN_CLASS}`}
-              >
-                {state === 'done' ? (
-                  <>
-                    {doneActive.length > 0
-                      ? renderDoneGroups(doneActive)
-                      : doneAll.length === 0 && (
-                          <p className="text-xs text-ink-soft">
-                            {t('Завершённых исследований нет')}
-                          </p>
-                        )}
-                    {doneArchive.length > 0 && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="quiet"
-                          onClick={() => setShowArchive((current) => !current)}
-                        >
-                          {showArchive
-                            ? t('Скрыть архив ({0})', doneArchive.length)
-                            : t('Показать архив ({0})', doneArchive.length)}
-                        </Button>
-                        {showArchive && (
-                          <>
-                            <p className="pt-1 text-whisper font-bold uppercase tracking-widest text-ink-faint">
-                              {t('Архив старше 30 дней')}
+        <>
+          <MobileStageChips
+            className="lg:hidden"
+            stages={STATES.map((state) => ({
+              id: state,
+              name: t(STATE_LABELS[state]),
+              count: stateCount(state),
+            }))}
+            activeIndex={activeStageIdx}
+            onSelect={selectStage}
+          />
+          <div ref={rowRef} onScroll={onRowScroll} className={`${BOARD_ROW_CLASS} min-h-0 flex-1`}>
+            {STATES.map((state) => {
+              const count = stateCount(state);
+              return (
+                <BoardColumn
+                  key={state}
+                  aria-label={t(STATE_LABELS[state])}
+                  {...dropProps(state)}
+                  dragOver={over === state}
+                  title={t(STATE_LABELS[state])}
+                  count={count}
+                  className={BOARD_COLUMN_CLASS}
+                >
+                  {state === 'done' ? (
+                    <>
+                      {doneActive.length > 0
+                        ? renderDoneGroups(doneActive)
+                        : doneAll.length === 0 && (
+                            <p className="text-xs text-ink-soft">
+                              {t('Завершённых исследований нет')}
                             </p>
-                            {renderDoneGroups(doneArchive)}
-                          </>
-                        )}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  (grouped.get(state) || []).map(renderCard)
-                )}
-              </BoardColumn>
-            );
-          })}
-        </div>
+                          )}
+                      {doneArchive.length > 0 && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            onClick={() => setShowArchive((current) => !current)}
+                          >
+                            {showArchive
+                              ? t('Скрыть архив ({0})', doneArchive.length)
+                              : t('Показать архив ({0})', doneArchive.length)}
+                          </Button>
+                          {showArchive && (
+                            <>
+                              <p className="pt-1 text-whisper font-bold uppercase tracking-widest text-ink-faint">
+                                {t('Архив старше 30 дней')}
+                              </p>
+                              {renderDoneGroups(doneArchive)}
+                            </>
+                          )}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    (grouped.get(state) || []).map(renderCard)
+                  )}
+                </BoardColumn>
+              );
+            })}
+          </div>
+        </>
       )}
       <LazyTaskModal
         task={selectedTask}

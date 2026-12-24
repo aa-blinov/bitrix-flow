@@ -92,9 +92,17 @@ export function GET(req: NextRequest) {
       false,
       true,
     ).catch(() => null);
+    // В бою call идёт через bx24OAuth и отдаёт уже развёрнутый data.result — словарь
+    // { s31: ... } без внешнего result. В mock-режиме createPersonCall отдаёт mockHandle
+    // целиком ({ result: { s31: ... } }). Читаем обе формы: иначе первая страница
+    // терялась, rawCount оставался 0, и догрузка со start=50 никогда не стартовала.
+    const batchMap =
+      first?.result && typeof first.result === 'object' && !Array.isArray(first.result)
+        ? first.result
+        : first;
     const result = await Promise.all(
       stages.map(async ({ id, title, color }) => {
-        const head = first?.result?.[`s${id}`];
+        const head = batchMap?.[`s${id}`];
         const firstPage = visiblePlanTasks(head);
         const tasks: any[] = [...firstPage.tasks];
         let rawCount = firstPage.all.length;

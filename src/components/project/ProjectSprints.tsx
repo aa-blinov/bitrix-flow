@@ -3145,22 +3145,27 @@ export default function ProjectSprints({
                           : 'border-line bg-surface'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                       <h2 className="text-lg font-bold text-ink">{shown.name}</h2>
-                      <Badge tone={shown.status === 'active' ? 'accent' : 'neutral'}>
+                      <Badge
+                        tone={shown.status === 'active' ? 'accent' : 'neutral'}
+                        className="rounded-full border border-line bg-surface-2 px-2 py-0.5"
+                      >
                         {shown.status === 'active' ? statusLabel().active : statusLabel().planned}
                       </Badge>
-                      <span className="text-xs text-ink-soft">{range(shown)}</span>
-                      {shown.ownerName && (
-                        <span className="text-xs text-ink-soft">
-                          {t('Ответственный: {0}', shown.ownerName)}
-                        </span>
-                      )}
-                      {!canManage && (
-                        <span className="text-xs text-ink-faint">
-                          {t('Управлять неделей может только администратор')}
-                        </span>
-                      )}
+                      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="text-xs text-ink-soft">{range(shown)}</span>
+                        {shown.ownerName && (
+                          <span className="text-xs text-ink-soft">
+                            {t('Ответственный: {0}', shown.ownerName)}
+                          </span>
+                        )}
+                        {!canManage && (
+                          <span className="text-xs text-ink-faint">
+                            {t('Управлять неделей может только администратор')}
+                          </span>
+                        )}
+                      </div>
                       {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
                       <div className="flex w-full flex-nowrap gap-2 overflow-x-auto [&>*]:shrink-0 sm:ml-auto sm:w-auto sm:flex-wrap">
                         <Button size="sm" variant="secondary" disabled={busy} onClick={openAdd}>
