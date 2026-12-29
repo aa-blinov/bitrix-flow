@@ -180,7 +180,7 @@ export default function CommandPalette({
     ...recent.map((task) => ({
       id: `task:${task.id}`,
       label: task.title,
-      hint: [task.groupName, task.responsibleName].filter(Boolean).join(' · '),
+      hint: [task.groupName, task.responsibleName].filter(Boolean).join(' - '),
       icon: <CheckSquare2 size={16} strokeWidth={1.7} />,
       run: () => {
         rememberRecent(task);

@@ -397,11 +397,11 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
     return (
       <p className="text-xs text-ink-soft">
         {t('Задачи: {0} из {1}', done, tasks)}
-        {' · '}
+        {' - '}
         {t('Часы: {0} из {1} ч', doneHours, plannedHours)}
-        {' · '}
+        {' - '}
         {t('Осталось: {0} ч', round(Math.max(0, plannedHours - doneHours)))}
-        {' · '}
+        {' - '}
         {t('Темп: {0}', pace && tasks >= 2 ? text[pace.state] : t('Мало данных'))}
       </p>
     );
@@ -471,10 +471,10 @@ function PlanLine({ sprint, backlog }: { sprint: Sprint; backlog: SprintStats })
         : over
           ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
           : t('План {0} из {1} ч, свободно {2} ч', planned, capacity, capacity - planned)}
-      {sprint.stats.unsized > 0 ? ` · ${t('в неделе {0} без размера', sprint.stats.unsized)}` : ''}
-      {backlog.plannedHours > 0 ? ` · ${t('бэклог {0} ч', backlog.plannedHours)}` : ''}
+      {sprint.stats.unsized > 0 ? ` - ${t('в неделе {0} без размера', sprint.stats.unsized)}` : ''}
+      {backlog.plannedHours > 0 ? ` - ${t('бэклог {0} ч', backlog.plannedHours)}` : ''}
       {backlog.unsized > 0
-        ? ` · ${t('задач без размера: {0}, часы неполные', backlog.unsized)}`
+        ? ` - ${t('задач без размера: {0}, часы неполные', backlog.unsized)}`
         : ''}
     </p>
   );
@@ -583,7 +583,7 @@ function SprintMix({ sprint }: { sprint: Sprint }) {
         role="status"
         className={`text-xs ${mix.issues.length ? 'text-warning-text' : 'text-success-text'}`}
       >
-        {messages.length ? messages.join(' · ') : t('Распределение соответствует 70/30')}
+        {messages.length ? messages.join(' - ') : t('Распределение соответствует 70/30')}
       </p>
     </section>
   );
@@ -707,12 +707,14 @@ function SprintHistoryCard({
           className="h-4 w-4 shrink-0 text-ink-faint transition-transform group-open:rotate-180"
           aria-hidden="true"
         />
-        <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{sprint.name}</span>
-        <Badge tone="success" dot>
-          {statusLabel().completed}
-        </Badge>
-        {range(sprint) && <span className="text-xs text-ink-soft">{range(sprint)}</span>}
-        <span className="text-xs tabular-nums text-ink-faint">{taskLabel}</span>
+        <span className="min-w-0 flex-1 font-bold text-ink truncate text-sm">{sprint.name}</span>
+        <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 pl-6 sm:w-auto sm:pl-0">
+          <Badge tone="success" dot>
+            {statusLabel().completed}
+          </Badge>
+          {range(sprint) && <span className="text-xs text-ink-soft">{range(sprint)}</span>}
+          <span className="text-xs tabular-nums text-ink-faint">{taskLabel}</span>
+        </div>
       </summary>
       <div className="mt-3 space-y-3 border-t border-line pt-3">
         <div className="grid gap-2 sm:grid-cols-2">
@@ -793,7 +795,7 @@ function SprintHistoryCard({
                   </span>
                   {task.size ? (
                     <Chip size="sm" className="w-20 shrink-0 justify-center">
-                      {task.size === 'XL' ? 'XL' : `${task.size} · ${hours(task.sizeHours)}`}
+                      {task.size === 'XL' ? 'XL' : `${task.size} - ${hours(task.sizeHours)}`}
                     </Chip>
                   ) : (
                     // Фиксированные колонки размера и исполнителя: с автошириной
@@ -3062,25 +3064,33 @@ export default function ProjectSprints({
                             <button
                               type="button"
                               onClick={() => open(task.id)}
-                              className="flex w-full items-center gap-2 rounded-ui px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+                              className="flex w-full flex-col gap-0.5 rounded-ui px-2 py-2 text-left text-sm hover:bg-surface-2 sm:flex-row sm:items-center sm:gap-2 sm:py-1.5"
                             >
                               <span className="min-w-0 flex-1 truncate text-ink">
                                 {taskTitle(task)}
                               </span>
-                              {task.size ? (
-                                <span className="w-20 shrink-0 text-center text-xs text-ink-faint">
-                                  {task.size} · {hours(task.sizeHours)}
-                                </span>
-                              ) : (
-                                <span className="w-20 shrink-0" aria-hidden="true" />
-                              )}
-                              {task.responsibleName ? (
-                                <span className="w-44 shrink-0 truncate text-xs text-ink-faint">
-                                  {task.responsibleName}
-                                </span>
-                              ) : (
-                                <span className="w-44 shrink-0" aria-hidden="true" />
-                              )}
+                              <span className="flex min-w-0 items-center gap-3 text-xs text-ink-faint sm:contents">
+                                {task.size ? (
+                                  <span className="shrink-0 sm:w-20 sm:text-center">
+                                    {task.size} - {hours(task.sizeHours)}
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="hidden sm:block sm:w-20 sm:shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {task.responsibleName ? (
+                                  <span className="min-w-0 truncate sm:w-44 sm:shrink-0">
+                                    {task.responsibleName}
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="hidden sm:block sm:w-44 sm:shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </span>
                             </button>
                           </li>
                         ))}
@@ -3104,7 +3114,7 @@ export default function ProjectSprints({
                   <Tabs
                     items={liveSprints.map((sprint) => ({
                       id: sprint.id,
-                      label: `${sprint.name}${sprint.status === 'active' ? ` · ${t('Идёт')}` : ''} · ${t(
+                      label: `${sprint.name}${sprint.status === 'active' ? ` - ${t('Идёт')}` : ''} - ${t(
                         '{0} задач, {1} ч',
                         sprint.stats.tasks,
                         sprint.stats.plannedHours,
@@ -3166,8 +3176,8 @@ export default function ProjectSprints({
                           </span>
                         )}
                       </div>
-                      {/* На телефоне действия недели идут одной прокручиваемой строкой, а не двумя. */}
-                      <div className="flex w-full flex-nowrap gap-2 overflow-x-auto [&>*]:shrink-0 sm:ml-auto sm:w-auto sm:flex-wrap">
+                      {/* На телефоне действия недели сеткой 2 колонки во всю ширину без обрезки. */}
+                      <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
                         <Button size="sm" variant="secondary" disabled={busy} onClick={openAdd}>
                           <span className="sm:hidden">{t('Добавить')}</span>
                           <span className="hidden sm:inline">{t('Добавить задачу')}</span>
@@ -3217,7 +3227,7 @@ export default function ProjectSprints({
                             <Button
                               size="sm"
                               variant="secondary"
-                              className="max-sm:order-first"
+                              className="max-sm:order-first max-sm:col-span-2"
                               disabled={busy || !canManage}
                               title={
                                 !canManage
@@ -3283,7 +3293,7 @@ export default function ProjectSprints({
                         onClick={() => openEdit(shown)}
                         className="min-h-8 self-start text-left text-sm text-ink-soft underline decoration-dotted underline-offset-4 hover:text-ink"
                       >
-                        {t('Цель не задана · Задать')}
+                        {t('Цель не задана - Задать')}
                       </button>
                     ) : (
                       <p className="text-sm text-ink-soft">{t('Цель не задана')}</p>
@@ -3367,7 +3377,7 @@ export default function ProjectSprints({
                                           : 'border-line bg-surface text-ink-soft'
                                       }`}
                                     >
-                                      {column.label} · {count}
+                                      {column.label} - {count}
                                     </button>
                                   );
                                 })}
@@ -3491,10 +3501,10 @@ export default function ProjectSprints({
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-3">
-                      <div className="min-w-0 flex-1">
+                      <div className="w-full min-w-0 sm:w-auto sm:flex-1">
                         <h2 className="text-base font-bold text-ink">{shown.name}</h2>
                         <p className="text-xs text-ink-soft">
-                          {range(shown)} ·{' '}
+                          {range(shown)} -{' '}
                           {t(
                             '{0} из {1} ч',
                             shown.stats.plannedHours,
@@ -3505,7 +3515,7 @@ export default function ProjectSprints({
                       </div>
                       <SelectField
                         size="sm"
-                        className="w-56 max-w-full"
+                        className="w-full max-w-full sm:w-56"
                         aria-label={t('Неделя для бэклога')}
                         value={shown.id}
                         options={liveSprints.map((sprint) => ({
@@ -3581,6 +3591,7 @@ export default function ProjectSprints({
                       <Button
                         size="sm"
                         variant="text"
+                        className="max-sm:ml-auto"
                         onClick={() =>
                           setSelected((current) => {
                             const next = new Set(current);
@@ -3597,17 +3608,17 @@ export default function ProjectSprints({
                           : t('Выбрать на странице ({0})', visibleBacklogTasks.length)}
                       </Button>
                     )}
-                    <span className="text-xs text-ink-soft">
+                    <span className="text-xs text-ink-soft max-sm:basis-full">
                       {t('Задач: {0}', backlogStats.tasks)}
                       {backlogStats.unsized > 0 && (
                         <span className="text-warning-text">
-                          {' · '}
+                          {' - '}
                           {t('{0} без размера', backlogStats.unsized)}
                         </span>
                       )}
                       {backlogStats.plannedHours > 0 && (
                         <>
-                          {' · '}
+                          {' - '}
                           {t(
                             '{0} ч у {1} задач',
                             backlogStats.plannedHours,
@@ -3740,7 +3751,7 @@ export default function ProjectSprints({
                           <Fragment key={group.key || 'all'}>
                             {groupBy !== 'none' && (
                               <h3 className="pt-2 text-sm font-medium text-ink">
-                                {group.label} · {group.tasks.length}
+                                {group.label} - {group.tasks.length}
                               </h3>
                             )}
                             {group.tasks.map((task) => taskCard(task, 'backlog'))}
@@ -3830,7 +3841,7 @@ export default function ProjectSprints({
                                       colSpan={8}
                                       className="border-b border-line py-1 pl-6 pr-2 text-sm font-medium text-ink"
                                     >
-                                      {group.label} · {group.tasks.length}
+                                      {group.label} - {group.tasks.length}
                                     </td>
                                   </tr>
                                 )}
@@ -3849,6 +3860,7 @@ export default function ProjectSprints({
                   {(board?.backlogPartial || listedBacklog.length > visibleBacklogTasks.length) && (
                     <Button
                       variant="secondary"
+                      className="max-sm:w-full"
                       onClick={() => {
                         ensureFullBacklog();
                         setBacklogLimit((limit) => limit + BACKLOG_PAGE);
@@ -3997,7 +4009,7 @@ export default function ProjectSprints({
             <Button
               size="sm"
               variant="secondary"
-              className="-mt-2 self-start"
+              className="-mt-2 self-start max-sm:w-full"
               icon={<Copy size={14} strokeWidth={1.7} />}
               onClick={() => {
                 setGoal(previousSprint.goal);
@@ -4074,7 +4086,7 @@ export default function ProjectSprints({
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="min-w-0 flex-1 truncate">{task.title}</span>
                       <span className="shrink-0 text-whisper text-ink-soft">
-                        {task.size ? `${task.size} · ${hours(task.sizeHours)}` : t('без размера')} ·{' '}
+                        {task.size ? `${task.size} - ${hours(task.sizeHours)}` : t('без размера')} -{' '}
                         {task.responsibleName || t('Не назначен')}
                       </span>
                     </span>
@@ -4150,13 +4162,13 @@ export default function ProjectSprints({
                   {t('Задач: {0} из {1}', completing.stats.done, completing.stats.tasks)}
                 </span>
                 <span aria-hidden className="text-ink-faint">
-                  ·
+                  -
                 </span>
                 <span className="whitespace-nowrap">
                   {t('план {0} ч', completing.stats.plannedHours)}
                 </span>
                 <span aria-hidden className="text-ink-faint">
-                  ·
+                  -
                 </span>
                 <span className="whitespace-nowrap">
                   {t('сделано {0} ч', completing.stats.doneHours)}

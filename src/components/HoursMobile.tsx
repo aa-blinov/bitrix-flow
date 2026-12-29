@@ -75,7 +75,7 @@ export function PivotCards({
           {t('План')} {fmt(row.plan)}
           {row.variance !== undefined ? (
             <>
-              {' · '}
+              {' - '}
               {t('Отклонение')}{' '}
               <span className={row.variance > 0 ? 'text-danger-text' : ''}>
                 {signed(row.variance, fmt)}
@@ -258,7 +258,7 @@ export function DetailTree({
                         </span>
                       )}
                       <span className="block text-xs text-ink-faint">
-                        {leafFields.map((field) => row.fields[field]).join(' · ')}
+                        {leafFields.map((field) => row.fields[field]).join(' - ')}
                       </span>
                     </span>
                     <span className="shrink-0 tabular-nums">{fmt(row.hours)}</span>

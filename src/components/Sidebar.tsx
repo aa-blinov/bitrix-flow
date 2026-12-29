@@ -34,6 +34,7 @@ import { SelectField } from '@/components/monos/SelectField';
 import { Separator } from '@/components/monos/Separator';
 import { TextArea } from '@/components/monos/TextArea';
 import { TextField } from '@/components/monos/TextField';
+import { BrandMark } from '@/components/BrandMark';
 import Notifications from '@/components/Notifications';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import ThemeSwitcher from '@/components/ThemeSwitcher';
@@ -229,7 +230,7 @@ export default function Sidebar({
         // иначе нижняя линия сайдбара не совпадает с линией шапки страницы.
         style={{ height: 'var(--page-header-h, 4rem)' }}
         className={cn(
-          'flex shrink-0 items-center border-b border-line',
+          'flex shrink-0 items-center border-b border-line max-lg:min-h-14',
           compact ? 'justify-center gap-1 px-1' : 'justify-between gap-2 px-4',
         )}
       >
@@ -240,17 +241,18 @@ export default function Sidebar({
             onClick={closeMobile}
             aria-label="BitrixFlow"
             title="BitrixFlow"
-            className="flex size-9 shrink-0 items-center justify-center rounded-ui bg-ink text-sm font-bold text-canvas transition-colors duration-fast hover:bg-ink-soft"
+            className="flex size-9 shrink-0 items-center justify-center rounded-ui transition-opacity duration-fast hover:opacity-85"
           >
-            B
+            <BrandMark className="size-9" />
           </Link>
         ) : (
           <Link
             href="/"
             onClick={closeMobile}
-            className="rounded-ui text-lg font-bold tracking-tight text-ink transition-colors duration-fast hover:text-ink-soft"
+            className="flex items-center gap-2.5 rounded-ui text-lg font-bold tracking-tight text-ink transition-colors duration-fast hover:text-ink-soft"
           >
-            BitrixFlow
+            <BrandMark className="size-7" />
+            <span>BitrixFlow</span>
           </Link>
         )}
         {onToggleRail && (
@@ -417,7 +419,7 @@ export default function Sidebar({
           выходом. Четыре строки настроек раньше занимали место, которого не хватало проектам. */}
       {/* relative здесь, а у панелей static: обе открываются от края всего подвала, то есть
           сразу справа от меню, а не поверх списка проектов. */}
-      <div className={cn('relative border-t border-line', compact ? 'p-1.5' : 'p-2')}>
+      <div className={cn('relative shrink-0 border-t border-line', compact ? 'p-1.5' : 'p-2')}>
         <div className={cn('flex items-center gap-1', compact && 'flex-col')}>
           <Popover
             placement={wide ? 'right' : 'top'}

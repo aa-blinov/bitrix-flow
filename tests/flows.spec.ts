@@ -2495,7 +2495,7 @@ test('мессенджер: звук уведомлений выбирается
 });
 test('мессенджер: у файлов видны имена, голосовое подписано и ускоряется', async ({ page }) => {
   const chat = await openDmitry(page);
-  await expect(chat.getByText('фото.jpg · 5 КБ')).toBeVisible();
+  await expect(chat.getByText('фото.jpg - 5 КБ')).toBeVisible();
   await expect(chat.getByText('Голосовое сообщение', { exact: true })).toBeVisible();
   // Свой плеер вместо нативного: кнопка и перемотка в палитре приложения.
   await expect(chat.getByRole('button', { name: 'Воспроизвести' }).first()).toBeVisible();
@@ -4299,7 +4299,7 @@ test('спринты: большой бэклог показывает зада�
   await expect(cards).toHaveCount(56);
 
   await choose(page, page.getByRole('combobox', { name: 'Группировка бэклога' }), 'project');
-  await expect(region.getByText('Разработка API v2 · 55')).toBeVisible();
+  await expect(region.getByText('Разработка API v2 - 55')).toBeVisible();
   await choose(page, page.getByRole('combobox', { name: 'Группировка бэклога' }), 'none');
   await pickFilter(page, 'Проект', 'Маркетинг Q4');
   await expect(cards).toHaveCount(1);
@@ -5498,7 +5498,7 @@ test('спринты: в истории размер и исполнитель �
     .evaluateAll((buttons) =>
       buttons.map((button) => {
         const spans = [...button.querySelectorAll('span')];
-        const chip = spans.find((span) => /^(XXS|XS|S|M|L|XL) · /.test(span.textContent || ''));
+        const chip = spans.find((span) => /^(XXS|XS|S|M|L|XL) - /.test(span.textContent || ''));
         const name = spans.find((span) =>
           /(Анатолий Бобровский|Максим Мясищев)/.test(span.textContent || ''),
         );

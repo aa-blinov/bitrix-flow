@@ -26,7 +26,7 @@ export default function RoadmapPage() {
         { value: 'none', label: t('Без клиента') },
         ...clients.map((value) => ({ value, label: value })),
       ]}
-      className="w-56"
+      className="w-full sm:w-56"
     />
   );
 

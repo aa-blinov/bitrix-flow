@@ -175,9 +175,12 @@ export function Drawer({
             'ui-drawer absolute',
             // Нижняя шторка: на телефоне меню тянется к большому пальцу, а не к краю экрана.
             side === 'bottom'
-              ? 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border border-b-0 max-sm:rounded-t-[28px]'
-              : cn('inset-y-0 max-w-md', side === 'left' ? 'start-0 border-e' : 'end-0 border-s'),
-            'w-full overflow-y-auto border-line bg-canvas text-ink shadow-overlay outline-none',
+              ? 'inset-x-0 bottom-0 flex max-h-[85dvh] flex-col overflow-hidden rounded-t-2xl border border-b-0 max-sm:rounded-t-[28px]'
+              : cn(
+                  'inset-y-0 max-w-md overflow-y-auto',
+                  side === 'left' ? 'start-0 border-e' : 'end-0 border-s',
+                ),
+            'w-full border-line bg-canvas text-ink shadow-overlay outline-none',
             PAD.dialog,
             className,
           )}
@@ -240,7 +243,9 @@ export function Drawer({
             </p>
           ) : null}
 
-          <div className={side === 'bottom' ? 'h-[calc(100%-2rem)]' : 'mt-4'}>{children}</div>
+          <div className={side === 'bottom' ? 'min-h-0 flex-1 overflow-y-auto' : 'mt-4'}>
+            {children}
+          </div>
         </section>
       </div>
     </>

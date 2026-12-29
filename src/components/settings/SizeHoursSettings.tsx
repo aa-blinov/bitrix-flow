@@ -125,6 +125,7 @@ export default function SizeHoursSettings({ onReady }: { onReady: () => void }) 
               {t('XL не имеет часов: это пометка «разбейте», в спринт такая задача не попадает.')}
             </p>
             <Button
+              className="max-sm:w-full"
               disabled={busy || JSON.stringify(hours) === JSON.stringify(saved)}
               onClick={() => void save()}
             >

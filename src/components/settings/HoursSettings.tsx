@@ -236,7 +236,7 @@ export default function HoursSettings({ onReady }: { onReady: () => void }) {
               />
             </div>
 
-            <Button disabled={busy || !valid} onClick={() => void save()}>
+            <Button className="max-sm:w-full" disabled={busy || !valid} onClick={() => void save()}>
               {t('Сохранить')}
             </Button>
           </Card>

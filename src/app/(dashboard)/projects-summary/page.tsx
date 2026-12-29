@@ -439,7 +439,7 @@ export default function ProjectsSummaryPage() {
             <Button
               variant="quiet"
               size="sm"
-              className={toolbarControl}
+              className={`${toolbarControl} max-sm:ml-auto`}
               disabled={!fromDate && !toDate}
               onClick={() => {
                 setFromDate('');
@@ -468,7 +468,7 @@ export default function ProjectsSummaryPage() {
                 <Button
                   variant="quiet"
                   size="sm"
-                  className="sm:ml-auto"
+                  className="ml-auto"
                   aria-pressed={showEmpty}
                   onClick={() => setShowEmpty((value) => !value)}
                 >

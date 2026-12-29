@@ -483,7 +483,7 @@ export default function TeamWorkload() {
                 {t('План по срокам и списания времени')}
                 {timeUpdatedAt ? (
                   <>
-                    {' · '}
+                    {' - '}
                     <DataTimestamp at={timeUpdatedAt} />
                   </>
                 ) : null}
@@ -496,7 +496,7 @@ export default function TeamWorkload() {
                 options={projectOptions}
                 variant="boxed"
                 size="sm"
-                className={`${toolbarSelect} w-52 shrink-0 [&_button]:h-full`}
+                className={`${toolbarSelect} min-w-0 flex-1 sm:w-52 sm:flex-none [&_button]:h-full`}
                 aria-label={t('Проект')}
               />
               <RefreshButton
@@ -505,9 +505,9 @@ export default function TeamWorkload() {
                 doneText={t('Обновление запущено')}
                 busy={timeRefreshing}
                 onRefresh={refreshActualTime}
-                className={toolbarControl}
+                className={`${toolbarControl} shrink-0`}
               />
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                 <IconButton
                   label={t('Предыдущая неделя')}
                   variant="outline"
@@ -519,7 +519,7 @@ export default function TeamWorkload() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  className={toolbarControl}
+                  className={`${toolbarControl} max-sm:flex-1`}
                   onClick={() => setWeekStart(startOfWeek(new Date()))}
                 >
                   {t('Сегодня')}
@@ -610,7 +610,7 @@ export default function TeamWorkload() {
                           {/* На телефоне колонка 150px: строка в одну линию вылезала поверх
                               ячейки понедельника, поэтому там она переносится. */}
                           <span className="block text-xs text-ink-faint tabular-nums sm:whitespace-nowrap">
-                            {t('План')} {formatHours(memberPlannedHours)} {t('· факт')}{' '}
+                            {t('План')} {formatHours(memberPlannedHours)} {t('- факт')}{' '}
                             {formatHours(memberActualHours)}
                           </span>
                         </div>

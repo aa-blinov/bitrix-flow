@@ -51,7 +51,7 @@ export default function SprintTaskFields({ task }: { task: BxTask }) {
   const options = useMemo(() => {
     const open = sprints.filter((sprint) => sprint.status !== 'completed');
     const label = (sprint: SprintOption) =>
-      sprint.status === 'active' ? `${sprint.name} · ${t('Идёт')}` : sprint.name;
+      sprint.status === 'active' ? `${sprint.name} - ${t('Идёт')}` : sprint.name;
     // Завершённую или ещё не загруженную неделю держим в списке, чтобы селект не врал.
     const extra =
       current && !open.some((sprint) => sprint.id === current)

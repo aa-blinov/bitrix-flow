@@ -186,10 +186,11 @@ export default function TemplatesPage() {
                     )}
                   </p>
                 </div>
-                <div className="mt-auto flex flex-wrap gap-1 pt-1">
+                <div className="mt-auto flex flex-wrap items-center justify-end gap-1.5 pt-1">
                   <Button
                     size="sm"
                     variant="secondary"
+                    className="max-sm:w-full"
                     disabled={busy === template.id}
                     onClick={() => void createTask(template)}
                   >

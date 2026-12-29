@@ -14,6 +14,7 @@ import { t } from '@/lib/i18n';
 export default function BoardHeader({
   leading,
   leadingFullRowOnMobile = false,
+  actionsFullRowOnMobile = false,
   search,
   filters,
   actions,
@@ -26,6 +27,8 @@ export default function BoardHeader({
   leading?: ReactNode;
   /** Ведущий ряд занимает всю ширину на телефоне (переключатель разделов). */
   leadingFullRowOnMobile?: boolean;
+  /** Правый ряд действий занимает всю ширину на телефоне (переключатель масштаба). */
+  actionsFullRowOnMobile?: boolean;
   search?: ReactNode;
   filters?: ReactNode;
   actions?: ReactNode;
@@ -72,7 +75,12 @@ export default function BoardHeader({
                 </div>
               )}
               {actions && (
-                <div className="ml-auto flex min-w-0 shrink-0 flex-nowrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5">
+                <div
+                  className={cn(
+                    'ml-auto flex min-w-0 shrink-0 flex-nowrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5',
+                    actionsFullRowOnMobile && 'max-sm:w-full max-sm:basis-full',
+                  )}
+                >
                   {actions}
                 </div>
               )}
@@ -133,7 +141,7 @@ export function MobileStageChips({
               active ? 'border-ink bg-ink text-canvas' : 'border-line bg-surface text-ink-soft',
             )}
           >
-            {stage.count !== undefined ? `${stage.name} · ${stage.count}` : stage.name}
+            {stage.count !== undefined ? `${stage.name} - ${stage.count}` : stage.name}
           </button>
         );
       })}
@@ -150,7 +158,7 @@ export function BoardSwitch({
   return (
     <nav
       aria-label={t('Разделы')}
-      className="inline-flex max-w-full items-center overflow-x-auto rounded-ui border border-line bg-surface p-0.5"
+      className="inline-flex max-w-full items-center overflow-x-auto rounded-ui border border-line bg-surface p-0.5 max-sm:flex max-sm:w-full"
     >
       {items.map((item) => (
         <Link
@@ -158,7 +166,7 @@ export function BoardSwitch({
           href={item.href}
           aria-current={item.active ? 'page' : undefined}
           className={cn(
-            'inline-flex min-h-11 items-center whitespace-nowrap rounded-ui px-3 text-xs uppercase tracking-widest transition-colors duration-fast sm:min-h-7 touch:min-h-11',
+            'inline-flex min-h-11 items-center whitespace-nowrap rounded-ui px-3 text-xs uppercase tracking-widest transition-colors duration-fast max-sm:flex-1 max-sm:justify-center sm:min-h-7 touch:min-h-11',
             item.active
               ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_45%,transparent)]'
               : 'text-ink-soft hover:text-ink',

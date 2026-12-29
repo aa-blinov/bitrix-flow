@@ -140,13 +140,13 @@ export default function AccountsPage() {
                       {account.bitrixUserId
                         ? t('Битрикс: #{0}', account.bitrixUserId)
                         : t('Битрикс не подключён')}
-                      {' · '}
+                      {' - '}
                       {account.lastLoginAt
                         ? t('Вход: {0}', WHEN.format(new Date(account.lastLoginAt)))
                         : t('Ещё не входил')}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
                     <Button
                       size="sm"
                       variant="secondary"

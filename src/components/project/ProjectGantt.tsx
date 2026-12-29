@@ -167,6 +167,8 @@ export default function ProjectGantt({
     <div>
       <BoardHeader
         leading={toolbar}
+        leadingFullRowOnMobile
+        actionsFullRowOnMobile
         loading={!tasks && !failed}
         actions={
           <>
@@ -174,7 +176,7 @@ export default function ProjectGantt({
               <div
                 role="group"
                 aria-label={t('Масштаб шкалы')}
-                className="flex items-center gap-0.5 rounded-ui border border-line-control bg-surface p-0.5"
+                className="flex items-center gap-0.5 rounded-ui border border-line-control bg-surface p-0.5 max-sm:w-full"
               >
                 {(
                   [
@@ -188,7 +190,7 @@ export default function ProjectGantt({
                     type="button"
                     aria-pressed={scale === value}
                     onClick={() => setScale(value)}
-                    className={`rounded-[calc(var(--ui-radius)-2px)] px-2 py-1 text-xs max-sm:min-h-11 max-sm:px-3 ${
+                    className={`rounded-[calc(var(--ui-radius)-2px)] px-2 py-1 text-xs max-sm:min-h-11 max-sm:flex-1 max-sm:px-3 ${
                       scale === value
                         ? 'bg-[color-mix(in_srgb,var(--ui-accent)_12%,transparent)] font-bold text-ink shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-accent)_45%,transparent)]'
                         : 'text-ink-soft hover:bg-surface hover:text-ink'
@@ -265,7 +267,7 @@ export default function ProjectGantt({
                     {projectId === 'all' && task.projectName ? (
                       <>
                         {/* На телефоне колонка названий узкая: префикс проекта съедал всё место, оставляя обрезанное имя проекта вместо названия задачи. */}
-                        <span className="max-sm:hidden">{task.projectName} · </span>
+                        <span className="max-sm:hidden">{task.projectName} - </span>
                         {task.title}
                       </>
                     ) : (

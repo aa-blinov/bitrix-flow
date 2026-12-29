@@ -612,14 +612,13 @@ export default function ProjectPage() {
                 <span className="truncate">{currentProject.name}</span>
                 {currentProject.isArchived && <Badge tone="neutral">{t('Архив')}</Badge>}
               </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft max-sm:mt-1 max-sm:text-xs">
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft max-sm:mt-1 max-sm:gap-y-0 max-sm:text-xs">
                 {!isNoProject && (
                   <Button
                     variant="quiet"
                     size="sm"
                     onClick={() => setMembersOpen(true)}
-                    // Область касания 44px без роста строки: поля добираются отрицательным отступом.
-                    className="h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs"
+                    className="h-auto min-h-0 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs"
                     icon={<Users size={14} strokeWidth={1.7} />}
                   >
                     {currentProject.membersCount || 0}{' '}
@@ -637,7 +636,7 @@ export default function ProjectPage() {
                     onClick={openSettings}
                     title={t('Сроки проекта')}
                     className={cn(
-                      'h-auto min-h-0 max-sm:-my-3 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs',
+                      'h-auto min-h-0 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs',
                       projectOverdue && 'font-medium text-danger-text',
                     )}
                     icon={<CalendarRange size={14} strokeWidth={1.7} />}
@@ -848,8 +847,8 @@ export default function ProjectPage() {
         title={t('Настройки проекта')}
         size="md"
         footer={
-          <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <Button variant="secondary" onClick={() => void toggleArchive()}>
                 {currentProject.isArchived ? t('Разархивировать') : t('Архивировать')}
               </Button>
@@ -857,7 +856,11 @@ export default function ProjectPage() {
                 {t('Удалить проект')}
               </Button>
             </div>
-            <Button onClick={() => void saveProject()} disabled={!name.trim()}>
+            <Button
+              className="max-sm:w-full"
+              onClick={() => void saveProject()}
+              disabled={!name.trim()}
+            >
               {t('Сохранить')}
             </Button>
           </div>

@@ -81,7 +81,7 @@ export default function MySprint({
         <span className="text-xs text-ink-soft">
           {sprint.name}
           {sprint.dateStart && sprint.dateEnd
-            ? ` · ${day(sprint.dateStart)} – ${day(sprint.dateEnd)}`
+            ? ` - ${day(sprint.dateStart)} – ${day(sprint.dateEnd)}`
             : ''}
         </span>
         <Link
@@ -105,7 +105,7 @@ export default function MySprint({
           mine?.hours ?? 0,
           SPRINT_CAPACITY_HOURS,
         )}
-        {pace?.state === 'behind' && ` · ${t('Отстаём от графика')}`}
+        {pace?.state === 'behind' && ` - ${t('Отстаём от графика')}`}
       </p>
       <ul className="divide-y divide-line">
         {tasks.map((task) => (

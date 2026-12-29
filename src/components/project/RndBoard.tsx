@@ -467,7 +467,7 @@ export default function RndBoard() {
           <>
             {capacityText}
             {overloaded.length
-              ? ` · ${t(
+              ? ` - ${t(
                   'Перегруз: {0}',
                   overloaded
                     .map(

@@ -123,7 +123,7 @@ export function Tabs({
       'inline-flex items-center whitespace-nowrap text-xs uppercase tracking-widest max-sm:min-h-11 max-sm:normal-case max-sm:tracking-normal touch:min-h-11 transition-colors duration-fast disabled:cursor-not-allowed disabled:text-ink-muted';
     if (variant === 'pill') {
       return cn(
-        'relative min-h-7 rounded-ui px-3 max-sm:px-2 max-sm:text-[12px]',
+        'relative min-h-7 rounded-ui px-3 max-sm:w-full max-sm:justify-center max-sm:px-2 max-sm:text-[12px]',
         base,
         active === item.id
           ? 'font-bold text-ink forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
@@ -156,14 +156,20 @@ export function Tabs({
         aria-label={label || undefined}
         className={
           variant === 'pill'
-            ? 'inline-flex max-w-full flex-wrap overflow-y-hidden rounded-ui border border-line bg-surface p-0.5 max-sm:w-full sm:flex-nowrap sm:overflow-x-auto'
+            ? 'inline-flex max-w-full flex-nowrap overflow-x-auto overflow-y-hidden rounded-ui border border-line bg-surface p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-sm:flex max-sm:w-full'
             : variant === 'bare'
               ? 'flex max-w-full gap-1 overflow-x-auto overflow-y-hidden'
               : 'flex max-w-full gap-2 overflow-x-auto overflow-y-hidden border-b border-line sm:gap-6'
         }
       >
         {items.map((item) => (
-          <div key={item.id} className="group flex items-center">
+          <div
+            key={item.id}
+            className={cn(
+              'group flex shrink-0 items-center',
+              variant === 'pill' && 'max-sm:flex-[1_0_auto]',
+            )}
+          >
             <button
               type="button"
               role="tab"

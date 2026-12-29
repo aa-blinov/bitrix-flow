@@ -298,10 +298,17 @@ export default function WikiPage() {
 
       {error && (
         <Notice tone="danger" className="mx-4 sm:mx-6">
-          {error}{' '}
-          <Button size="sm" variant="text" onClick={() => void load(true)}>
-            {t('Повторить')}
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button
+              size="sm"
+              variant="text"
+              className="ml-auto shrink-0"
+              onClick={() => void load(true)}
+            >
+              {t('Повторить')}
+            </Button>
+          </div>
         </Notice>
       )}
 

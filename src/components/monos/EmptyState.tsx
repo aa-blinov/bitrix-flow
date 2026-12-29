@@ -23,7 +23,9 @@ export function EmptyState({ title, description, icon, actions, className }: Emp
         <p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-soft">{description}</p>
       ) : null}
       {actions ? (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">{actions}</div>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3 max-sm:w-full max-sm:[&>*]:w-full">
+          {actions}
+        </div>
       ) : null}
     </div>
   );

@@ -347,7 +347,7 @@ export default function AdminPage() {
           {q.byEvent24h.length > 0 && (
             <p className={muted}>
               {t('События за сутки:')}{' '}
-              {q.byEvent24h.map((e) => `${e.event} ${COUNT.format(e.n)}`).join(' · ')}
+              {q.byEvent24h.map((e) => `${e.event} ${COUNT.format(e.n)}`).join(' - ')}
             </p>
           )}
           <Rows
@@ -557,7 +557,7 @@ export default function AdminPage() {
                 </dd>
                 <dt className="text-ink-soft">{t('Память')}</dt>
                 <dd className="tabular-nums text-ink">
-                  {t('{0} МБ, куча {1} МБ', s.process.rssMb, s.process.heapMb)} · Node{' '}
+                  {t('{0} МБ, куча {1} МБ', s.process.rssMb, s.process.heapMb)} - Node{' '}
                   {s.process.node}
                 </dd>
               </dl>

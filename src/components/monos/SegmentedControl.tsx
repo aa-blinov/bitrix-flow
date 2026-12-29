@@ -77,7 +77,7 @@ export function SegmentedControl({
       aria-label={label || undefined}
       className={cn(
         // Ни прокрутки, ни обрезки: в узкой ячейке таблицы ряд сжимается, а не уезжает.
-        'inline-flex min-w-0 max-w-full border p-0.5',
+        'inline-flex min-w-0 max-w-full border p-0.5 max-sm:flex max-sm:w-full',
         pill
           ? 'rounded-full border-line bg-surface-2'
           : 'rounded-ui border-line-control bg-surface',

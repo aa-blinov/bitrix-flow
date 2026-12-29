@@ -131,10 +131,9 @@ export default function TaskFilterBar({
       {presets?.length ? (
         <div
           className={`${stacked ? 'flex flex-wrap gap-2' : 'flex items-center gap-1.5'} ${
-            scrollOnMobile
-              ? // Пресеты делят строку с кнопкой «Фильтр»: контейнер тянется и крутится вбок,
-                // а w-full уводил кнопку на вторую строку даже когда пресеты влезали целиком.
-                'max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1 [&>*]:shrink-0'
+            scrollOnMobile && !stacked
+              ? // Пресеты и компактная кнопка фильтра делят одну строку на телефоне.
+                'max-sm:order-1 max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap max-sm:gap-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden [&>*]:shrink-0'
               : ''
           }`}
         >
@@ -151,7 +150,9 @@ export default function TaskFilterBar({
                     : presetVariant
               }
               size="sm"
-              className={`${toolbarControl}${stacked ? ' border-line-control' : ''}`}
+              className={`${toolbarControl}${stacked ? ' border-line-control' : ''}${
+                scrollOnMobile && !stacked ? ' max-sm:px-2.5' : ''
+              }`}
               onClick={() => onApplyPreset?.(preset)}
             >
               {preset.label}
@@ -160,18 +161,30 @@ export default function TaskFilterBar({
         </div>
       ) : null}
 
-      {active.map((field) => (
-        <Chip
-          key={field.key}
-          tone="accent"
-          size="md"
-          removable
-          removeLabel={t('Убрать фильтр «{0}»', field.label)}
-          onRemove={() => onChange(field.key, field.empty)}
+      {active.length > 0 && (
+        <div
+          className={
+            scrollOnMobile && !stacked
+              ? 'contents max-sm:order-3 max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-2'
+              : 'contents'
+          }
         >
-          {field.toggle ? field.label : `${field.label}: ${optionLabel(field, values[field.key])}`}
-        </Chip>
-      ))}
+          {active.map((field) => (
+            <Chip
+              key={field.key}
+              tone="accent"
+              size="md"
+              removable
+              removeLabel={t('Убрать фильтр «{0}»', field.label)}
+              onRemove={() => onChange(field.key, field.empty)}
+            >
+              {field.toggle
+                ? field.label
+                : `${field.label}: ${optionLabel(field, values[field.key])}`}
+            </Chip>
+          ))}
+        </div>
+      )}
 
       {/* На телефоне (stacked в нижней шторке) второй уровень живёт внутри
           той же шторки: список полей сменяется списком значений, а не
@@ -256,6 +269,8 @@ export default function TaskFilterBar({
         )
       ) : (
         <Popover
+          className={scrollOnMobile ? 'max-sm:order-2 max-sm:shrink-0' : undefined}
+          align={scrollOnMobile ? 'end' : 'start'}
           onOpenChange={(open) => {
             if (!open) setDrill(null);
           }}
@@ -266,10 +281,23 @@ export default function TaskFilterBar({
             <Button
               variant="secondary"
               size="sm"
-              className={`${toolbarControl} ${stacked ? 'w-full justify-center' : ''}`}
-              icon={<Plus size={14} strokeWidth={1.7} />}
+              aria-label={t('Фильтр')}
+              className={`${toolbarControl} ${stacked ? 'w-full justify-center' : ''} ${
+                scrollOnMobile ? 'max-sm:w-11 max-sm:shrink-0 max-sm:px-0' : ''
+              }`}
+              icon={scrollOnMobile ? undefined : <Plus size={14} strokeWidth={1.7} />}
             >
-              {t('Фильтр')}
+              {scrollOnMobile ? (
+                <>
+                  <Filter size={16} strokeWidth={1.7} className="sm:hidden" />
+                  <span className="hidden sm:inline-flex sm:items-center sm:gap-1.5">
+                    <Plus size={14} strokeWidth={1.7} />
+                    {t('Фильтр')}
+                  </span>
+                </>
+              ) : (
+                t('Фильтр')
+              )}
             </Button>
           }
         >
@@ -326,7 +354,9 @@ export default function TaskFilterBar({
         <Button
           variant="quiet"
           size="sm"
-          className={`${toolbarControl} ${stacked ? 'w-full' : ''} text-ink-soft`}
+          className={`${toolbarControl} ${stacked ? 'w-full' : ''} ${
+            scrollOnMobile && !stacked ? 'max-sm:order-4 max-sm:ml-auto' : ''
+          } text-ink-soft`}
           onClick={onReset}
           icon={<Filter size={14} strokeWidth={1.7} />}
           trailing={<Badge tone="neutral">{active.length}</Badge>}

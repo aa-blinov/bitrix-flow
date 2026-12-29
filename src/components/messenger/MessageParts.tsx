@@ -285,7 +285,7 @@ export function FileView({
             />
           )}
         </button>
-        <Caption>{`${file.name} · ${formatBytes(file.size)}`}</Caption>
+        <Caption>{`${file.name} - ${formatBytes(file.size)}`}</Caption>
       </div>
     );
   }

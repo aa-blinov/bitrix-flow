@@ -146,9 +146,9 @@ export default function McpTokens({ onReady }: { onReady: () => void }) {
                 <p className="truncate text-sm font-medium text-ink">{token.name}</p>
                 <p className="text-xs text-ink-soft">
                   {token.oauth ? t('Коннектор OAuth') : t('Личный токен')}
-                  {' · '}
+                  {' - '}
                   {t('Выпущен {0}', format.format(new Date(token.createdAt)))}
-                  {' · '}
+                  {' - '}
                   {token.lastUsedAt
                     ? t('Использован {0}', format.format(new Date(token.lastUsedAt)))
                     : t('Ещё не использовался')}

@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LockKeyhole } from 'lucide-react';
+import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
 import { Notice } from '@/components/monos/Notice';
@@ -69,9 +69,7 @@ export default function LoginForm({
       <Card padding="lg" className="mx-auto w-full max-w-sm">
         <form onSubmit={onSubmit} className="flex flex-col gap-6">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-ui bg-ink text-canvas">
-              <LockKeyhole size={18} strokeWidth={1.7} />
-            </div>
+            <BrandMark className="size-10" />
             <div>
               <h1 className="text-lg font-bold text-ink">BitrixFlow</h1>
               <p className="text-xs uppercase tracking-widest text-ink-soft">

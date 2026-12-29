@@ -209,11 +209,16 @@ export default function DigestSettings({ onReady }: { onReady: () => void }) {
                 'Сообщение уходит от имени того, кто устанавливал приложение на портал. Если это вы, не выбирайте себя: в чат с самим собой оно не придёт.',
               )}
             </p>
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || incomplete || !dirty} onClick={() => void save()}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Button
+                className="max-sm:w-full"
+                disabled={busy || incomplete || !dirty}
+                onClick={() => void save()}
+              >
                 {t('Сохранить')}
               </Button>
               <Button
+                className="max-sm:w-full"
                 variant="secondary"
                 disabled={busy || dirty || !config.dialogId}
                 title={dirty ? t('Сначала сохраните настройки') : undefined}

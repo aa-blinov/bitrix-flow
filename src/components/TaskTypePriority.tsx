@@ -56,10 +56,10 @@ export function TaskTypePriority({
   );
 }
 
-/** Строка для подсказки там, где места под бейджи нет: «P1 · Баг · Разработка». */
+/** Строка для подсказки там, где места под бейджи нет: «P1 - Баг - Разработка». */
 export function taskMetaText(tags?: string[] | null, projectName?: string | null) {
   const list = tags || [];
   const prio = prioFromTags(list);
   const kind = kindFromTags(list);
-  return [prio, kind ? t(KIND_LABELS[kind]) : '', projectName || ''].filter(Boolean).join(' · ');
+  return [prio, kind ? t(KIND_LABELS[kind]) : '', projectName || ''].filter(Boolean).join(' - ');
 }

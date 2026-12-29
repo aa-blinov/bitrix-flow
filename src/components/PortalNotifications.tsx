@@ -182,11 +182,12 @@ export default function PortalNotifications({ onUnread }: { onUnread?: (count: n
                     <BitrixText text={item.text} />
                   </div>
                   {(item.buttons.length > 0 || item.canAnswer) && (
-                    <div className="flex flex-wrap gap-2 pt-1">
+                    <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap">
                       {item.buttons.map((button) => (
                         <Button
                           key={button.value}
                           size="sm"
+                          className="max-sm:w-full"
                           variant={button.value === 'Y' ? 'primary' : 'secondary'}
                           disabled={busy === item.id}
                           onClick={() => void confirm(item, button.value)}
@@ -197,6 +198,7 @@ export default function PortalNotifications({ onUnread }: { onUnread?: (count: n
                       {item.canAnswer && answering !== item.id && (
                         <Button
                           size="sm"
+                          className="max-sm:w-full"
                           variant="secondary"
                           onClick={() => {
                             setAnswering(item.id);

@@ -1293,7 +1293,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                         : 'border-line bg-surface text-ink-soft'
                     }`}
                   >
-                    {stage.name} · {total ?? loaded}
+                    {stage.name} - {total ?? loaded}
                   </button>
                 );
               })}
@@ -1311,7 +1311,7 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
                       : 'border-line bg-surface text-ink-soft'
                   }`}
                 >
-                  {t('Без фазы')} · {orphanTasks.length}
+                  {t('Без фазы')} - {orphanTasks.length}
                 </button>
               )}
             </div>

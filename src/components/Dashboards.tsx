@@ -476,7 +476,7 @@ function describe(item: Widget, names: Names) {
     item.userId ? names.user(item.userId) : '',
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(' - ');
 }
 
 const LIMIT = 12;
@@ -615,8 +615,8 @@ function Chart({ item, result, names, from, to: picked, onPick }: ChartProps) {
         <p className="mt-2 text-xs text-ink-soft">
           {t('Итого')}: {formatValue(item.metric, result.total)}
           {sample && ` ${sample}`}
-          {anyPartial && ` · ${t('бледные столбики попали в период не целиком')}`}
-          {anyMissing && ` · ${t('пустые недели не собраны, это не ноль')}`}
+          {anyPartial && ` - ${t('бледные столбики попали в период не целиком')}`}
+          {anyMissing && ` - ${t('пустые недели не собраны, это не ноль')}`}
         </p>
       </div>
     );
@@ -822,7 +822,7 @@ function DrillDrawer({
               <span className="min-w-0 flex-1">
                 <span className="block text-ink">{row.title}</span>
                 <span className="block truncate text-xs text-ink-faint">
-                  {names.project(row.projectId)} · {names.user(row.userId)}
+                  {names.project(row.projectId)} - {names.user(row.userId)}
                 </span>
               </span>
               <DrillValue metric={item.metric} row={row} />
@@ -1312,7 +1312,7 @@ function DashboardsView() {
                     </li>
                   ))}
                 </ol>
-                <Button size="sm" className="mt-3" onClick={closeGuide}>
+                <Button size="sm" className="mt-3 max-sm:w-full" onClick={closeGuide}>
                   {t('Понятно')}
                 </Button>
               </div>
@@ -1446,7 +1446,7 @@ function DashboardsView() {
                 />
                 <Button
                   size="sm"
-                  className="sm:ml-auto"
+                  className="max-sm:w-full sm:ml-auto"
                   icon={<Plus size={14} strokeWidth={1.7} />}
                   onClick={() => setEditing(widget({}))}
                 >

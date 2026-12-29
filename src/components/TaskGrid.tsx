@@ -1579,7 +1579,7 @@ export default function TaskGrid({
         // из справочника, иначе заголовок начинался с пустоты и точки.
         const projectName =
           projectLabel || projectById[key.split('|')[0]]?.name || t('Без проекта');
-        return showProject ? `${projectName} · ${stageText}` : stageText;
+        return showProject ? `${projectName} - ${stageText}` : stageText;
       };
       const result: Array<{
         key: string;
@@ -1703,7 +1703,7 @@ export default function TaskGrid({
       <span className="truncate">{group.label}</span>
       <span className="shrink-0 font-normal tabular-nums text-ink-faint">{group.count}</span>
       {group.continued && (
-        <span className="shrink-0 font-normal text-ink-faint">{t('· продолжение')}</span>
+        <span className="shrink-0 font-normal text-ink-faint">{t('- продолжение')}</span>
       )}
     </button>
   );
@@ -2429,12 +2429,12 @@ export default function TaskGrid({
             тулбара — фильтры, «Поля» — рисовались под её строками. */}
         <BoardHeader
           loading={isServerPagePending}
+          leadingFullRowOnMobile={Boolean(toolbarLeading)}
           leading={
             <>
-              {/* На телефоне в шапке только поиск и «Фильтры»: вкладки вида,
-                  заголовок и чипы видов уходят в шторку или уже есть в
-                  шапке страницы. */}
-              <div className="max-sm:hidden sm:contents">{toolbarLeading}</div>
+              {/* На телефоне в шапке вкладки вида проекта, поиск и «Фильтры»:
+                  заголовок и чипы видов уходят в шторку или уже есть в шапке страницы. */}
+              {toolbarLeading}
               {title !== null && (
                 <h2 className="shrink-0 text-base font-bold tracking-tight text-ink max-sm:hidden">
                   {title ?? t('Задачи проекта')}
@@ -3048,7 +3048,7 @@ export default function TaskGrid({
                                   key={column}
                                   title={
                                     name
-                                      ? `${name} · ${sprintStatusLabel(task.sprintStatus)}`
+                                      ? `${name} - ${sprintStatusLabel(task.sprintStatus)}`
                                       : t('Задача в бэклоге')
                                   }
                                 >
@@ -3069,7 +3069,7 @@ export default function TaskGrid({
                                   key={column}
                                   title={
                                     name
-                                      ? `${name} · ${sprintStatusLabel(task.releaseStatus)}`
+                                      ? `${name} - ${sprintStatusLabel(task.releaseStatus)}`
                                       : t('Без релиза')
                                   }
                                 >

@@ -154,7 +154,7 @@ export default function MyPlanPage() {
                   }}
                   className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold whitespace-nowrap text-ink-soft"
                 >
-                  {stage.title} · {stage.tasks.length}
+                  {stage.title} - {stage.tasks.length}
                 </button>
               ))}
             </div>
