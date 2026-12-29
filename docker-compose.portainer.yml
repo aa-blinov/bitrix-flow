@@ -6,7 +6,7 @@ version: '3.8'
 
 services:
   app:
-    image: cr.yandex/crpucig9sqmc5bn58fvd/bitrix-flow:df43608@sha256:5df42be2caeb651972a8b20d9f1c9963a5ef8c2c1b954c2c0fc888d61bf75dde
+    image: cr.yandex/crpucig9sqmc5bn58fvd/bitrix-flow:0754b24@sha256:a33a418aa4511ebe6931268c7f545e7dfa588a1381324968bb81b9b9fd2e6c49
     ports:
       - '8789:3000'
     environment:
