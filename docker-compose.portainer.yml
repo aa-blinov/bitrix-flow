@@ -1,4 +1,4 @@
-# Production Docker Swarm стек для Portainer (swarm-manager-1: app на worker-infra, mongodb на worker-data-1).
+# Production Docker Swarm стек для Portainer (swarm-manager-1, worker-data-1).
 # Образ пинится автоматически по digest из .github/workflows/ci.yml.
 # Внешний прокси (195.209.215.45) маршрутизирует https://flow.eora.ru → порт 8789.
 
@@ -51,7 +51,7 @@ services:
       replicas: 1
       placement:
         constraints:
-          - node.labels.tag == infra
+          - node.labels.tag == worker-data-1
       resources:
         reservations:
           cpus: '0.2'
