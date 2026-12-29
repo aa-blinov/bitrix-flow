@@ -39,7 +39,7 @@ services:
       OUTLINE_WIKI_SYNC_KIND: ${OUTLINE_WIKI_SYNC_KIND:-technical}
       OUTLINE_WIKI_SYNC_INTERVAL_MIN: ${OUTLINE_WIKI_SYNC_INTERVAL_MIN:-0}
     networks:
-      - bitrix-flow-net
+      - bitrix-flow-data-net
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health || exit 1']
       interval: 30s
@@ -81,7 +81,7 @@ services:
     volumes:
       - mongodb_data:/data/db
     networks:
-      - bitrix-flow-net
+      - bitrix-flow-data-net
     healthcheck:
       test:
         [
@@ -116,5 +116,5 @@ volumes:
   mongodb_data:
 
 networks:
-  bitrix-flow-net:
+  bitrix-flow-data-net:
     driver: overlay
