@@ -76,29 +76,94 @@ jobs:
   deploy:
     name: Deploy production
     needs: [secrets, quality, ui]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'aa-blinov/bitrix-flow'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'aa-blinov/bitrix-flow' && !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: write
     concurrency:
       group: deploy-production
       cancel-in-progress: false
+    env:
+      IMAGE_NAME: cr.yandex/crpucig9sqmc5bn58fvd/bitrix-flow
+      COMPOSE_FILE: docker-compose.portainer.yml
     steps:
-      - name: Выкатить main на хост по SSH
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Логин в Yandex Container Registry
+        uses: ./.github/actions/yc-login
+        with:
+          sa_json: ${{ secrets.YC_SA_JSON }}
+          clients: docker
+
+      - name: Compute short SHA
+        id: meta
+        run: echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@v6
         env:
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          TARGET_SHA: ${{ github.sha }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          build-args: |
+            NEXT_PUBLIC_SENTRY_DSN=${{ secrets.SENTRY_DSN }}
+            APP_RELEASE=${{ steps.meta.outputs.short_sha }}
+          secrets: |
+            id=sentry_auth_token,env=SENTRY_AUTH_TOKEN
+          outputs: type=image,push=true,oci-mediatypes=false,compression=gzip,force-compression=true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.short_sha }}
+            ${{ env.IMAGE_NAME }}:latest
+
+      - name: Очистить ключ Yandex Cloud
+        if: always()
         run: |
           set -euo pipefail
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" "deploy $TARGET_SHA"
+          rm -f "$RUNNER_TEMP/yc-sa.json"
+          rm -rf "$RUNNER_TEMP/yc-config"
+
+      - name: Pin image digest in docker-compose.portainer.yml
+        env:
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test -n "$SHORT_SHA"
+          test -n "$DIGEST"
+          python3 - <<'PY'
+          import os, pathlib, re
+          path = pathlib.Path(os.environ["COMPOSE_FILE"])
+          image = os.environ["IMAGE_NAME"]
+          sha = os.environ["SHORT_SHA"]
+          digest = os.environ["DIGEST"]
+          text = path.read_text(encoding="utf-8")
+          pattern = re.compile(rf"(image:\s*){re.escape(image)}(?::[^\s@#]+)?(?:@sha256:[a-f0-9]+)?")
+          new_text, count = pattern.subn(rf"\g<1>{image}:{sha}@{digest}", text, count=1)
+          if count != 1:
+              raise SystemExit(f"expected to replace 1 image line for {image}, replaced {count}")
+          path.write_text(new_text, encoding="utf-8")
+          PY
+          if ! git diff --quiet "$COMPOSE_FILE"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$COMPOSE_FILE"
+            git commit -m "chore(deploy): pin bitrix-flow image to ${SHORT_SHA} [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          fi
+
+      - name: Trigger Portainer webhook
+        env:
+          PORTAINER_WEBHOOK: ${{ secrets.PORTAINER_WEBHOOK }}
+        run: ./scripts/portainer-webhook.sh bitrix-flow required

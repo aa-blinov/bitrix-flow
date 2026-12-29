@@ -1,0 +1,61 @@
+name: Логин в Yandex Container Registry
+description: Ставит закреплённую версию yc, берёт IAM-токен и логинит им нужные клиенты в cr.yandex.
+
+inputs:
+  sa_json:
+    description: Ключ сервисного аккаунта в base64 (secrets.YC_SA_JSON).
+    required: true
+  clients:
+    description: Какие клиенты логинить, через запятую — docker, crane, helm.
+    required: false
+    default: docker
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SA_JSON: ${{ inputs.sa_json }}
+        CLIENTS: ${{ inputs.clients }}
+        YC_VERSION: "1.36.0"
+        YC_SHA256: 23fb5daaf86f6e48c4c62d30c3f1c084c58d22dc7e3f5aa5473fc3f4dc5eef9d
+      run: |
+        set -euo pipefail
+        bin_dir="$HOME/yandex-cloud/bin"
+        mkdir -p "$bin_dir"
+
+        installed="$("$bin_dir/yc" version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+        if [ "$installed" != "$YC_VERSION" ]; then
+          curl -sSL --retry 3 -o "$bin_dir/yc.download" \
+            "https://storage.yandexcloud.net/yandexcloud-yc/release/${YC_VERSION}/linux/amd64/yc"
+          echo "${YC_SHA256}  ${bin_dir}/yc.download" | sha256sum -c -
+          chmod +x "$bin_dir/yc.download"
+          mv "$bin_dir/yc.download" "$bin_dir/yc"
+        fi
+
+        wrapper_dir="$RUNNER_TEMP/yc-bin"
+        mkdir -p "$wrapper_dir"
+        printf '#!/bin/sh\nexec "%s" --config "%s" "$@"\n' \
+          "$bin_dir/yc" "$RUNNER_TEMP/yc-config/config.yaml" > "$wrapper_dir/yc"
+        chmod +x "$wrapper_dir/yc"
+        export PATH="$wrapper_dir:$PATH"
+        echo "$wrapper_dir" >> "$GITHUB_PATH"
+        yc version
+
+        key="$RUNNER_TEMP/yc-sa.json"
+        (umask 077 && printf '%s' "$SA_JSON" | base64 -d > "$key")
+        test -s "$key"
+        yc config set service-account-key "$key"
+
+        token="$(yc iam create-token)"
+        for client in ${CLIENTS//,/ }; do
+          case "$client" in
+            docker) printf '%s' "$token" | docker login --username iam --password-stdin cr.yandex ;;
+            crane) printf '%s' "$token" | crane auth login cr.yandex --username iam --password-stdin ;;
+            helm) printf '%s' "$token" | helm registry login cr.yandex --username iam --password-stdin ;;
+            *)
+              echo "::error::неизвестный клиент: $client"
+              exit 1
+              ;;
+          esac
+        done

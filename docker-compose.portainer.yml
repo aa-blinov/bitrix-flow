@@ -1,0 +1,120 @@
+# Production Docker Swarm стек для Portainer (swarm-manager-1, worker-infra).
+# Образ пинится автоматически по digest из .github/workflows/ci.yml.
+# Внешний прокси (195.209.215.45) маршрутизирует https://flow.eora.ru → порт 8789.
+
+version: '3.8'
+
+services:
+  app:
+    image: cr.yandex/crpucig9sqmc5bn58fvd/bitrix-flow:df43608@sha256:5df42be2caeb651972a8b20d9f1c9963a5ef8c2c1b954c2c0fc888d61bf75dde
+    ports:
+      - '8789:3000'
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: '3000'
+      MONGO_URL: mongodb://${MONGO_APP_USERNAME:?set MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD}@mongodb:27017/${MONGO_DB:-bitrix_kanban}?authSource=${MONGO_DB:-bitrix_kanban}
+      MONGO_DB: ${MONGO_DB:-bitrix_kanban}
+      BITRIX24_CLIENT_ID: ${BITRIX24_CLIENT_ID:?set BITRIX24_CLIENT_ID}
+      BITRIX24_CLIENT_SECRET: ${BITRIX24_CLIENT_SECRET:?set BITRIX24_CLIENT_SECRET}
+      BITRIX24_APP_URL: ${BITRIX24_APP_URL:-https://flow.eora.ru}
+      BITRIX24_REDIRECT_URI: ${BITRIX24_REDIRECT_URI:-https://flow.eora.ru/api/oauth}
+      AUTH_USERNAME: ${AUTH_USERNAME:?set AUTH_USERNAME}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:?set AUTH_PASSWORD}
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:?set AUTH_SESSION_SECRET}
+      MOCK_B24: ${MOCK_B24:-0}
+      RND_LEAD_USER_ID: ${RND_LEAD_USER_ID:-35}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      APP_RELEASE: ${APP_RELEASE:-prod}
+      TZ: ${TZ:-Europe/Moscow}
+      HOURS_EXCLUDED_USER_IDS: ${HOURS_EXCLUDED_USER_IDS:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      OUTLINE_API_URL: ${OUTLINE_API_URL:-https://outline.eora.ru/api}
+      OUTLINE_API_TOKEN: ${OUTLINE_API_TOKEN:-}
+      OUTLINE_WIKI_SYNC_DOC_IDS: ${OUTLINE_WIKI_SYNC_DOC_IDS:-}
+      OUTLINE_WIKI_SYNC_COLLECTION_IDS: ${OUTLINE_WIKI_SYNC_COLLECTION_IDS:-}
+      OUTLINE_WIKI_SYNC_PARENT_ID: ${OUTLINE_WIKI_SYNC_PARENT_ID:-}
+      OUTLINE_WIKI_SYNC_KIND: ${OUTLINE_WIKI_SYNC_KIND:-technical}
+      OUTLINE_WIKI_SYNC_INTERVAL_MIN: ${OUTLINE_WIKI_SYNC_INTERVAL_MIN:-0}
+    networks:
+      - bitrix-flow-net
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    stop_grace_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.tag == infra
+      resources:
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+        limits:
+          cpus: '1.5'
+          memory: 1024M
+      update_config:
+        parallelism: 1
+        order: start-first
+        failure_action: rollback
+        delay: 5s
+      rollback_config:
+        order: start-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+
+  mongodb:
+    image: mongo:7
+    command: ['mongod', '--auth', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.5']
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME:?set MONGO_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?set MONGO_PASSWORD}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:?set MONGO_APP_USERNAME}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD}
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - bitrix-flow-net
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'mongosh --quiet "mongodb://$${MONGO_INITDB_ROOT_USERNAME}:$${MONGO_INITDB_ROOT_PASSWORD}@localhost:27017/admin?authSource=admin" --eval "db.adminCommand({ping:1})"',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.tag == infra
+        max_replicas_per_node: 1
+      resources:
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+        limits:
+          cpus: '1.5'
+          memory: 1024M
+      update_config:
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+
+volumes:
+  mongodb_data:
+
+networks:
+  bitrix-flow-net:
+    driver: overlay
