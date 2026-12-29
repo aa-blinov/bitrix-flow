@@ -119,8 +119,8 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SENTRY_DSN=${{ secrets.SENTRY_DSN }}
             APP_RELEASE=${{ steps.meta.outputs.short_sha }}
-          secrets: |
-            id=sentry_auth_token,env=SENTRY_AUTH_TOKEN
+          secret-envs: |
+            sentry_auth_token=SENTRY_AUTH_TOKEN
           outputs: type=image,push=true,oci-mediatypes=false,compression=gzip,force-compression=true
           tags: |
             ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.short_sha }}
