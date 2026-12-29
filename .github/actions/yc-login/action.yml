@@ -17,7 +17,7 @@ runs:
       env:
         SA_JSON: ${{ inputs.sa_json }}
         CLIENTS: ${{ inputs.clients }}
-        YC_VERSION: "1.36.0"
+        YC_VERSION: '1.36.0'
         YC_SHA256: 23fb5daaf86f6e48c4c62d30c3f1c084c58d22dc7e3f5aa5473fc3f4dc5eef9d
       run: |
         set -euo pipefail
