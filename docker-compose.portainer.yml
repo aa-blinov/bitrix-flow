@@ -1,6 +1,5 @@
-# Production Docker Swarm стек для Portainer (swarm-manager-1, worker-infra).
-# Образ пинится автоматически по digest из .github/workflows/ci.yml.
-# Внешний прокси (195.209.215.45) маршрутизирует https://flow.eora.ru → порт 8789.
+# Production Docker Swarm stack for Portainer.
+# The app image digest is pinned automatically by .github/workflows/ci.yml.
 
 version: '3.8'
 
@@ -8,7 +7,7 @@ services:
   app:
     image: cr.yandex/crpucig9sqmc5bn58fvd/bitrix-flow:0754b24@sha256:a33a418aa4511ebe6931268c7f545e7dfa588a1381324968bb81b9b9fd2e6c49
     ports:
-      - '8789:3000'
+      - '${APP_PORT:-8789}:3000'
     environment:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
@@ -17,8 +16,8 @@ services:
       MONGO_DB: ${MONGO_DB:-bitrix_kanban}
       BITRIX24_CLIENT_ID: ${BITRIX24_CLIENT_ID:?set BITRIX24_CLIENT_ID}
       BITRIX24_CLIENT_SECRET: ${BITRIX24_CLIENT_SECRET:?set BITRIX24_CLIENT_SECRET}
-      BITRIX24_APP_URL: ${BITRIX24_APP_URL:-https://flow.eora.ru}
-      BITRIX24_REDIRECT_URI: ${BITRIX24_REDIRECT_URI:-https://flow.eora.ru/api/oauth}
+      BITRIX24_APP_URL: ${BITRIX24_APP_URL:?set BITRIX24_APP_URL}
+      BITRIX24_REDIRECT_URI: ${BITRIX24_REDIRECT_URI:?set BITRIX24_REDIRECT_URI}
       AUTH_USERNAME: ${AUTH_USERNAME:?set AUTH_USERNAME}
       AUTH_PASSWORD: ${AUTH_PASSWORD:?set AUTH_PASSWORD}
       AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:?set AUTH_SESSION_SECRET}
@@ -31,7 +30,7 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
-      OUTLINE_API_URL: ${OUTLINE_API_URL:-https://outline.eora.ru/api}
+      OUTLINE_API_URL: ${OUTLINE_API_URL:-}
       OUTLINE_API_TOKEN: ${OUTLINE_API_TOKEN:-}
       OUTLINE_WIKI_SYNC_DOC_IDS: ${OUTLINE_WIKI_SYNC_DOC_IDS:-}
       OUTLINE_WIKI_SYNC_COLLECTION_IDS: ${OUTLINE_WIKI_SYNC_COLLECTION_IDS:-}
@@ -111,6 +110,158 @@ services:
       restart_policy:
         condition: on-failure
         delay: 5s
+
+  mongo-backup:
+    image: mongo:7
+    environment:
+      MONGO_USERNAME: ${MONGO_USERNAME:?set MONGO_USERNAME}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:?set MONGO_PASSWORD}
+      MONGO_DB: ${MONGO_DB:-bitrix_kanban}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE}
+      S3_ENDPOINT: ${S3_ENDPOINT:-https://storage.yandexcloud.net}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+      S3_REGION: ${S3_REGION:-ru-central1}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    networks:
+      - bitrix-flow-data-net
+    entrypoint: ['/bin/sh', '-ec']
+    command:
+      - |
+        if ! command -v python3 >/dev/null 2>&1; then
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3 ca-certificates >/dev/null
+          rm -rf /var/lib/apt/lists/*
+        fi
+
+        notify_sentry() {
+          MSG="$$1" python3 - <<'PY' || true
+        import json, os, urllib.request, uuid
+        from datetime import datetime, timezone
+        from urllib.parse import urlparse
+        dsn = os.environ.get("SENTRY_DSN", "").strip()
+        if not dsn:
+            raise SystemExit(0)
+        p = urlparse(dsn)
+        url = f"{p.scheme}://{p.hostname}/api{p.path}/store/"
+        ev = {
+            "event_id": uuid.uuid4().hex,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "platform": "other",
+            "level": "error",
+            "logger": "mongo-backup",
+            "environment": "production",
+            "transaction": "backup/s3",
+            "exception": {"values": [{"type": "BackupFailed", "value": os.environ.get("MSG", "backup failed")[:300]}]},
+        }
+        req = urllib.request.Request(url, data=json.dumps(ev).encode(), method="POST")
+        req.add_header("Content-Type", "application/json")
+        req.add_header("X-Sentry-Auth", f"Sentry sentry_version=7, sentry_key={p.username}, sentry_client=mongo-backup/1.0")
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(f"[backup] sentry alert sent: {r.status}")
+        PY
+        }
+
+        s3_put() {
+          SRC="$$1" KEY="$$2" python3 - <<'PY'
+        import datetime, hashlib, hmac, os, urllib.parse, urllib.request
+        endpoint = os.environ["S3_ENDPOINT"].rstrip("/")
+        bucket = os.environ["S3_BUCKET"]
+        region = os.environ.get("S3_REGION", "ru-central1")
+        ak = os.environ["S3_ACCESS_KEY_ID"]
+        sk = os.environ["S3_SECRET_ACCESS_KEY"]
+        key = os.environ["KEY"].lstrip("/")
+        src = os.environ["SRC"]
+        with open(src, "rb") as f:
+            payload = f.read()
+        payload_hash = hashlib.sha256(payload).hexdigest()
+        now = datetime.datetime.now(datetime.timezone.utc)
+        amz_date = now.strftime("%Y%m%dT%H%M%SZ")
+        datestamp = now.strftime("%Y%m%d")
+        ep = urllib.parse.urlparse(endpoint)
+        host = ep.netloc
+        canonical_uri = "/" + urllib.parse.quote(f"{bucket}/{key}", safe="/-_.~")
+        canonical_headers = f"host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n"
+        signed_headers = "host;x-amz-content-sha256;x-amz-date"
+        canonical_req = f"PUT\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
+        scope = f"{datestamp}/{region}/s3/aws4_request"
+        string_to_sign = f"AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{hashlib.sha256(canonical_req.encode()).hexdigest()}"
+        def sign(k, msg):
+            return hmac.new(k, msg.encode(), hashlib.sha256).digest()
+        k_date = sign(("AWS4" + sk).encode(), datestamp)
+        k_region = sign(k_date, region)
+        k_service = sign(k_region, "s3")
+        k_signing = sign(k_service, "aws4_request")
+        sig = hmac.new(k_signing, string_to_sign.encode(), hashlib.sha256).hexdigest()
+        auth = f"AWS4-HMAC-SHA256 Credential={ak}/{scope}, SignedHeaders={signed_headers}, Signature={sig}"
+        url = f"{endpoint}{canonical_uri}"
+        req = urllib.request.Request(url, data=payload, method="PUT")
+        req.add_header("Host", host)
+        req.add_header("x-amz-content-sha256", payload_hash)
+        req.add_header("x-amz-date", amz_date)
+        req.add_header("Content-Type", "application/octet-stream")
+        req.add_header("Authorization", auth)
+        with urllib.request.urlopen(req, timeout=120) as r:
+            print(f"[backup] uploaded s3://{bucket}/{key} ({len(payload)} bytes, http={r.status})")
+        PY
+        }
+
+        backup_once() {
+          ts="$$(date -u +%Y-%m-%d_%H-%M)"
+          db="$${MONGO_DB:-bitrix_kanban}"
+          rm -f /tmp/dump.gz /tmp/dump.gz.enc
+          mongodump --quiet \
+            --host mongodb --port 27017 \
+            --username "$$MONGO_USERNAME" \
+            --password "$$MONGO_PASSWORD" \
+            --authenticationDatabase admin \
+            --db "$$db" \
+            --archive=/tmp/dump.gz --gzip || return 1
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in /tmp/dump.gz -out /tmp/dump.gz.enc \
+            -pass env:BACKUP_PASSPHRASE || return 1
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in /tmp/dump.gz.enc \
+            -pass env:BACKUP_PASSPHRASE | gzip -t || return 1
+          s3_put /tmp/dump.gz.enc "daily/$${db}_$${ts}.gz.enc" || return 1
+          s3_put /tmp/dump.gz.enc "latest.gz.enc" || return 1
+          rm -f /tmp/dump.gz /tmp/dump.gz.enc
+          echo "[$$(date -u +%FT%TZ)] backup ok"
+        }
+
+        while true; do
+          if backup_once; then
+            touch /tmp/backup_ok
+          else
+            rm -f /tmp/backup_ok /tmp/dump.gz /tmp/dump.gz.enc
+            notify_sentry "MongoDB S3 backup failed"
+            echo "[$$(date -u +%FT%TZ)] backup FAILED; retry in $$BACKUP_INTERVAL_SECONDS s" >&2
+          fi
+          sleep "$$BACKUP_INTERVAL_SECONDS"
+        done
+    healthcheck:
+      test: ['CMD-SHELL', 'test -f /tmp/backup_ok']
+      interval: 60s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.tag == infra
+      resources:
+        reservations:
+          cpus: '0.05'
+          memory: 64M
+        limits:
+          cpus: '0.25'
+          memory: 256M
+      restart_policy:
+        condition: any
+        delay: 10s
 
 volumes:
   mongodb_data:
