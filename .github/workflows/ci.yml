@@ -45,6 +45,11 @@ jobs:
     # иначе сравнивать картинки не с чем — боевые задачи меняются каждую минуту.
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Каждая часть идёт на своей машине: ждём треть прогона, а не весь.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # Тот же образ, в котором снимаются эталоны: иначе рендеринг шрифтов
     # отличается и попиксельное сравнение падает на ровном месте.
     container:
@@ -62,14 +67,14 @@ jobs:
       - run: node scripts/seed-test-db.mjs
         env:
           MONGO_URL: mongodb://mongodb:27017
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.shard }}/3
         env:
           CI: 'true'
           TEST_MONGO_URL: mongodb://mongodb:27017
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
           retention-days: 7
 

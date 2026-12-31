@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, animationsDone, expect, settle, type Page } from './fixtures';
 import path from 'node:path';
 import { SIZE_HOURS, hoursOfSize, sprintStats, type SprintTask } from '../src/lib/sprint-shared';
 
@@ -22,15 +22,6 @@ const SCREENS = [
   { path: '/roadmap', name: 'roadmap', heading: 'Roadmap' },
 ];
 
-/** Ждём, пока экран догрузит данные: иначе в кадр попадает спиннер. */
-async function settle(page: Page) {
-  await page.waitForLoadState('networkidle').catch(() => {});
-  await expect(page.getByText('Загрузка…'))
-    .toHaveCount(0, { timeout: 20_000 })
-    .catch(() => {});
-  await page.waitForTimeout(600);
-}
-
 function trackConsole(page: Page) {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
@@ -44,35 +35,34 @@ function trackConsole(page: Page) {
 }
 
 for (const screen of SCREENS) {
-  test(`${screen.name}: открывается без ошибок`, { tag: '@mobile' }, async ({ page }) => {
-    const problems = trackConsole(page);
-    await page.goto(screen.path);
-    await settle(page);
-    await expect(page.getByRole('heading', { name: screen.heading, level: 1 })).toBeVisible();
-    expect(problems, problems.join('\n')).toHaveLength(0);
-  });
-
-  test(`${screen.name}: совпадает с эталоном`, { tag: '@mobile' }, async ({ page }) => {
-    // Раскладка таблицы хранится на сервере по пользователю: чужие тесты того же
-    // потока, меняющие колонки, иначе попадают в эталон. Пинним дефолтную раскладку.
-    await page.route('**/api/task-grid-preferences**', (route) =>
-      route.fulfill({ json: { preference: null } }),
-    );
-    // Дата в браузере — московская (timezoneId в конфиге), и эталон workload
-    // привязан к сегодняшнему столбцу календаря: снимок, сделанный в субботу,
-    // в воскресенье уже не совпадает. Пинним часы на день генерации эталонов;
-    // resume оставляет таймеры живыми (иначе загрузки с дебаунсом встанут),
-    // фиксируя только дату.
-    await page.clock.install({ time: new Date('2026-12-19T12:00:00+03:00') });
-    await page.clock.resume();
-    await page.goto(screen.path);
-    await settle(page);
-    await expect(page).toHaveScreenshot(`${screen.name}.png`, {
-      fullPage: false,
-      // Время «обновлено N минут назад» и подобное меняется само по себе.
-      mask: [page.locator('time')],
-    });
-  });
+  test(
+    `${screen.name}: без ошибок и совпадает с эталоном`,
+    { tag: '@mobile' },
+    async ({ page }) => {
+      const problems = trackConsole(page);
+      // Раскладка таблицы хранится на сервере по пользователю: чужие тесты того же
+      // потока, меняющие колонки, иначе попадают в эталон. Пинним дефолтную раскладку.
+      await page.route('**/api/task-grid-preferences**', (route) =>
+        route.fulfill({ json: { preference: null } }),
+      );
+      // Дата в браузере — московская (timezoneId в конфиге), и эталон workload
+      // привязан к сегодняшнему столбцу календаря: снимок, сделанный в субботу,
+      // в воскресенье уже не совпадает. Пинним часы на день генерации эталонов;
+      // resume оставляет таймеры живыми (иначе загрузки с дебаунсом встанут),
+      // фиксируя только дату.
+      await page.clock.install({ time: new Date('2026-12-19T12:00:00+03:00') });
+      await page.clock.resume();
+      await page.goto(screen.path);
+      await settle(page, { snapshot: true });
+      await expect(page.getByRole('heading', { name: screen.heading, level: 1 })).toBeVisible();
+      await expect(page).toHaveScreenshot(`${screen.name}.png`, {
+        fullPage: false,
+        // Время «обновлено N минут назад» и подобное меняется само по себе.
+        mask: [page.locator('time')],
+      });
+      expect(problems, problems.join('\n')).toHaveLength(0);
+    },
+  );
 }
 
 test('задачи из зеркала действительно отрисованы', async ({ page }) => {
@@ -88,34 +78,28 @@ const AXE_PATH = path.resolve(process.cwd(), 'node_modules/axe-core/axe.min.js')
 
 type AxeViolation = { id: string; impact: string | null; nodes: string[] };
 
-async function audit(page: Page): Promise<AxeViolation[]> {
+async function audit(page: Page, contrastOnly = false): Promise<AxeViolation[]> {
   // Окно проявляется анимацией: посреди неё axe видел полупрозрачный текст и считал контраст
   // смешанных цветов (4.37 вместо 4.5 у инициалов в настройках чата). Ждём конечные анимации,
   // бесконечные (крутилки) не в счёт.
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (animation) =>
-          animation.playState !== 'running' ||
-          animation.effect?.getTiming().iterations === Infinity,
-      ),
-  );
-  await page.addScriptTag({ path: AXE_PATH });
-  return page.evaluate(async () => {
+  await animationsDone(page);
+  if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ path: AXE_PATH });
+  return page.evaluate(async (onlyContrast) => {
     const axe = (
       window as unknown as {
         axe: { run: (context: Document, options: unknown) => Promise<{ violations: unknown[] }> };
       }
     ).axe;
     const result = await axe.run(document, {
-      runOnly: {
-        type: 'tag',
-        values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
-      },
+      runOnly: onlyContrast
+        ? { type: 'rule', values: ['color-contrast'] }
+        : {
+            type: 'tag',
+            values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
+          },
     });
     return result.violations as AxeViolation[];
-  });
+  }, contrastOnly);
 }
 
 const PALETTES = ['gruvbox', 'github', 'dracula', 'nord', 'solarized', 'catppuccin'] as const;
@@ -227,40 +211,38 @@ for (const mode of MODES) {
   });
 }
 
-// Полный набор экранов — для палитры по умолчанию; остальные проверяются на
-// трёх самых разных: список, таблица и доска.
-const FULL_SCREENS = SCREENS;
-const QUICK_SCREENS = SCREENS.filter((screen) =>
-  ['home', 'all-tasks', 'project-board'].includes(screen.name),
-);
+// Полный набор экранов проверяется в палитре по умолчанию, остальные палитры на трёх самых
+// разных: список, таблица и доска. Экран грузится один раз, а палитра меняется атрибутами
+// на <html>, как в приложении: загрузка стоила секунд, а сама проверка долей секунды.
+const QUICK_SCREENS = ['home', 'all-tasks', 'project-board'];
 
-for (const palette of PALETTES) {
-  for (const mode of MODES) {
-    test(`${palette}/${mode}: экраны доступны`, async ({ page }) => {
-      // Обход всех экранов палитры с axe в одном тесте: на медленной машине 60 секунд мало.
-      test.setTimeout(120_000);
-      await page.addInitScript(
-        ([theme, value]) => {
-          localStorage.setItem('bitrix-flow-theme', `${theme}:${value}`);
-        },
-        [palette, mode] as const,
-      );
-
-      const screens = palette === 'gruvbox' ? FULL_SCREENS : QUICK_SCREENS;
-      const violations: unknown[] = [];
-      for (const screen of screens) {
-        await page.goto(screen.path);
-        await settle(page);
-        const found = await audit(page);
-        violations.push(...found.map((violation) => ({ screen: screen.name, ...violation })));
+for (const screen of SCREENS) {
+  test(`${screen.name}: доступен во всех палитрах`, async ({ page }) => {
+    await page.goto(screen.path);
+    await settle(page);
+    await expect(page.getByRole('heading', { name: screen.heading, level: 1 })).toBeVisible();
+    const violations: unknown[] = [];
+    let checked = false;
+    for (const palette of QUICK_SCREENS.includes(screen.name) ? PALETTES : ['gruvbox']) {
+      for (const mode of MODES) {
+        await page.evaluate(
+          ([theme, value]) => {
+            document.documentElement.setAttribute('data-theme', theme);
+            document.documentElement.setAttribute('data-mode', value);
+          },
+          [palette, mode] as const,
+        );
+        // Разметка от палитры не зависит: полный набор правил один раз, дальше только контраст.
+        const found = await audit(page, checked);
+        checked = true;
+        violations.push(...found.map((violation) => ({ palette, mode, ...violation })));
       }
-
-      expect(
-        violations,
-        violations.map((violation) => JSON.stringify(violation)).join('\n'),
-      ).toHaveLength(0);
-    });
-  }
+    }
+    expect(
+      violations,
+      violations.map((violation) => JSON.stringify(violation)).join('\n'),
+    ).toHaveLength(0);
+  });
 }
 
 // Мессенджер богаче остальных экранов: панель действий, просмотрщик, окна. Доступность

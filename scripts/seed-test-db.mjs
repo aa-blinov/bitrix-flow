@@ -2,16 +2,14 @@
 // Скриншоты сравниваются попиксельно, поэтому всё должно быть детерминированным —
 // никаких «сегодня» и случайных id.
 import { MongoClient } from 'mongodb';
+import { UI_WORKERS, dbName } from '../tests/workers.ts';
 
 const url = process.env.MONGO_URL || process.env.TEST_MONGO_URL || 'mongodb://127.0.0.1:27018';
 // UI-тесты идут в несколько потоков, у каждого свой сервер и своя база (правило имён в
 // tests/workers.ts): общие данные потоки портили бы друг другу. Явный MONGO_DB сеет одну.
-const workers = Math.max(1, Number(process.env.UI_WORKERS) || 2);
 const dbNames = process.env.MONGO_DB
   ? [process.env.MONGO_DB]
-  : Array.from({ length: workers }, (_, i) =>
-      i ? `bitrix_kanban_test_${i}` : 'bitrix_kanban_test',
-    );
+  : Array.from({ length: UI_WORKERS }, (_, i) => dbName(i));
 const MEMBER_ID = 'test-member';
 
 // Дата отсчёта: все сроки задаются относительно неё, чтобы «просрочено» и
@@ -91,10 +89,10 @@ const task = ([
 
 const client = new MongoClient(url);
 await client.connect();
-for (const dbName of dbNames) {
-  const db = client.db(dbName);
+for (const name of dbNames) {
+  const db = client.db(name);
 
-  for (const name of [
+  for (const collection of [
     'task_mirror',
     'task_mirror_meta',
     'tasks',
@@ -118,7 +116,7 @@ for (const dbName of dbNames) {
     'deadline_changes',
     'app_settings',
   ]) {
-    await db.collection(name).deleteMany({});
+    await db.collection(collection).deleteMany({});
   }
 
   await db.collection('user_tokens').insertOne({
@@ -255,6 +253,6 @@ for (const dbName of dbNames) {
     },
   ]);
 
-  console.log(`[seed] база ${dbName}: задач ${TASKS.length}, проектов ${PROJECTS.length}`);
+  console.log(`[seed] база ${name}: задач ${TASKS.length}, проектов ${PROJECTS.length}`);
 }
 await client.close();

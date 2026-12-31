@@ -3,12 +3,13 @@ import { UI_WORKERS, dbName, serverPort, serverUrl, statePath } from './tests/wo
 
 // UI-тесты идут против отдельной сборки с моками Битрикса и своей базой:
 // боевые данные меняются каждую минуту, и скриншоты по ним сравнивать нельзя.
-// Потоков два, у каждого свой сервер и база (tests/workers.ts). Внутри файла тесты
-// идут по порядку: часть из них опирается на данные, оставленные предыдущими.
+// У каждого потока свой сервер и база (tests/workers.ts). Тесты одного файла тоже идут
+// параллельно: пока flows.spec.ts шёл одним потоком, весь прогон ждал его девять минут.
+// Значит, тест не опирается на соседа и убирает за собой то, что записал.
 
 export default defineConfig({
   testDir: './tests',
-  fullyParallel: false,
+  fullyParallel: true,
   workers: UI_WORKERS,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
@@ -19,10 +20,13 @@ export default defineConfig({
   },
   use: {
     baseURL: serverUrl(0),
-    trace: 'retain-on-failure',
+    // Трейс пишется на каждом тесте и заметно его тормозит, поэтому в CI только на повторе.
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     // Локально берём системный Chrome, в CI — chromium от Playwright.
     channel: process.env.CI ? undefined : 'chrome',
+    // Иначе каждый тест заново ставит воркер и складывает статику в его кэш: 10-15% CPU впустую.
+    serviceWorkers: 'block',
     locale: 'ru-RU',
     timezoneId: 'Europe/Moscow',
     // Фальшивый микрофон: запись голосовых идёт без живого устройства и без

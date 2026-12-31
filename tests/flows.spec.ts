@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { MongoClient } from 'mongodb';
 import type { Locator } from '@playwright/test';
-import { test, expect, type Page } from './fixtures';
+import { test, animationsDone, expect, settle, type Page } from './fixtures';
 import {
   hoursOfSize,
   SIZE_HOURS,
@@ -14,11 +14,6 @@ import {
 
 // Состояния, которые не видно на голом экране: панель задачи, фильтры, диалоги,
 // тосты, тёмная тема. Для каждого — снимок и проверка поведения.
-
-async function settle(page: Page) {
-  await page.waitForLoadState('networkidle').catch(() => {});
-  await page.waitForTimeout(600);
-}
 
 // Выпадашка рисует список сама (не нативный select): открыть и нажать пункт по значению.
 // Фильтр реестра: поле -> галка значения, панель закрываем Escape.
@@ -41,7 +36,7 @@ test('карточка задачи открывается по названию
     route.fulfill({ json: { result: [] } }),
   );
   await page.goto('/all-tasks');
-  await settle(page);
+  await settle(page, { snapshot: true });
   await page.getByRole('button', { name: 'Перевести справочники на GraphQL' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -52,6 +47,7 @@ test('карточка задачи открывается по названию
   const editTitle = dialog.getByRole('button', { name: 'Изменить название' });
   await expect(close).toBeVisible();
   await expect(close).toHaveClass(/border-line-control/);
+  await animationsDone(page);
   const [dialogBox, closeBox, editBox] = await Promise.all([
     dialog.boundingBox(),
     close.boundingBox(),
@@ -439,7 +435,7 @@ test(
     // её внутренней прокрутки между локальным и CI-прогонами. На мобильном
     // шторка ещё открыта после «Готово», закрываем её перед снимком.
     await page.keyboard.press('Escape');
-    await settle(page);
+    await settle(page, { snapshot: true });
     await expect(page).toHaveScreenshot('filtered-list.png', { mask: [page.locator('time')] });
   },
 );
@@ -501,7 +497,7 @@ test('пустой результат предлагает сбросить фи
   await page.goto('/all-tasks');
   await settle(page);
   await page.getByPlaceholder('Поиск задач…').fill('такого-текста-нет-нигде');
-  await settle(page);
+  await settle(page, { snapshot: true });
   await expect(page.getByRole('heading', { name: 'Нет задач' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Сбросить фильтры/ })).toBeVisible();
   await expect(page).toHaveScreenshot('empty-state.png');
@@ -509,7 +505,7 @@ test('пустой результат предлагает сбросить фи
 
 test('диалог создания задачи заполнен и готов к отправке', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/my-tasks');
-  await settle(page);
+  await settle(page, { snapshot: true });
   await page.getByRole('button', { name: 'Новая задача' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -520,7 +516,7 @@ test('диалог создания задачи заполнен и готов 
 
 test('тёмная тема рисует список целиком', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/all-tasks');
-  await settle(page);
+  await settle(page, { snapshot: true });
   // Палитра и режим в наборе @monos/ui живут атрибутами на <html>:
   // data-theme — палитра, data-mode — светлое или тёмное.
   await page.evaluate(() => {
@@ -534,7 +530,7 @@ test('тёмная тема рисует список целиком', { tag: '@
 
 test('доска проекта раскладывает задачи по колонкам', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/projects/10');
-  await settle(page);
+  await settle(page, { snapshot: true });
   await expect(page.getByRole('heading', { name: 'Разработка API v2', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Бэклог', level: 2 })).toBeVisible();
   await expect(
@@ -1203,7 +1199,7 @@ test('командная палитра открывается с клавиат
   test.skip(testInfo.project.name !== 'desktop', 'на телефоне нет физической клавиатуры');
   await page.goto('/my-tasks');
   await expect(page.getByRole('heading', { name: 'Мои задачи' })).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  await settle(page);
   await page.keyboard.press('Control+k');
   const input = page.getByRole('combobox', { name: 'Поиск команд и задач' });
   await expect(input).toBeVisible();
@@ -1599,7 +1595,7 @@ test('меню: фиксированные группы и порядок не �
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'на телефоне меню лежит в выдвижной панели');
   await page.goto('/');
-  await page.waitForLoadState('networkidle');
+  await settle(page);
   const nav = page.locator('aside nav');
   const order = async () =>
     (
@@ -2432,7 +2428,7 @@ test('событие из очереди портала звенит внутр�
     localStorage.setItem('bitrix-flow-chat-notify-mode', 'all');
   });
   await page.goto('/');
-  await page.waitForLoadState('networkidle');
+  await settle(page);
 
   // Событие кладёт в очередь поллер сервера; здесь его заменяет запись в events_stream.
   // SSE отдаёт только события новее своего курсора, а курсор ставится при подключении:
@@ -3103,7 +3099,7 @@ test(
   { tag: '@mobile' },
   async ({ page }, info) => {
     await page.goto('/dashboards');
-    await page.waitForLoadState('networkidle');
+    await settle(page);
 
     // Десктоп и телефон идут в одну базу: имена свои на каждый проход, счёт от уже имеющихся.
     const before = await page.getByRole('tab').count();
@@ -3144,7 +3140,7 @@ test(
     await expect(page.getByRole('tab', { name: renamed, exact: true })).toBeVisible();
 
     await page.reload();
-    await page.waitForLoadState('networkidle');
+    await settle(page);
     await expect(page.getByRole('tab')).toHaveCount(before + 7);
     await expect(page.getByRole('tab', { name: renamed, exact: true })).toHaveAttribute(
       'aria-selected',
@@ -3159,7 +3155,7 @@ test(
     await page.getByRole('menuitem', { name: 'Удалить' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' }).click();
     await page.reload();
-    await page.waitForLoadState('networkidle');
+    await settle(page);
     await expect(page.getByRole('tab')).toHaveCount(before + 6);
     await expect(page.getByRole('tab', { name: names[0], exact: true })).toHaveCount(0);
   },
@@ -3168,9 +3164,7 @@ test(
 test('сроки проекта видны в шапке и правятся в настройках', async ({ page }) => {
   await page.goto('/projects/10');
   await settle(page);
-  await expect(
-    page.getByRole('button', { name: '1 февр. 2026 г. → 30 апр. 2026 г.' }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 февр. → 30 апр. 2026 г.' })).toBeVisible();
 
   await page.goto('/projects/11');
   await settle(page);
@@ -3186,9 +3180,7 @@ test('сроки проекта видны в шапке и правятся в 
   await dialog.getByLabel('Дата окончания').fill('31122026');
   await dialog.getByRole('button', { name: 'Сохранить' }).click();
   await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole('button', { name: '1 сент. 2026 г. → 31 дек. 2026 г.' }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 сент. → 31 дек. 2026 г.' })).toBeVisible();
 });
 
 test('переносы сроков: перенос из чата задачи виден в отчёте', async ({ page, testDb }) => {
@@ -4580,9 +4572,8 @@ test(
     await openSprintTab(page, 'Неделя');
     const active = page.getByRole('region', { name: 'Неделя API' });
     await expect(active.getByText('Собрать контракт')).toBeVisible();
-    // На телефоне ёмкость свёрнута, чтобы доска начиналась на первом экране.
-    const capacityToggle = active.getByRole('button', { name: /свободно/ });
-    if (await capacityToggle.isVisible().catch(() => false)) await capacityToggle.click();
+    // Ёмкость свёрнута, чтобы доска начиналась на первом экране.
+    await active.getByRole('button', { name: /свободно/ }).click();
     await expect(active.getByRole('list', { name: 'Ёмкость по людям' })).toContainText(
       '18 ч / 30 ч',
     );
@@ -4872,6 +4863,8 @@ test('спринты: плашка человека в ёмкости показ
   );
   await mockSprintBoard(page, boardFixture([planned], []));
   await page.goto('/sprints');
+  // Ёмкость свёрнута на любом экране: в строке виден только перегруз.
+  await page.getByRole('button', { name: 'Перегруз: 1' }).click();
   const chip = page.getByRole('button', { name: /Анна Кузнецова: 48 ч \/ 30 ч/ });
   await expect(chip).toContainText('Перегрузка: +18 ч');
   await chip.click();
