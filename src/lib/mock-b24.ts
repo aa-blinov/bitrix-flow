@@ -1024,6 +1024,9 @@ export function mockHandle(method: string, params: Record<string, string>): unkn
     }
 
     case 'tasks.task.list': {
+      // Мок отдаёт всё одной страницей. Без пустой второй перебор по start не кончался
+      // бы: полная страница от 50 задач читается как «есть ещё».
+      if (Number(params.start) > 0) return { tasks: [], next: undefined, total: 0 };
       const all = allTasks();
       const planFilter = (
         params as unknown as { filter?: { STAGES_ID?: unknown; MEMBER?: number } }

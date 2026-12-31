@@ -235,7 +235,10 @@ test('workflow: R&D доска показывает ёмкость, архив, 
   await page.goto('/rnd');
   await expect(page.getByText(/R&D: 35 из 30 ч/)).toBeVisible();
   await expect(page.getByText(/Перегруз: .*35 ч/)).toBeVisible();
-  await expect(page.getByText(/Не заполнено: Источник исследования, Зачем/).first()).toBeVisible();
+  await expect(page.getByText(/Не заполнено: \d+/).first()).toHaveAttribute(
+    'title',
+    /Источник исследования, Зачем/,
+  );
 
   const done = page.getByRole('region', { name: 'Завершено' });
   await expect(done.getByText('Свежее завершённое')).toBeVisible();

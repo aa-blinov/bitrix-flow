@@ -456,8 +456,8 @@ function SprintSummary({ sprint, userId }: { sprint: Sprint; userId: string }) {
   );
 }
 
-// Главный вопрос планирования: влезает ли неделя в ёмкость команды и что осталось в бэклоге.
-function PlanLine({ sprint, backlog }: { sprint: Sprint; backlog: SprintStats }) {
+// Главный вопрос планирования: влезает ли неделя в ёмкость команды.
+function PlanLine({ sprint }: { sprint: Sprint }) {
   const people = sprint.stats.people.filter((person) => person.id !== 'unassigned');
   const capacity = people.length * SPRINT_CAPACITY_HOURS;
   const planned = sprint.stats.plannedHours;
@@ -472,10 +472,6 @@ function PlanLine({ sprint, backlog }: { sprint: Sprint; backlog: SprintStats })
           ? t('План {0} ч при ёмкости {1} ч: не влезает', planned, capacity)
           : t('План {0} из {1} ч, свободно {2} ч', planned, capacity, capacity - planned)}
       {sprint.stats.unsized > 0 ? ` - ${t('в неделе {0} без размера', sprint.stats.unsized)}` : ''}
-      {backlog.plannedHours > 0 ? ` - ${t('бэклог {0} ч', backlog.plannedHours)}` : ''}
-      {backlog.unsized > 0
-        ? ` - ${t('задач без размера: {0}, часы неполные', backlog.unsized)}`
-        : ''}
     </p>
   );
 }
@@ -533,58 +529,74 @@ function SprintMix({ sprint }: { sprint: Sprint }) {
   return (
     <section
       aria-label={t('Распределение ёмкости 70/30')}
-      className="space-y-2 rounded-ui border border-line bg-surface p-3"
+      className="rounded-ui border border-line bg-surface px-3 py-2"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-bold text-ink">{t('Распределение ёмкости 70/30')}</h3>
-        <p className="text-xs text-ink-soft">{t('Ёмкость команды: {0} ч', mix.capacityHours)}</p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-            <span className="font-medium text-ink">{t('Продуктовые задачи')}</span>
-            <span className="text-ink-soft tabular-nums">
-              {t('{0} из {1} ч', mix.featureHours, mix.featureTarget)}
-            </span>
+      {/* Свёрнуто: полосы и пояснение отодвигали доску недели за первый экран. */}
+      <details>
+        <summary className="cursor-pointer text-sm">
+          <h3 className="inline font-bold text-ink">{t('Распределение ёмкости 70/30')}</h3>{' '}
+          <span
+            className={`text-xs tabular-nums ${mix.issues.length ? 'text-warning-text' : 'text-ink-soft'}`}
+          >
+            {t(
+              'Продукт {0} из {1} ч, техдолг и баги {2} из {3} ч',
+              mix.featureHours,
+              mix.featureTarget,
+              mix.technicalHours,
+              mix.technicalTarget,
+            )}
+          </span>
+        </summary>
+        <div className="mt-2 space-y-2">
+          <p className="text-xs text-ink-soft">{t('Ёмкость команды: {0} ч', mix.capacityHours)}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-ink">{t('Продуктовые задачи')}</span>
+                <span className="text-ink-soft tabular-nums">
+                  {t('{0} из {1} ч', mix.featureHours, mix.featureTarget)}
+                </span>
+              </div>
+              <Progress
+                value={mix.featureHours}
+                max={mix.featureTarget}
+                label={t('Продуктовые задачи: {0} из {1} ч', mix.featureHours, mix.featureTarget)}
+                tone={
+                  mix.issues.includes('feature-under') || mix.issues.includes('feature-over')
+                    ? 'warning'
+                    : 'accent'
+                }
+                size="sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-ink">{t('Техдолг и баги')}</span>
+                <span className="text-ink-soft tabular-nums">
+                  {t('{0} из {1} ч', mix.technicalHours, mix.technicalTarget)}
+                </span>
+              </div>
+              <Progress
+                value={mix.technicalHours}
+                max={mix.technicalTarget}
+                label={t('Техдолг и баги: {0} из {1} ч', mix.technicalHours, mix.technicalTarget)}
+                tone={
+                  mix.issues.includes('technical-reserve') || mix.issues.includes('technical-over')
+                    ? 'warning'
+                    : 'neutral'
+                }
+                size="sm"
+              />
+            </div>
           </div>
-          <Progress
-            value={mix.featureHours}
-            max={mix.featureTarget}
-            label={t('Продуктовые задачи: {0} из {1} ч', mix.featureHours, mix.featureTarget)}
-            tone={
-              mix.issues.includes('feature-under') || mix.issues.includes('feature-over')
-                ? 'warning'
-                : 'accent'
-            }
-            size="sm"
-          />
+          <p
+            role="status"
+            className={`text-xs ${mix.issues.length ? 'text-warning-text' : 'text-success-text'}`}
+          >
+            {messages.length ? messages.join(' - ') : t('Распределение соответствует 70/30')}
+          </p>
         </div>
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-            <span className="font-medium text-ink">{t('Техдолг и баги')}</span>
-            <span className="text-ink-soft tabular-nums">
-              {t('{0} из {1} ч', mix.technicalHours, mix.technicalTarget)}
-            </span>
-          </div>
-          <Progress
-            value={mix.technicalHours}
-            max={mix.technicalTarget}
-            label={t('Техдолг и баги: {0} из {1} ч', mix.technicalHours, mix.technicalTarget)}
-            tone={
-              mix.issues.includes('technical-reserve') || mix.issues.includes('technical-over')
-                ? 'warning'
-                : 'neutral'
-            }
-            size="sm"
-          />
-        </div>
-      </div>
-      <p
-        role="status"
-        className={`text-xs ${mix.issues.length ? 'text-warning-text' : 'text-success-text'}`}
-      >
-        {messages.length ? messages.join(' - ') : t('Распределение соответствует 70/30')}
-      </p>
+      </details>
     </section>
   );
 }
@@ -884,14 +896,12 @@ function Capacity({
   const assignedIds = new Set(assigned.map((person) => person.id));
   const outside = users.filter((user) => !assignedIds.has(user.id));
   const overloaded = assigned.filter((person) => person.overloaded).length;
-  // На телефоне ёмкость по умолчанию свёрнута: доска должна начинаться на первом экране.
+  // Ёмкость по умолчанию свёрнута на любом экране: доска должна начинаться на первом экране.
   const [open, setOpen] = useState(false);
   return (
     <section
       aria-label={t('Ёмкость недели')}
-      className={`space-y-2 rounded-ui border border-line bg-surface p-3 ${
-        open ? '' : 'max-lg:border-0 max-lg:bg-transparent max-lg:p-0'
-      }`}
+      className="space-y-2 rounded-ui border border-line bg-surface px-3 py-2"
     >
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-bold text-ink">
@@ -903,7 +913,7 @@ function Capacity({
         <Button
           size="sm"
           variant="quiet"
-          className="max-lg:ml-auto lg:ml-auto lg:hidden"
+          className={overloaded && !open ? 'ml-auto text-warning-text' : 'ml-auto'}
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
@@ -929,94 +939,97 @@ function Capacity({
                   )}
         </Button>
       </div>
-      <div className={`space-y-2 ${open ? '' : 'max-lg:hidden'}`}>
-        {stats.people.length ? (
-          <ul aria-label={t('Ёмкость по людям')} className="flex flex-wrap gap-2">
-            {stats.people.map((person) =>
-              person.id === 'unassigned' ? null : (
-                <li key={person.id}>
-                  <button
-                    type="button"
-                    aria-pressed={selectedId === person.id}
-                    title={t('Показать только задачи человека')}
-                    onClick={() => onSelect(selectedId === person.id ? null : person.id)}
-                    className={`rounded-ui border bg-surface px-2.5 py-1.5 text-left text-xs ${
-                      person.overloaded
-                        ? 'border-danger-text/40 bg-danger/10 text-danger-text'
-                        : 'border-line-control text-ink'
-                    } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
-                  >
-                    <Avatar
-                      name={nameOf(person)}
-                      size="xs"
-                      className="mr-1.5 inline-flex align-middle"
-                    />
-                    <span className="font-medium">{nameOf(person)}</span>:{' '}
-                    <span className="whitespace-nowrap">
-                      {hours(person.hours)} / {hours(SPRINT_CAPACITY_HOURS)}
-                    </span>
-                    {started && (
-                      <>
-                        ,{' '}
-                        <span className="whitespace-nowrap">
-                          {t('готово {0} ч', person.doneHours)}
-                        </span>
-                      </>
-                    )}
-                    {person.overloaded && (
-                      <span className="ml-1 block font-bold sm:inline">
-                        {t('Перегрузка: +{0} ч', round(person.hours - SPRINT_CAPACITY_HOURS))}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ),
-            )}
-          </ul>
-        ) : null}
-        <p className="text-xs text-ink-faint">
-          {t('Ёмкость считается по людям, у которых есть задачи в неделе')}
+      {unassigned && (
+        <p role="status" className="rounded-ui bg-warning/10 px-2 py-1 text-xs text-warning-text">
+          {t(
+            'Без исполнителя: задач {0}, часов {1}. Ёмкость проверить нельзя.',
+            unassigned.tasks,
+            unassigned.hours,
+          )}
         </p>
-        {outside.length > 0 && (
-          <details className="text-xs">
-            <summary className="cursor-pointer text-ink-soft">
-              {t('Вне недели: {0} чел., до {1} ч у каждого', outside.length, SPRINT_CAPACITY_HOURS)}
-            </summary>
-            <p className="mt-1 text-ink-faint">
-              {outside
-                .slice(0, 12)
-                .map((user) => user.name)
-                .join(', ')}
-              {outside.length > 12 ? ` ${t('и ещё {0}', outside.length - 12)}` : ''}
+      )}
+      {open && (
+        <div className="space-y-2">
+          {stats.people.length ? (
+            <ul aria-label={t('Ёмкость по людям')} className="flex flex-wrap gap-2">
+              {stats.people.map((person) =>
+                person.id === 'unassigned' ? null : (
+                  <li key={person.id}>
+                    <button
+                      type="button"
+                      aria-pressed={selectedId === person.id}
+                      title={t('Показать только задачи человека')}
+                      onClick={() => onSelect(selectedId === person.id ? null : person.id)}
+                      className={`rounded-ui border bg-surface px-2.5 py-1.5 text-left text-xs ${
+                        person.overloaded
+                          ? 'border-danger-text/40 bg-danger/10 text-danger-text'
+                          : 'border-line-control text-ink'
+                      } ${selectedId === person.id ? 'ring-2 ring-accent' : 'hover:bg-canvas'}`}
+                    >
+                      <Avatar
+                        name={nameOf(person)}
+                        size="xs"
+                        className="mr-1.5 inline-flex align-middle"
+                      />
+                      <span className="font-medium">{nameOf(person)}</span>:{' '}
+                      <span className="whitespace-nowrap">
+                        {hours(person.hours)} / {hours(SPRINT_CAPACITY_HOURS)}
+                      </span>
+                      {started && (
+                        <>
+                          ,{' '}
+                          <span className="whitespace-nowrap">
+                            {t('готово {0} ч', person.doneHours)}
+                          </span>
+                        </>
+                      )}
+                      {person.overloaded && (
+                        <span className="ml-1 block font-bold sm:inline">
+                          {t('Перегрузка: +{0} ч', round(person.hours - SPRINT_CAPACITY_HOURS))}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
+          ) : null}
+          <p className="text-xs text-ink-faint">
+            {t('Ёмкость считается по людям, у которых есть задачи в неделе')}
+          </p>
+          {outside.length > 0 && (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-ink-soft">
+                {t(
+                  'Вне недели: {0} чел., до {1} ч у каждого',
+                  outside.length,
+                  SPRINT_CAPACITY_HOURS,
+                )}
+              </summary>
+              <p className="mt-1 text-ink-faint">
+                {outside
+                  .slice(0, 12)
+                  .map((user) => user.name)
+                  .join(', ')}
+                {outside.length > 12 ? ` ${t('и ещё {0}', outside.length - 12)}` : ''}
+              </p>
+            </details>
+          )}
+          {assigned.length > 0 && (
+            <p className="text-xs text-ink-soft">
+              {t(
+                'Свободно: {0}',
+                assigned
+                  .map(
+                    (person) =>
+                      `${nameOf(person)} ${round(Math.max(0, SPRINT_CAPACITY_HOURS - person.hours))} ${t('ч')}`,
+                  )
+                  .join(', '),
+              )}
             </p>
-          </details>
-        )}
-        {assigned.length > 0 && (
-          <p className="text-xs text-ink-soft">
-            {t(
-              'Свободно: {0}',
-              assigned
-                .map(
-                  (person) =>
-                    `${nameOf(person)} ${round(Math.max(0, SPRINT_CAPACITY_HOURS - person.hours))} ${t('ч')}`,
-                )
-                .join(', '),
-            )}
-          </p>
-        )}
-        {unassigned && (
-          <p role="status" className="rounded-ui bg-warning/10 px-2 py-1 text-xs text-warning-text">
-            {t(
-              'Без исполнителя: задач {0}, часов {1}. Ёмкость проверить нельзя.',
-              unassigned.tasks,
-              unassigned.hours,
-            )}
-          </p>
-        )}
-        {stats.unsized > 0 && (
-          <p className="text-xs text-ink-soft">{t('Без размера: {0}', stats.unsized)}</p>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -2013,9 +2026,6 @@ export default function ProjectSprints({
   );
   const backlogStats =
     board?.backlogPartial && !hasFilters && !query ? board.backlogStats : sprintStats(backlogTasks);
-  const totalBacklogStats = board?.backlogPartial
-    ? board.backlogStats
-    : sprintStats(board?.backlog || []);
 
   const moveTask = useCallback(
     async (task: SprintTask, to: string) => {
@@ -3048,7 +3058,7 @@ export default function ProjectSprints({
                       {shown.ownerName && <span>{t('Ответственный: {0}', shown.ownerName)}</span>}
                     </div>
                     {shown.goal && <p className="text-sm text-ink-soft">{shown.goal}</p>}
-                    <PlanLine sprint={shown} backlog={totalBacklogStats} />
+                    <PlanLine sprint={shown} />
                     <SprintMix sprint={shown} />
                     <Capacity
                       stats={shown.stats}
@@ -3163,7 +3173,7 @@ export default function ProjectSprints({
                       >
                         {shown.status === 'active' ? statusLabel().active : statusLabel().planned}
                       </Badge>
-                      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="text-xs text-ink-soft">{range(shown)}</span>
                         {shown.ownerName && (
                           <span className="text-xs text-ink-soft">
@@ -3176,8 +3186,8 @@ export default function ProjectSprints({
                           </span>
                         )}
                       </div>
-                      {/* На телефоне действия недели сеткой 2 колонки во всю ширину без обрезки. */}
-                      <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
+                      {/* На телефоне действия недели сеткой 3 колонки во всю ширину без обрезки. */}
+                      <div className="grid w-full grid-cols-3 gap-2 max-sm:[&_button]:px-1 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
                         <Button size="sm" variant="secondary" disabled={busy} onClick={openAdd}>
                           <span className="sm:hidden">{t('Добавить')}</span>
                           <span className="hidden sm:inline">{t('Добавить задачу')}</span>
@@ -3227,7 +3237,7 @@ export default function ProjectSprints({
                             <Button
                               size="sm"
                               variant="secondary"
-                              className="max-sm:order-first max-sm:col-span-2"
+                              className="max-sm:order-first"
                               disabled={busy || !canManage}
                               title={
                                 !canManage
@@ -3242,7 +3252,7 @@ export default function ProjectSprints({
                         ) : (
                           <>
                             {active && (
-                              <span className="self-center text-xs text-ink-faint">
+                              <span className="self-center text-xs text-ink-faint max-sm:order-last max-sm:col-span-3">
                                 {t('Сначала завершите текущую неделю')}
                               </span>
                             )}
@@ -3298,8 +3308,7 @@ export default function ProjectSprints({
                     ) : (
                       <p className="text-sm text-ink-soft">{t('Цель не задана')}</p>
                     )}
-                    <PlanLine sprint={shown} backlog={totalBacklogStats} />
-                    <SprintMix sprint={shown} />
+                    <PlanLine sprint={shown} />
                     {shown.status === 'active' ? (
                       <SprintSummary sprint={shown} userId={currentUser.id} />
                     ) : (
@@ -3307,13 +3316,16 @@ export default function ProjectSprints({
                         {t('Задач: {0}, часов: {1}', shown.stats.tasks, shown.stats.plannedHours)}
                       </p>
                     )}
-                    <Capacity
-                      stats={shown.stats}
-                      started={shown.status === 'active'}
-                      selectedId={personFilter}
-                      onSelect={setPersonFilter}
-                      users={users}
-                    />
+                    <div className="grid items-start gap-2 empty:hidden xl:grid-cols-2">
+                      <SprintMix sprint={shown} />
+                      <Capacity
+                        stats={shown.stats}
+                        started={shown.status === 'active'}
+                        selectedId={personFilter}
+                        onSelect={setPersonFilter}
+                        users={users}
+                      />
+                    </div>
                     {isMobile && shown.status === 'active' && weekTasks.length > 0 && (
                       <div className="sm:hidden">
                         <SegmentedControl

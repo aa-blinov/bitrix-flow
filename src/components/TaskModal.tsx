@@ -2015,9 +2015,8 @@ export default function TaskModal({
               </div>
               <div className="max-h-72 space-y-2 overflow-y-auto bg-surface-2/40 p-3">
                 {(task.results || []).length === 0 ? (
-                  <p className="py-3 text-center text-sm text-ink-soft">
-                    {t('Результатов пока нет в этой вкладке.')}
-                    <br />
+                  <p className="text-xs text-ink-soft">
+                    {t('Результатов пока нет в этой вкладке.')}{' '}
                     {t('Полную историю смотрите в Битриксе — список из приложения не читается.')}
                   </p>
                 ) : (

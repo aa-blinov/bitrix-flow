@@ -46,12 +46,7 @@ import {
   MoreHorizontal,
   Filter,
   GripVertical,
-  Folder,
-  User,
   CalendarDays,
-  CalendarSync,
-  Rocket,
-  Clock,
   Download,
   Pencil,
   Bookmark,
@@ -360,20 +355,19 @@ type SavedView = {
 // обычном ноутбуке, и главный сигнал списка было не видно без прокрутки.
 // Приоритет P и тип задачи стоят рядом с дедлайном: это ответ на «что брать»,
 // а не служебные поля, которые ищут в «Полях». Bitrix-приоритет остаётся следом.
+// Релиз, постановщик и дата создания включаются в «Полях»: с ними названию задачи
+// оставалось пятнадцать букв.
 const DEFAULT_COLUMNS: ColumnKey[] = [
   'title',
   'project',
   'stage',
   'sprint',
-  'release',
   'assignee',
-  'creator',
   'deadline',
   'prio',
   'taskType',
   'size',
   'actual',
-  'created',
 ];
 const EMPTY_TASKS: BxTask[] = [];
 // Статус спринта для подсказки: в списке видно имя, а идёт он или ещё план — в title.
@@ -473,7 +467,7 @@ const COLUMN_WIDTHS: Record<SortKey, number> = {
 // Название без ручной ширины резиновое: забирает свободное место и сжимается до этого
 // предела. С фиксированными 280px таблица по умолчанию на 1440 не влезала, и «Факт»
 // уезжал за край.
-const TITLE_MIN_WIDTH = 200;
+const TITLE_MIN_WIDTH = 260;
 
 // Храним только ширины, которые юзер реально менял: раньше в базу уезжал весь
 // словарь, и новые значения по умолчанию до сохранивших раскладку не доходили.
@@ -617,26 +611,29 @@ const EditableTitle = memo(function EditableTitle({
             className={`w-full max-w-full ${cellFieldClass} [&_input]:font-medium`}
           />
         ) : (
-          <div className="group/title flex items-center gap-1">
+          <div className="group/title relative">
             <button
               type="button"
               onClick={() => openTask(task.id)}
               onDoubleClick={() => setEditing(true)}
-              className={`min-w-0 flex-1 truncate rounded-ui px-1 py-1 text-left text-sm font-medium transition-colors duration-fast hover:bg-surface hover:underline max-sm:min-h-11 ${task.status === 'done' ? 'line-through' : ''}`}
+              className={`block w-full truncate rounded-ui px-1 py-1 text-left text-sm font-medium transition-colors duration-fast hover:bg-surface hover:underline max-sm:min-h-11 ${task.status === 'done' ? 'line-through' : ''}`}
               title={task.title}
             >
               {title}
             </button>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label={t('Переименовать задачу {0}', task.id)}
-              tooltipText={t('Переименовать')}
-              className="opacity-0 transition-opacity duration-fast group-hover/title:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
-              onClick={() => setEditing(true)}
-            >
-              <Pencil size={14} strokeWidth={1.7} />
-            </IconButton>
+            {/* Поверх названия, а не рядом: место под скрытый карандаш обрезало каждую строку. */}
+            <span className="absolute top-1/2 right-0 flex -translate-y-1/2">
+              <IconButton
+                variant="ghost"
+                size="sm"
+                label={t('Переименовать задачу {0}', task.id)}
+                tooltipText={t('Переименовать')}
+                className="bg-surface opacity-0 transition-opacity duration-fast group-hover/title:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+                onClick={() => setEditing(true)}
+              >
+                <Pencil size={14} strokeWidth={1.7} />
+              </IconButton>
+            </span>
           </div>
         )}
         <div className="mt-1 flex gap-2 px-1 text-xs text-ink-faint">
@@ -2742,7 +2739,7 @@ export default function TaskGrid({
                             }
                           : undefined
                       }
-                      className={`max-w-full min-w-0 overflow-hidden py-4 pr-4 pl-2 ${
+                      className={`max-w-full min-w-0 overflow-hidden py-3 pr-4 pl-2 ${
                         selectedTaskId === task.id ? 'bg-surface-2' : ''
                       } ${contextTaskIds.has(task.id) ? 'bg-surface' : ''} ${
                         task.status === 'done' ? 'text-ink-faint' : ''
@@ -2820,58 +2817,25 @@ export default function TaskGrid({
                               {task.title}
                             </p>
                           </div>
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {/* Две строки меты: сигналы и место задачи. Релиз и факт есть в самой карточке. */}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint">
                             <Badge tone="neutral">
                               {STATUS_LABELS[task.status] || task.status}
                             </Badge>
                             <TaskTypePriority tags={task.tags} />
-                            {/* Пока список проектов не пришёл, лучше промолчать,
-                              чем показывать «Проект 95» вместо названия. */}
-                            {task.sprintName && (
-                              <span className="inline-flex min-w-0 items-center gap-1 text-xs text-ink-soft">
-                                <CalendarSync className="size-3 shrink-0" />
-                                <span className="truncate" title={task.sprintName}>
-                                  {task.sprintName}
-                                </span>
-                              </span>
-                            )}
-                            {task.releaseName && (
-                              <span className="inline-flex min-w-0 items-center gap-1 text-xs text-ink-soft">
-                                <Rocket className="size-3 shrink-0" />
-                                <span className="truncate" title={task.releaseName}>
-                                  {task.releaseName}
-                                </span>
-                              </span>
-                            )}
-                            {showProject &&
-                              task.projectId &&
-                              task.projectId !== '0' &&
-                              projectById[task.projectId]?.name && (
-                                <span className="inline-flex min-w-0 items-center gap-1 text-xs text-ink-soft">
-                                  <Folder className="size-3 shrink-0" />
-                                  <span
-                                    className="truncate"
-                                    title={projectById[task.projectId]?.name}
-                                  >
-                                    {projectById[task.projectId]?.name}
-                                  </span>
-                                </span>
-                              )}
                           </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-faint">
-                            <span className="inline-flex items-center gap-1">
-                              <User className="size-3 shrink-0" />
-                              {assignee}
-                            </span>
+                          {/* Пока список проектов не пришёл, лучше промолчать,
+                              чем показывать «Проект 95» вместо названия. */}
+                          <div className="mt-1 flex items-center gap-3 text-xs text-ink-faint">
                             {!task.dueDate && task.status !== 'done' && (
-                              <span className="inline-flex items-center gap-1 font-medium text-accent-text">
+                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
                                 <CalendarDays className="size-3 shrink-0" />
                                 {t('без срока')}
                               </span>
                             )}
                             {task.dueDate && (
                               <span
-                                className={`inline-flex items-center gap-1 ${
+                                className={`inline-flex shrink-0 items-center gap-1 ${
                                   needsDeadlineAttention(task)
                                     ? 'font-medium text-warning-text'
                                     : ''
@@ -2881,12 +2845,17 @@ export default function TaskGrid({
                                 {formatBitrixDateTime(task.dueDate)}
                               </span>
                             )}
-                            {task.actualTime > 0 && (
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="size-3 shrink-0" />
-                                {t('Факт {0} ч', task.actualTime)}
-                              </span>
-                            )}
+                            <span className="truncate">
+                              {[
+                                assignee,
+                                showProject && task.projectId && task.projectId !== '0'
+                                  ? projectById[task.projectId]?.name
+                                  : '',
+                                task.sprintName,
+                              ]
+                                .filter(Boolean)
+                                .join(' - ')}
+                            </span>
                           </div>
                         </button>
                         <div className="flex shrink-0 items-center [&_button]:size-11">

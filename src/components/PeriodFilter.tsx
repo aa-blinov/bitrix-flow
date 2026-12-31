@@ -40,22 +40,24 @@ export default function PeriodFilter({
           { value: 'three', label: t('3 месяца') },
         ]}
       />
-      <DateField
-        variant="boxed"
-        size="sm"
-        value={from}
-        onChange={(value) => value && onChange({ from: value, to })}
-        className="w-full min-w-0 sm:w-40"
-        aria-label={t('Начальная дата периода')}
-      />
-      <DateField
-        variant="boxed"
-        size="sm"
-        value={to}
-        onChange={(value) => value && onChange({ from, to: value })}
-        className="w-full min-w-0 sm:w-40"
-        aria-label={t('Конечная дата периода')}
-      />
+      <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
+        <DateField
+          variant="boxed"
+          size="sm"
+          value={from}
+          onChange={(value) => value && onChange({ from: value, to })}
+          className="min-w-0 max-sm:flex-1 sm:w-36"
+          aria-label={t('Начальная дата периода')}
+        />
+        <DateField
+          variant="boxed"
+          size="sm"
+          value={to}
+          onChange={(value) => value && onChange({ from, to: value })}
+          className="min-w-0 max-sm:flex-1 sm:w-36"
+          aria-label={t('Конечная дата периода')}
+        />
+      </div>
     </div>
   );
 }

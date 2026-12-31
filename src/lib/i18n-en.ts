@@ -2572,6 +2572,11 @@ export const EN: Record<string, string> = {
   'Задачи не найдены': 'No tasks found',
   'Попробуйте изменить запрос.': 'Try changing the query.',
   'Новый статус': 'New status',
+  'Как считаем': 'How we count',
+  'данные неполные: {0}': 'incomplete data: {0}',
+  'Все задачи недели ({0})': 'All tasks this week ({0})',
+  'Продукт {0} из {1} ч, техдолг и баги {2} из {3} ч':
+    'Product {0} of {1} h, tech debt and bugs {2} of {3} h',
   'Часы собраны не позже': 'Hours collected no later than',
   ': списаний, сделанных после, в отчёте может не быть.':
     ': write-offs made later may be missing from the report.',

@@ -3,6 +3,7 @@
 // Конструктор дашбордов: виджет собирается из метрики, разреза и фильтров, а не
 // пишется кодом. Период общий на экран: ПМ сравнивает виджеты между собой, и разные
 // периоды у соседей дали бы числа, которые нельзя сложить в одну картину.
+import ReportNotes from '@/components/ReportNotes';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -329,7 +330,8 @@ const ONBOARDING = [
   () => t('Кликните по числу или столбику, и откроется список задач за ним.'),
 ];
 
-/** Справка «Как пользоваться»: открыта при первом визите, дальше по кнопке в шапке. */
+/** Справка «Как пользоваться»: только по кнопке в шапке. Сама при первом визите
+ * она закрывала на телефоне весь экран, и до чисел приходилось листать. */
 const GUIDE = [
   () => t('Выберите дашборд во вкладках. Под вкладками написано, на какой вопрос он отвечает.'),
   () =>
@@ -346,7 +348,6 @@ const GUIDE = [
       'Нужен свой вопрос: кнопка «Виджет», готовый вопрос или своя метрика. Свой экран: «+» рядом с вкладками. Дашборды общие для всей команды.',
     ),
 ];
-const GUIDE_KEY = 'bitrix-flow-dashboards-guide';
 
 /** Галерея шаблонов с названием: и онбординг на пустом экране, и окно нового дашборда. */
 function TemplatePicker({
@@ -1083,19 +1084,6 @@ function DashboardsView() {
   const [hints, setHints] = useState<Record<string, boolean>>({});
   const [guide, setGuide] = useState(false);
 
-  // Первый визит: справка открыта сама. Отметка в браузере, а не в базе: это не данные,
-  // и без неё справка просто покажется ещё раз.
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem(GUIDE_KEY)) setGuide(true);
-    } catch {}
-  }, []);
-  const closeGuide = () => {
-    setGuide(false);
-    try {
-      localStorage.setItem(GUIDE_KEY, '1');
-    } catch {}
-  };
   const [drill, setDrill] = useState<{ item: Widget; key: string | null } | null>(null);
 
   const fallback = PRESETS.month();
@@ -1289,7 +1277,7 @@ function DashboardsView() {
             size="sm"
             variant="secondary"
             icon={<HelpCircle size={14} strokeWidth={1.7} />}
-            onClick={() => (guide ? closeGuide() : setGuide(true))}
+            onClick={() => setGuide((open) => !open)}
           >
             {t('Как пользоваться')}
           </Button>
@@ -1312,7 +1300,7 @@ function DashboardsView() {
                     </li>
                   ))}
                 </ol>
-                <Button size="sm" className="mt-3 max-sm:w-full" onClick={closeGuide}>
+                <Button size="sm" className="mt-3 max-sm:w-full" onClick={() => setGuide(false)}>
                   {t('Понятно')}
                 </Button>
               </div>
@@ -1455,43 +1443,37 @@ function DashboardsView() {
               </div>
             </Card>
 
-            {closedNoDate > 0 && (
-              <Notice tone="warning">
-                {t(
-                  'Завершённых задач без даты закрытия: {0}. Их не отнести к периоду, в закрытые и долю в срок они не входят.',
-                  closedNoDate,
-                )}
-              </Notice>
-            )}
             {emptyMirror && (
               <Notice tone="warning">
                 {t('Задачи из Битрикса ещё не загружены: нули в виджетах значат «нет данных».')}
               </Notice>
             )}
-            {coverage?.collectedAt && (
-              <p className="text-xs text-ink-soft">
-                {t(
-                  'Часы собраны не позже {0}: списаний, сделанных после, в виджетах может не быть.',
-                  COLLECTED.format(new Date(coverage.collectedAt)),
-                )}
-              </p>
-            )}
-            {coverage && coverage.missingWeeks.length > 0 && (
-              <Notice tone="warning">
-                {t(
-                  'Списания за недели с {0} не собраны: часов за них нет, это не ноль работы.',
-                  weekList(coverage.missingWeeks),
-                )}
-              </Notice>
-            )}
-            {coverage && coverage.partialWeeks.length > 0 && (
-              <Notice tone="warning">
-                {t(
-                  'Недели с {0} собраны не полностью: часть задач Битрикс не отдал, часы занижены.',
-                  weekList(coverage.partialWeeks),
-                )}
-              </Notice>
-            )}
+            <ReportNotes
+              warnings={[
+                closedNoDate > 0 &&
+                  t(
+                    'Завершённых задач без даты закрытия: {0}. Их не отнести к периоду, в закрытые и долю в срок они не входят.',
+                    closedNoDate,
+                  ),
+                Boolean(coverage?.missingWeeks.length) &&
+                  t(
+                    'Списания за недели с {0} не собраны: часов за них нет, это не ноль работы.',
+                    weekList(coverage?.missingWeeks || []),
+                  ),
+                Boolean(coverage?.partialWeeks.length) &&
+                  t(
+                    'Недели с {0} собраны не полностью: часть задач Битрикс не отдал, часы занижены.',
+                    weekList(coverage?.partialWeeks || []),
+                  ),
+              ]}
+              notes={[
+                coverage?.collectedAt &&
+                  t(
+                    'Часы собраны не позже {0}: списаний, сделанных после, в виджетах может не быть.',
+                    COLLECTED.format(new Date(coverage.collectedAt)),
+                  ),
+              ]}
+            />
 
             {active.widgets.length === 0 ? (
               <EmptyState

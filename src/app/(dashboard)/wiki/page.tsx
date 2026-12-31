@@ -318,7 +318,8 @@ export default function WikiPage() {
         <div className={`mx-4 mb-6 grid min-w-0 gap-4 sm:mx-6 ${gridClass}`}>
           <aside className="min-w-0">
             <div className="lg:sticky lg:top-[var(--page-header-h,80px)]">
-              <details open className="rounded-ui border border-line bg-surface p-3 lg:open:hidden">
+              {/* Свёрнуто: дерево занимало пол-экрана телефона до текста статьи. */}
+              <details className="rounded-ui border border-line bg-surface p-3 lg:hidden">
                 <summary className="cursor-pointer text-sm font-bold text-ink">
                   {t('Иерархия статей')}
                 </summary>

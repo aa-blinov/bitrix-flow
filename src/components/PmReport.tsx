@@ -19,6 +19,7 @@ import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
 import PeriodFilter from '@/components/PeriodFilter';
 import DataTimestamp from '@/components/DataTimestamp';
+import ReportNotes from '@/components/ReportNotes';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { downloadCsv } from '@/lib/csv';
 import { dateFormat, numberFormat, t } from '@/lib/i18n';
@@ -507,7 +508,7 @@ function PmReportView({ kind }: { kind: ReportKind }) {
               <SelectField
                 size="sm"
                 variant="boxed"
-                className="w-full sm:w-56"
+                className="w-full sm:w-40"
                 aria-label={t('Проект')}
                 value={projectId || ''}
                 onChange={(event) => setParams({ project: event.target.value || null })}
@@ -557,51 +558,45 @@ function PmReportView({ kind }: { kind: ReportKind }) {
           </div>
         </Card>
 
-        {meta.notes && <p className="text-xs text-ink-soft">{meta.notes()}</p>}
         {report?.emptyMirror && (
           <Notice tone="warning">
             {t('Задачи из Битрикса ещё не загружены: нули в отчёте значат «нет данных».')}
           </Notice>
         )}
-        <DataTimestamp at={coverage?.collectedAt} prefix={t('Часы собраны не позже')}>
-          {t(': списаний, сделанных после, в отчёте может не быть.')}
-        </DataTimestamp>
-        {Boolean(report?.closedNoDate) && (
-          <Notice tone="warning">
-            {t(
-              'Завершённых задач без даты закрытия: {0}. Их не отнести к периоду, в закрытые и в хвост на конец недели они не входят.',
-              report?.closedNoDate,
-            )}
-          </Notice>
-        )}
-        {report?.teamIncomplete && (
-          <Notice tone="warning">
-            {t(
-              'Часть из 8 недель до периода не собрана: человек, списывавший только тогда, может не попасть в список.',
-            )}
-          </Notice>
-        )}
-        {coverage && coverage.missingWeeks.length > 0 && (
-          <Notice tone="warning">
-            {t(
-              'Списания за недели с {0} не собраны: часов за них в отчёте нет, это не ноль работы.',
-              weekList(coverage.missingWeeks),
-            )}
-          </Notice>
-        )}
-        {coverage && coverage.partialWeeks.length > 0 && (
-          <Notice tone="warning">
-            {t(
-              'Недели с {0} собраны не полностью: часть задач Битрикс не отдал, часы занижены.',
-              weekList(coverage.partialWeeks),
-            )}
-          </Notice>
-        )}
-        {Boolean(report?.excludedUsers) && (
-          <p className="text-xs text-ink-soft">
-            {t('Служебные учётки из настроек ({0}) в часах не учитываются.', report?.excludedUsers)}
-          </p>
-        )}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <ReportNotes
+            warnings={[
+              Boolean(report?.closedNoDate) &&
+                t(
+                  'Завершённых задач без даты закрытия: {0}. Их не отнести к периоду, в закрытые и в хвост на конец недели они не входят.',
+                  report?.closedNoDate,
+                ),
+              report?.teamIncomplete &&
+                t(
+                  'Часть из 8 недель до периода не собрана: человек, списывавший только тогда, может не попасть в список.',
+                ),
+              Boolean(coverage?.missingWeeks.length) &&
+                t(
+                  'Списания за недели с {0} не собраны: часов за них в отчёте нет, это не ноль работы.',
+                  weekList(coverage?.missingWeeks || []),
+                ),
+              Boolean(coverage?.partialWeeks.length) &&
+                t(
+                  'Недели с {0} собраны не полностью: часть задач Битрикс не отдал, часы занижены.',
+                  weekList(coverage?.partialWeeks || []),
+                ),
+            ]}
+            notes={[
+              meta.notes?.(),
+              Boolean(report?.excludedUsers) &&
+                t(
+                  'Служебные учётки из настроек ({0}) в часах не учитываются.',
+                  report?.excludedUsers,
+                ),
+            ]}
+          />
+          <DataTimestamp at={coverage?.collectedAt} prefix={t('Часы собраны не позже')} />
+        </div>
         {filterTile && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
             <span>{t('Показаны задачи плитки «{0}»', filterTile.label())}</span>
