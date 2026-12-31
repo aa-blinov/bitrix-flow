@@ -102,7 +102,7 @@ function AllTasksInner() {
         }
       />
 
-      <div className="mt-4">
+      <div className="mt-1 md:mt-4">
         {/* Свой лоадер у грида; второй, страничный, сменялся на него и
             сдвигал вёрстку (CLS 0.11). */}
         <TaskGrid

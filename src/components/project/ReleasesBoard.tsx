@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CircleCheck, Pencil, Play, Plus, RotateCcw, Square } from 'lucide-react';
+import ArrowTo from '@/components/ArrowTo';
 import PageHeader from '@/components/PageHeader';
 import TaskGrid from '@/components/TaskGrid';
 import BoardHeader from '@/components/BoardHeader';
@@ -281,7 +282,10 @@ export default function ReleasesBoard() {
                         <span>{DATE_FORMAT.format(new Date(selected.dateStart))}</span>
                       )}
                       {selected.dateEnd && (
-                        <span>→ {DATE_FORMAT.format(new Date(selected.dateEnd))}</span>
+                        <span>
+                          <ArrowTo />
+                          {DATE_FORMAT.format(new Date(selected.dateEnd))}
+                        </span>
                       )}
                       {selected.ownerName && (
                         <span>

@@ -94,7 +94,7 @@ export default function ProjectFeed({
 
   return (
     <div>
-      <BoardHeader leading={toolbar} actions={createAction} loading={posts === null && !failed} />
+      <BoardHeader leading={toolbar} actions={createAction} />
       <div className="max-w-3xl space-y-4 px-4 pb-8 lg:px-6">
         <form
           aria-label={t('Новый пост')}

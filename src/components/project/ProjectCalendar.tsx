@@ -191,7 +191,6 @@ export default function ProjectCalendar({
     <div>
       <BoardHeader
         leading={toolbar}
-        loading={!tasks && !failed}
         actions={
           <>
             <IconButton

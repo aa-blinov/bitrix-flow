@@ -496,6 +496,9 @@ test(
 test('пустой результат предлагает сбросить фильтры', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/all-tasks');
   await settle(page);
+  // На телефоне поле прячется за лупой.
+  const lens = page.getByRole('button', { name: 'Поиск', exact: true });
+  if (await lens.isVisible()) await lens.click();
   await page.getByPlaceholder('Поиск задач…').fill('такого-текста-нет-нигде');
   await settle(page, { snapshot: true });
   await expect(page.getByRole('heading', { name: 'Нет задач' })).toBeVisible();
@@ -998,11 +1001,13 @@ test(
     const card = page.locator('article[data-task-id]').first();
     await expect(card).toBeVisible();
     const taskId = await card.getAttribute('data-task-id');
-    await card.getByRole('button', { name: /^Изменить поля задачи/ }).click();
-    await expect(card.getByRole('combobox', { name: /^Статус:/ })).toBeVisible();
-    await card.getByRole('button', { name: 'Название', exact: true }).click();
-    const title = card.getByRole('textbox', { name: `Название задачи ${taskId}` });
-    await expect(title).toBeVisible();
+    // В самой строке кнопок правки нет: они перегружали список.
+    await expect(card.getByRole('button')).toHaveCount(1);
+    await card.getByRole('button').click();
+    await expect(page).toHaveURL(new RegExp(`task=${taskId}`));
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('group', { name: 'Статус задачи' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Изменить название' })).toBeVisible();
   },
 );
 
@@ -2590,7 +2595,16 @@ test('мессенджер: диалог закрепляется кнопкой
     await expect(page.getByRole('heading', { name: 'Сообщения', exact: true })).toBeHidden();
     await back.click();
     const row = list.getByRole('listitem').filter({ hasText: 'Разработка API v2' });
-    await row.getByRole('button', { name: 'Действия с диалогом' }).click();
+    // Кнопки меню в строке не видно, его открывает долгое нажатие, а чат при этом не открывается.
+    const box = (await row.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + 80, y: box.y + box.height / 2 }],
+    });
+    await expect(page.getByRole('menuitem', { name: 'Закрепить' })).toBeVisible();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(row).toBeVisible();
     await page.getByRole('menuitem', { name: 'Закрепить' }).click();
   } else {
     await chat.getByRole('button', { name: 'Закрепить диалог' }).click();

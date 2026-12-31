@@ -136,7 +136,7 @@ test('переключение вида сразу показывает лоад
   hold = true;
   await page.getByRole('tab', { name: 'Список', exact: true }).click();
   await expect(page).toHaveURL(/view=grid/);
-  const progress = page.locator('header > [role="progressbar"][aria-label="Загрузка…"]');
+  const progress = page.getByRole('status').filter({ hasText: 'Загрузка…' });
   await expect(progress).toBeVisible();
   released = true;
   held.forEach((release) => release());

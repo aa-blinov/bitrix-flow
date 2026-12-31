@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, History } from 'lucide-react';
+import ArrowTo from '@/components/ArrowTo';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
 import LoadingState from '@/components/LoadingState';
@@ -146,8 +147,9 @@ export default function TaskHistory({ taskId }: { taskId: string }) {
                       ) : (
                         <>
                           :{' '}
-                          <span className="text-ink-faint">{format(entry.field, entry.from)}</span>{' '}
-                          → {format(entry.field, entry.to)}
+                          <span className="text-ink-faint">{format(entry.field, entry.from)}</span>
+                          <ArrowTo />
+                          {format(entry.field, entry.to)}
                         </>
                       ))}
                   </p>

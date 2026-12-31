@@ -620,64 +620,69 @@ function PmReportView({ kind }: { kind: ReportKind }) {
         ) : isLoading && !report ? (
           <LoadingState />
         ) : report ? (
-          <div
-            // Пока считается новый период или проект, прежние цифры бледные и не нажимаются:
-            // по ним легко было принять старый проект за выбранный.
-            className={cn(
-              'space-y-4 transition-opacity',
-              isLoading && 'pointer-events-none opacity-40',
-            )}
-            aria-busy={isLoading}
-          >
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-              {meta.tiles.map((tile) => {
-                const value = report.tiles.find((item) => item.id === tile.id);
-                const tileFilter = value?.filter;
-                const content = (
-                  <>
-                    <p className="text-xs text-ink-soft">{tile.label()}</p>
-                    <p className={cn('mt-1', FONT.metric)}>
-                      {value?.value === null || value?.value === undefined
-                        ? '—'
-                        : tile.kind === 'hours'
-                          ? formatHours(value.value)
-                          : formatCell(tile.kind, value.value)}
-                    </p>
-                  </>
-                );
-                return tileFilter ? (
-                  <Card
-                    key={tile.id}
-                    interactive
-                    padding="sm"
-                    selected={filter === tileFilter}
-                    aria-pressed={filter === tileFilter}
-                    onClick={() => setParams({ filter: filter === tileFilter ? null : tileFilter })}
-                    title={tile.hint?.()}
-                  >
-                    {content}
-                  </Card>
-                ) : (
-                  <Card key={tile.id} padding="sm" title={tile.hint?.()}>
-                    {content}
-                  </Card>
+          <>
+            {isLoading && <LoadingState overlay />}
+            <div
+              // Пока считается новый период или проект, прежние цифры бледные и не нажимаются:
+              // по ним легко было принять старый проект за выбранный.
+              className={cn(
+                'space-y-4 transition-opacity',
+                isLoading && 'pointer-events-none opacity-40',
+              )}
+              aria-busy={isLoading}
+            >
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+                {meta.tiles.map((tile) => {
+                  const value = report.tiles.find((item) => item.id === tile.id);
+                  const tileFilter = value?.filter;
+                  const content = (
+                    <>
+                      <p className="text-xs text-ink-soft">{tile.label()}</p>
+                      <p className={cn('mt-1', FONT.metric)}>
+                        {value?.value === null || value?.value === undefined
+                          ? '—'
+                          : tile.kind === 'hours'
+                            ? formatHours(value.value)
+                            : formatCell(tile.kind, value.value)}
+                      </p>
+                    </>
+                  );
+                  return tileFilter ? (
+                    <Card
+                      key={tile.id}
+                      interactive
+                      padding="sm"
+                      selected={filter === tileFilter}
+                      aria-pressed={filter === tileFilter}
+                      onClick={() =>
+                        setParams({ filter: filter === tileFilter ? null : tileFilter })
+                      }
+                      title={tile.hint?.()}
+                    >
+                      {content}
+                    </Card>
+                  ) : (
+                    <Card key={tile.id} padding="sm" title={tile.hint?.()}>
+                      {content}
+                    </Card>
+                  );
+                })}
+              </div>
+              {meta.tables.map((table) => {
+                const rows = tables.find((item) => item.id === table.id)?.rows || [];
+                if (filter && !rows.length) return null;
+                return (
+                  <ReportTableView
+                    key={table.id}
+                    meta={table}
+                    rows={rows}
+                    grouping={table.groupings?.includes(grouping as 'project') ? grouping : null}
+                    csvName={`${kind}-${table.id}-${from}-${to}.csv`}
+                  />
                 );
               })}
             </div>
-            {meta.tables.map((table) => {
-              const rows = tables.find((item) => item.id === table.id)?.rows || [];
-              if (filter && !rows.length) return null;
-              return (
-                <ReportTableView
-                  key={table.id}
-                  meta={table}
-                  rows={rows}
-                  grouping={table.groupings?.includes(grouping as 'project') ? grouping : null}
-                  csvName={`${kind}-${table.id}-${from}-${to}.csv`}
-                />
-              );
-            })}
-          </div>
+          </>
         ) : null}
       </div>
     </div>

@@ -460,7 +460,6 @@ export default function RndBoard() {
             ]}
           />
         }
-        loading={loading}
         meta={
           <>
             {capacityText}
@@ -529,7 +528,7 @@ export default function RndBoard() {
           </Notice>
         </div>
       ) : loading && tasks.length === 0 ? (
-        <LoadingState label={t('Загружаем R&D…')} />
+        <LoadingState />
       ) : tasks.length === 0 ? (
         <EmptyState
           className="flex-1"

@@ -169,7 +169,6 @@ export default function ProjectGantt({
         leading={toolbar}
         leadingFullRowOnMobile
         actionsFullRowOnMobile
-        loading={!tasks && !failed}
         actions={
           <>
             {range ? (

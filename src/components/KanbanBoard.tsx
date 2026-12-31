@@ -1075,7 +1075,6 @@ export default function KanbanBoard({ toolbar }: { toolbar?: ReactNode }) {
     <div className="flex min-w-0 flex-col bg-canvas">
       <BoardHeader
         leading={toolbar}
-        loading={!boardReady || isMobile === null || (isLoading && !filteredTasks.length)}
         search={
           <SearchField
             value={taskSearch}

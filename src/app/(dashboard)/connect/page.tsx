@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Plug, CheckCircle2, RefreshCw, ArrowRight } from 'lucide-react';
+import { Plug, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Spinner } from '@/components/monos/Spinner';
 import { Badge } from '@/components/monos/Badge';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
@@ -78,7 +79,7 @@ export default function ConnectPage() {
               {status === 'connected' ? (
                 <CheckCircle2 className="text-success-text" size={22} strokeWidth={1.7} />
               ) : status === 'loading' ? (
-                <RefreshCw className="animate-spin text-ink-muted" size={22} strokeWidth={1.7} />
+                <Spinner size="xl" className="text-ink-muted" />
               ) : (
                 <Plug className="text-ink-muted" size={22} strokeWidth={1.7} />
               )}

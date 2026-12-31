@@ -19,6 +19,7 @@ import { cn, getProjectInitials, pluralRu } from '@/lib/utils';
 import PageHeader from '@/components/PageHeader';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
 import { Notice } from '@/components/monos/Notice';
+import LoadingState from '@/components/LoadingState';
 import { Skeleton } from '@/components/monos/Skeleton';
 import { Button } from '@/components/monos/Button';
 import { t } from '@/lib/i18n';
@@ -113,7 +114,7 @@ export default function DashboardPage() {
   const projectsFailed = Boolean(projectsError) && projects.length === 0;
   // Статистика меняет порядок проектов. До её ответа держим строки-заглушки,
   // иначе готовый список переставляется под читателем и даёт CLS.
-  const showProjectSkeletons = isBootstrapping || (!stats && !statsFailed);
+  const showProjectsLoader = isBootstrapping || (!stats && !statsFailed);
 
   // «Без проекта» — такой же вход, как в левой панели: у портала 69 задач вне
   // групп, и без этой карточки с главной до них было не добраться.
@@ -264,101 +265,92 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid xl:grid-cols-2">
-            {showProjectSkeletons
-              ? Array.from({ length: Math.max(1, projects.length + 1) }, (_, index) => (
-                  <div
-                    key={index}
-                    className="flex h-[65px] items-center gap-4 border-b border-line px-5 py-3.5 xl:odd:border-r"
+            {showProjectsLoader ? (
+              <LoadingState compact className="min-h-72 xl:col-span-2" />
+            ) : (
+              filteredProjects.map((project) => {
+                const progressPercent =
+                  project.taskCount > 0
+                    ? Math.round((project.completed / project.taskCount) * 100)
+                    : 0;
+
+                return (
+                  <Link
+                    key={project.id}
+                    href={`/projects/${project.id}`}
+                    // Без этого Next подтягивал все страницы проектов вперёд:
+                    // на портале их 51, и вход стоил 67 запросов.
+                    prefetch={false}
+                    // min-w-0 обязателен: элемент сетки по умолчанию не уже
+                    // своего контента, и длинное название проекта тянуло
+                    // колонку за край экрана вместо обрезки с многоточием.
+                    className="group flex min-w-0 items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-fast hover:bg-surface xl:odd:border-r"
                   >
-                    <Skeleton width="2.25rem" height="2.25rem" />
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <Skeleton width="10rem" height="0.875rem" />
-                      <Skeleton width="7rem" height="0.75rem" />
-                    </div>
-                  </div>
-                ))
-              : filteredProjects.map((project) => {
-                  const progressPercent =
-                    project.taskCount > 0
-                      ? Math.round((project.completed / project.taskCount) * 100)
-                      : 0;
-
-                  return (
-                    <Link
-                      key={project.id}
-                      href={`/projects/${project.id}`}
-                      // Без этого Next подтягивал все страницы проектов вперёд:
-                      // на портале их 51, и вход стоил 67 запросов.
-                      prefetch={false}
-                      // min-w-0 обязателен: элемент сетки по умолчанию не уже
-                      // своего контента, и длинное название проекта тянуло
-                      // колонку за край экрана вместо обрезки с многоточием.
-                      className="group flex min-w-0 items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-fast hover:bg-surface xl:odd:border-r"
-                    >
-                      {/* Метка проекта: в наборе цвет означает состояние, поэтому
+                    {/* Метка проекта: в наборе цвет означает состояние, поэтому
                         проект помечается инициалами, а не радугой цветов. */}
-                      <div
-                        className="flex size-9 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-xs font-bold text-ink-soft"
-                        aria-hidden="true"
-                      >
-                        {getProjectInitials(project.name)}
-                      </div>
+                    <div
+                      className="flex size-9 shrink-0 items-center justify-center rounded-ui bg-surface-2 text-xs font-bold text-ink-soft"
+                      aria-hidden="true"
+                    >
+                      {getProjectInitials(project.name)}
+                    </div>
 
-                      <div className="min-w-0 flex-1">
-                        <h2 className="truncate text-sm font-medium text-ink">{project.name}</h2>
-                        <div className="mt-0.5 flex items-center gap-3 text-xs text-ink-soft">
-                          {/* Пока серверная статистика не пришла, локальный счётчик
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate text-sm font-medium text-ink">{project.name}</h2>
+                      <div className="mt-0.5 flex items-center gap-3 text-xs text-ink-soft">
+                        {/* Пока серверная статистика не пришла, локальный счётчик
                             по первой странице задач врал («Нет задач» у проекта
                             с 30 задачами). До ответа показываем заглушку. */}
-                          {stats ? (
-                            <>
-                              <span>
-                                {project.taskCount > 0
-                                  ? t(
-                                      '{0} {1}',
-                                      project.taskCount,
-                                      pluralRu(project.taskCount, ['задача', 'задачи', 'задач']),
-                                    )
-                                  : t('Нет задач')}
-                              </span>
-                              {project.overdue > 0 && (
-                                <span className="font-medium text-danger-text">
-                                  {t('Просрочено:')} {project.overdue}
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <Skeleton width="7rem" height="0.85rem" />
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Пустая полоса у проекта без задач — шум: место держим, рисуем только при задачах. */}
-                      <div className="hidden w-48 items-center gap-3 md:flex">
-                        {stats && project.taskCount > 0 && (
+                        {stats ? (
                           <>
-                            <Progress
-                              value={progressPercent}
-                              label={t('Готовность проекта «{0}»', project.name)}
-                              tone={progressPercent === 100 ? 'success' : 'accent'}
-                              className="flex-1"
-                            />
-                            <span className="w-9 text-right text-xs font-medium tabular-nums text-ink-soft">
-                              {progressPercent}%
+                            <span>
+                              {project.taskCount > 0
+                                ? t(
+                                    '{0} {1}',
+                                    project.taskCount,
+                                    pluralRu(project.taskCount, ['задача', 'задачи', 'задач']),
+                                  )
+                                : t('Нет задач')}
                             </span>
+                            {project.overdue > 0 && (
+                              <span className="font-medium text-danger-text">
+                                {t('Просрочено:')} {project.overdue}
+                              </span>
+                            )}
                           </>
+                        ) : (
+                          <Skeleton width="7rem" height="0.85rem" />
                         )}
                       </div>
+                    </div>
 
-                      <ArrowRight
-                        size={16}
-                        className="text-ink-faint transition-colors duration-fast group-hover:text-ink"
-                      />
-                    </Link>
-                  );
-                })}
+                    {/* Пустая полоса у проекта без задач — шум: место держим, рисуем только при задачах. */}
+                    <div className="hidden w-48 items-center gap-3 md:flex">
+                      {stats && project.taskCount > 0 && (
+                        <>
+                          <Progress
+                            value={progressPercent}
+                            label={t('Готовность проекта «{0}»', project.name)}
+                            tone={progressPercent === 100 ? 'success' : 'accent'}
+                            className="flex-1"
+                          />
+                          <span className="w-9 text-right text-xs font-medium tabular-nums text-ink-soft">
+                            {progressPercent}%
+                          </span>
+                        </>
+                      )}
+                    </div>
 
-            {!showProjectSkeletons &&
+                    <ArrowRight
+                      size={16}
+                      className="text-ink-faint transition-colors duration-fast group-hover:text-ink"
+                    />
+                  </Link>
+                );
+              })
+            )}
+
+            {!showProjectsLoader &&
               !projectsFailed &&
               (filteredProjects.length === 0 ||
                 (projects.length === 0 && !searchQuery && archiveFilter !== 'archived')) && (
