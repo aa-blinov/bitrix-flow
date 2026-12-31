@@ -152,7 +152,7 @@ export default function DeadlineBoard({
 
   return (
     <div>
-      <BoardHeader leading={toolbar} actions={createAction} loading={!tasks && !failed} />
+      <BoardHeader leading={toolbar} actions={createAction} />
       {truncated && (
         <p role="alert" className="px-4 pb-2 text-sm text-danger-text lg:px-6">
           {t('Показаны не все задачи проекта: список обрезан после 500 задач.')}

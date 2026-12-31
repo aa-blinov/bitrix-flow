@@ -15,8 +15,8 @@ import {
   type ReactNode,
   type CSSProperties,
   type AriaAttributes,
-  isValidElement,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DndContext,
   KeyboardSensor,
@@ -46,7 +46,7 @@ import {
   MoreHorizontal,
   Filter,
   GripVertical,
-  CalendarDays,
+  Search,
   Download,
   Pencil,
   Bookmark,
@@ -85,9 +85,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { usePathname, useSearchParams } from 'next/navigation';
 import LazyTaskModal from '@/components/LazyTaskModal';
 import InlineSelect from '@/components/tasks/InlineSelect';
-import TaskQuickEdit from '@/components/tasks/TaskQuickEdit';
 import { Badge } from '@/components/monos/Badge';
-import { TaskTypePriority } from '@/components/TaskTypePriority';
 import { DateField } from '@/components/monos/DateField';
 import { Button } from '@/components/monos/Button';
 import { Card } from '@/components/monos/Card';
@@ -123,9 +121,10 @@ import {
   type FilterValues,
 } from '@/lib/task-filters';
 import LoadingState from '@/components/LoadingState';
-import BoardHeader from '@/components/BoardHeader';
+import BoardHeader, { CHIP_ROW_CLASS, FilterChip } from '@/components/BoardHeader';
+import { PAGE_HEADER_SLOT } from '@/components/PageHeader';
 import { EmptyState } from '@/components/monos/EmptyState';
-import { t } from '@/lib/i18n';
+import { dateFormat, t } from '@/lib/i18n';
 import { pageNumbers as paginationNumbers } from '@/lib/pagination';
 import { GRID_LAYOUT_VERSION, upgradeGridColumns, upgradeGridSorts } from '@/lib/task-grid-layout';
 
@@ -706,14 +705,22 @@ const EDITABLE_COLUMNS: EditableColumnKey[] = [
   'taskType',
 ];
 
+const DAY_FORMAT = dateFormat({ day: 'numeric', month: 'short' });
+const DAY_YEAR_FORMAT = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+const shortDate = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  // Год нужен только далёким датам: у срока через две недели он лишний и в январе.
+  const near = Math.abs(date.getTime() - Date.now()) < 180 * 86_400_000;
+  return (near ? DAY_FORMAT : DAY_YEAR_FORMAT).format(date);
+};
+
 const FieldControls = memo(function FieldControls({
   task,
-  compact = false,
   readOnly = false,
   column,
 }: {
   task: BxTask;
-  compact?: boolean;
   readOnly?: boolean;
   column?: EditableColumnKey;
 }) {
@@ -762,7 +769,7 @@ const FieldControls = memo(function FieldControls({
       .catch((error) => toasts.failed(t('{0}: не сохранилось', what), error));
   };
   // В таблице приходит одна колонка. Строим только её контрол, а не все пять
-  // на каждую из 50 строк. В компактной карточке по-прежнему нужны все.
+  // на каждую из 50 строк.
   const phase = () => {
     const projectStages = fetchedProjectStages.length
       ? fetchedProjectStages.filter(
@@ -930,15 +937,6 @@ const FieldControls = memo(function FieldControls({
     </GridCell>
   );
   if (column) return cell(column);
-  if (compact)
-    return (
-      <TaskQuickEdit
-        task={task}
-        showActual
-        stageReadOnly={readOnly}
-        fields={['title', 'status', 'stage', 'assignee', 'prio', 'size', 'deadline']}
-      />
-    );
   const cells = EDITABLE_COLUMNS.map((key) => <Fragment key={key}>{cell(key)}</Fragment>);
   return <>{cells}</>;
 });
@@ -990,13 +988,7 @@ const ProjectField = memo(function ProjectField({
   );
 });
 
-const TaskActions = memo(function TaskActions({
-  task,
-  compact = false,
-}: {
-  task: BxTask;
-  compact?: boolean;
-}) {
+const TaskActions = memo(function TaskActions({ task }: { task: BxTask }) {
   const { moveTask } = useKanbanStore(useShallow((s) => ({ moveTask: s.moveTask })));
   const { openTask } = useTaskUrl();
   const taskToasts = useTaskToasts();
@@ -1023,17 +1015,15 @@ const TaskActions = memo(function TaskActions({
   ];
   return (
     <div className="flex items-center">
-      {!compact && (
-        <IconButton
-          variant="ghost"
-          size="md"
-          label={t('Открыть карточку {0}', task.title)}
-          tooltipText={t('Открыть карточку')}
-          onClick={() => openTask(task.id)}
-        >
-          <ExternalLink size={16} strokeWidth={1.7} />
-        </IconButton>
-      )}
+      <IconButton
+        variant="ghost"
+        size="md"
+        label={t('Открыть карточку {0}', task.title)}
+        tooltipText={t('Открыть карточку')}
+        onClick={() => openTask(task.id)}
+      >
+        <ExternalLink size={16} strokeWidth={1.7} />
+      </IconButton>
       <Menu
         label={t('Действия для {0}', task.title)}
         align="end"
@@ -1221,12 +1211,25 @@ export default function TaskGrid({
   // нижней шторке фильтров: отдельная кнопка «Ещё» раскрывала их инлайн
   // над списком и съедала первый экран.
   const pageSize = isMobile === false ? PAGE_SIZE : MOBILE_PAGE_SIZE;
-  const [groupBy, setGroupBy] = useState<GroupBy>(
+  const [groupByChoice, setGroupByChoice] = useState<GroupBy>(
     isGroupBy(linkState.group) ? linkState.group : initialGroupBy,
   );
+  // На телефоне список без группировки собран по срокам: строка тогда не повторяет дату.
+  // Сплошной список остаётся явным выбором в шторке, в ссылку и виды это не пишется.
+  const [flatOnPhone, setFlatOnPhone] = useState(false);
+  const groupBy: GroupBy =
+    isMobile && groupByChoice === 'none' && !flatOnPhone ? 'deadline' : groupByChoice;
+  const setGroupBy = (value: GroupBy) => {
+    setGroupByChoice(value);
+    setFlatOnPhone(value === 'none');
+  };
   const [activePreset, setActivePreset] = useState('');
   const currentUserId = useKanbanStore((state) => state.currentUser.id);
   const [draftQuery, setDraftQuery] = useState(linkState.query);
+  const [searchOpen, setSearchOpen] = useState(false);
+  // Лупа стоит в шапке страницы. У проекта шапка своя, без этого места: там она в ряду чипов.
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSearchSlot(document.getElementById(PAGE_HEADER_SLOT)), []);
   useEffect(() => {
     if (filterUrlKey === lastFilterUrlKeyRef.current) return;
     lastFilterUrlKeyRef.current = filterUrlKey;
@@ -1243,7 +1246,7 @@ export default function TaskGrid({
       ...(legacyRelease && !decoded.release ? { release: legacyRelease } : {}),
     });
     const nextGroup = urlParams.get('group') || '';
-    setGroupBy(isGroupBy(nextGroup) ? nextGroup : initialGroupBy);
+    setGroupByChoice(isGroupBy(nextGroup) ? nextGroup : initialGroupBy);
     const nextQuery = urlParams.get('q') || '';
     setQuery(nextQuery);
     setDraftQuery(nextQuery);
@@ -1269,7 +1272,7 @@ export default function TaskGrid({
     const params = new URLSearchParams(window.location.search);
     const encoded = encodeFiltersParam(filters);
     params.set('filters', encoded || 'all');
-    params.set('group', groupBy);
+    params.set('group', groupByChoice);
     if (query) params.set('q', query);
     else params.delete('q');
     // Старые одиночные параметры уже вошли в filters: оставь их — и сброшенный
@@ -1283,7 +1286,7 @@ export default function TaskGrid({
         '',
         next ? `${gridPathname}?${next}` : gridPathname,
       );
-  }, [activeFilterScope, filterScope, filters, gridPathname, groupBy, layoutScope, query]);
+  }, [activeFilterScope, filterScope, filters, gridPathname, groupByChoice, layoutScope, query]);
   // Искать по Enter неудобно: подхватываем ввод сами, с паузой на дописывание.
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(draftQuery), 350);
@@ -1336,7 +1339,6 @@ export default function TaskGrid({
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<Set<string>>(new Set());
   // На телефоне поля правятся в раскрывающемся блоке карточки: иначе список
   // превращается в простыню контролов.
-  const [editingCardIds, setEditingCardIds] = useState<Set<string>>(new Set());
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -1598,7 +1600,12 @@ export default function TaskGrid({
           group?.label || (groupBy === 'project' ? projectById[key]?.name || t('Без проекта') : '');
         result.push({
           key,
-          label: groupBy === 'stage' ? stageLabel(key, label) : label,
+          label:
+            groupBy === 'stage'
+              ? stageLabel(key, label)
+              : groupBy === 'deadline'
+                ? t(label)
+                : label,
           tasks: [task],
           count: group?.count ?? 1,
           continued: (startOf.get(key) ?? pageStart) < pageStart,
@@ -1900,7 +1907,10 @@ export default function TaskGrid({
   const isServerPagePending = Boolean(loadPage) && (!serverPageMatches || isServerPageLoading);
   const blockPageActions = Boolean(loadPage) && (isServerPagePending || Boolean(serverPageError));
   const showServerPageLoader =
-    Boolean(loadPage) && (!serverPageReady || (!serverPageMatches && tasks.length === 0));
+    Boolean(loadPage) && (!serverPageReady || (isServerPagePending && tasks.length === 0));
+  // Прежние строки под новый фильтр или страницу. Фоновое перечитывание сюда не входит:
+  // оно идёт на каждое событие портала, и список мигал бы без действий человека.
+  const showStaleRows = Boolean(loadPage) && !serverPageMatches && tasks.length > 0;
   const showServerPageEmpty =
     serverPageReady &&
     serverPageMatches &&
@@ -2007,7 +2017,7 @@ export default function TaskGrid({
     setFilters({ ...EMPTY_FILTERS, ...config.filters });
     // Иначе применённое вью видно только по счётчику у свёрнутой панели.
     setShowFilters(true);
-    setGroupBy(config.groupBy);
+    setGroupByChoice(config.groupBy);
     setSorts(config.sorts);
     setVisibleColumns(normalizeVisibleColumns(config.visibleColumns));
     setColumnWidths({ ...COLUMN_WIDTHS, ...config.columnWidths });
@@ -2377,6 +2387,32 @@ export default function TaskGrid({
       className={`${toolbarSelect} w-48 md:hidden [&_button]:h-full`}
     />
   );
+  const phoneSearch = searchOpen || Boolean(draftQuery);
+  const searchButton = (
+    <IconButton
+      label={phoneSearch ? t('Закрыть поиск') : t('Поиск')}
+      variant="ghost"
+      size="lg"
+      className={searchSlot ? 'md:hidden' : '-ml-3 -mr-2 md:hidden'}
+      aria-expanded={phoneSearch}
+      onClick={() => {
+        if (phoneSearch) {
+          setDraftQuery('');
+          setQuery('');
+        }
+        setSearchOpen(!phoneSearch);
+      }}
+    >
+      <Search className="size-5" strokeWidth={1.7} />
+    </IconButton>
+  );
+  const filterChip = (
+    <FilterChip aria-haspopup="dialog" onClick={() => setShowFilters(true)}>
+      <Filter size={16} strokeWidth={1.7} aria-hidden="true" />
+      <span className="sr-only">{t('Фильтры')}</span>
+      {activeFilterCount > 0 && <span className="tabular-nums">{activeFilterCount}</span>}
+    </FilterChip>
+  );
   const columnsEditor = (
     <div className="w-full">
       <p className="px-1 py-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
@@ -2412,8 +2448,114 @@ export default function TaskGrid({
     </div>
   );
 
+  // Строка телефона: название и одна тихая строка под ним. Остальные поля открываются и
+  // меняются в самой карточке: карандаш, «…» и чипы в каждой строке перегружали список.
+  const phoneRow = (task: BxTask) => {
+    const depth = groupBy === 'hierarchy' ? hierarchy.depthById.get(task.id) || 0 : 0;
+    const hasChildren = groupBy === 'hierarchy' && (hierarchy.childCount.get(task.id) || 0) > 0;
+    const collapsed = collapsedTaskIds.has(task.id);
+    const single = filters.assignee !== 'all' && !filters.assignee.includes(',');
+    // Сегодня и завтра уже сказаны заголовком группы.
+    const dateInHeader =
+      groupBy === 'deadline' && (task.groupKey === 'today' || task.groupKey === 'tomorrow');
+    const details = [
+      task.status !== 'new' && task.status !== 'done' ? STATUS_LABELS[task.status] : '',
+      single
+        ? ''
+        : task.assigneeName ||
+          users.find((user) => user.id === task.assigneeId)?.name ||
+          t('Не назначен'),
+      // Пока список проектов не пришёл, лучше промолчать, чем показывать «Проект 95».
+      showProject && task.projectId && task.projectId !== '0'
+        ? projectById[task.projectId]?.name
+        : '',
+    ].filter(Boolean);
+    return (
+      <article
+        key={task.id}
+        data-task-id={task.id}
+        // Уровень вложенности отступом: понять глубину надо и без кнопки сворачивания.
+        style={depth ? { paddingLeft: `calc(0.75rem + ${depth * 14}px)` } : undefined}
+        className={`flex min-w-0 items-start gap-2 px-3 ${
+          selectedTaskId === task.id ? 'bg-surface-2' : ''
+        } ${task.status === 'done' || contextTaskIds.has(task.id) ? 'text-ink-faint' : 'text-ink'}`}
+      >
+        {selectionMode && (
+          <span
+            className="-ml-2.5 shrink-0 p-3"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) toggleSelected(task.id);
+            }}
+          >
+            <Checkbox
+              checked={selectedIds.has(task.id)}
+              onChange={() => toggleSelected(task.id)}
+              ariaLabel={t('Выбрать задачу {0}', task.title)}
+            />
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => openTask(task.id)}
+          className="flex min-h-11 min-w-0 flex-1 items-start gap-3 py-2.5 text-left"
+        >
+          {task.status === 'done' ? (
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success-text" strokeWidth={1.7} />
+          ) : (
+            <Circle className="mt-0.5 size-5 shrink-0 text-ink-faint" strokeWidth={1.7} />
+          )}
+          <span className="min-w-0 flex-1">
+            <span
+              className={`line-clamp-2 text-sm font-medium ${task.status === 'done' ? 'line-through' : ''}`}
+              title={task.title}
+            >
+              {task.title}
+            </span>
+            <span className="mt-0.5 block truncate text-xs text-ink-soft">
+              {task.dueDate && !dateInHeader && (
+                <span
+                  className={needsDeadlineAttention(task) ? 'font-medium text-warning-text' : ''}
+                >
+                  {shortDate(task.dueDate)}
+                </span>
+              )}
+              {task.dueDate && !dateInHeader && details.length > 0 && ' - '}
+              {details.join(' - ')}
+            </span>
+          </span>
+        </button>
+        {hasChildren && (
+          <IconButton
+            variant="ghost"
+            size="lg"
+            label={
+              collapsed
+                ? t('Развернуть подзадачи {0}', task.title)
+                : t('Свернуть подзадачи {0}', task.title)
+            }
+            onClick={() =>
+              setCollapsedTaskIds((ids) => {
+                const next = new Set(ids);
+                if (next.has(task.id)) next.delete(task.id);
+                else next.add(task.id);
+                return next;
+              })
+            }
+          >
+            {collapsed ? (
+              <ChevronRight size={16} strokeWidth={1.7} />
+            ) : (
+              <ChevronDown size={16} strokeWidth={1.7} />
+            )}
+          </IconButton>
+        )}
+      </article>
+    );
+  };
+
   return (
     <>
+      {searchSlot && createPortal(searchButton, searchSlot)}
       {/* Панель и содержимое тянутся во всю ширину, как у доски: раньше
           карточка отступала на 24px и рамка панели не доходила до края. */}
       <Card
@@ -2425,7 +2567,8 @@ export default function TaskGrid({
         {/* z-30: выше sticky-шапки таблицы (z-10/z-20), иначе выпадашки из
             тулбара — фильтры, «Поля» — рисовались под её строками. */}
         <BoardHeader
-          loading={isServerPagePending}
+          className="max-md:border-b-0 max-md:bg-transparent max-md:[&>div]:pb-0"
+          leadingClassName={toolbarLeading ? undefined : 'max-md:hidden'}
           leadingFullRowOnMobile={Boolean(toolbarLeading)}
           leading={
             <>
@@ -2494,8 +2637,12 @@ export default function TaskGrid({
               )}
             </>
           }
+          searchClassName={phoneSearch ? undefined : 'max-md:hidden'}
           search={
             <TextField
+              // Поле на телефоне появляется по лупе, и фокус нужен сразу.
+              key={searchOpen ? 'phone' : 'desktop'}
+              autoFocus={searchOpen}
               type="search"
               variant="boxed"
               size="sm"
@@ -2511,60 +2658,76 @@ export default function TaskGrid({
           }
           filters={
             <>
+              <div
+                role="group"
+                aria-label={t('Быстрые фильтры')}
+                className={`${CHIP_ROW_CLASS} md:hidden`}
+              >
+                {/* У проекта лупа занимает ряд, и воронка в конце уходила за край экрана. */}
+                {!searchSlot && searchButton}
+                {!searchSlot && filterChip}
+                {selectionMode && (
+                  <FilterChip active onClick={toggleSelectionMode}>
+                    {t('Готово')}
+                  </FilterChip>
+                )}
+                <FilterChip
+                  active={hideDone}
+                  onClick={() => setFilterValue('hideDone', hideDone ? 'off' : 'on')}
+                >
+                  {t('Активные')}
+                </FilterChip>
+                <FilterChip
+                  active={filters.deadline === 'overdue'}
+                  onClick={() =>
+                    setFilterValue('deadline', filters.deadline === 'overdue' ? 'all' : 'overdue')
+                  }
+                >
+                  {t('Просрочено')}
+                </FilterChip>
+                <FilterChip
+                  active={filters.deadline === 'week'}
+                  onClick={() =>
+                    setFilterValue('deadline', filters.deadline === 'week' ? 'all' : 'week')
+                  }
+                >
+                  {t('На неделе')}
+                </FilterChip>
+                {searchSlot && filterChip}
+              </div>
               {/* Группировка и сортировка на телефоне живут в нижней шторке
-                  фильтров: здесь они только от sm и выше. */}
-              <div className="max-sm:hidden sm:contents">
+                  фильтров: здесь они только от md и выше. */}
+              <div className="contents max-md:hidden">
                 {groupingSelect}
                 {/* Сортировка живёт в заголовках таблицы, а на телефоне её нет */}
                 {sortSelect}
-              </div>
-              {/* Закрытые задачи в ежедневном списке мешают: переключатель всегда на
+                {/* Закрытые задачи в ежедневном списке мешают: переключатель всегда на
                   виду, а не последним пунктом в меню «+ Фильтр». */}
-              <Button
-                variant={hideDone ? 'primary' : 'secondary'}
-                size="sm"
-                // На телефоне «Скрыть закрытые» живёт в шторке фильтров тем же
-                // полем: отдельный переключатель рядом с поиском лишний.
-                className={`${toolbarControl} max-sm:hidden`}
-                aria-pressed={hideDone}
-                onClick={() => setFilterValue('hideDone', hideDone ? 'off' : 'on')}
-                icon={<CheckCheck size={14} strokeWidth={1.7} />}
-              >
-                {/* Одним текстом: два соседних flex-элемента получали gap, и между
-                    словами был двойной пробел. */}
-                <span className="sm:hidden">{t('Активные')}</span>
-                <span className="hidden sm:inline">{t('Только активные')}</span>
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className={toolbarControl}
-                aria-pressed={showFilters || activeFilterCount > 0}
-                onClick={() => setShowFilters(!showFilters)}
-              >
-                <Filter size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-                <span className="max-sm:sr-only">{t('Фильтры')}</span>
-                {activeFilterCount > 0 && (
-                  <Badge tone="neutral" className="max-sm:sr-only ml-0 sm:ml-2">
-                    {activeFilterCount}
-                  </Badge>
-                )}
-              </Button>
-              <Button
-                variant={selectionMode ? 'primary' : 'secondary'}
-                size="sm"
-                className="sm:hidden"
-                aria-pressed={selectionMode}
-                onClick={toggleSelectionMode}
-              >
-                <ListChecks size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-                <span className="sr-only">{selectionMode ? t('Готово') : t('Выбрать')}</span>
-              </Button>
-            </>
-          }
-          actions={
-            <>
-              <div className="max-sm:hidden sm:contents">
+                <Button
+                  variant={hideDone ? 'primary' : 'secondary'}
+                  size="sm"
+                  className={toolbarControl}
+                  aria-pressed={hideDone}
+                  onClick={() => setFilterValue('hideDone', hideDone ? 'off' : 'on')}
+                  icon={<CheckCheck size={14} strokeWidth={1.7} />}
+                >
+                  {t('Только активные')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className={toolbarControl}
+                  aria-pressed={showFilters || activeFilterCount > 0}
+                  onClick={() => setShowFilters(!showFilters)}
+                >
+                  <Filter size={16} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+                  <span>{t('Фильтры')}</span>
+                  {activeFilterCount > 0 && (
+                    <Badge tone="neutral" className="ml-2">
+                      {activeFilterCount}
+                    </Badge>
+                  )}
+                </Button>
                 {loadPage && (
                   <RefreshButton
                     onRefresh={refreshPage}
@@ -2594,9 +2757,9 @@ export default function TaskGrid({
                   {columnsEditor}
                 </Popover>
               </div>
-              {toolbarAction}
             </>
           }
+          actions={toolbarAction}
           panel={
             showFilters ? (
               <div className={`hidden md:flex ${toolbarPanel}`}>{filterControls}</div>
@@ -2661,6 +2824,7 @@ export default function TaskGrid({
               : ''}
           </p>
           {showServerPageLoader && <LoadingState />}
+          {showStaleRows && !showServerPageLoader && <LoadingState overlay />}
           {showServerPageEmpty && (
             <EmptyState
               className="min-h-72"
@@ -2703,199 +2867,58 @@ export default function TaskGrid({
           {/* Раньше обе разметки жили в DOM одновременно: 50 строк таблицы плюс
               50 карточек — вдвое больше узлов и работы на каждый рендер. */}
           {isMobile === true && serverPageReady && !serverPageError && tasks.length > 0 && (
-            <div ref={listTopRef} className="divide-y px-4 sm:px-6" inert={blockPageActions}>
-              {groupedPageTasks
-                .flatMap((group) => [
-                  ...(groupBy !== 'none' && groupBy !== 'hierarchy'
-                    ? [
-                        <div
-                          key={`group:${group.key}`}
-                          className="-mx-4 bg-surface-2 px-4 py-2 text-sm sm:-mx-6 sm:px-6"
-                        >
-                          {groupHeader(group)}
-                        </div>,
-                      ]
-                    : []),
-                  ...(collapsedGroups.has(group.key) ? [] : group.tasks),
-                ])
-                .map((item) => {
-                  // Заголовок группы уже готовый элемент, остальное — задачи.
-                  if (isValidElement(item)) return item;
-                  const task = item as BxTask;
-                  const assignee =
-                    task.assigneeName ||
-                    users.find((user) => user.id === task.assigneeId)?.name ||
-                    t('Не назначен');
-                  return (
-                    <article
-                      key={task.id}
-                      data-task-id={task.id}
-                      // Уровень вложенности на телефоне — отступом: кнопки
-                      // сворачивания в карточке нет, а понять глубину надо.
-                      style={
-                        groupBy === 'hierarchy'
-                          ? {
-                              paddingLeft: `calc(1rem + ${(hierarchy.depthById.get(task.id) || 0) * 14}px)`,
-                            }
-                          : undefined
-                      }
-                      className={`max-w-full min-w-0 overflow-hidden py-3 pr-4 pl-2 ${
-                        selectedTaskId === task.id ? 'bg-surface-2' : ''
-                      } ${contextTaskIds.has(task.id) ? 'bg-surface' : ''} ${
-                        task.status === 'done' ? 'text-ink-faint' : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        {selectionMode && (
-                          <span
-                            className="-m-2.5 shrink-0 p-2.5"
-                            onClick={(event) => {
-                              if (event.target === event.currentTarget) toggleSelected(task.id);
-                            }}
-                          >
-                            <Checkbox
-                              checked={selectedIds.has(task.id)}
-                              onChange={() => toggleSelected(task.id)}
-                              ariaLabel={t('Выбрать задачу {0}', task.title)}
-                              className="mt-0.5"
-                            />
-                          </span>
-                        )}
-                        {groupBy === 'hierarchy' &&
-                          (hierarchy.childCount.get(task.id) || 0) > 0 && (
-                            <span className="mt-0.5 shrink-0">
-                              <IconButton
-                                variant="ghost"
-                                size="sm"
-                                className="size-6"
-                                label={
-                                  collapsedTaskIds.has(task.id)
-                                    ? t('Развернуть подзадачи {0}', task.title)
-                                    : t('Свернуть подзадачи {0}', task.title)
-                                }
-                                onClick={() =>
-                                  setCollapsedTaskIds((ids) => {
-                                    const next = new Set(ids);
-                                    if (next.has(task.id)) next.delete(task.id);
-                                    else next.add(task.id);
-                                    return next;
-                                  })
-                                }
-                              >
-                                {collapsedTaskIds.has(task.id) ? (
-                                  <ChevronRight size={16} strokeWidth={1.7} />
-                                ) : (
-                                  <ChevronDown size={16} strokeWidth={1.7} />
-                                )}
-                              </IconButton>
-                            </span>
-                          )}
+            <div
+              ref={listTopRef}
+              className={`space-y-2 px-3 pb-4 transition-opacity ${showStaleRows ? 'opacity-40' : ''}`}
+              inert={blockPageActions}
+            >
+              {groupedPageTasks.map((group) => {
+                const grouped = groupBy !== 'none' && groupBy !== 'hierarchy';
+                const collapsed = collapsedGroups.has(group.key);
+                return (
+                  <section key={`${groupBy}:${group.key || 'all'}`}>
+                    {grouped && (
+                      <h2 className="px-1">
                         <button
                           type="button"
-                          onClick={() => openTask(task.id)}
-                          className={`min-w-0 flex-1 text-left max-sm:min-h-11 ${task.status === 'done' ? 'line-through' : ''}`}
-                          style={{
-                            paddingLeft:
-                              groupBy === 'hierarchy'
-                                ? `${(hierarchy.depthById.get(task.id) || 0) * 16}px`
-                                : undefined,
-                          }}
+                          onClick={() => toggleGroup(group.key)}
+                          aria-expanded={!collapsed}
+                          className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-ink-soft"
                         >
-                          <div className="flex items-start gap-2">
-                            {task.status === 'done' ? (
-                              <CheckCircle2
-                                className="mt-0.5 size-4 shrink-0 text-success-text"
-                                strokeWidth={1.7}
-                              />
-                            ) : (
-                              <Circle className="mt-0.5 size-4 shrink-0" strokeWidth={1.7} />
-                            )}
-                            <p className="line-clamp-2 text-sm font-medium" title={task.title}>
-                              {groupBy === 'hierarchy' &&
-                                (hierarchy.depthById.get(task.id) || 0) > 0 &&
-                                '↳ '}
-                              {task.title}
-                            </p>
-                          </div>
-                          {/* Две строки меты: сигналы и место задачи. Релиз и факт есть в самой карточке. */}
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint">
-                            <Badge tone="neutral">
-                              {STATUS_LABELS[task.status] || task.status}
-                            </Badge>
-                            <TaskTypePriority tags={task.tags} />
-                          </div>
-                          {/* Пока список проектов не пришёл, лучше промолчать,
-                              чем показывать «Проект 95» вместо названия. */}
-                          <div className="mt-1 flex items-center gap-3 text-xs text-ink-faint">
-                            {!task.dueDate && task.status !== 'done' && (
-                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-text">
-                                <CalendarDays className="size-3 shrink-0" />
-                                {t('без срока')}
-                              </span>
-                            )}
-                            {task.dueDate && (
-                              <span
-                                className={`inline-flex shrink-0 items-center gap-1 ${
-                                  needsDeadlineAttention(task)
-                                    ? 'font-medium text-warning-text'
-                                    : ''
-                                }`}
-                              >
-                                <CalendarDays className="size-3 shrink-0" />
-                                {formatBitrixDateTime(task.dueDate)}
-                              </span>
-                            )}
-                            <span className="truncate">
-                              {[
-                                assignee,
-                                showProject && task.projectId && task.projectId !== '0'
-                                  ? projectById[task.projectId]?.name
-                                  : '',
-                                task.sprintName,
-                              ]
-                                .filter(Boolean)
-                                .join(' - ')}
+                          <span className="min-w-0 truncate">{group.label}</span>
+                          <span className="font-normal tabular-nums text-ink-faint">
+                            {group.count}
+                          </span>
+                          {group.continued && (
+                            <span className="shrink-0 font-normal text-ink-faint">
+                              {t('- продолжение')}
                             </span>
-                          </div>
+                          )}
+                          {collapsed && (
+                            <ChevronRight
+                              className="ml-auto size-4 shrink-0"
+                              strokeWidth={1.7}
+                              aria-hidden="true"
+                            />
+                          )}
                         </button>
-                        <div className="flex shrink-0 items-center [&_button]:size-11">
-                          <IconButton
-                            variant="ghost"
-                            size="md"
-                            label={
-                              editingCardIds.has(task.id)
-                                ? t('Скрыть поля задачи {0}', task.title)
-                                : t('Изменить поля задачи {0}', task.title)
-                            }
-                            onClick={() =>
-                              setEditingCardIds((ids) => {
-                                const next = new Set(ids);
-                                if (next.has(task.id)) next.delete(task.id);
-                                else next.add(task.id);
-                                return next;
-                              })
-                            }
-                          >
-                            <Pencil size={16} strokeWidth={1.7} />
-                          </IconButton>
-                          <TaskActions task={task} compact />
-                        </div>
+                      </h2>
+                    )}
+                    {!collapsed && (
+                      <div className="overflow-hidden rounded-2xl bg-surface py-1">
+                        {group.tasks.map(phoneRow)}
                       </div>
-                      {editingCardIds.has(task.id) && (
-                        <div className="mt-3 rounded-ui border border-line bg-surface-2/30 p-3">
-                          <FieldControls task={task} compact readOnly={showProject} />
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+                    )}
+                  </section>
+                );
+              })}
             </div>
           )}
           {isMobile === false && serverPageReady && !serverPageError && tasks.length > 0 && (
             <div
               ref={tableFade.ref}
               inert={blockPageActions}
-              className={`${tableScrollClass} ${tableHeightClass} ${tableFade.className}`}
+              className={`transition-opacity ${showStaleRows ? 'opacity-40' : ''} ${tableScrollClass} ${tableHeightClass} ${tableFade.className}`}
             >
               <table
                 className="w-full table-fixed border-collapse text-left text-sm text-ink [&_td+td]:border-l [&_td+td]:border-line [&_th+th]:border-l [&_th+th]:border-line"
@@ -3371,6 +3394,18 @@ export default function TaskGrid({
               {sortSelect}
             </div>
             <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                className={toolbarControl}
+                icon={<ListChecks size={14} strokeWidth={1.7} />}
+                onClick={() => {
+                  toggleSelectionMode();
+                  setShowFilters(false);
+                }}
+              >
+                {selectionMode ? t('Снять выбор') : t('Выбрать несколько')}
+              </Button>
               {loadPage && (
                 <RefreshButton
                   onRefresh={refreshPage}

@@ -33,7 +33,7 @@ function DeliveryInner() {
         description={t('Единая очередь готовых задач всех проектов и клиентов')}
         actions={<QuickCreateTask skipDiscovery />}
       />
-      <div className="mt-4">
+      <div className="mt-1 md:mt-4">
         <TaskGrid
           showProject
           initialStatus="active"

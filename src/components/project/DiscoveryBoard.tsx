@@ -423,7 +423,6 @@ export default function DiscoveryBoard() {
             ]}
           />
         }
-        loading={loading}
         search={
           <SearchField
             value={query}
@@ -467,7 +466,7 @@ export default function DiscoveryBoard() {
       )}
 
       {loading && total === 0 ? (
-        <LoadingState label={t('Загружаем Discovery…')} />
+        <LoadingState />
       ) : total === 0 && !Object.values(columns).some((column) => column.error) ? (
         <EmptyState
           className="flex-1"

@@ -16,6 +16,7 @@ export type MenuItem = {
   icon?: React.ReactNode;
   disabled?: boolean;
   danger?: boolean;
+  /** Разделитель. С подписью он ещё и называет группу пунктов под собой. */
   separator?: boolean;
   /** Пункт выбора одного из нескольких: галка у выбранного, фокус при открытии на нём. */
   checked?: boolean;
@@ -364,12 +365,14 @@ export function Menu({
       ) : null}
       {items.map((item, index) =>
         item.separator ? (
-          <div
-            key={item.value ?? item.label ?? index}
-            className="my-1 h-px bg-line"
-            role="separator"
-            aria-hidden="true"
-          />
+          <React.Fragment key={item.value ?? (item.label || index)}>
+            {index > 0 && <div className="my-1 h-px bg-line" role="separator" aria-hidden="true" />}
+            {item.label ? (
+              <p className="px-3 pt-1.5 pb-1 text-whisper tracking-wide text-ink-soft uppercase">
+                {item.label}
+              </p>
+            ) : null}
+          </React.Fragment>
         ) : (
           <button
             key={item.value ?? item.label ?? index}

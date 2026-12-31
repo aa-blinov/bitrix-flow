@@ -2437,9 +2437,7 @@ export default function TaskModal({
                       }
                     >
                       <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-                        {membersLoading && (
-                          <p className="px-2 py-1 text-xs text-ink-soft">{t('Загрузка…')}</p>
-                        )}
+                        {membersLoading && <LoadingState compact />}
                         {memberUsers.map((user) => (
                           <Checkbox
                             key={user.id}
@@ -2495,9 +2493,7 @@ export default function TaskModal({
                       }
                     >
                       <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-                        {membersLoading && (
-                          <p className="px-2 py-1 text-xs text-ink-soft">{t('Загрузка…')}</p>
-                        )}
+                        {membersLoading && <LoadingState compact />}
                         {memberUsers.map((user) => (
                           <Checkbox
                             key={user.id}

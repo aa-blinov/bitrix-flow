@@ -245,15 +245,13 @@ test(
     test.skip(testInfo.project.name !== 'mobile');
     await page.goto('/all-tasks');
     const card = page.locator('article').filter({ hasText: 'Разобрать входящие обращения' });
-    await card.getByRole('button', { name: /Изменить поля задачи/ }).click();
-    await expect(card.getByText('Фаза', { exact: true })).toBeVisible();
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('button')).toHaveCount(1);
     await expect(card.getByRole('combobox', { name: 'Фаза' })).toHaveCount(0);
   },
 );
 
-test('старые строки идут с полосой загрузки и уходят при ошибке нового фильтра', async ({
-  page,
-}) => {
+test('старые строки идут с общим лоадером и уходят при ошибке нового фильтра', async ({ page }) => {
   let fail = false;
   await page.route('**/api/tasks/all?*', async (route) => {
     if (!fail) return route.continue();
@@ -267,7 +265,7 @@ test('старые строки идут с полосой загрузки и �
   await search.fill('zzz');
   await search.press('Enter');
   await expect(page.locator('div[aria-busy="true"]')).toBeVisible();
-  await expect(page.locator('header [role="progressbar"][aria-label="Загрузка…"]')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Загрузка…' })).toBeVisible();
   await expect(page.getByText('Не удалось загрузить страницу. Повторите попытку.')).toBeVisible();
   await expect(page.getByText('Перевести справочники на GraphQL')).toHaveCount(0);
 });

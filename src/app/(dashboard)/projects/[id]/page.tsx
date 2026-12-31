@@ -3,9 +3,10 @@ import { forgetPendingProject, useKanbanStore } from '@/store/kanban';
 import { useShallow } from 'zustand/react/shallow';
 import { cn, pluralRu, toLocalInputValue } from '@/lib/utils';
 import { NO_PROJECT_ID, NO_PROJECT_NAME } from '@/lib/no-project';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import ArrowTo from '@/components/ArrowTo';
 import { CalendarRange, ChevronRight, Ellipsis, FolderKanban, Settings, Users } from 'lucide-react';
 import { fetchTaskGridPage } from '@/lib/task-grid-page';
 import type { TaskGridPageQuery } from '@/components/TaskGrid';
@@ -44,7 +45,7 @@ const VIEW_LOADERS = {
   gantt: () => import('@/components/project/ProjectGantt'),
   feed: () => import('@/components/project/ProjectFeed'),
 };
-const loadingView = () => <LoadingState label={t('Загружаем вид…')} />;
+const loadingView = () => <LoadingState />;
 const KanbanBoard = dynamic(VIEW_LOADERS.kanban, { loading: loadingView });
 const TaskGrid = dynamic(VIEW_LOADERS.grid, { loading: loadingView });
 const DeadlineBoard = dynamic(VIEW_LOADERS.deadlines, { loading: loadingView });
@@ -62,10 +63,16 @@ function formatProjectDay(day: string, withYear = true): string {
   return (withYear ? PROJECT_DAY : PROJECT_DAY_SHORT).format(new Date(year, month - 1, date));
 }
 
-function projectPeriodLabel(start?: string, finish?: string): string {
+function projectPeriodLabel(start?: string, finish?: string): ReactNode {
   // Год у обеих дат одного года повторялся и переносил шапку телефона на лишнюю строку.
   if (start && finish)
-    return `${formatProjectDay(start, start.slice(0, 4) !== finish.slice(0, 4))} → ${formatProjectDay(finish)}`;
+    return (
+      <>
+        {formatProjectDay(start, start.slice(0, 4) !== finish.slice(0, 4))}
+        <ArrowTo />
+        {formatProjectDay(finish)}
+      </>
+    );
   if (start) return t('с {0}', formatProjectDay(start));
   if (finish) return t('до {0}', formatProjectDay(finish));
   return t('Сроки не заданы');
@@ -553,7 +560,7 @@ export default function ProjectPage() {
   }
 
   const createTaskAction = (
-    <div className="max-sm:hidden">
+    <div data-desktop-only className="max-sm:hidden">
       <QuickCreateTask defaultProjectId={projectId === NO_PROJECT_ID ? undefined : projectId} />
     </div>
   );
@@ -605,23 +612,31 @@ export default function ProjectPage() {
           </div>
         </div>
 
-        <div className="px-4 pb-4 max-sm:pt-3 max-sm:pb-2 lg:px-6">
-          <div className="flex items-start justify-between gap-4">
+        <div className="px-4 pb-4 max-sm:py-2 lg:px-6">
+          <div className="flex items-start justify-between gap-4 max-sm:items-center max-sm:gap-1">
             <div className="min-w-0">
               <h1 className="flex min-w-0 items-center gap-2 text-xl font-bold text-ink max-sm:text-lg">
-                <span className="shrink-0 rounded-ui bg-accent/10 p-2 text-accent-text max-sm:p-1.5">
+                <span className="shrink-0 rounded-ui bg-accent/10 p-2 text-accent-text max-sm:hidden">
                   <FolderKanban size={20} strokeWidth={1.7} />
                 </span>
                 <span className="truncate">{currentProject.name}</span>
                 {currentProject.isArchived && <Badge tone="neutral">{t('Архив')}</Badge>}
               </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft max-sm:mt-1 max-sm:gap-y-0 max-sm:text-xs">
+              <div
+                className={cn(
+                  'mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft max-sm:mt-0 max-sm:-mb-2 max-sm:gap-x-1 max-sm:gap-y-0 max-sm:text-xs',
+                  // У «Без проекта» на телефоне виден один пункт: дефис перед ним был бы лишним.
+                  isNoProject
+                    ? "sm:[&>*+*]:before:mr-2 sm:[&>*+*]:before:font-normal sm:[&>*+*]:before:text-ink-faint sm:[&>*+*]:before:content-['-']"
+                    : "[&>*+*]:before:mr-2 [&>*+*]:before:font-normal [&>*+*]:before:text-ink-faint [&>*+*]:before:content-['-'] max-sm:[&>*+*]:before:mr-1 [&>button]:gap-0 [&>button:first-child]:gap-1",
+                )}
+              >
                 {!isNoProject && (
                   <Button
                     variant="quiet"
                     size="sm"
                     onClick={() => setMembersOpen(true)}
-                    className="h-auto min-h-0 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs"
+                    className="h-auto min-h-0 max-sm:-mr-1 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs"
                     icon={<Users size={14} strokeWidth={1.7} />}
                   >
                     {currentProject.membersCount || 0}{' '}
@@ -644,9 +659,20 @@ export default function ProjectPage() {
                       'h-auto min-h-0 max-sm:min-h-11 gap-1 px-0 py-0 text-sm max-sm:text-xs',
                       projectOverdue && 'font-medium text-danger-text',
                     )}
-                    icon={<CalendarRange size={14} strokeWidth={1.7} />}
+                    icon={
+                      <CalendarRange size={14} strokeWidth={1.7} className="mr-1 max-sm:hidden" />
+                    }
                   >
-                    {projectPeriodLabel(currentProject.startDate, currentProject.finishDate)}
+                    <span className="max-sm:hidden">
+                      {projectPeriodLabel(currentProject.startDate, currentProject.finishDate)}
+                    </span>
+                    {/* На телефоне хватает конца срока: полный период выталкивал просрочку на третью строку. */}
+                    <span className="sm:hidden">
+                      {projectPeriodLabel(
+                        currentProject.finishDate ? undefined : currentProject.startDate,
+                        currentProject.finishDate,
+                      )}
+                    </span>
                   </Button>
                 )}
                 {statsError ? (
@@ -678,7 +704,7 @@ export default function ProjectPage() {
                       </span>
                     )}
                     {unassignedTasks > 0 && (
-                      <span>
+                      <span className="max-sm:hidden">
                         {t('Без исполнителя:')} {unassignedTasks}
                       </span>
                     )}
@@ -696,7 +722,7 @@ export default function ProjectPage() {
               </div>
             </div>
 
-            <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-4">
+            <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:gap-0 lg:gap-4">
               <div className="hidden gap-4 text-sm md:flex">
                 <div className="text-center">
                   <p className="text-xs text-ink-faint">{t('План')}</p>
@@ -768,7 +794,7 @@ export default function ProjectPage() {
           size="md"
           aria-label={t('Добавить участника')}
         />
-        {membersLoading && <Skeleton height="6rem" className="mt-4" />}
+        {membersLoading && <LoadingState compact />}
         {membersLoadError && (
           <div role="alert" className="mt-4 space-y-2 text-sm text-danger-text">
             <p>{t('Не удалось загрузить участников проекта.')}</p>

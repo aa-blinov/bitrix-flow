@@ -2991,8 +2991,8 @@ export default function ProjectSprints({
             className="min-w-0 max-sm:w-full"
           />
         }
-        loading={busy || (!board && !failed)}
       />
+      {busy && board && <LoadingState overlay />}
       <div
         className={`px-4 pb-8 pt-4 lg:px-6 ${
           tab === 'plan'

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
@@ -13,28 +13,30 @@ import { t } from '@/lib/i18n';
  */
 export default function BoardHeader({
   leading,
+  leadingClassName,
   leadingFullRowOnMobile = false,
   actionsFullRowOnMobile = false,
   search,
+  searchClassName,
   filters,
   actions,
   meta,
   panel,
-  loading = false,
   className,
   children,
 }: {
   leading?: ReactNode;
+  leadingClassName?: string;
   /** Ведущий ряд занимает всю ширину на телефоне (переключатель разделов). */
   leadingFullRowOnMobile?: boolean;
   /** Правый ряд действий занимает всю ширину на телефоне (переключатель масштаба). */
   actionsFullRowOnMobile?: boolean;
   search?: ReactNode;
+  searchClassName?: string;
   filters?: ReactNode;
   actions?: ReactNode;
   meta?: ReactNode;
   panel?: ReactNode;
-  loading?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
@@ -61,12 +63,15 @@ export default function BoardHeader({
                   className={cn(
                     'flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2 xl:flex-nowrap',
                     leadingFullRowOnMobile && 'max-sm:basis-full',
+                    leadingClassName,
                   )}
                 >
                   {leading}
                 </div>
               )}
-              {search && <div className="min-w-0 flex-1 basis-48">{search}</div>}
+              {search && (
+                <div className={cn('min-w-0 flex-1 basis-48', searchClassName)}>{search}</div>
+              )}
             </div>
             <div className="ml-auto flex flex-none items-center gap-2 max-sm:contents xl:flex-nowrap">
               {filters && (
@@ -78,6 +83,8 @@ export default function BoardHeader({
                 <div
                   className={cn(
                     'ml-auto flex min-w-0 shrink-0 flex-nowrap items-center justify-end gap-2 max-sm:shrink max-sm:gap-1.5',
+                    // Действие, скрытое на телефоне, оставляло после себя пустую строку ряда.
+                    'max-sm:has-[>[data-desktop-only]:only-child]:hidden',
                     actionsFullRowOnMobile && 'max-sm:w-full max-sm:basis-full',
                   )}
                 >
@@ -91,18 +98,39 @@ export default function BoardHeader({
         {children}
         {panel && <div className="w-full">{panel}</div>}
       </div>
-      {loading && (
-        <div
-          role="progressbar"
-          aria-label={t('Загрузка…')}
-          className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden"
-        >
-          <div className="h-full w-1/3 animate-pulse bg-accent" />
-        </div>
-      )}
     </header>
   );
 }
+
+/** Фильтр-чип телефонных списков. Пилюля 36px, а область нажатия у кнопки 44px. */
+export function FilterChip({
+  active = false,
+  className,
+  children,
+  ...props
+}: ComponentProps<'button'> & { active?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      {...props}
+      className={cn('inline-flex h-11 shrink-0 items-center', className)}
+    >
+      <span
+        className={cn(
+          'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm whitespace-nowrap transition-colors duration-fast',
+          active ? 'bg-ink font-semibold text-canvas' : 'bg-surface text-ink-soft',
+        )}
+      >
+        {children}
+      </span>
+    </button>
+  );
+}
+
+/** Ряд чипов листается вбок, не раздвигая страницу. */
+export const CHIP_ROW_CLASS =
+  'flex w-full gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 /** Чипы пейджера стадий на экранах, где колонки доски идут по одной во всю ширину.
  * Тот же вид и порядок, что в проектном канбане: активная пилюля чернилами. */

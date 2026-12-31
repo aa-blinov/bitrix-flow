@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { lastDialogs, rememberDialogs } from '@/components/messenger/dialog-cache';
 import { NewChatModal } from '@/components/messenger/Dialogs';
-import { AtSign, Bell, BellOff, CheckCheck, Ellipsis, Pin, SquarePen } from 'lucide-react';
+import { AtSign, Bell, BellOff, CheckCheck, Ellipsis, Pin, Search, SquarePen } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from '@/components/monos/Avatar';
 import { Badge } from '@/components/monos/Badge';
@@ -15,6 +15,8 @@ import { SegmentedControl } from '@/components/monos/SegmentedControl';
 import { Skeleton } from '@/components/monos/Skeleton';
 import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
+import { CHIP_ROW_CLASS, FilterChip } from '@/components/BoardHeader';
+import { useLongPress } from '@/hooks/useLongPress';
 import {
   chatNotifyEnabled,
   setChatNotify,
@@ -117,7 +119,7 @@ const NOTIFY_LABELS = () => ({
 // Фокус мышью остаётся на строке и после закрытия меню, поэтому прячем по наведению,
 // открытому меню и фокусу с клавиатуры, а не по любому фокусу внутри строки.
 const UNDER_MENU =
-  'sm:group-hover:invisible sm:group-has-[[aria-expanded=true]]:invisible sm:group-has-[:focus-visible]:invisible';
+  'sm:group-hover:invisible sm:group-has-[[aria-expanded=true]]:invisible group-has-[:focus-visible]:invisible';
 
 export default function Messenger() {
   const [dialogs, setDialogs] = useState<Dialog[] | null>(() => lastDialogs()?.dialogs ?? null);
@@ -128,6 +130,11 @@ export default function Messenger() {
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState('');
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const myStatus = useMyStatus();
+  const longPress = useLongPress((row) =>
+    row.querySelector<HTMLButtonElement>('[data-row-menu] button')?.click(),
+  );
   const lastActive = useRef('');
   const moreRef = useRef<HTMLDivElement>(null);
   const [notifyOn, setNotifyOn] = useState(false);
@@ -560,6 +567,19 @@ export default function Messenger() {
     [],
   );
 
+  // Закреплённые и так идут первыми: на компьютере два списка читаются одним.
+  const sections = [
+    { key: 'pinned', label: t('Закреплённые'), items: visible.filter((item) => item.pinned) },
+    { key: 'rest', label: t('Остальные'), items: visible.filter((item) => !item.pinned) },
+  ].filter((section) => section.items.length > 0);
+  const notifyItems = (['all', 'mentions', 'off'] as const).map((value) => ({
+    value,
+    label: NOTIFY_LABELS()[value],
+    checked: value === notifyChoice,
+    onSelect: () => void chooseNotify(value),
+  }));
+  const hasUnread = Boolean(dialogs?.some((item) => item.unread > 0));
+
   return (
     // Ниже lg внизу страницы нижняя навигация (--bottom-nav, тот же отступ у main): отнимаем её
     // высоту, чтобы страница не прокручивалась и панель не лежала на поле ввода.
@@ -575,7 +595,67 @@ export default function Messenger() {
       <PageHeader
         title={t('Сообщения')}
         description={t('Личные чаты, группы и обсуждения задач из Битрикс24')}
-        actions={<MyStatus />}
+        actions={
+          <>
+            <div className="max-md:hidden">
+              <MyStatus {...myStatus} />
+            </div>
+            {/* На телефоне в шапке три иконки, остальное за «…»: прежний ряд кнопок с рамками
+                занимал первый экран раньше самих чатов. */}
+            <div className="flex items-center md:hidden">
+              <IconButton
+                label={searchOpen ? t('Закрыть поиск') : t('Поиск')}
+                variant="ghost"
+                size="lg"
+                aria-expanded={searchOpen}
+                onClick={() => {
+                  if (searchOpen) setQuery('');
+                  setSearchOpen(!searchOpen);
+                }}
+              >
+                <Search className="size-5" strokeWidth={1.7} />
+              </IconButton>
+              <IconButton
+                label={t('Новый чат')}
+                variant="ghost"
+                size="lg"
+                onClick={() => setNewChatOpen(true)}
+              >
+                <SquarePen className="size-5" strokeWidth={1.7} />
+              </IconButton>
+              <Menu
+                align="end"
+                width="auto"
+                label={t('Ещё')}
+                trigger={
+                  <IconButton label={t('Ещё')} variant="ghost" size="lg" tooltipText="">
+                    <Ellipsis className="size-5" strokeWidth={1.7} />
+                  </IconButton>
+                }
+                items={[
+                  {
+                    label: t('Прочитать все'),
+                    disabled: !hasUnread,
+                    onSelect: () => void readAll(),
+                  },
+                  ...(myStatus.status
+                    ? [
+                        { label: t('Мой статус'), separator: true },
+                        ...MY_STATUSES.map((value) => ({
+                          value,
+                          label: statusLabel(value),
+                          checked: value === myStatus.status,
+                          onSelect: () => void myStatus.change(value),
+                        })),
+                      ]
+                    : []),
+                  { label: t('Звук уведомлений'), separator: true },
+                  ...notifyItems,
+                ]}
+              />
+            </div>
+          </>
+        }
         className={activeId ? 'max-md:hidden' : undefined}
       />
       {error && (
@@ -587,10 +667,36 @@ export default function Messenger() {
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[22rem_minmax(0,1fr)]">
         <section
           aria-label={t('Диалоги')}
-          className={`${activeId ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 flex-col border-r border-line`}
+          className={`${activeId ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 flex-col border-line md:border-r`}
         >
-          <div className="space-y-2 border-b border-line p-3">
-            <div className="flex items-center gap-2">
+          <div className="p-3 max-md:pt-1 max-md:pb-0 md:space-y-2 md:border-b md:border-line">
+            {searchOpen && (
+              <SearchField
+                autoFocus
+                label={t('Поиск по диалогам')}
+                placeholder={t('Поиск')}
+                size="sm"
+                value={query}
+                onChange={setQuery}
+                className="pt-2 md:hidden"
+              />
+            )}
+            <div
+              role="group"
+              aria-label={t('Тип диалога')}
+              className={`${CHIP_ROW_CLASS} md:hidden`}
+            >
+              {TABS.map((option) => (
+                <FilterChip
+                  key={option.value}
+                  active={tab === option.value}
+                  onClick={() => setTab(option.value)}
+                >
+                  {option.label}
+                </FilterChip>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 max-md:hidden">
               <SearchField
                 label={t('Поиск по диалогам')}
                 placeholder={t('Поиск')}
@@ -622,18 +728,13 @@ export default function Messenger() {
                     )}
                   </IconButton>
                 }
-                items={(['all', 'mentions', 'off'] as const).map((value) => ({
-                  value,
-                  label: NOTIFY_LABELS()[value],
-                  checked: value === notifyChoice,
-                  onSelect: () => void chooseNotify(value),
-                }))}
+                items={notifyItems}
               />
               <IconButton
                 label={t('Прочитать все')}
                 variant="outline"
                 size="md"
-                disabled={!dialogs?.some((item) => item.unread > 0)}
+                disabled={!hasUnread}
                 onClick={() => void readAll()}
               >
                 <CheckCheck className="size-4" strokeWidth={1.7} />
@@ -647,17 +748,19 @@ export default function Messenger() {
                 <SquarePen className="size-4" strokeWidth={1.7} />
               </IconButton>
             </div>
-            <SegmentedControl
-              label={t('Тип диалога')}
-              size="sm"
-              // Пять вкладок в узкой колонке: сжимаем поля и разрядку, иначе последняя уходит под переписку.
-              className="w-full max-sm:h-auto [&_button]:flex-1 [&_button]:px-1.5 [&_button]:tracking-wide [&_button]:max-sm:min-h-11"
-              options={[...TABS]}
-              value={tab}
-              onChange={(value) => setTab(value as typeof tab)}
-            />
+            <div className="max-md:hidden">
+              <SegmentedControl
+                label={t('Тип диалога')}
+                size="sm"
+                // Пять вкладок в узкой колонке: сжимаем поля и разрядку, иначе последняя уходит под переписку.
+                className="w-full [&_button]:flex-1 [&_button]:px-1.5 [&_button]:tracking-wide"
+                options={[...TABS]}
+                value={tab}
+                onChange={(value) => setTab(value as typeof tab)}
+              />
+            </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-md:pb-4">
             {searching && (
               <p className="px-3 py-2 text-xs text-ink-faint" role="status" aria-live="polite">
                 {t('Поиск…')}
@@ -708,120 +811,143 @@ export default function Messenger() {
                 )}
               </div>
             ) : (
-              <ul className="animate-fade-in">
-                {visible.map((dialog) => (
-                  <li key={dialog.id} className="group relative">
-                    <button
-                      type="button"
-                      aria-current={dialog.id === activeId ? 'true' : undefined}
-                      // Прочитанным диалог отметит сама переписка, когда последние сообщения
-                      // загрузятся и будут видны.
-                      onClick={() => setActiveId(dialog.id)}
-                      // На телефоне меню «…» видно всегда: строка оставляет ему место справа,
-                      // иначе кнопка ложилась поверх даты последнего сообщения.
-                      className={`flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left group-hover:bg-surface-2 max-sm:pr-12 [content-visibility:auto] [contain-intrinsic-size:auto_64px] ${
-                        dialog.id === activeId ? 'bg-surface-2' : ''
-                      }`}
-                    >
-                      <span className="relative shrink-0">
-                        <Avatar name={dialog.title} src={dialog.avatar} size="md" />
-                        <PresenceDot
-                          presence={dialog.presence}
-                          className="absolute -right-0.5 -bottom-0.5 border-2 border-canvas"
-                        />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className="flex min-w-0 items-center gap-1">
-                            {dialog.pinned && (
-                              <Pin
-                                className="size-3 shrink-0 text-ink-soft"
-                                strokeWidth={1.7}
-                                aria-label={t('Закреплён')}
-                              />
-                            )}
-                            <span className="truncate text-sm font-medium text-ink">
-                              {dialog.title}
+              sections.map((section) => (
+                <section key={section.key} className="animate-fade-in">
+                  {sections.length > 1 && (
+                    <h2 className="px-4 pt-3 pb-1.5 text-sm font-semibold text-ink-soft md:hidden">
+                      {section.label}
+                    </h2>
+                  )}
+                  <ul className="max-md:mx-3 max-md:rounded-2xl max-md:bg-surface max-md:py-1">
+                    {section.items.map((dialog) => (
+                      <li
+                        key={dialog.id}
+                        className="group relative max-md:select-none max-md:[-webkit-touch-callout:none]"
+                        {...longPress}
+                      >
+                        <button
+                          type="button"
+                          aria-current={dialog.id === activeId ? 'true' : undefined}
+                          // Прочитанным диалог отметит сама переписка, когда последние сообщения
+                          // загрузятся и будут видны.
+                          onClick={() => setActiveId(dialog.id)}
+                          className={`flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left group-hover:bg-surface-2 max-md:rounded-2xl max-md:py-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_64px] ${
+                            dialog.id === activeId ? 'bg-surface-2' : ''
+                          }`}
+                        >
+                          <span className="relative shrink-0">
+                            <Avatar name={dialog.title} src={dialog.avatar} size="md" />
+                            <PresenceDot
+                              presence={dialog.presence}
+                              className="absolute -right-0.5 -bottom-0.5 border-2 border-canvas"
+                            />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline justify-between gap-2">
+                              <span className="flex min-w-0 items-center gap-1">
+                                {dialog.pinned && (
+                                  <Pin
+                                    className="size-3 shrink-0 text-ink-soft max-md:hidden"
+                                    strokeWidth={1.7}
+                                    aria-label={t('Закреплён')}
+                                  />
+                                )}
+                                <span className="truncate text-sm font-medium text-ink">
+                                  {dialog.title}
+                                </span>
+                              </span>
+                              <time
+                                className={`shrink-0 text-xs text-ink-soft ${UNDER_MENU}`}
+                                dateTime={dialog.date}
+                              >
+                                {when(dialog.date)}
+                              </time>
+                            </span>
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="truncate text-xs text-ink-soft">
+                                {dialog.lastMessage?.text}
+                              </span>
+                              <span className={`flex shrink-0 items-center gap-1 ${UNDER_MENU}`}>
+                                {dialog.muted && (
+                                  <BellOff
+                                    className="size-3 text-ink-soft"
+                                    strokeWidth={1.7}
+                                    aria-label={t('Звук отключён')}
+                                  />
+                                )}
+                                {dialog.unread > 0 && (
+                                  <Badge
+                                    tone={dialog.muted ? 'neutral' : 'accent'}
+                                    dot
+                                    // На телефоне счётчик пилюлей: точка с числом терялась в плотной строке.
+                                    className={`max-md:min-w-5 max-md:justify-center max-md:rounded-full max-md:px-1.5 max-md:py-0.5 max-md:text-xs max-md:tracking-normal max-md:[&>[aria-hidden]]:hidden ${
+                                      dialog.muted
+                                        ? 'max-md:bg-surface-2'
+                                        : 'max-md:bg-accent-text max-md:text-canvas'
+                                    }`}
+                                    aria-label={t('Непрочитанных: {0}', dialog.unread)}
+                                  >
+                                    {dialog.unread > 99 ? '99+' : dialog.unread}
+                                  </Badge>
+                                )}
+                              </span>
                             </span>
                           </span>
-                          <time
-                            className={`shrink-0 text-xs text-ink-soft ${UNDER_MENU}`}
-                            dateTime={dialog.date}
-                          >
-                            {when(dialog.date)}
-                          </time>
-                        </span>
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs text-ink-soft">
-                            {dialog.lastMessage?.text}
-                          </span>
-                          <span className={`flex shrink-0 items-center gap-1 ${UNDER_MENU}`}>
-                            {dialog.muted && (
-                              <BellOff
-                                className="size-3 text-ink-soft"
-                                strokeWidth={1.7}
-                                aria-label={t('Звук отключён')}
-                              />
-                            )}
-                            {dialog.unread > 0 && (
-                              <Badge
-                                tone={dialog.muted ? 'neutral' : 'accent'}
-                                dot
-                                aria-label={t('Непрочитанных: {0}', dialog.unread)}
-                              >
-                                {dialog.unread}
-                              </Badge>
-                            )}
-                          </span>
-                        </span>
-                      </span>
-                    </button>
-                    {/* На десктопе меню появляется по наведению на месте даты и счётчика,
+                        </button>
+                        {/* На десктопе меню появляется по наведению на месте даты и счётчика,
                         они в это время скрыты. Подложка их перекрывала не целиком: длинная
                         дата торчала из-под неё, а под курсором на меню подложка оставалась
                         серым пятном на погасшей строке. По центру через
                         my-auto, не transform: transform создаёт свой слой наложения, и открытое
                         меню уходило под следующую строку списка. */}
-                    <div className="absolute top-0 right-1 bottom-0 my-auto hidden h-fit group-hover:block group-has-[[aria-expanded=true]]:block group-has-[:focus-visible]:block max-sm:block">
-                      <Menu
-                        label={t('Действия с диалогом')}
-                        align="end"
-                        width="auto"
-                        trigger={
-                          <IconButton
+                        {/* На телефоне кнопка видна только клавиатуре и скринридеру: пальцем меню
+                        открывает долгое нажатие. Портал нужен, чтобы список его не обрезал. */}
+                        <div
+                          data-row-menu
+                          className="absolute top-0 right-1 bottom-0 my-auto hidden h-fit group-hover:block group-has-[[aria-expanded=true]]:block group-has-[:focus-visible]:block max-md:block max-md:opacity-0 max-md:pointer-events-none max-md:has-[:focus-visible]:opacity-100"
+                        >
+                          <Menu
+                            portal
                             label={t('Действия с диалогом')}
-                            variant="ghost"
-                            size="sm"
-                            tooltipText=""
-                          >
-                            <Ellipsis className="size-4" strokeWidth={1.7} />
-                          </IconButton>
-                        }
-                        items={[
-                          {
-                            label: dialog.pinned ? t('Открепить') : t('Закрепить'),
-                            onSelect: () =>
-                              void dialogAction(dialog, dialog.pinned ? 'unpin' : 'pin'),
-                          },
-                          {
-                            label: t('Пометить непрочитанным'),
-                            onSelect: () => void dialogAction(dialog, 'unread'),
-                          },
-                          {
-                            label: dialog.muted ? t('Включить звук') : t('Отключить звук'),
-                            onSelect: () =>
-                              void dialogAction(dialog, dialog.muted ? 'unmute' : 'mute'),
-                          },
-                          {
-                            label: t('Скрыть из списка'),
-                            onSelect: () => void dialogAction(dialog, 'hide'),
-                          },
-                        ]}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                            align="end"
+                            width="auto"
+                            trigger={
+                              <IconButton
+                                label={t('Действия с диалогом')}
+                                variant="ghost"
+                                size="sm"
+                                tooltipText=""
+                              >
+                                <Ellipsis className="size-4" strokeWidth={1.7} />
+                              </IconButton>
+                            }
+                            items={[
+                              {
+                                label: dialog.pinned ? t('Открепить') : t('Закрепить'),
+                                onSelect: () =>
+                                  void dialogAction(dialog, dialog.pinned ? 'unpin' : 'pin'),
+                              },
+                              {
+                                label: t('Пометить непрочитанным'),
+                                onSelect: () => void dialogAction(dialog, 'unread'),
+                              },
+                              {
+                                label: dialog.muted ? t('Включить звук') : t('Отключить звук'),
+                                onSelect: () =>
+                                  void dialogAction(dialog, dialog.muted ? 'unmute' : 'mute'),
+                              },
+                              {
+                                label: t('Скрыть из списка'),
+                                onSelect: () => void dialogAction(dialog, 'hide'),
+                              },
+                            ]}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
             )}
             {/* Сбой поиска на портале виден и тогда, когда что-то нашлось в загруженном списке. */}
             {foundFailed && visible.length > 0 && (
@@ -890,7 +1016,9 @@ type MyStatusValue = keyof typeof STATUS_DOT;
 const statusLabel = (status: MyStatusValue) =>
   status === 'dnd' ? t('Не беспокоить') : status === 'away' ? t('Отошёл') : t('В сети');
 
-function MyStatus() {
+const MY_STATUSES = ['online', 'dnd', 'away'] as const;
+
+function useMyStatus() {
   const [status, setStatus] = useState<MyStatusValue | null>(null);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -910,6 +1038,10 @@ function MyStatus() {
     }).catch(() => null);
     if (!response?.ok) setStatus(before);
   }
+  return { status, loaded, change };
+}
+
+function MyStatus({ status, loaded, change }: ReturnType<typeof useMyStatus>) {
   if (!status)
     return loaded ? null : (
       <span className="inline-block h-11 w-36 md:h-7">
@@ -934,7 +1066,7 @@ function MyStatus() {
           {statusLabel(status)}
         </Button>
       }
-      items={(['online', 'dnd', 'away'] as const).map((value) => ({
+      items={MY_STATUSES.map((value) => ({
         value,
         label: statusLabel(value),
         disabled: value === status,

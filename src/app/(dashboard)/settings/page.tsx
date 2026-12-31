@@ -32,7 +32,7 @@ export default function SettingsPage() {
         description={t('Общие настройки команды меняет администратор, токены MCP у каждого свои')}
       />
       <div className="max-w-3xl p-4 lg:p-6" aria-busy={!allReady}>
-        {!allReady && <LoadingState className="min-h-[60vh]" />}
+        {!allReady && <LoadingState />}
         <div className={allReady ? 'space-y-10' : 'hidden'}>
           <HoursSettings onReady={hoursReady} />
           <SizeHoursSettings onReady={sizesReady} />

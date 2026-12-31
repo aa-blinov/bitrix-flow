@@ -4,6 +4,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { FONT } from '@/components/monos/scale';
 
+export const PAGE_HEADER_SLOT = 'page-header-slot';
+
 type PageHeaderProps = {
   title: string;
   description: string;
@@ -51,7 +53,11 @@ export default function PageHeader({ title, description, actions, className }: P
             {description}
           </p>
         </div>
-        {actions && <div className="shrink-0">{actions}</div>}
+        <div className="flex shrink-0 items-center gap-1">
+          {/* Сюда список задач на телефоне выносит порталом лупу: поиском владеет он, а место в шапке. */}
+          <span id={PAGE_HEADER_SLOT} className="contents" />
+          {actions}
+        </div>
       </div>
     </header>
   );

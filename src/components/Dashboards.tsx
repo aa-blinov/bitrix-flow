@@ -501,7 +501,7 @@ const pickable =
 
 function Chart({ item, result, names, from, to: picked, onPick }: ChartProps) {
   const [all, setAll] = useState(false);
-  if (!result) return <div className="h-24 animate-pulse rounded-ui bg-surface-2" />;
+  if (!result) return <LoadingState compact />;
   // Сервер считает только до сегодня: неделя, обрезанная сегодняшним днём, тоже неполная,
   // иначе среда текущей недели читалась как падение темпа.
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Moscow' });

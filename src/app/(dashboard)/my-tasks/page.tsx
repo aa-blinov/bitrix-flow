@@ -55,7 +55,7 @@ function MyTasksInner() {
 
       {currentUser.id && <MySprint userId={currentUser.id} onOpen={openTask} />}
 
-      <div className="mt-4">
+      <div className="mt-1 md:mt-4">
         {!currentUser.id ? (
           loadError ? (
             <Notice tone="danger">

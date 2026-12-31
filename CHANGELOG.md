@@ -39,6 +39,11 @@ All notable changes to bitrix-flow. Versions are ordered newest first.
 
 ### Changed
 
+- Messages and task lists are calmer on the phone: rows sit in soft blocks, filters are chips, search
+  opens from an icon, and tasks are grouped by due date. Chat actions open on a long press, and task
+  fields are edited in the task card, because per-row buttons made both screens hard to scan.
+- The project header takes two lines on the phone instead of three.
+- Every screen uses one loader, centred in its container.
 - A person can have several tasks in progress at once. Starting or assigning a task no longer pauses
   another task, and bulk status changes no longer reject tasks from the same assignee.
 - An R&D task card shows the R&D fields in the wide column in place of the description, and the
