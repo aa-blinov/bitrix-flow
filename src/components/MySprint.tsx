@@ -11,6 +11,7 @@ import { mapBitrixTaskStatus } from '@/lib/task-status';
 import { useKanbanStore } from '@/store/kanban';
 
 const DAY = dateFormat({ day: 'numeric', month: 'short' });
+const VISIBLE_TASKS = 3;
 const day = (value: string) => DAY.format(new Date(`${value.slice(0, 10)}T12:00:00`));
 
 // Исполнителю нужно «что у меня на этой неделе», а не вся доска команды: берём активный
@@ -25,6 +26,7 @@ export default function MySprint({
   const [sprint, setSprint] = useState<Sprint | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [showAll, setShowAll] = useState(false);
   const tasksVersion = useKanbanStore((state) => state.tasksVersion);
 
   useEffect(() => {
@@ -70,6 +72,8 @@ export default function MySprint({
     },
   });
   const open = tasks.filter((task) => !task.done);
+  // Блок стоит над списком задач: со всеми закрытыми он занимал первый экран целиком.
+  const visible = showAll ? tasks : open.slice(0, VISIBLE_TASKS);
 
   return (
     <section
@@ -108,7 +112,7 @@ export default function MySprint({
         {pace?.state === 'behind' && ` - ${t('Отстаём от графика')}`}
       </p>
       <ul className="divide-y divide-line">
-        {tasks.map((task) => (
+        {visible.map((task) => (
           <li key={task.id} className="flex items-center gap-2 py-1.5 text-sm">
             <button
               type="button"
@@ -123,6 +127,11 @@ export default function MySprint({
           </li>
         ))}
       </ul>
+      {tasks.length > VISIBLE_TASKS || open.length < tasks.length ? (
+        <Button size="sm" variant="quiet" onClick={() => setShowAll((value) => !value)}>
+          {showAll ? t('Свернуть') : t('Все задачи недели ({0})', tasks.length)}
+        </Button>
+      ) : null}
     </section>
   );
 }

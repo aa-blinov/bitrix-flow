@@ -37,7 +37,6 @@ import {
   rndMissingFor,
   rndNextState,
   type RndDecision,
-  type RndSource,
   type RndState,
   RND_DECISION_LABELS as DECISION_LABELS,
   RND_KIND_LABELS,
@@ -114,15 +113,14 @@ function RndCard({
               <Badge tone="neutral">{t(DECISION_LABELS[task.rndDecision as RndDecision])}</Badge>
             )}
             {kind && <Badge tone="neutral">{t(RND_KIND_LABELS[kind])}</Badge>}
-            {task.rndSource && <span>{t(SOURCE_LABELS[task.rndSource as RndSource])}</span>}
             {task.rndLimit ? <span>{t('Лимит: {0} ч', task.rndLimit)}</span> : null}
             {turn && <span>{t('Ход: {0}', turn)}</span>}
-            {acceptorName && <span>{t('Принимает: {0}', acceptorName)}</span>}
+            {state === 'review' && acceptorName && <span>{t('Принимает: {0}', acceptorName)}</span>}
             {task.client && <span>{task.client}</span>}
           </div>
           {missing.length > 0 && (
-            <p className="text-xs text-warning-text">
-              {t('Не заполнено: {0}', missing.join(', '))}
+            <p className="text-xs text-warning-text" title={missing.join(', ')}>
+              {t('Не заполнено: {0}', missing.length)}
             </p>
           )}
         </div>

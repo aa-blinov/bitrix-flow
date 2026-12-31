@@ -5,7 +5,7 @@ import { UI_WORKERS, serverUrl, statePath } from './workers';
 // Логинимся один раз на сервер каждого потока: сессия хранится в базе сервера,
 // и кука одного потока на сервере другого недействительна.
 setup('вход в приложение', async ({ browser }) => {
-  for (let index = 0; index < UI_WORKERS; index++) {
+  const login = async (index: number) => {
     const context = await browser.newContext({ baseURL: serverUrl(index) });
     const page = await context.newPage();
     await page.goto('/login');
@@ -29,5 +29,6 @@ setup('вход в приложение', async ({ browser }) => {
     ];
     writeFileSync(path, JSON.stringify(state));
     await context.close();
-  }
+  };
+  await Promise.all(Array.from({ length: UI_WORKERS }, (_, index) => login(index)));
 });

@@ -9,10 +9,17 @@ services:
     image: mongo:7
     container_name: bitrix-flow-test-mongo
     restart: 'no'
-    command: ['--quiet']
+    # Данных здесь мегабайты, а по умолчанию кэш Mongo берёт половину памяти машины.
+    command: ['--quiet', '--wiredTigerCacheSizeGB', '0.25']
+    cpus: 1
+    mem_limit: 1g
     ports:
       # Только localhost: тестовая Mongo без пароля иначе оказывается в интернете
       # (Docker публикует порты в обход UFW).
       - '127.0.0.1:27018:27017'
+    # В образе мягкий лимит 1024: на полном прогоне Mongo ловила «Too many open files» и падала,
+    # а остаток тестов сыпался на ECONNREFUSED.
+    ulimits:
+      nofile: 65536
     tmpfs:
       - /data/db

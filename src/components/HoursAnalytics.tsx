@@ -18,6 +18,7 @@ import LoadingState from '@/components/LoadingState';
 import PageHeader from '@/components/PageHeader';
 import PeriodFilter from '@/components/PeriodFilter';
 import DataTimestamp from '@/components/DataTimestamp';
+import ReportNotes from '@/components/ReportNotes';
 import { downloadCsv } from '@/lib/csv';
 // Дата одной строкой на уровне модуля: язык известен только после монтирования.
 const SINCE_FORMAT = dateFormat({ dateStyle: 'medium', timeStyle: 'short' });
@@ -875,28 +876,33 @@ function HoursAnalyticsView() {
           </div>
         </Card>
 
-        {missing.length > 0 ? (
-          <Notice tone="warning">
-            {t(
-              'Нет списаний за {0} нед. между {1} и {2}: цифры за них занижены.',
-              missing.length,
-              weekDate(missing[0]),
-              weekDate(missing[missing.length - 1]),
-            )}
-          </Notice>
-        ) : null}
-
-        {partial.length > 0 ? (
-          <Notice tone="warning">
-            {t(
-              partial.length === 1
-                ? 'Неделя с {0} собрана с пропусками: часть списаний могла не доехать, цифры занижены.'
-                : 'Недели с {0} по {1} собраны с пропусками: часть списаний могла не доехать, цифры занижены.',
-              weekDate(partial[0]),
-              weekDate(partial[partial.length - 1]),
-            )}
-          </Notice>
-        ) : null}
+        <ReportNotes
+          warnings={[
+            missing.length > 0 &&
+              t(
+                'Нет списаний за {0} нед. между {1} и {2}: цифры за них занижены.',
+                missing.length,
+                weekDate(missing[0]),
+                weekDate(missing[missing.length - 1]),
+              ),
+            partial.length > 0 &&
+              t(
+                partial.length === 1
+                  ? 'Неделя с {0} собрана с пропусками: часть списаний могла не доехать, цифры занижены.'
+                  : 'Недели с {0} по {1} собраны с пропусками: часть списаний могла не доехать, цифры занижены.',
+                weekDate(partial[0]),
+                weekDate(partial[partial.length - 1]),
+              ),
+          ]}
+          notes={[
+            t(
+              'Факт: списания за период. План: оценки корневых задач, у которых срок от создания до дедлайна задевает период.',
+            ),
+            t(
+              'Отклонение считается, когда оценки покрывают хотя бы четверть факта; в итоге складываются только такие проекты.',
+            ),
+          ]}
+        />
 
         {classError ? <Notice tone="danger">{classError}</Notice> : null}
         {refreshError ? <Notice tone="danger">{refreshError}</Notice> : null}
@@ -955,18 +961,13 @@ function HoursAnalyticsView() {
 
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-ink">{t('Проекты по классам, ч')}</h2>
-              <p className="text-xs text-ink-soft">
-                {t(
-                  'Факт: списания за период. План: оценки корневых задач, у которых срок от создания до дедлайна задевает период.',
-                )}{' '}
-                {t(
-                  'Отклонение считается, когда оценки покрывают хотя бы четверть факта; в итоге складываются только такие проекты.',
-                )}
-                {/* Сводная намеренно не сужается проектом, поэтому её итог не про выбранный
-                    проект: при переходе из отчёта брака его легко принять за расшифровку строки. */}
-                {projectFilter &&
-                  ` ${t('Сводная и её итог по всем проектам; выбранный проект в детализации ниже.')}`}
-              </p>
+              {/* Сводная намеренно не сужается проектом, поэтому её итог не про выбранный
+                  проект: при переходе из отчёта брака его легко принять за расшифровку строки. */}
+              {projectFilter && (
+                <p className="text-xs text-ink-soft">
+                  {t('Сводная и её итог по всем проектам; выбранный проект в детализации ниже.')}
+                </p>
+              )}
               {isMobile === null ? (
                 <LoadingState />
               ) : isMobile ? (

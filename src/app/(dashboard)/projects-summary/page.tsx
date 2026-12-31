@@ -436,18 +436,19 @@ export default function ProjectsSummaryPage() {
               }}
               className="max-sm:w-full"
             />
-            <Button
-              variant="quiet"
-              size="sm"
-              className={`${toolbarControl} max-sm:ml-auto`}
-              disabled={!fromDate && !toDate}
-              onClick={() => {
-                setFromDate('');
-                setToDate('');
-              }}
-            >
-              {t('Сбросить')}
-            </Button>
+            {!datesEmpty && (
+              <Button
+                variant="quiet"
+                size="sm"
+                className={`${toolbarControl} max-sm:ml-auto`}
+                onClick={() => {
+                  setFromDate('');
+                  setToDate('');
+                }}
+              >
+                {t('Сбросить')}
+              </Button>
+            )}
           </div>
           {!isLoading && !error ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-3 py-2 text-xs">
@@ -495,16 +496,16 @@ export default function ProjectsSummaryPage() {
                   {shown.map((project) => (
                     <article
                       key={project.id}
-                      className="space-y-3 py-3 [content-visibility:auto] [contain-intrinsic-size:auto_220px]"
+                      className="space-y-2 px-3 py-3 [content-visibility:auto] [contain-intrinsic-size:auto_170px]"
                     >
                       <div>
                         <Link
-                          className="inline-block py-3 font-medium leading-snug hover:underline md:py-0"
+                          className="inline-block py-1.5 font-medium leading-snug hover:underline md:py-0"
                           href={`/projects/${project.id}`}
                         >
                           {project.name}
                         </Link>
-                        <div className="mt-1 flex gap-2 text-xs text-ink-soft">
+                        <div className="flex gap-2 text-xs text-ink-soft">
                           <span className="inline-flex items-center gap-1">
                             <Users size={12} strokeWidth={1.7} />
                             {project.membersCount}

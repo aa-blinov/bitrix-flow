@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, type Page, settle } from './fixtures';
 
 function task(id: string, title: string, extra: Record<string, unknown> = {}) {
   return {
@@ -71,7 +71,7 @@ test('нагрузка: на телефоне карточки без срока
   await page.getByRole('button', { name: /просроченные задачи/ }).click();
   await expect(page).toHaveURL(/workload=overdue/);
   await expect.poll(() => new URL(page.url()).searchParams.get('filters')).toBe('deadline:overdue');
-  await page.waitForLoadState('networkidle');
+  await settle(page);
   await expect(page.getByText('Разобрать входящие обращения')).toHaveCount(0);
 });
 
@@ -204,6 +204,8 @@ test('дашборды: ошибка периода понятна, предуп
   await expect(page.getByText('Дата начала позже даты окончания.')).toBeVisible();
   await expect(page.getByText('Период слишком длинный')).toHaveCount(0);
   await page.goto('/dashboards?d=d1');
+  // Оговорки свёрнуты в строку, счётчик виден сразу.
+  await page.getByText(/данные неполные: 1/).click();
   await expect(page.getByText(/Списания за недели/)).toBeVisible();
   await page.getByRole('tab', { name: 'Дашборд 2', exact: true }).click();
   await expect(page.getByText(/Списания за недели/)).toHaveCount(0);

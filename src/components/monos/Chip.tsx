@@ -49,7 +49,8 @@ export function Chip({
       data-slot="chip"
       {...props}
     >
-      <span className="truncate" dir="auto">
+      {/* svg в базовом стиле блочный: иконка вставала отдельной строкой над текстом. */}
+      <span className="truncate [&_svg]:mr-1 [&_svg]:inline" dir="auto">
         {children}
       </span>
       {removable ? (

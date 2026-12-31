@@ -53,16 +53,19 @@ const ProjectFeed = dynamic(VIEW_LOADERS.feed, { loading: loadingView });
 const ProjectGantt = dynamic(VIEW_LOADERS.gantt, { loading: loadingView });
 
 const PROJECT_DAY = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+const PROJECT_DAY_SHORT = dateFormat({ day: 'numeric', month: 'short' });
 
 // День из портала (гггг-мм-дд) собираем в местной полуночи: new Date('2026-03-01')
 // это полночь UTC, и западнее Гринвича показалось бы 28 февраля.
-function formatProjectDay(day: string): string {
+function formatProjectDay(day: string, withYear = true): string {
   const [year, month, date] = day.split('-').map(Number);
-  return PROJECT_DAY.format(new Date(year, month - 1, date));
+  return (withYear ? PROJECT_DAY : PROJECT_DAY_SHORT).format(new Date(year, month - 1, date));
 }
 
 function projectPeriodLabel(start?: string, finish?: string): string {
-  if (start && finish) return `${formatProjectDay(start)} → ${formatProjectDay(finish)}`;
+  // Год у обеих дат одного года повторялся и переносил шапку телефона на лишнюю строку.
+  if (start && finish)
+    return `${formatProjectDay(start, start.slice(0, 4) !== finish.slice(0, 4))} → ${formatProjectDay(finish)}`;
   if (start) return t('с {0}', formatProjectDay(start));
   if (finish) return t('до {0}', formatProjectDay(finish));
   return t('Сроки не заданы');
@@ -602,7 +605,7 @@ export default function ProjectPage() {
           </div>
         </div>
 
-        <div className="px-4 pb-4 max-sm:pb-2 lg:px-6">
+        <div className="px-4 pb-4 max-sm:pt-3 max-sm:pb-2 lg:px-6">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h1 className="flex min-w-0 items-center gap-2 text-xl font-bold text-ink max-sm:text-lg">
@@ -622,11 +625,13 @@ export default function ProjectPage() {
                     icon={<Users size={14} strokeWidth={1.7} />}
                   >
                     {currentProject.membersCount || 0}{' '}
-                    {pluralRu(currentProject.membersCount || 0, [
-                      t('участник'),
-                      t('участника'),
-                      t('участников'),
-                    ])}
+                    <span className="max-sm:sr-only">
+                      {pluralRu(currentProject.membersCount || 0, [
+                        t('участник'),
+                        t('участника'),
+                        t('участников'),
+                      ])}
+                    </span>
                   </Button>
                 )}
                 {!isNoProject && projectDatesAvailable && (
@@ -658,10 +663,11 @@ export default function ProjectPage() {
                   </span>
                 ) : stats ? (
                   <>
-                    <span>
+                    {/* На телефоне остаются сигналы: общие счётчики занимали третью строку шапки. */}
+                    <span className="max-sm:hidden">
                       {t('Задач:')} {stats.total}
                     </span>
-                    <span className="text-success-text">
+                    <span className="text-success-text max-sm:hidden">
                       {t('Завершено:')} {completedTasks}
                     </span>
                     {/* Сигналы — в той же строке, что и счётчики: отдельной строкой

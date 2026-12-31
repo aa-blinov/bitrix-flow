@@ -17,6 +17,7 @@ import { IconButton } from '@/components/monos/IconButton';
 import { Menu } from '@/components/monos/Menu';
 import { Drawer } from '@/components/monos/Drawer';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { resolveHourClass, UNASSIGNED } from '@/lib/hour-class';
 import { extractTaskTags } from '@/lib/task-tags';
 import { isDiscoveryReservedTag } from '@/lib/discovery-shared';
 import { isServiceSystemTag } from '@/lib/service-tasks';
@@ -89,7 +90,12 @@ export function TaskCard({
   const taskTags = (
     task.tags?.length ? task.tags : extractTaskTags(task.title, task.description)
   ).filter(
-    (tag) => !isServiceSystemTag(tag) && !isTaskMetaTag(tag) && !isDiscoveryReservedTag(tag),
+    (tag) =>
+      !isServiceSystemTag(tag) &&
+      !isTaskMetaTag(tag) &&
+      !isDiscoveryReservedTag(tag) &&
+      // Класс часов нужен отчётам: на доске по нему не выбирают работу.
+      resolveHourClass([tag]).hourClass === UNASSIGNED,
   );
   const size = sizeFromTags(task.tags || []);
   const isCompleted = task.status === 'done';
@@ -147,7 +153,7 @@ export function TaskCard({
           фазу можно выбрать и списком. */}
         {(showQuickEdit || showMoveMenu) && (
           <div
-            className="absolute right-2 top-2 z-10 flex items-center gap-1 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100"
+            className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-ui pointer-fine:sm:bg-surface pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100"
             // Клик по меню не должен открывать карточку.
             onClick={(event) => event.stopPropagation()}
           >
@@ -213,7 +219,7 @@ export function TaskCard({
         )}
         {hasChips && (
           <div
-            className={`mb-2 flex min-w-0 flex-wrap items-center gap-1 ${showQuickEdit || showMoveMenu ? 'pr-14' : ''}`}
+            className={`mb-2 flex min-w-0 flex-wrap items-center gap-1 ${showQuickEdit || showMoveMenu ? 'pr-14 max-sm:pr-22 pointer-fine:sm:pr-0' : ''}`}
           >
             {task.sprintName && (
               <Chip title={task.sprintName} className="max-w-40">
@@ -237,18 +243,18 @@ export function TaskCard({
                 {size}
               </Badge>
             )}
-            {taskTags.slice(0, 3).map((tag) => (
+            {taskTags.slice(0, 2).map((tag) => (
               <Chip key={tag} title={tag} className="max-w-40">
                 {tag}
               </Chip>
             ))}
-            {taskTags.length > 3 && <Chip>+{taskTags.length - 3}</Chip>}
+            {taskTags.length > 2 && <Chip>+{taskTags.length - 2}</Chip>}
             {task.parentId && <Chip tone="accent">{t('Подзадача')}</Chip>}
           </div>
         )}
 
         <h3
-          className={`mb-2 text-sm leading-snug line-clamp-2 xl:line-clamp-3 ${hasChips || !(showQuickEdit || showMoveMenu) ? '' : 'pr-14'} ${
+          className={`mb-2 text-sm leading-snug line-clamp-2 xl:line-clamp-3 ${!(showQuickEdit || showMoveMenu) ? '' : hasChips ? 'max-sm:pr-22' : 'pr-14 max-sm:pr-22 pointer-fine:sm:pr-0'} ${
             isCompleted ? 'text-ink-soft line-through' : 'text-ink'
           }`}
         >
@@ -264,22 +270,11 @@ export function TaskCard({
           </div>
         )}
         {extra && <div className="mb-2">{extra}</div>}
-        {/* Признак описания отдельной строкой под названием, как в Asana: сбоку от
-          названия он отъедал у него ширину, а в строке меты терялся среди срока и часов. */}
-        {task.description && (
-          <AlignLeft
-            className="mb-2 text-ink-faint"
-            size={14}
-            strokeWidth={1.7}
-            aria-label={t('Есть описание')}
-          />
-        )}
-
         {/* Meta footer — в узких колонках (224px) «План + Факт» не помещаются
           в одну строку с дедлайном и аватаром. Перенос строк и truncate у
           дедлайна/оценки чинят наложение, не ломая внешний вид на широких. */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
             <span
               className={`flex min-w-0 items-center gap-1 ${isOverdue ? 'text-danger-text font-medium' : ''}`}
             >
@@ -303,6 +298,14 @@ export function TaskCard({
                 </span>
               </span>
             )}
+            {task.description && (
+              <AlignLeft
+                className="shrink-0 text-ink-faint"
+                size={12}
+                strokeWidth={1.7}
+                aria-label={t('Есть описание')}
+              />
+            )}
             {/* Чат задачи есть почти у каждой: из переписки на карточку возвращаются,
               а в обратную сторону путь искали по вкладке «Задачи» мессенджера. */}
             {task.chatId && (
@@ -313,7 +316,7 @@ export function TaskCard({
                 onClick={(event) => event.stopPropagation()}
                 // Без relative z-10 ссылка лежала под растянутой кнопкой «Открыть задачу»
                 // (absolute inset-0): тап по иконке чата открывал карточку, а не чат.
-                className="relative z-10 flex items-center gap-1 rounded-ui px-1.5 py-1 hover:bg-surface-2 hover:text-ink"
+                className="relative z-10 flex items-center gap-1 rounded-ui px-1 py-1 hover:bg-surface-2 hover:text-ink"
                 aria-label={t('Чат задачи {0}', task.title)}
               >
                 <MessageSquareText size={12} strokeWidth={1.7} />

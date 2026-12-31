@@ -122,12 +122,13 @@ test('повторный заход в вид не перечитывает за
 
 test('переключение вида сразу показывает лоадер и затем содержимое', async ({ page }) => {
   let hold = false;
-  const wait = { release: null as (() => void) | null };
+  let released = false;
+  // Держим все запросы: канбан мог ещё догружаться. После отпускания отвечаем пусто и на
+  // повторные, иначе перечитанный список приходил настоящим.
+  const held: (() => void)[] = [];
   await page.route('**/api/tasks/all?**', async (route) => {
     if (!hold) return route.continue();
-    await new Promise<void>((resolve) => {
-      wait.release = resolve;
-    });
+    if (!released) await new Promise<void>((resolve) => held.push(resolve));
     return route.fulfill({ json: { tasks: [], total: 0 } });
   });
   await page.goto('/projects/10');
@@ -137,8 +138,8 @@ test('переключение вида сразу показывает лоад
   await expect(page).toHaveURL(/view=grid/);
   const progress = page.locator('header > [role="progressbar"][aria-label="Загрузка…"]');
   await expect(progress).toBeVisible();
-  hold = false;
-  wait.release?.();
+  released = true;
+  held.forEach((release) => release());
   await expect(progress).toHaveCount(0);
   await expect(page.getByText('Нет задач')).toBeVisible();
 });

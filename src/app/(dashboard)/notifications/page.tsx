@@ -31,14 +31,6 @@ function noticeIcon(type: string) {
   return <Pencil className="size-4 text-warning-text" strokeWidth={1.7} />;
 }
 
-function noticeLabel(type: string) {
-  if (type === 'comment_added') return t('Комментарий');
-  if (type === 'task_added') return t('Новая задача');
-  if (type === 'task_deleted') return t('Удаление задачи');
-  if (type === 'sprint_overload') return t('Перегрузка спринта');
-  return t('Изменение задачи');
-}
-
 const NOTICE_DATE = dateFormat({ dateStyle: 'medium', timeStyle: 'short' });
 // Столько же отдаёт сервер за страницу (потолок), выше не поднять без правки API.
 const PAGE_SIZE = 200;
@@ -322,11 +314,6 @@ export default function NotificationsPage() {
                           : `/all-tasks?task=${encodeURIComponent(item.taskId)}`
                         : null;
                   const createdAt = item.created_at || item.createdAt;
-                  const typeLabel = noticeLabel(item.type);
-                  // Запись без заголовка роняла всю страницу: событие портала его не обещает.
-                  const titleIncludesType = (item.title || '')
-                    .toLocaleLowerCase('ru')
-                    .startsWith(typeLabel.toLocaleLowerCase('ru'));
                   const content = (
                     <Card
                       padding="none"
@@ -337,9 +324,6 @@ export default function NotificationsPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <p className="font-medium">{item.title}</p>
-                            {!titleIncludesType && (
-                              <span className="text-xs text-ink-soft">{typeLabel}</span>
-                            )}
                             {(item.count || 0) > 1 && (
                               <span className="text-xs font-medium text-info-text">
                                 {t('{0} изменений', item.count)}
